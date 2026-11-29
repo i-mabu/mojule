@@ -1,0 +1,91 @@
+# mojuleagent
+
+モジュールで組み立てる AI エージェント。知識・変換・推論を小さなモジュールとして扱い、レシピ（モジュールの実行順）で組み替える独立型の Web サービスです。
+
+| 項目 | 内容 |
+| --- | --- |
+| バージョン | 1.0.0 |
+| 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
+| 稼働先 | ローカル / Docker（各自の環境で起動） |
+| 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
+
+## 概要
+
+- **モジュールレジストリ**: 入力・知識・推論・変換・出力の 7 モジュールを提供し、入力/出力ポートで接続を検証します。
+- **レシピビルダー**: ブラウザ上でモジュールを追加・並べ替えしてレシピを作成し、保存・再実行できます。
+- **実行方法**: 同期実行（`POST /api/run`）、質問形式（`POST /api/ask`）、SSE 進捗付きの非同期ジョブ（`POST /api/jobs`）の 3 系統。
+- **LLM 接続**: 既定は外部接続なしのデモモード。環境変数で OpenAI 互換 API に接続できます。
+- **認証とワークスペース**: メール+パスワード認証、招待、ロール（owner / editor / viewer）、API キーを備えます。`AUTH_REQUIRED=true` で API 全体に認証を必須化できます。
+- **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
+
+## クイックスタート
+
+```bash
+pnpm install
+pnpm dev          # 開発サーバー（http://localhost:3000）
+```
+
+本番相当で動かす場合:
+
+```bash
+pnpm build
+pnpm start
+```
+
+Docker の場合:
+
+```bash
+docker build -t mojuleagent .
+docker run -p 3000:3000 mojuleagent
+```
+
+## 環境変数
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `PORT` | `3000` | 待ち受けポート（1–65535） |
+| `NODE_ENV` | - | `production` で静的配信と Secure Cookie を有効化 |
+| `RECIPES_FILE` | `./data/recipes.json` | レシピの保存先 |
+| `RUN_HISTORY_FILE` | `./data/runs.json` | 実行履歴の保存先 |
+| `AUTH_FILE` | `./data/auth.json` | ユーザー・セッション・API キーの保存先 |
+| `AUTH_REQUIRED` | `false` | `true` で実行系を含む API に認証を必須化 |
+| `MOJULE_LLM_ENABLED` | `false` | `true` かつ API キー設定時に LLM へ接続 |
+| `OPENAI_API_KEY` | - | OpenAI 互換 API のキー |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | 接続先（http/https のみ） |
+| `OPENAI_MODEL` | `gpt-4o-mini` | 使用モデル |
+
+`.env.example` に雛形があります。実行時データ（`data/` 配下）は Git と Docker イメージのどちらにも含めません。
+
+## API の入口
+
+- `GET /api/health` — 死活確認（バージョンと LLM モードを含む）
+- `GET /api/docs` — エンドポイント一覧（HTML）
+- `GET /api/openapi.json` — OpenAPI 3.1 契約
+- `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索
+- `POST /api/run` / `POST /api/ask` — 同期実行
+- `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）
+- `/api/recipes` / `/api/runs` — レシピと実行履歴
+- `/api/auth/*` / `/api/workspace/*` — 認証とワークスペース管理
+
+エラーは `{ error: { code, message }, requestId }` の形式で統一されています。
+
+## 開発
+
+```bash
+pnpm verify   # 型チェック + テスト + ビルド + E2E（CI と同じ）
+```
+
+詳しくは [DEVELOPMENT.md](DEVELOPMENT.md) と [TESTING.md](TESTING.md) を参照してください。
+
+## ドキュメント
+
+- [DESIGN.md](DESIGN.md) — 設計判断と再構築時の対応表
+- [ARCHITECTURE.md](ARCHITECTURE.md) — 構成とデータの流れ
+- [SECURITY.md](SECURITY.md) — 認証モデルとデータの扱い
+- [ROADMAP.md](ROADMAP.md) — 今後の計画
+- [CHANGELOG.md](CHANGELOG.md) — 変更履歴
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 開発ワークフロー
+
+## ライセンス
+
+MIT

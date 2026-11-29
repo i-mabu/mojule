@@ -1,0 +1,59 @@
+# ARCHITECTURE
+
+## 構成
+
+mojuleagent は単一の Node.js プロセスで API と画面の両方を配信する。
+
+```
+client/            React 画面（レシピビルダー）
+server/
+  index.ts         Express アプリ、全ルート、認証・RBAC・レート制限
+  modules.ts       モジュールレジストリとレシピ実行エンジン
+  marketplace.ts   マーケットプレイスのカタログ検索
+  llm.ts           OpenAI 互換 LLM への接続（オプトイン）とデモ応答
+  recipes.ts       レシピの保存（JSON ファイル）
+  runs.ts          実行履歴の保存（JSON ファイル、最新 100 件）
+  jobs.ts          非同期ジョブの管理（メモリ内、同時 2 件）
+  auth.ts          ユーザー・セッション・招待・API キー
+  store.ts         JSON ファイル保存の共通処理（原子書き込み+直列化）
+  openapi.ts       OpenAPI 3.1 契約ドキュメント
+shared/
+  module.ts        モジュールの型（マニフェスト/入出力）
+  marketplace.ts   マーケットプレイス項目の型
+  validation.ts    zod による入力検証スキーマ
+data/              実行時データ（Git / Docker イメージには含めない）
+```
+
+## リクエストの流れ
+
+1. すべてのリクエストに `x-request-id` を付け、Helmet で基本ヘッダーを付与する。
+2. Cookie セッションまたは Bearer API キーからユーザーを解決する（失敗してもこの時点では拒否しない）。
+3. ルートごとのガードが認可を判断する。
+   - ワークスペース系は常にログイン必須。
+   - レシピ・履歴・ジョブと `/api/run`・`/api/ask` は `AUTH_REQUIRED=true` のときログイン必須。
+   - 書き込み系はロール（owner / editor / viewer）でも制限する。
+4. 入力は zod スキーマで検証し、失敗は `{ error: { code, message }, requestId }` で返す。
+5. レシピ実行はモジュールを順に適用し、各ステップの入出力と所要時間を記録して履歴へ保存する。
+
+## レシピ実行エンジン
+
+- 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。
+- 検証では「必須ポートが前段までの出力で満たされるか」を辿る。知識・変換カテゴリは `text` を引き継ぎ、`output.markdown` は answer / summary / keywords / text のいずれかを受け付ける。
+- `ai.respond` は LLM 有効時は OpenAI 互換 API を呼び、無効時はデモ応答を返す。実行結果の `mode` にどちらだったかを記録する。
+
+## 非同期ジョブ
+
+- ジョブはメモリ内で管理し、キューは同時実行 2 件まで処理する。保持は最大 100 件で、終了済みから古い順に間引く。
+- 進捗はステージ（queued → running → recording → completed）を持ち、SSE（`GET /api/jobs/:id/events`）で購読できる。
+- キャンセルは AbortSignal で実行へ伝播し、中断された実行は履歴に残さない。再実行は終了済みジョブだけを対象とする。
+
+## 保存
+
+- レシピ・履歴・認証データはそれぞれ 1 つの JSON ファイルに保存する。書き込みは「一時ファイル+rename」の原子的書き換えで、同一ファイルへの書き込みは直列化する（`server/store.ts`）。
+- 認証データは平文で秘密を持たない。パスワードは scrypt ハッシュ、セッション・招待・API キーは SHA-256 ダイジェストで保存する。
+
+## 配信形態
+
+- 開発時: Vite をミドルウェアとして同一プロセスで動かす。
+- 本番時: `dist/public` の静的ファイルを Express が配信し、SPA フォールバックする。未知の `/api/*` はフォールバックせず JSON の 404 を返す。
+- Docker: マルチステップではなく単一ステージで、依存インストール→ビルド→非 root 実行。ヘルスチェックは `/api/health`。
