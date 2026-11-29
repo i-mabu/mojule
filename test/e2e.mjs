@@ -1,0 +1,170 @@
+// ==========================================
+// 🌐 E2E テスト
+// ==========================================
+// ヘッドレス Chrome を CDP で操作し、実際の画面でレシピ実行と
+// 保存ができること、コンソールエラーや失敗リクエストが無いことを確認する。
+// サーバーと Chrome の起動は scripts/run-e2e-tests.mjs が担う。
+
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+const base = process.env.E2E_BASE_URL || "http://127.0.0.1:3100";
+const cdpPort = process.env.E2E_CDP_PORT || "9333";
+const cdpHttp = `http://127.0.0.1:${cdpPort}`;
+
+let socket;
+let nextId = 1;
+const pending = new Map();
+const consoleErrors = [];
+const failedResponses = [];
+
+function send(method, params = {}) {
+  const id = nextId;
+  nextId += 1;
+  return new Promise((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const result = await send("Runtime.evaluate", {
+    expression,
+    returnByValue: true,
+    awaitPromise: true,
+  });
+  if (result.exceptionDetails)
+    throw new Error(
+      result.exceptionDetails.exception?.description || "evaluate に失敗しました",
+    );
+  return result.result.value;
+}
+async function waitForText(text, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const found = await evaluate(
+      `document.body && document.body.innerText.includes(${JSON.stringify(text)})`,
+    );
+    if (found) return;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`画面に「${text}」が現れませんでした`);
+}
+
+before(async () => {
+  let targets = await (await fetch(`${cdpHttp}/json/list`)).json();
+  let page = targets.find((target) => target.type === "page");
+  if (!page) {
+    page = await (
+      await fetch(`${cdpHttp}/json/new?${encodeURIComponent(base)}`, {
+        method: "PUT",
+      })
+    ).json();
+  }
+  socket = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      const { resolve, reject } = pending.get(message.id);
+      pending.delete(message.id);
+      if (message.error) reject(new Error(message.error.message));
+      else resolve(message.result);
+      return;
+    }
+    if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error")
+      consoleErrors.push(
+        (message.params.args || [])
+          .map((arg) => arg.value || arg.description || "")
+          .join(" "),
+      );
+    if (message.method === "Runtime.exceptionThrown")
+      consoleErrors.push(
+        message.params.exceptionDetails?.exception?.description || "例外が発生しました",
+      );
+    if (
+      message.method === "Network.responseReceived" &&
+      message.params.response.status >= 400
+    )
+      failedResponses.push(
+        `${message.params.response.status} ${message.params.response.url}`,
+      );
+  });
+  await send("Page.enable");
+  await send("Runtime.enable");
+  await send("Network.enable");
+  await send("Page.navigate", { url: base });
+  await waitForText("MODULE REGISTRY");
+});
+
+after(() => {
+  socket?.close();
+});
+
+describe("e2e", () => {
+  it("モジュールレジストリが描画される", async () => {
+    await waitForText("7 modules");
+    const text = await evaluate("document.body.innerText");
+    assert.ok(text.includes("ai.respond"));
+    assert.ok(text.includes("text.summarize"));
+    const message = await evaluate(
+      "document.querySelector('#message').value",
+    );
+    assert.ok(message.includes("mojuleagent"));
+  });
+
+  it("標準レシピを画面から実行すると結果と履歴が表示される", async () => {
+    await evaluate(`(() => {
+      const button = [...document.querySelectorAll("form.runner button")]
+        .find((item) => item.textContent.trim() === "レシピを実行");
+      if (!button) throw new Error("実行ボタンが見つかりません");
+      button.click();
+      return true;
+    })()`);
+    await waitForText("実行結果");
+    await waitForText("LOCAL DEMO");
+    const answer = await evaluate(
+      "document.querySelector('.answer p')?.textContent || ''",
+    );
+    assert.match(answer, /mojuleagentの考え方/);
+    const bodyText = await evaluate("document.body.innerText");
+    assert.ok(bodyText.includes("RUN "));
+    await waitForText("recent runs");
+    const historyCount = await evaluate(
+      "document.querySelectorAll('.history-grid button').length",
+    );
+    assert.ok(historyCount > 0, "実行履歴ボタンが表示されること");
+  });
+
+  it("レシピを保存すると一覧に現れ、API からも取得できる", async () => {
+    await evaluate(`(() => {
+      const button = [...document.querySelectorAll(".recipe-tools button")]
+        .find((item) => item.textContent.trim() === "保存");
+      if (!button) throw new Error("保存ボタンが見つかりません");
+      button.click();
+      return true;
+    })()`);
+    const deadline = Date.now() + 15_000;
+    let saved = false;
+    while (Date.now() < deadline && !saved) {
+      saved = await evaluate(`[...document.querySelectorAll(".saved-grid button")]
+        .some((item) => item.textContent.includes("My first recipe"))`);
+      if (!saved)
+        await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    assert.ok(saved, "保存したレシピが一覧に表示されること");
+    const response = await fetch(`${base}/api/recipes`);
+    const data = await response.json();
+    assert.ok(
+      data.recipes.some((recipe) => recipe.name === "My first recipe"),
+      "API の一覧にも保存レシピがあること",
+    );
+  });
+
+  it("コンソールエラーと失敗リクエストが無い", () => {
+    assert.deepEqual(consoleErrors, []);
+    assert.deepEqual(failedResponses, []);
+  });
+});

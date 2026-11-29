@@ -1,0 +1,78 @@
+// ==========================================
+// 🧪 スモークテスト実行ランナー
+// ==========================================
+// 一時データディレクトリでサーバーを起動し、test/ 配下の
+// スモーク・契約・セキュリティテストをまとめて実行する。
+// テストデータは必ず一時ディレクトリに隔離し、開発用 data/ を汚さない。
+
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const tsxCli = path.join(root, "node_modules", "tsx", "dist", "cli.mjs");
+if (!existsSync(tsxCli))
+  throw new Error("tsx が見つかりません。先に pnpm install を実行してください。");
+
+const PORT = 3210;
+const baseUrl = `http://127.0.0.1:${PORT}`;
+const dataDir = mkdtempSync(path.join(tmpdir(), "mojule-smoke-data-"));
+
+const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
+  cwd: root,
+  detached: process.platform !== "win32",
+  stdio: "ignore",
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    NODE_ENV: "test",
+    MOJULE_LLM_ENABLED: "false",
+    RECIPES_FILE: path.join(dataDir, "recipes.json"),
+    RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
+    AUTH_FILE: path.join(dataDir, "auth.json"),
+  },
+});
+
+function stopServer() {
+  try {
+    if (process.platform === "win32") server.kill("SIGKILL");
+    else process.kill(-server.pid, "SIGKILL");
+  } catch {
+    // 🧹 既に終了している場合は何もしない。
+  }
+}
+
+async function waitForHealth() {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    try {
+      const response = await fetch(`${baseUrl}/api/health`);
+      if (response.ok) return;
+    } catch {
+      // ⏳ 起動途中は接続できないのが正常。
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error("サーバーが起動しませんでした");
+}
+
+try {
+  await waitForHealth();
+  execFileSync(
+    process.execPath,
+    [
+      "--test",
+      "test/smoke.mjs",
+      "test/contract.mjs",
+      "test/security.mjs",
+    ],
+    {
+      cwd: root,
+      stdio: "inherit",
+      env: { ...process.env, SMOKE_BASE_URL: baseUrl },
+    },
+  );
+} finally {
+  stopServer();
+}
