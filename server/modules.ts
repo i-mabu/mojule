@@ -1,0 +1,278 @@
+// ==========================================
+// 🧩 モジュールレジストリとレシピ実行
+// ==========================================
+// モジュールは Manifest とハンドラーの組で登録する。
+// レシピはノードを直列に実行し、各ノードの出力が次のノードの入力になる。
+// ポート接続の検証は実行前にも行い、不正なレシピは実行時に例外で弾く。
+
+import type {
+  ModuleManifest,
+  ModuleStep,
+  ModuleValue,
+  Recipe,
+  RecipeResult,
+} from "../shared/module";
+import { answer } from "./llm";
+
+type Handler = (
+  input: Record<string, ModuleValue>,
+  config: Record<string, unknown>,
+  signal?: AbortSignal,
+) => Promise<{ output: Record<string, ModuleValue>; mode?: "demo" | "llm" }>;
+type RegisteredModule = { manifest: ModuleManifest; run: Handler };
+
+// 📝 ポート値は文字列前提で扱うモジュールが多いため、取り出しを共通化する。
+const asText = (value: ModuleValue | undefined) =>
+  typeof value === "string" ? value : "";
+
+const registry: RegisteredModule[] = [
+  {
+    manifest: {
+      id: "input.message",
+      name: "ユーザー入力",
+      version: "1.0.0",
+      category: "input",
+      description: "メッセージをレシピへ渡します。",
+      inputs: [
+        { name: "text", type: "text", required: true, description: "入力" },
+      ],
+      outputs: [{ name: "text", type: "text", description: "入力テキスト" }],
+    },
+    run: async (input) => ({ output: { text: asText(input.text) } }),
+  },
+  {
+    manifest: {
+      id: "text.context",
+      name: "コンテキスト付与",
+      version: "1.0.0",
+      category: "knowledge",
+      description: "固定コンテキストを追加します。",
+      inputs: [
+        {
+          name: "text",
+          type: "text",
+          required: true,
+          description: "元のテキスト",
+        },
+      ],
+      outputs: [
+        { name: "text", type: "text", description: "追加後のテキスト" },
+      ],
+    },
+    run: async (input, config) => ({
+      output: {
+        text: [
+          typeof config.context === "string" ? config.context : "",
+          asText(input.text),
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      },
+    }),
+  },
+  {
+    manifest: {
+      id: "ai.respond",
+      name: "AI応答",
+      version: "1.0.0",
+      category: "reasoning",
+      description: "接続済みLLMまたはデモエンジンで回答します。",
+      inputs: [
+        { name: "text", type: "text", required: true, description: "質問" },
+      ],
+      outputs: [{ name: "answer", type: "text", description: "回答" }],
+    },
+    run: async (input, _config, signal) => {
+      const result = await answer(asText(input.text), signal);
+      return { output: { answer: result.answer }, mode: result.mode };
+    },
+  },
+  {
+    manifest: {
+      id: "output.markdown",
+      name: "Markdown出力",
+      version: "1.0.0",
+      category: "output",
+      description: "回答を表示用テキストにします。",
+      inputs: [
+        { name: "answer", type: "text", required: true, description: "回答" },
+      ],
+      outputs: [{ name: "markdown", type: "text", description: "表示結果" }],
+    },
+    // 📤 answer が無ければ text をそのまま表示に回す（要約などの前段と直結できる）。
+    run: async (input) => ({
+      output: { markdown: asText(input.answer) || asText(input.text) },
+    }),
+  },
+  {
+    manifest: {
+      id: "text.summarize",
+      name: "要約",
+      version: "1.0.0",
+      category: "transform",
+      description: "入力文の先頭文を使う決定的な要約です。",
+      inputs: [
+        { name: "text", type: "text", required: true, description: "入力" },
+      ],
+      outputs: [{ name: "summary", type: "text", description: "要約" }],
+    },
+    run: async (input) => {
+      // ✂️ 文の区切りは元の句読点を保持して先頭 2 文を取る。
+      // 単純な split + join では英語の "." が "。" に化け、終端の句読点も落ちる。
+      const sentences =
+        asText(input.text)
+          .match(/[^。.!?！？]+[。.!?！？]?/g)
+          ?.map((sentence) => sentence.trim())
+          .filter(Boolean) || [];
+      const summary = sentences
+        .slice(0, 2)
+        .join(" ")
+        .replace(/([、。！？]) /g, "$1");
+      return { output: { summary, text: summary } };
+    },
+  },
+  {
+    manifest: {
+      id: "text.keyword-extract",
+      name: "キーワード抽出",
+      version: "1.0.0",
+      category: "transform",
+      description: "入力から簡易キーワードを抽出します。",
+      inputs: [
+        { name: "text", type: "text", required: true, description: "入力" },
+      ],
+      outputs: [{ name: "keywords", type: "text", description: "キーワード" }],
+    },
+    run: async (input) => {
+      // 🔑 語の前後にある句読点を取り除き、大文字小文字を区別せず重複を除いて先頭 8 件を取る。
+      const seen = new Set<string>();
+      const words: string[] = [];
+      for (const raw of asText(input.text).split(/\s+/)) {
+        const word = raw.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+        const key = word.toLowerCase();
+        if (word.length > 2 && !seen.has(key)) {
+          seen.add(key);
+          words.push(word);
+          if (words.length === 8) break;
+        }
+      }
+      const keywords = words.join(", ");
+      return { output: { keywords, text: keywords } };
+    },
+  },
+  {
+    manifest: {
+      id: "knowledge.glossary",
+      name: "用語集コンテキスト",
+      version: "1.0.0",
+      category: "knowledge",
+      description: "設定した用語集を入力へ付加します。",
+      inputs: [
+        { name: "text", type: "text", required: true, description: "入力" },
+      ],
+      outputs: [{ name: "text", type: "text", description: "拡張入力" }],
+    },
+    run: async (input, config) => ({
+      output: {
+        text: `${typeof config.glossary === "string" ? config.glossary : ""}\n\n${asText(input.text)}`.trim(),
+      },
+    }),
+  },
+];
+
+// 📋 標準レシピ: input.message → ai.respond → output.markdown
+export const defaultRecipe: Recipe = {
+  id: "default-answer",
+  name: "標準回答",
+  description: "入力をAI応答へ渡しMarkdownで出力します。",
+  nodes: [
+    { id: "input", moduleId: "input.message" },
+    { id: "respond", moduleId: "ai.respond" },
+    { id: "output", moduleId: "output.markdown" },
+  ],
+};
+
+export const listModules = (): ModuleManifest[] =>
+  registry.map((item) => item.manifest);
+
+const findModule = (moduleId: string) =>
+  registry.find((item) => item.manifest.id === moduleId);
+
+// ------------------------------------------
+// ✅ ポート接続の検証
+// ------------------------------------------
+// 直列実行では「直前ノードの出力ポート」が次のノードの入力候補になる。
+// knowledge / transform 系は text を素通しするため、出力に text を加える。
+// output.markdown は answer の別名として summary / keywords / text も受け付ける。
+export function validateRecipe(recipe: Recipe): string[] {
+  const issues: string[] = [];
+  if (!recipe?.nodes?.length) return ["recipe must contain at least one node"];
+  if (new Set(recipe.nodes.map((node) => node.id)).size !== recipe.nodes.length)
+    issues.push("node ids must be unique");
+  let available = new Set(["text"]);
+  for (const node of recipe.nodes) {
+    const module = findModule(node.moduleId);
+    if (!module) issues.push(`unknown module: ${node.moduleId}`);
+    if (node.config && JSON.stringify(node.config).length > 32_000)
+      issues.push(`config too large: ${node.id}`);
+    if (!module) continue;
+    for (const port of module.manifest.inputs.filter(
+      (input) => input.required,
+    )) {
+      const outputAlias =
+        module.manifest.id === "output.markdown" &&
+        ["answer", "summary", "keywords", "text"].some((alias) =>
+          available.has(alias),
+        );
+      if (!available.has(port.name) && !outputAlias)
+        issues.push(`${node.id}: missing input port ${port.name}`);
+    }
+    available = new Set(module.manifest.outputs.map((output) => output.name));
+    if (
+      module.manifest.category === "knowledge" ||
+      module.manifest.category === "transform"
+    )
+      available.add("text");
+  }
+  return issues;
+}
+
+// ------------------------------------------
+// ▶️ レシピ実行
+// ------------------------------------------
+export async function executeRecipe(
+  recipe: Recipe,
+  initial: Record<string, ModuleValue>,
+  signal?: AbortSignal,
+): Promise<RecipeResult> {
+  if (
+    !recipe ||
+    !Array.isArray(recipe.nodes) ||
+    recipe.nodes.length === 0 ||
+    recipe.nodes.length > 24
+  )
+    throw new Error("Recipe must contain between 1 and 24 nodes");
+  const validationIssues = validateRecipe(recipe);
+  if (validationIssues.length)
+    throw new Error(`Invalid recipe: ${validationIssues.join("; ")}`);
+  let value = initial;
+  let mode: "demo" | "llm" = "demo";
+  const steps: ModuleStep[] = [];
+  for (const node of recipe.nodes) {
+    const module = findModule(node.moduleId);
+    if (!module) throw new Error(`Unknown module: ${node.moduleId}`);
+    const started = Date.now();
+    const input = value;
+    const result = await module.run(input, node.config || {}, signal);
+    value = result.output;
+    if (result.mode) mode = result.mode;
+    steps.push({
+      nodeId: node.id,
+      moduleId: node.moduleId,
+      input,
+      output: result.output,
+      durationMs: Date.now() - started,
+    });
+  }
+  return { output: value, steps, mode };
+}
