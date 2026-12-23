@@ -69,6 +69,9 @@ export type RunRecord = {
   createdAt: string;
   status?: RunStatus;
   error?: string;
+  // ⏱️ タイムアウトによる失敗だけ errorCode で区別する
+  // （手動キャンセルは履歴自体に残さない）。
+  errorCode?: "TIMEOUT";
   // 🪝 起動経路。Webhook トリガー・定期実行経由の実行だけ source と
   // 対応する ID を残し、通常実行（旧レコード含む）は付けない。
   source?: "webhook" | "schedule";
@@ -472,6 +475,7 @@ export const runs = {
     outcome: {
       status?: RunStatus;
       error?: string;
+      errorCode?: "TIMEOUT";
       source?: "webhook" | "schedule";
       triggerId?: string;
       scheduleId?: string;
@@ -488,6 +492,7 @@ export const runs = {
         createdAt: new Date().toISOString(),
         status: outcome.status || "success",
         ...(outcome.error ? { error: outcome.error } : {}),
+        ...(outcome.errorCode ? { errorCode: outcome.errorCode } : {}),
         ...(outcome.source ? { source: outcome.source } : {}),
         ...(outcome.triggerId ? { triggerId: outcome.triggerId } : {}),
         ...(outcome.scheduleId ? { scheduleId: outcome.scheduleId } : {}),
@@ -580,6 +585,7 @@ export function runsToCsv(records: RunRecord[]) {
     "message",
     "output",
     "error",
+    "errorCode",
     "durationMs",
     "steps",
     "source",
@@ -597,6 +603,7 @@ export function runsToCsv(records: RunRecord[]) {
       record.message,
       record.result?.output?.markdown ?? record.result?.output ?? "",
       record.error || "",
+      record.errorCode || "",
       durationMsOf(record),
       record.result?.steps?.length || 0,
       record.source || "",

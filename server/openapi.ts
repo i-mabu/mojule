@@ -6,9 +6,9 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.23.0",
+    version: "1.24.0",
     description:
-      "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
+      "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
   servers: [{ url: "/", description: "Current mojuleagent server" }],
   tags: [
@@ -28,7 +28,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, enabled schedule count, run history retention policy runRetentionMax/runRetentionDays where 0 disables that limit, session lifetime sessionTtlDays, and login lockout policy loginMaxFailures/loginLockoutMinutes/loginFailureWindowMinutes where loginMaxFailures 0 disables lockout)",
+              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, enabled schedule count, run timeout default runTimeoutMs where 0 means unlimited and per-recipe timeoutMs overrides it, run history retention policy runRetentionMax/runRetentionDays where 0 disables that limit, session lifetime sessionTtlDays, and login lockout policy loginMaxFailures/loginLockoutMinutes/loginFailureWindowMinutes where loginMaxFailures 0 disables lockout)",
           },
         },
       },
@@ -875,7 +875,10 @@ export const openapiDocument = {
             },
           },
         },
-        responses: { "200": { description: "Execution result" } },
+        responses: {
+          "200": { description: "Execution result with runId and applied timeoutMs (0 = unlimited)" },
+          "504": { description: "Run timed out (RUN_TIMEOUT with timeoutMs); recorded as a failed run" },
+        },
       },
     },
     "/api/recipes/{id}/triggers": {
@@ -1022,8 +1025,9 @@ export const openapiDocument = {
           },
         },
         responses: {
-          "200": { description: "Execution result with runId" },
+          "200": { description: "Execution result with runId and applied timeoutMs (0 = unlimited)" },
           "400": { description: "Empty or oversized payload" },
+          "504": { description: "Run timed out (RUN_TIMEOUT with timeoutMs); recorded as a failed run" },
           "401": { $ref: "#/components/responses/Unauthorized" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
@@ -1040,7 +1044,10 @@ export const openapiDocument = {
             },
           },
         },
-        responses: { "200": { description: "Execution result with runId" } },
+        responses: {
+          "200": { description: "Execution result with runId and applied timeoutMs (0 = unlimited)" },
+          "504": { description: "Run timed out (RUN_TIMEOUT with timeoutMs); recorded as a failed run" },
+        },
       },
     },
     "/api/ask": {
@@ -1054,7 +1061,10 @@ export const openapiDocument = {
             },
           },
         },
-        responses: { "200": { description: "Legacy answer response" } },
+        responses: {
+          "200": { description: "Legacy answer response with applied timeoutMs (0 = unlimited)" },
+          "504": { description: "Run timed out (RUN_TIMEOUT with timeoutMs); recorded as a failed run" },
+        },
       },
     },
     "/api/runs": {
@@ -1588,6 +1598,13 @@ export const openapiDocument = {
             items: { type: "string", maxLength: 40 },
             description: "Organization tags; trimmed and de-duplicated on save",
           },
+          timeoutMs: {
+            type: "integer",
+            minimum: 0,
+            maximum: 3600000,
+            description:
+              "Overall run timeout in ms; 0 disables, omitted uses the server default (MOJULE_RUN_TIMEOUT_MS)",
+          },
           nodes: {
             type: "array",
             items: { $ref: "#/components/schemas/RecipeNode" },
@@ -1795,6 +1812,13 @@ export const openapiDocument = {
             type: "array",
             maxItems: 10,
             items: { type: "string", maxLength: 40 },
+          },
+          timeoutMs: {
+            type: "integer",
+            minimum: 0,
+            maximum: 3600000,
+            description:
+              "Overall run timeout in ms; 0 disables, omitted uses the server default (MOJULE_RUN_TIMEOUT_MS)",
           },
           nodes: {
             type: "array",

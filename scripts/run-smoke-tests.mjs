@@ -47,6 +47,7 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     MOJULE_LOGIN_MAX_FAILURES: "",
     MOJULE_LOGIN_LOCKOUT_MINUTES: "",
     MOJULE_LOGIN_FAILURE_WINDOW_MINUTES: "",
+    MOJULE_RUN_TIMEOUT_MS: "",
   },
 });
 
@@ -103,6 +104,7 @@ try {
       "test/login-lockout.mjs",
       "test/totp.mjs",
       "test/usage.mjs",
+      "test/run-timeout.mjs",
     ],
     {
       cwd: root,

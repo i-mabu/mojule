@@ -47,6 +47,10 @@ function exportRecipeRecord(record: BackupRecipeRecord) {
     name: record.name,
     description: record.description,
     tags: record.tags || [],
+    // ⏱️ タイムアウト指定も書き出す（版履歴内の各版は history 側）。
+    ...(record.timeoutMs !== undefined
+      ? { timeoutMs: record.timeoutMs }
+      : {}),
     nodes: record.nodes,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
@@ -167,6 +171,9 @@ export async function restoreWorkspaceBackup(
                       name: record.name,
                       description: record.description,
                       tags: record.tags || [],
+                      ...(record.timeoutMs !== undefined
+                        ? { timeoutMs: record.timeoutMs }
+                        : {}),
                       nodes: record.nodes,
                     },
                   },
@@ -297,6 +304,9 @@ export async function importRecipeExport(body: unknown) {
                 name: record.name,
                 description: record.description,
                 tags: record.tags || [],
+                ...(record.timeoutMs !== undefined
+                  ? { timeoutMs: record.timeoutMs }
+                  : {}),
                 nodes: record.nodes,
               },
             },

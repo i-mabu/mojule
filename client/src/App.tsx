@@ -34,6 +34,8 @@ type SavedRecipe = {
   description: string;
   // 🏷️ 整理・検索用のタグ。
   tags?: string[];
+  // ⏱️ 実行タイムアウト（ミリ秒）。省略時はサーバー既定、0 は無制限。
+  timeoutMs?: number;
   nodes: RecipeNode[];
   updatedAt?: string;
   // 🕘 保存済みレシピの現在の版。
@@ -68,6 +70,8 @@ type RunSummary = {
   createdAt: string;
   status?: "success" | "failed";
   error?: string;
+  // ⏱️ タイムアウト失敗の識別。
+  errorCode?: "TIMEOUT";
   source?: "webhook" | "schedule";
   // 🕘 保存済みレシピの実行では実行時点の版が残る。
   recipeVersion?: number;
@@ -254,6 +258,8 @@ export default function App() {
   const [recipeName, setRecipeName] = useState("My first recipe");
   // 🏷️ 保存時に付けるタグ（カンマ区切り）と、一覧の絞り込み条件。
   const [recipeTags, setRecipeTags] = useState("");
+  // ⏱️ 実行タイムアウト（秒で入力）。空欄はサーバー既定、0 は無制限。
+  const [recipeTimeoutSeconds, setRecipeTimeoutSeconds] = useState("");
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   // 📌 版履歴・トリガー等の選択肢は絞り込みの影響を受けない全件を持つ。
   const [allRecipes, setAllRecipes] = useState<SavedRecipe[]>([]);
@@ -473,6 +479,15 @@ export default function App() {
         .split(",")
         .map((tag) => tag.trim())
         .filter(Boolean),
+      // ⏱️ 空欄なら省略してサーバー既定に任せ、入力があれば
+      // 秒からミリ秒へ換算する（0 は無制限の明示指定）。
+      ...(recipeTimeoutSeconds.trim() === ""
+        ? {}
+        : {
+            timeoutMs: Math.round(
+              Number(recipeTimeoutSeconds) * 1000,
+            ),
+          }),
       nodes: nodes.map((node) =>
         node.moduleId === "text.context"
           ? { ...node, config: { context } }
@@ -641,6 +656,12 @@ export default function App() {
         throw new Error(data.error?.message || "レシピを読み込めませんでした");
       setRecipeName(data.recipe.name);
       setRecipeTags((data.recipe.tags || []).join(", "));
+      // ⏱️ タイムアウトも復元する（未指定は空欄＝サーバー既定）。
+      setRecipeTimeoutSeconds(
+        data.recipe.timeoutMs === undefined
+          ? ""
+          : String(data.recipe.timeoutMs / 1000),
+      );
       setNodes(data.recipe.nodes);
       // 💾 text.context の内容も復元する。復元しないと、読み込んだレシピを
       // 保存・実行し直したときに初期値のコンテキストで上書きしてしまう。
@@ -1449,6 +1470,18 @@ export default function App() {
               value={recipeTags}
               onChange={(event) => setRecipeTags(event.target.value)}
             />
+            <input
+              aria-label="実行タイムアウト（秒）"
+              placeholder="タイムアウト秒（空欄=既定、0=無制限）"
+              type="number"
+              min="0"
+              max="3600"
+              step="0.1"
+              value={recipeTimeoutSeconds}
+              onChange={(event) =>
+                setRecipeTimeoutSeconds(event.target.value)
+              }
+            />
             <button type="button" className="secondary" onClick={saveRecipe}>
               保存
             </button>
@@ -1704,7 +1737,11 @@ export default function App() {
               >
                 <b>
                   {run.recipeId}
-                  {run.status === "failed" ? "（失敗）" : ""}
+                  {run.errorCode === "TIMEOUT"
+                    ? "（タイムアウト）"
+                    : run.status === "failed"
+                      ? "（失敗）"
+                      : ""}
                   {run.source === "webhook" ? "（Webhook）" : ""}
                   {run.source === "schedule" ? "（定期実行）" : ""}
                   {run.recipeVersion ? `（v${run.recipeVersion}）` : ""}
@@ -1855,6 +1892,11 @@ export default function App() {
                     {recipe.version ? ` · v${recipe.version}` : ""}
                     {recipe.tags?.length
                       ? ` · ${recipe.tags.map((tag) => `#${tag}`).join(" ")}`
+                      : ""}
+                    {recipe.timeoutMs !== undefined
+                      ? recipe.timeoutMs === 0
+                        ? " · タイムアウト無制限"
+                        : ` · タイムアウト ${recipe.timeoutMs / 1000}秒`
                       : ""}
                   </small>
                 </button>

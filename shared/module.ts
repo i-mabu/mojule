@@ -75,6 +75,10 @@ export type Recipe = {
   description: string;
   // 🏷️ 整理・検索用のタグ。省略時は空として扱う（旧形式との互換）。
   tags?: string[];
+  // ⏱️ 実行全体のタイムアウト（ミリ秒）。省略時はサーバー既定
+  // （MOJULE_RUN_TIMEOUT_MS、既定 0 = 無制限）に従い、0 は
+  // レシピ側で明示的に無制限にする指定。
+  timeoutMs?: number;
   nodes: RecipeNode[];
 };
 

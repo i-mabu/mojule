@@ -78,6 +78,12 @@ import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 import { notifyEnabled, notifyEvents, notifyRun } from "./notify";
+import {
+  effectiveRunTimeoutMs,
+  executeWithRunTimeout,
+  RunTimeoutError,
+  runTimeoutDefaultMs,
+} from "./run-timeout";
 import { audit, type AuditAction } from "./audit";
 import {
   BACKUP_MAX_BYTES,
@@ -90,7 +96,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.23.0";
+const version = process.env.npm_package_version || "1.24.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -481,13 +487,19 @@ async function executeAndRecord(
     stage: "running",
     message: "モジュールを実行しています",
   });
+  // ⏱️ 適用タイムアウトはレシピ指定 ＞ サーバー既定 ＞ 無制限。
+  // 同期・ジョブ・Webhook・定期実行の全経路で同じ判定を使う。
+  const timeoutMs = effectiveRunTimeoutMs(recipe.timeoutMs);
   let result;
   try {
-    result = await executeRecipe(recipe, { text: message }, signal);
+    result = await executeWithRunTimeout(timeoutMs, signal, (combined) =>
+      executeRecipe(recipe, { text: message }, combined),
+    );
   } catch (error) {
-    // 📜 中断された実行は履歴に残さない（通常の実行と混ざると履歴が汚染される）。
-    // それ以外の失敗は成否で絞り込めるよう、失敗として履歴に残す。
-    if (!signal?.aborted) {
+    // 📜 手動キャンセルされた実行は履歴に残さない（通常の実行と
+    // 混ざると履歴が汚染される）。タイムアウトは失敗として残し、
+    // errorCode で区別して通知も送る。それ以外の失敗も同じく残す。
+    if (error instanceof RunTimeoutError || !signal?.aborted) {
       const failedRecord = await runs.create(
         recipe.id,
         message,
@@ -496,6 +508,9 @@ async function executeAndRecord(
           status: "failed",
           error:
             error instanceof Error ? error.message : "実行に失敗しました",
+          ...(error instanceof RunTimeoutError
+            ? { errorCode: "TIMEOUT" as const }
+            : {}),
           recipeVersion: recipe.version,
           ...origin,
           actor,
@@ -521,6 +536,8 @@ async function executeAndRecord(
   void notifyRun(record);
   return {
     ...result,
+    // ⏱️ 実際に適用したタイムアウト（0 は無制限）。
+    timeoutMs,
     runId: record.id,
     createdAt: record.createdAt,
     ...(record.recipeVersion ? { recipeVersion: record.recipeVersion } : {}),
@@ -543,6 +560,9 @@ app.get("/api/health", async (_req, res) =>
     notify: notifyEnabled ? "enabled" : "disabled",
     notifyEvents,
     schedulesEnabled: await schedules.enabledCount().catch(() => 0),
+    // ⏱️ 実行タイムアウトのサーバー既定（0 は無制限。
+    // レシピ個別指定が優先される）。
+    runTimeoutMs: runTimeoutDefaultMs,
     // 🧹 実行履歴の保持ポリシー（0 はその上限の無効化）。
     runRetentionMax: runRetention.maxRuns,
     runRetentionDays: runRetention.retentionDays,
@@ -2363,6 +2383,7 @@ app.post("/api/ask", authRequired, rateLimit, async (req, res, next) => {
       answer: result.output.markdown,
       mode: result.mode,
       steps: result.steps,
+      timeoutMs: result.timeoutMs,
       runId: result.runId,
       createdAt: result.createdAt,
     });
@@ -2417,6 +2438,12 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
       },
       requestId: res.locals.requestId,
     });
+  // ⏱️ タイムアウトは 504 で返し、通常の上流失敗と区別する。
+  if (error instanceof RunTimeoutError)
+    return res.status(504).json({
+      error: { code: "RUN_TIMEOUT", message, timeoutMs: error.timeoutMs },
+      requestId: res.locals.requestId,
+    });
   // ⚠️ レシピ検証の失敗は "Invalid recipe: ..." / "Unknown module" で始まる。
   // それ以外は上流（LLM 等）の失敗として 502 に分類する。
   const status =
@@ -2444,7 +2471,14 @@ void jobs.init().catch((error) => {
   console.error("job history load failed:", error);
 });
 
-server.requestTimeout = 35_000;
+// ⏱️ 同期実行の応答がサーバー既定のタイムアウトより先に切れないよう、
+// 既定が長い場合はその分だけ広げる（レシピ個別にさらに長い指定を
+// した同期実行は、この上限で応答が切れる場合がある。実行自体の
+// タイムアウトと履歴記録はそのまま適用される）。
+server.requestTimeout = Math.max(
+  35_000,
+  runTimeoutDefaultMs > 0 ? runTimeoutDefaultMs + 5_000 : 0,
+);
 server.headersTimeout = 40_000;
 server.listen(port, "0.0.0.0", () =>
   console.log(`mojuleagent listening on http://localhost:${port}`),

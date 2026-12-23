@@ -60,6 +60,10 @@ function snapshotOf(record: LegacyRecord): Recipe {
     description: record.description,
     // 🏷️ タグを持たない旧レコードは空タグとして扱う。
     tags: record.tags || [],
+    // ⏱️ タイムアウト指定は版履歴のスナップショットにも残す。
+    ...(record.timeoutMs !== undefined
+      ? { timeoutMs: record.timeoutMs }
+      : {}),
     nodes: record.nodes,
   };
 }
@@ -284,6 +288,10 @@ export const recipes = {
         ),
         description: source.description,
         tags: [...(source.tags || [])],
+        // ⏱️ タイムアウトは内容の一部として複製先へ引き継ぐ。
+        ...(source.timeoutMs !== undefined
+          ? { timeoutMs: source.timeoutMs }
+          : {}),
         // 🧬 ノード設定を共有参照にしないよう深く写す。
         nodes: structuredClone(source.nodes),
       };

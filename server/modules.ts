@@ -402,6 +402,12 @@ export async function executeRecipe(
   let mode: "demo" | "llm" = "demo";
   const steps: ModuleStep[] = [];
   for (const node of recipe.nodes) {
+    // ⏱️ ノードの合間でも中断を確認する（信号を見ないモジュールが
+    // 続いても、キャンセル・タイムアウト後に次へ進まない）。
+    if (signal?.aborted)
+      throw signal.reason instanceof Error
+        ? signal.reason
+        : new Error("Job cancelled");
     const module = findModule(node.moduleId);
     if (!module) throw new Error(`Unknown module: ${node.moduleId}`);
     const started = Date.now();

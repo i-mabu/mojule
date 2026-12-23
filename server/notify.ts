@@ -70,6 +70,8 @@ export type RunNotification = {
   scheduleId?: string;
   mode: "demo" | "llm";
   error?: string;
+  // ⏱️ タイムアウト失敗の識別（通常の失敗には付かない）。
+  errorCode?: "TIMEOUT";
   createdAt: string;
 };
 
@@ -88,6 +90,7 @@ function buildNotification(record: RunRecord): RunNotification {
     // 💡 エラー文は先頭 500 文字まで。秘密情報は含めない前提の文面だが、
     // 長大な文面で通知先を圧迫しないよう切り詰める。
     ...(record.error ? { error: record.error.slice(0, 500) } : {}),
+    ...(record.errorCode ? { errorCode: record.errorCode } : {}),
     createdAt: record.createdAt,
   };
 }

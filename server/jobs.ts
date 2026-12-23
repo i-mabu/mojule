@@ -14,6 +14,7 @@ import path from "node:path";
 import type { Recipe, RecipeResult } from "../shared/module";
 import type { RunActor } from "./runs";
 import { createJsonStore } from "./store";
+import { RunTimeoutError } from "./run-timeout";
 
 export type JobStatus =
   | "queued"
@@ -22,7 +23,7 @@ export type JobStatus =
   | "failed"
   | "cancelled";
 export type JobError = {
-  code: "CANCELLED" | "INVALID_RECIPE" | "UPSTREAM_ERROR";
+  code: "CANCELLED" | "INVALID_RECIPE" | "UPSTREAM_ERROR" | "TIMEOUT";
   message: string;
 };
 export type JobProgress = {
@@ -204,6 +205,9 @@ function snapshot(job: JobRecord) {
 }
 // ⚠️ レシピ起因の失敗と上流起因の失敗を、メッセージの接頭辞で分類する。
 function classify(error: unknown): JobError {
+  // ⏱️ タイムアウトは失敗として残し、手動キャンセルと区別する。
+  if (error instanceof RunTimeoutError)
+    return { code: "TIMEOUT", message: error.message };
   const message =
     error instanceof Error ? error.message : "ジョブ実行に失敗しました";
   return message.startsWith("Invalid recipe") ||
@@ -261,7 +265,11 @@ async function start(job: JobRecord, runner: Runner) {
       progress: {
         percent: 100,
         stage: job.cancelRequested ? "cancelled" : "failed",
-        message: job.cancelRequested ? "キャンセルされました" : "失敗しました",
+        message: job.cancelRequested
+          ? "キャンセルされました"
+          : error instanceof RunTimeoutError
+            ? "タイムアウトしました"
+            : "失敗しました",
       },
     });
   }

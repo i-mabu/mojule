@@ -33,12 +33,27 @@ const recipeTagsSchema = z
   })
   .default([]);
 
+// ⏱️ レシピ実行のタイムアウト。0 は無制限の明示指定で、
+// 設定する場合は 100 ミリ秒〜1 時間。省略時はサーバー既定に従う。
+export const RECIPE_TIMEOUT_MIN_MS = 100;
+export const RECIPE_TIMEOUT_MAX_MS = 3_600_000;
+export const recipeTimeoutSchema = z
+  .number()
+  .int()
+  .refine(
+    (value) =>
+      value === 0 ||
+      (value >= RECIPE_TIMEOUT_MIN_MS && value <= RECIPE_TIMEOUT_MAX_MS),
+    "timeoutMs must be 0 or between 100 and 3600000",
+  );
+
 export const recipeSchema = z
   .object({
     id: z.string().min(1).max(120).regex(recipeIdPattern),
     name: z.string().min(1).max(160),
     description: z.string().max(500),
     tags: recipeTagsSchema,
+    timeoutMs: recipeTimeoutSchema.optional(),
     nodes: z
       .array(
         z.object({
@@ -293,6 +308,9 @@ export const backupRecipeSchema = z
     name: z.string().min(1).max(160),
     description: z.string().max(500),
     tags: recipeTagsSchema,
+    // ⏱️ タイムアウトも版履歴・バックアップと一緒に保つ。
+    // 持たない旧バックアップはサーバー既定に従う。
+    timeoutMs: recipeTimeoutSchema.optional(),
     nodes: recipeSchema.shape.nodes,
     createdAt: isoDateTime,
     updatedAt: isoDateTime,
@@ -335,6 +353,8 @@ export const backupRunSchema = z
     createdAt: isoDateTime,
     status: z.enum(["success", "failed"]).optional(),
     error: z.string().max(10000).optional(),
+    // ⏱️ タイムアウト失敗の識別。持たない旧レコードは通常の失敗。
+    errorCode: z.enum(["TIMEOUT"]).optional(),
     source: z.enum(["webhook", "schedule"]).optional(),
     triggerId: backupId.optional(),
     scheduleId: backupId.optional(),
