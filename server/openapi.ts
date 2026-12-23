@@ -224,7 +224,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.75.0",
+    version: "1.76.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1514,6 +1514,12 @@ export const openapiDocument = {
             description: "Keyword matched against operator id, name, and role",
           },
           {
+            name: "excludeActor",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description: "Operator keyword to exclude",
+          },
+          {
             name: "actorRole",
             in: "query",
             schema: {
@@ -1575,16 +1581,74 @@ export const openapiDocument = {
               "Workspace entries only, or local-operation entries only",
           },
           {
+            name: "excludeScope",
+            in: "query",
+            schema: { type: "string", enum: ["workspace", "local"] },
+            description: "Record scope to exclude",
+          },
+          {
+            name: "createdYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+            description: "Entry year in UTC",
+          },
+          {
+            name: "excludeCreatedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+            description: "Entry year in UTC to exclude",
+          },
+          {
             name: "target",
             in: "query",
             schema: { type: "string", maxLength: 200 },
             description: "Keyword matched against the target identifier",
           },
           {
+            name: "excludeTarget",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description: "Target keyword to exclude",
+          },
+          {
             name: "detail",
             in: "query",
             schema: { type: "string", maxLength: 200 },
             description: "Keyword matched against the detail text only",
+          },
+          {
+            name: "excludeDetail",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description: "Detail keyword to exclude",
+          },
+          {
+            name: "minTargetLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description:
+              "Minimum target length in code points (missing target counts as 0)",
+          },
+          {
+            name: "maxTargetLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description:
+              "Maximum target length in code points (missing target counts as 0)",
+          },
+          {
+            name: "minDetailLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description:
+              "Minimum detail length in code points (missing detail counts as 0)",
+          },
+          {
+            name: "maxDetailLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description:
+              "Maximum detail length in code points (missing detail counts as 0)",
           },
           {
             name: "hasTarget",
@@ -1630,10 +1694,18 @@ export const openapiDocument = {
                 "actor-desc",
                 "target-asc",
                 "target-desc",
+                "detail-asc",
+                "detail-desc",
+                "target-length-asc",
+                "target-length-desc",
+                "detail-length-asc",
+                "detail-length-desc",
+                "workspace-first",
+                "local-first",
               ],
             },
             description:
-              "Sort by relevance, action, actor name (local operations last), or target (entries without a target last); takes precedence over order, ties fall back to newest first",
+              "Sort by relevance, action, actor name (local operations last), target or detail (entries without one last), target/detail length, or record scope; takes precedence over order, ties fall back to newest first",
           },
           {
             name: "action",
@@ -1723,7 +1795,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Audit log of management actions (owner only), searchable by multi-term keyword with match target, operator, action or action group and their exclusions, record scope, target, detail, target/detail presence, and period; newest first by default, or sorted by relevance, action, actor name, or target. The response also carries totalAll and per-option counts (including record scopes) counted before filtering. Conflicting filter/exclusion combinations are rejected with 400. Only the latest 1000 entries are kept, and search covers retained entries only. Secrets such as tokens and passwords are never recorded.",
+              "Audit log of management actions (owner only), searchable by multi-term keyword with match target, operator, action or action group and their exclusions, record scope and its exclusion, entry year and its exclusion, target, detail and their excluded keywords, target/detail length ranges, target/detail presence, and period; newest first by default, or sorted by relevance, action, actor name, target, detail, target/detail length, or record scope. The response also carries totalAll and per-option counts (including record scopes and entry years) counted before filtering. Conflicting filter/exclusion combinations are rejected with 400. Only the latest 1000 entries are kept, and search covers retained entries only. Secrets such as tokens and passwords are never recorded.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/AuditLog" },
@@ -4642,6 +4714,16 @@ export const openapiDocument = {
                   type: "object",
                   properties: {
                     value: { type: "string", enum: ["yes", "no"] },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              years: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    year: { type: "integer" },
                     count: { type: "integer", minimum: 0 },
                   },
                 },

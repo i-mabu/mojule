@@ -11,12 +11,22 @@ export interface AuditLogFilters {
   action: string;
   excludeAction: string;
   actor: string;
+  excludeActor: string;
   actorRole: string;
   excludeActorRole: string;
   // 🏠 ワークスペースの記録か、ローカル操作の記録か。
   scope: string;
+  excludeScope: string;
+  createdYear: string;
+  excludeCreatedYear: string;
   target: string;
+  excludeTarget: string;
   detail: string;
+  excludeDetail: string;
+  minTargetLength: string;
+  maxTargetLength: string;
+  minDetailLength: string;
+  maxDetailLength: string;
   hasTarget: string;
   hasDetail: string;
   // 🔀 新しい順・古い順・操作種別順・操作者名順をまとめて持つ。
@@ -67,11 +77,21 @@ export const emptyAuditLogFilters: AuditLogFilters = {
   action: "",
   excludeAction: "",
   actor: "",
+  excludeActor: "",
   actorRole: "",
   excludeActorRole: "",
   scope: "",
+  excludeScope: "",
+  createdYear: "",
+  excludeCreatedYear: "",
   target: "",
+  excludeTarget: "",
   detail: "",
+  excludeDetail: "",
+  minTargetLength: "",
+  maxTargetLength: "",
+  minDetailLength: "",
+  maxDetailLength: "",
   hasTarget: "",
   hasDetail: "",
   order: "newest",
@@ -108,11 +128,19 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
     filters.action,
     filters.excludeAction,
     filters.actor.trim(),
+    filters.excludeActor.trim(),
     filters.actorRole,
     filters.excludeActorRole,
     filters.scope,
+    filters.excludeScope,
+    filters.createdYear,
+    filters.excludeCreatedYear,
     filters.target.trim(),
+    filters.excludeTarget.trim(),
     filters.detail.trim(),
+    filters.excludeDetail.trim(),
+    filters.minTargetLength || filters.maxTargetLength,
+    filters.minDetailLength || filters.maxDetailLength,
     filters.hasTarget,
     filters.hasDetail,
     filters.order === "newest" ? "" : filters.order,
@@ -144,7 +172,29 @@ export function auditLogFilterError(
     (filters.scope === "local" &&
       filters.actorRole &&
       filters.actorRole !== "local") ||
-    (filters.scope === "workspace" && filters.actorRole === "local");
+    (filters.scope === "workspace" && filters.actorRole === "local") ||
+    (filters.scope && filters.scope === filters.excludeScope) ||
+    (filters.createdYear &&
+      filters.createdYear === filters.excludeCreatedYear) ||
+    (filters.actor.trim() &&
+      filters.actor.trim().toLowerCase() ===
+        filters.excludeActor.trim().toLowerCase()) ||
+    (filters.target.trim() &&
+      filters.target.trim().toLowerCase() ===
+        filters.excludeTarget.trim().toLowerCase()) ||
+    (filters.detail.trim() &&
+      filters.detail.trim().toLowerCase() ===
+        filters.excludeDetail.trim().toLowerCase()) ||
+    (filters.hasTarget === "no" && Number(filters.minTargetLength) > 0) ||
+    (filters.hasTarget === "yes" && filters.maxTargetLength === "0") ||
+    (filters.hasDetail === "no" && Number(filters.minDetailLength) > 0) ||
+    (filters.hasDetail === "yes" && filters.maxDetailLength === "0") ||
+    (filters.minTargetLength !== "" &&
+      filters.maxTargetLength !== "" &&
+      Number(filters.minTargetLength) > Number(filters.maxTargetLength)) ||
+    (filters.minDetailLength !== "" &&
+      filters.maxDetailLength !== "" &&
+      Number(filters.minDetailLength) > Number(filters.maxDetailLength));
   return conflict ? "conflict" : null;
 }
 
@@ -162,12 +212,30 @@ export function auditLogParams(
   if (filters.action) params.set("action", filters.action);
   if (filters.excludeAction) params.set("excludeAction", filters.excludeAction);
   if (filters.actor.trim()) params.set("actor", filters.actor.trim());
+  if (filters.excludeActor.trim())
+    params.set("excludeActor", filters.excludeActor.trim());
   if (filters.actorRole) params.set("actorRole", filters.actorRole);
   if (filters.excludeActorRole)
     params.set("excludeActorRole", filters.excludeActorRole);
   if (filters.scope) params.set("scope", filters.scope);
+  if (filters.excludeScope) params.set("excludeScope", filters.excludeScope);
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
   if (filters.target.trim()) params.set("target", filters.target.trim());
+  if (filters.excludeTarget.trim())
+    params.set("excludeTarget", filters.excludeTarget.trim());
   if (filters.detail.trim()) params.set("detail", filters.detail.trim());
+  if (filters.excludeDetail.trim())
+    params.set("excludeDetail", filters.excludeDetail.trim());
+  if (filters.minTargetLength !== "")
+    params.set("minTargetLength", filters.minTargetLength);
+  if (filters.maxTargetLength !== "")
+    params.set("maxTargetLength", filters.maxTargetLength);
+  if (filters.minDetailLength !== "")
+    params.set("minDetailLength", filters.minDetailLength);
+  if (filters.maxDetailLength !== "")
+    params.set("maxDetailLength", filters.maxDetailLength);
   if (filters.hasTarget) params.set("hasTarget", filters.hasTarget);
   if (filters.hasDetail) params.set("hasDetail", filters.hasDetail);
   // 🔀 操作・操作者順は sort、新旧順は従来の order へ振り分ける。

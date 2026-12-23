@@ -2025,15 +2025,27 @@ export const auditQuerySchema = z
       .optional(),
     actorId: z.string().trim().min(1).max(200).optional(),
     actor: z.string().trim().min(1).max(200).optional(),
+    excludeActor: z.string().trim().min(1).max(200).optional(),
     actorRole: auditActorRoleSchema.optional(),
     excludeActorRole: auditActorRoleSchema.optional(),
     actionGroup: auditActionGroupSchema.optional(),
     excludeActionGroup: auditActionGroupSchema.optional(),
     // 🏠 ワークスペースの記録か、ローカル操作の記録か。
     scope: z.enum(["workspace", "local"]).optional(),
+    excludeScope: z.enum(["workspace", "local"]).optional(),
+    // 🗓️ 記録年（UTC）と、その除外。
+    createdYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeCreatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
     target: z.string().trim().min(1).max(200).optional(),
+    excludeTarget: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
     detail: z.string().trim().min(1).max(200).optional(),
+    excludeDetail: z.string().trim().min(1).max(200).optional(),
+    // 🔢 対象・補足の文字数範囲（コードポイント数、無い記録は 0）。
+    minTargetLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxTargetLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minDetailLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxDetailLength: z.coerce.number().int().min(0).max(1000).optional(),
     hasTarget: z.enum(["yes", "no"]).optional(),
     hasDetail: z.enum(["yes", "no"]).optional(),
     from: isoDateTime.optional(),
@@ -2049,6 +2061,14 @@ export const auditQuerySchema = z
         "actor-desc",
         "target-asc",
         "target-desc",
+        "detail-asc",
+        "detail-desc",
+        "target-length-asc",
+        "target-length-desc",
+        "detail-length-asc",
+        "detail-length-desc",
+        "workspace-first",
+        "local-first",
       ])
       .optional(),
     action: auditActionSchema.optional(),
@@ -2074,7 +2094,29 @@ export const auditQuerySchema = z
       !(query.hasTarget === "no" && query.target) &&
       !(query.hasDetail === "no" && query.detail) &&
       !(query.scope === "local" && query.actorRole && query.actorRole !== "local") &&
-      !(query.scope === "workspace" && query.actorRole === "local"),
+      !(query.scope === "workspace" && query.actorRole === "local") &&
+      (!query.scope || query.scope !== query.excludeScope) &&
+      (!query.createdYear ||
+        query.createdYear !== query.excludeCreatedYear) &&
+      (!query.actor ||
+        !query.excludeActor ||
+        query.actor.toLowerCase() !== query.excludeActor.toLowerCase()) &&
+      (!query.target ||
+        !query.excludeTarget ||
+        query.target.toLowerCase() !== query.excludeTarget.toLowerCase()) &&
+      (!query.detail ||
+        !query.excludeDetail ||
+        query.detail.toLowerCase() !== query.excludeDetail.toLowerCase()) &&
+      !(query.hasTarget === "no" && (query.minTargetLength ?? 0) > 0) &&
+      !(query.hasTarget === "yes" && query.maxTargetLength === 0) &&
+      !(query.hasDetail === "no" && (query.minDetailLength ?? 0) > 0) &&
+      !(query.hasDetail === "yes" && query.maxDetailLength === 0) &&
+      (query.minTargetLength === undefined ||
+        query.maxTargetLength === undefined ||
+        query.minTargetLength <= query.maxTargetLength) &&
+      (query.minDetailLength === undefined ||
+        query.maxDetailLength === undefined ||
+        query.minDetailLength <= query.maxDetailLength),
     { message: "conflicting audit log filters" },
   );
 

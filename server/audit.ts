@@ -107,6 +107,7 @@ export type AuditFilter = {
   match?: "all" | "action" | "actor" | "target" | "detail" | "id";
   actorId?: string;
   actor?: string;
+  excludeActor?: string;
   actorRole?: User["role"] | "local";
   excludeActorRole?: User["role"] | "local";
   action?: AuditAction;
@@ -115,8 +116,17 @@ export type AuditFilter = {
   excludeActionGroup?: string;
   // 🏠 ワークスペースの記録か、ローカル操作（ワークスペース不明）か。
   scope?: "workspace" | "local";
+  excludeScope?: "workspace" | "local";
+  createdYear?: number;
+  excludeCreatedYear?: number;
   target?: string;
+  excludeTarget?: string;
   detail?: string;
+  excludeDetail?: string;
+  minTargetLength?: number;
+  maxTargetLength?: number;
+  minDetailLength?: number;
+  maxDetailLength?: number;
   hasTarget?: "yes" | "no";
   hasDetail?: "yes" | "no";
   from?: string;
@@ -129,7 +139,15 @@ export type AuditFilter = {
     | "actor-asc"
     | "actor-desc"
     | "target-asc"
-    | "target-desc";
+    | "target-desc"
+    | "detail-asc"
+    | "detail-desc"
+    | "target-length-asc"
+    | "target-length-desc"
+    | "detail-length-asc"
+    | "detail-length-desc"
+    | "workspace-first"
+    | "local-first";
   limit?: number;
   offset?: number;
 };
@@ -188,6 +206,11 @@ export const audit = {
           value === "yes" ? Boolean(entry.detail) : !entry.detail,
         ).length,
       })),
+      years: tally(
+        visible.map((entry) => String(new Date(entry.createdAt).getUTCFullYear())),
+      )
+        .map(({ key, count }) => ({ year: Number(key), count }))
+        .sort((a, b) => b.year - a.year),
       scopes: (["workspace", "local"] as const).map((value) => ({
         value,
         count: visible.filter((entry) =>
@@ -251,6 +274,24 @@ export const audit = {
             : entry.workspaceId !== null),
       )
       .filter(
+        (entry) =>
+          !filter.excludeScope ||
+          (filter.excludeScope === "local"
+            ? entry.workspaceId !== null
+            : entry.workspaceId === null),
+      )
+      .filter(
+        (entry) =>
+          !filter.createdYear ||
+          new Date(entry.createdAt).getUTCFullYear() === filter.createdYear,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeCreatedYear ||
+          new Date(entry.createdAt).getUTCFullYear() !==
+            filter.excludeCreatedYear,
+      )
+      .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
       )
       .filter(
@@ -287,6 +328,49 @@ export const audit = {
       .filter(
         (entry) =>
           !filter.detail || includesKeyword([entry.detail], filter.detail),
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeActor ||
+          !includesKeyword(
+            [
+              entry.actor?.id,
+              entry.actor?.name,
+              entry.actor?.role,
+              entry.actor ? undefined : "local",
+            ],
+            filter.excludeActor,
+          ),
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeTarget ||
+          !includesKeyword([entry.target], filter.excludeTarget),
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeDetail ||
+          !includesKeyword([entry.detail], filter.excludeDetail),
+      )
+      .filter(
+        (entry) =>
+          filter.minTargetLength === undefined ||
+          [...(entry.target ?? "")].length >= filter.minTargetLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxTargetLength === undefined ||
+          [...(entry.target ?? "")].length <= filter.maxTargetLength,
+      )
+      .filter(
+        (entry) =>
+          filter.minDetailLength === undefined ||
+          [...(entry.detail ?? "")].length >= filter.minDetailLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxDetailLength === undefined ||
+          [...(entry.detail ?? "")].length <= filter.maxDetailLength,
       )
       .filter(
         (entry) =>
@@ -336,6 +420,44 @@ export const audit = {
             a.actor.name.localeCompare(b.actor.name) ||
             a.actor.id.localeCompare(b.actor.id);
           return (filter.sort === "actor-asc" ? byActor : -byActor) || newest;
+        }
+        if (filter.sort === "detail-asc" || filter.sort === "detail-desc") {
+          // 📝 補足が無い記録は並びによらず後ろへ置く。
+          if (!a.detail || !b.detail)
+            return a.detail ? -1 : b.detail ? 1 : newest;
+          const byDetail = a.detail.localeCompare(b.detail);
+          return (filter.sort === "detail-asc" ? byDetail : -byDetail) || newest;
+        }
+        if (
+          filter.sort === "target-length-asc" ||
+          filter.sort === "target-length-desc"
+        ) {
+          const byLength =
+            [...(a.target ?? "")].length - [...(b.target ?? "")].length;
+          return (
+            (filter.sort === "target-length-asc" ? byLength : -byLength) ||
+            newest
+          );
+        }
+        if (
+          filter.sort === "detail-length-asc" ||
+          filter.sort === "detail-length-desc"
+        ) {
+          const byLength =
+            [...(a.detail ?? "")].length - [...(b.detail ?? "")].length;
+          return (
+            (filter.sort === "detail-length-asc" ? byLength : -byLength) ||
+            newest
+          );
+        }
+        if (filter.sort === "workspace-first" || filter.sort === "local-first") {
+          const rank = (entry: AuditEntry) =>
+            entry.workspaceId === null ? 1 : 0;
+          const byScope =
+            filter.sort === "workspace-first"
+              ? rank(a) - rank(b)
+              : rank(b) - rank(a);
+          return byScope || newest;
         }
         return (
           direction *

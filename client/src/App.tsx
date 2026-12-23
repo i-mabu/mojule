@@ -1176,6 +1176,7 @@ export default function App() {
     hasTarget: Array<{ value: string; count: number }>;
     hasDetail: Array<{ value: string; count: number }>;
     scopes: Array<{ value: string; count: number }>;
+    years: Array<{ year: number; count: number }>;
   } | null>(null);
   const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
@@ -9768,6 +9769,16 @@ export default function App() {
               <option key={actor} value={actor} />
             ))}
           </datalist>
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("監査ログの除外操作者検索")}
+            placeholder={t("除外する操作者名・ID…")}
+            value={auditFilters.excludeActor}
+            onChange={(event) =>
+              updateAuditFilters({ excludeActor: event.target.value })
+            }
+          />
           <select
             aria-label={t("監査ログの操作者ロール")}
             value={auditFilters.actorRole}
@@ -9845,6 +9856,75 @@ export default function App() {
               );
             })}
           </select>
+          <select
+            aria-label={t("監査ログの除外記録範囲")}
+            value={auditFilters.excludeScope}
+            onChange={(event) =>
+              updateAuditFilters({ excludeScope: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録範囲なし")}</option>
+            {(
+              [
+                ["workspace", t("ワークスペースの記録")],
+                ["local", t("ローカル操作の記録")],
+              ] as const
+            ).map(([scope, label]) => {
+              const count = auditCounts?.scopes.find(
+                (entry) => entry.value === scope,
+              )?.count;
+              return (
+                <option key={scope} value={scope}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの記録年")}
+            value={auditFilters.createdYear}
+            onChange={(event) =>
+              updateAuditFilters({ createdYear: event.target.value })
+            }
+          >
+            <option value="">{t("記録年すべて")}</option>
+            {auditFilters.createdYear &&
+              !(auditCounts?.years || []).some(
+                (entry) => String(entry.year) === auditFilters.createdYear,
+              ) && (
+                <option value={auditFilters.createdYear}>
+                  {auditFilters.createdYear}
+                </option>
+              )}
+            {(auditCounts?.years || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの除外記録年")}
+            value={auditFilters.excludeCreatedYear}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCreatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録年なし")}</option>
+            {auditFilters.excludeCreatedYear &&
+              !(auditCounts?.years || []).some(
+                (entry) =>
+                  String(entry.year) === auditFilters.excludeCreatedYear,
+              ) && (
+                <option value={auditFilters.excludeCreatedYear}>
+                  {auditFilters.excludeCreatedYear}
+                </option>
+              )}
+            {(auditCounts?.years || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year} ({entry.count})
+              </option>
+            ))}
+          </select>
           <input
             type="search"
             autoComplete="off"
@@ -9863,6 +9943,70 @@ export default function App() {
             value={auditFilters.detail}
             onChange={(event) =>
               updateAuditFilters({ detail: event.target.value })
+            }
+          />
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("監査ログの除外対象検索")}
+            placeholder={t("除外する対象ID・メール…")}
+            value={auditFilters.excludeTarget}
+            onChange={(event) =>
+              updateAuditFilters({ excludeTarget: event.target.value })
+            }
+          />
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("監査ログの除外補足検索")}
+            placeholder={t("除外する補足…")}
+            value={auditFilters.excludeDetail}
+            onChange={(event) =>
+              updateAuditFilters({ excludeDetail: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの対象文字数下限")}
+            placeholder={t("対象 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minTargetLength}
+            onChange={(event) =>
+              updateAuditFilters({ minTargetLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの対象文字数上限")}
+            placeholder={t("対象 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxTargetLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxTargetLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの補足文字数下限")}
+            placeholder={t("補足 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minDetailLength}
+            onChange={(event) =>
+              updateAuditFilters({ minDetailLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの補足文字数上限")}
+            placeholder={t("補足 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxDetailLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxDetailLength: event.target.value })
             }
           />
           <select
@@ -9920,6 +10064,14 @@ export default function App() {
             <option value="actor-desc">{t("操作者名の降順")}</option>
             <option value="target-asc">{t("対象の昇順")}</option>
             <option value="target-desc">{t("対象の降順")}</option>
+            <option value="detail-asc">{t("補足の昇順")}</option>
+            <option value="detail-desc">{t("補足の降順")}</option>
+            <option value="target-length-asc">{t("対象の短い順")}</option>
+            <option value="target-length-desc">{t("対象の長い順")}</option>
+            <option value="detail-length-asc">{t("補足の短い順")}</option>
+            <option value="detail-length-desc">{t("補足の長い順")}</option>
+            <option value="workspace-first">{t("ワークスペースの記録優先")}</option>
+            <option value="local-first">{t("ローカル操作の記録優先")}</option>
           </select>
           <select
             aria-label={t("監査ログの期間プリセット")}
