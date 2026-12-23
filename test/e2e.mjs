@@ -626,7 +626,7 @@ describe("e2e", () => {
     assert.equal(swResponse.headers.get("cache-control"), "no-cache");
     assert.equal(swResponse.headers.get("service-worker-allowed"), "/");
     const swSource = await swResponse.text();
-    assert.match(swSource, /mojule-shell-1\.41\.0-/);
+    assert.match(swSource, /mojule-shell-1\.42.0-/);
     assert.ok(!swSource.includes("__PRECACHE_URLS__"));
     const registration = await evaluate(`(async () => {
       const ready = await navigator.serviceWorker.ready;
