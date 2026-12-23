@@ -22,6 +22,10 @@ export type RunRecord = {
   createdAt: string;
   status?: RunStatus;
   error?: string;
+  // 🪝 起動経路。Webhook トリガー経由の実行だけ source と
+  // トリガー ID を残し、通常実行（旧レコード含む）は付けない。
+  source?: "webhook";
+  triggerId?: string;
   result: RecipeResult;
 };
 
@@ -150,7 +154,12 @@ export const runs = {
     recipeId: string,
     message: string,
     result: RecipeResult,
-    outcome: { status?: RunStatus; error?: string } = {},
+    outcome: {
+      status?: RunStatus;
+      error?: string;
+      source?: "webhook";
+      triggerId?: string;
+    } = {},
   ) =>
     store.serialized(async () => {
       const records = await store.read();
@@ -161,6 +170,8 @@ export const runs = {
         createdAt: new Date().toISOString(),
         status: outcome.status || "success",
         ...(outcome.error ? { error: outcome.error } : {}),
+        ...(outcome.source ? { source: outcome.source } : {}),
+        ...(outcome.triggerId ? { triggerId: outcome.triggerId } : {}),
         result,
       };
       await store.write([record, ...records].slice(0, MAX_RUNS));
@@ -192,6 +203,7 @@ export function runsToCsv(records: RunRecord[]) {
     "error",
     "durationMs",
     "steps",
+    "source",
   ];
   const rows = records.map((record) =>
     [
@@ -205,6 +217,7 @@ export function runsToCsv(records: RunRecord[]) {
       record.error || "",
       durationMsOf(record),
       record.result?.steps?.length || 0,
+      record.source || "",
     ]
       .map(csvCell)
       .join(","),

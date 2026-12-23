@@ -184,6 +184,32 @@ const probes = {
         body: JSON.stringify({ ...contractRecipe, name: "Contract recipe v2" }),
       })
     ).status,
+  "get /api/recipes/{id}/triggers": async () =>
+    (await api(`/api/recipes/${ctx.recipeId}/triggers`)).status,
+  "post /api/recipes/{id}/triggers": async () => {
+    const result = await api(`/api/recipes/${ctx.recipeId}/triggers`, {
+      method: "POST",
+      body: JSON.stringify({ name: "契約テスト" }),
+    });
+    ctx.triggerId = result.body.trigger?.id;
+    ctx.triggerToken = result.body.token;
+    return result.status;
+  },
+  "post /api/webhooks/{id}/run": async () =>
+    (
+      await api(`/api/webhooks/${ctx.triggerId}/run`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${ctx.triggerToken}` },
+        body: JSON.stringify({ message: "契約テスト Webhook" }),
+      })
+    ).status,
+  "delete /api/recipes/{id}/triggers/{triggerId}": async () =>
+    (
+      await api(
+        `/api/recipes/${ctx.recipeId}/triggers/${ctx.triggerId}`,
+        { method: "DELETE" },
+      )
+    ).status,
   "post /api/recipes/{id}/run": async () =>
     (
       await api(`/api/recipes/${ctx.recipeId}/run`, {
@@ -264,6 +290,10 @@ const expectedStatuses = {
   "post /api/recipes": 201,
   "get /api/recipes/{id}": 200,
   "put /api/recipes/{id}": 200,
+  "get /api/recipes/{id}/triggers": 200,
+  "post /api/recipes/{id}/triggers": 201,
+  "post /api/webhooks/{id}/run": 200,
+  "delete /api/recipes/{id}/triggers/{triggerId}": 200,
   "post /api/recipes/{id}/run": 200,
   "delete /api/recipes/{id}": 204,
   "get /api/runs": 200,
@@ -419,6 +449,7 @@ describe("AUTH_REQUIRED モード", () => {
           RECIPES_FILE: path.join(dataDir, "recipes.json"),
           RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
           AUTH_FILE: path.join(dataDir, "auth.json"),
+          WEBHOOK_TRIGGERS_FILE: path.join(dataDir, "triggers.json"),
         },
       },
     );
@@ -665,6 +696,64 @@ describe("AUTH_REQUIRED モード", () => {
     );
     assert.equal(workspace.status, 200);
     assert.equal(workspace.body.workspace.name, "Workspace Owner workspace");
+  });
+
+  it("Webhook トリガーは owner のみ発行でき、実行はトークンで認可される", async () => {
+    // 🚫 未認証では管理系に触れない（/api/recipes 配下のゲート）。
+    const unauthenticated = await api(
+      "/api/recipes/rbac-recipe/triggers",
+      { method: "POST", body: JSON.stringify({ name: "未認証" }) },
+      authBase,
+    );
+    assert.equal(unauthenticated.status, 401);
+    // 🚫 viewer は発行できない（資格情報の発行は owner のみ）。
+    const viewerResponse = await fetch(`${authBase}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "viewer@example.com",
+        password: "password123",
+      }),
+    });
+    const viewerCookie = sessionCookie(viewerResponse.headers);
+    const viewerIssue = await api(
+      "/api/recipes/rbac-recipe/triggers",
+      {
+        method: "POST",
+        headers: { cookie: viewerCookie },
+        body: JSON.stringify({ name: "viewer 発行" }),
+      },
+      authBase,
+    );
+    assert.equal(viewerIssue.status, 403);
+    // ✅ owner は発行でき、ログインなしでもトークンだけで実行できる。
+    const issued = await api(
+      "/api/recipes/rbac-recipe/triggers",
+      {
+        method: "POST",
+        headers: { cookie: ownerCookie },
+        body: JSON.stringify({ name: "外部連携" }),
+      },
+      authBase,
+    );
+    assert.equal(issued.status, 201);
+    const run = await api(
+      issued.body.path,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${issued.body.token}` },
+        body: JSON.stringify({ message: "トークン実行" }),
+      },
+      authBase,
+    );
+    assert.equal(run.status, 200);
+    const noToken = await api(
+      issued.body.path,
+      { method: "POST", body: JSON.stringify({ message: "無認証" }) },
+      authBase,
+    );
+    assert.equal(noToken.status, 401);
+    assert.equal(noToken.body.error.code, "TRIGGER_UNAUTHORIZED");
   });
 
   it("API キーはハッシュのみ保存され、Bearer で使えて失効できる", async () => {

@@ -405,7 +405,8 @@ button:disabled {
   text-align: left;
 }
 .history-grid button small,
-.saved-grid button small {
+.saved-grid button small,
+.trigger-card small {
   color: #718077;
 }
 .history-grid button span {
@@ -566,4 +567,18 @@ footer {
   .step-list span {
     display: grid;
   }
+}
+
+/* 🪝 Webhook トリガーのカード */
+.trigger-card {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid #dfe7dc;
+  border-radius: 16px;
+  background: #f8faf7;
+  color: #18211b;
+}
+.trigger-card button {
+  justify-self: start;
 }

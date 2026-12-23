@@ -33,6 +33,7 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     RECIPES_FILE: path.join(dataDir, "recipes.json"),
     RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
     AUTH_FILE: path.join(dataDir, "auth.json"),
+    WEBHOOK_TRIGGERS_FILE: path.join(dataDir, "triggers.json"),
   },
 });
 
@@ -71,6 +72,7 @@ try {
       "test/llm.mjs",
       "test/fetch.mjs",
       "test/marketplace.mjs",
+      "test/webhook.mjs",
     ],
     {
       cwd: root,

@@ -55,6 +55,7 @@ type RunSummary = {
   createdAt: string;
   status?: "success" | "failed";
   error?: string;
+  source?: "webhook";
   result: RunResult;
 };
 type RecipeStats = {
@@ -65,6 +66,15 @@ type RecipeStats = {
   successRate: number;
   lastRunAt: string;
   averageDurationMs: number;
+};
+type WebhookTrigger = {
+  id: string;
+  recipeId: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
 };
 type JobView = {
   id: string;
@@ -137,6 +147,14 @@ export default function App() {
   const [runTo, setRunTo] = useState("");
   const [runStats, setRunStats] = useState<RecipeStats[]>([]);
   const [job, setJob] = useState<JobView | null>(null);
+  // 🪝 Webhook トリガー管理（対象レシピ・一覧・発行直後のトークン）。
+  const [triggerRecipeId, setTriggerRecipeId] = useState("");
+  const [triggerName, setTriggerName] = useState("");
+  const [triggers, setTriggers] = useState<WebhookTrigger[]>([]);
+  const [issuedTrigger, setIssuedTrigger] = useState<{
+    token: string;
+    path: string;
+  } | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -368,6 +386,70 @@ export default function App() {
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "履歴読込に失敗しました",
+      );
+    }
+  }
+  // 🪝 トリガー管理はサーバー側で owner のみに制限される。
+  // ここでは一覧取得・発行・失効を呼ぶだけで、認可は UI に寄せない。
+  async function refreshTriggers(recipeId: string) {
+    if (!recipeId) {
+      setTriggers([]);
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(recipeId)}/triggers`,
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "トリガーを読み込めませんでした");
+      setTriggers(data.triggers || []);
+    } catch (cause) {
+      setTriggers([]);
+      setError(
+        cause instanceof Error ? cause.message : "トリガー読込に失敗しました",
+      );
+    }
+  }
+  async function issueTrigger() {
+    if (!triggerRecipeId || !triggerName.trim()) return;
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(triggerRecipeId)}/triggers`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: triggerName.trim() }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "トリガーを発行できませんでした");
+      // 🔐 生トークンは発行直後のこの表示だけ。再表示はできない。
+      setIssuedTrigger({ token: data.token, path: data.path });
+      setTriggerName("");
+      await refreshTriggers(triggerRecipeId);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "トリガー発行に失敗しました",
+      );
+    }
+  }
+  async function revokeTrigger(triggerId: string) {
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(triggerRecipeId)}/triggers/${encodeURIComponent(triggerId)}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "トリガーを失効できませんでした");
+      await refreshTriggers(triggerRecipeId);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "トリガー失効に失敗しました",
       );
     }
   }
@@ -777,6 +859,7 @@ export default function App() {
                 <b>
                   {run.recipeId}
                   {run.status === "failed" ? "（失敗）" : ""}
+                  {run.source === "webhook" ? "（Webhook）" : ""}
                 </b>
                 <small>
                   {new Date(run.createdAt).toLocaleString("ja-JP")} ·{" "}
@@ -808,6 +891,85 @@ export default function App() {
                   {recipe.nodes.length} steps · {recipe.id}
                 </small>
               </button>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>WEBHOOK TRIGGERS</span>
+          <b>{triggers.length} triggers</b>
+        </div>
+        <div className="history-tools">
+          <select
+            aria-label="トリガー対象レシピ"
+            value={triggerRecipeId}
+            onChange={(event) => {
+              setTriggerRecipeId(event.target.value);
+              setIssuedTrigger(null);
+              void refreshTriggers(event.target.value);
+            }}
+          >
+            <option value="">保存済みレシピを選択…</option>
+            {savedRecipes.map((recipe) => (
+              <option key={recipe.id} value={recipe.id}>
+                {recipe.name}（{recipe.id}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="トリガー名"
+            placeholder="トリガー名（例: 外部サービス連携）"
+            value={triggerName}
+            onChange={(event) => setTriggerName(event.target.value)}
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={issueTrigger}
+            disabled={!triggerRecipeId || !triggerName.trim()}
+          >
+            トークンを発行
+          </button>
+        </div>
+        {issuedTrigger && (
+          <p className="marketplace-status">
+            発行しました。トークンはこの画面でしか表示されません:{" "}
+            <code>{issuedTrigger.token}</code>
+            <br />
+            実行先: <code>POST {issuedTrigger.path}</code>（Authorization:
+            Bearer &lt;トークン&gt;、ボディは {"{ message }"} か任意の JSON）
+          </p>
+        )}
+        {triggerRecipeId && triggers.length === 0 ? (
+          <p className="empty-state">
+            このレシピのトリガーはまだありません。
+          </p>
+        ) : (
+          <div className="saved-grid">
+            {triggers.map((trigger) => (
+              <article key={trigger.id} className="trigger-card">
+                <b>
+                  {trigger.name}
+                  {trigger.revokedAt ? "（失効済み）" : ""}
+                </b>
+                <small>
+                  {trigger.prefix}… ·{" "}
+                  {new Date(trigger.createdAt).toLocaleString("ja-JP")}
+                  {trigger.lastUsedAt
+                    ? ` · 最終利用 ${new Date(trigger.lastUsedAt).toLocaleString("ja-JP")}`
+                    : ""}
+                </small>
+                {!trigger.revokedAt && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => revokeTrigger(trigger.id)}
+                  >
+                    失効
+                  </button>
+                )}
+              </article>
             ))}
           </div>
         )}

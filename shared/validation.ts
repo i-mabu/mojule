@@ -107,3 +107,9 @@ export const roleUpdateSchema = z.object({
   role: z.enum(["editor", "viewer"]),
 });
 export const apiKeySchema = z.object({ name: z.string().min(1).max(80) });
+
+// 🪝 Webhook トリガーの発行。名前は一覧での識別用で、
+// トークン自体はサーバー側で生成する。
+export const triggerCreateSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+});

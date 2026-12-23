@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v1.6.0（2026-12-23）
+
+- レシピの Webhook トリガーを追加した（#18）。保存済みレシピごとにトリガートークン（`wh_` 接頭辞、SHA-256 ハッシュ保存、発行時のみ表示）を発行・一覧・失効でき（管理は owner のみ）、外部サービスは `POST /api/webhooks/:id/run` に Bearer か `x-mojule-trigger-token` ヘッダーでトークンを付けてレシピを起動できる。ボディは `{ message }` か任意の JSON ペイロードを受け付け、message が無い場合はペイロード全体を文字列化して入力に渡す（上限は通常実行と同じ 12000 文字、全体 1MB）。トークンなし・誤り・失効済み・未知 ID は同じ 401 で拒否し、存在の有無を漏らさない。実行履歴には `source: "webhook"` とトリガー ID が残り、CSV エクスポートにも source 列を追加した。レシピ削除時はそのトリガーも一緒に削除する。画面にトリガー管理（発行・一覧・失効、トークンは発行直後のみ表示）を追加した。
+
 ## v1.5.1（2026-12-23）
 
 - CI アクションを Node 24 対応版へ更新し、Node 20 非推奨警告を解消した（#16）。actions/checkout v7、actions/setup-node v7、pnpm/action-setup v6、browser-actions/setup-chrome v2。

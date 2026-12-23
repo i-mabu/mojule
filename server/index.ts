@@ -37,8 +37,10 @@ import {
   runExportQuerySchema,
   runQuerySchema,
   runRequestSchema,
+  triggerCreateSchema,
 } from "../shared/validation";
 import { recipes } from "./recipes";
+import { triggers } from "./triggers";
 import { runs, runsToCsv } from "./runs";
 import { jobs, type JobProgress, type JobRecord } from "./jobs";
 import { auth, type User } from "./auth";
@@ -50,7 +52,7 @@ import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.5.1";
+const version = process.env.npm_package_version || "1.6.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -210,6 +212,8 @@ async function executeAndRecord(
   message: string,
   progress?: (value: JobProgress) => void,
   signal?: AbortSignal,
+  // 🪝 Webhook トリガー経由の実行は履歴に起動経路を残す。
+  origin?: { source: "webhook"; triggerId: string },
 ) {
   progress?.({
     percent: 50,
@@ -231,6 +235,7 @@ async function executeAndRecord(
           status: "failed",
           error:
             error instanceof Error ? error.message : "実行に失敗しました",
+          ...origin,
         },
       );
     throw error;
@@ -241,7 +246,7 @@ async function executeAndRecord(
     stage: "recording",
     message: "実行結果を保存しています",
   });
-  const record = await runs.create(recipe.id, message, result);
+  const record = await runs.create(recipe.id, message, result, origin);
   return { ...result, runId: record.id, createdAt: record.createdAt };
 }
 
@@ -938,6 +943,8 @@ app.delete("/api/recipes/:id", requireRole("owner"), async (req, res, next) => {
         },
         requestId: res.locals.requestId,
       });
+    // 🧹 レシピの Webhook トリガーも一緒に消す（旧トークンの復活防止）。
+    await triggers.deleteForRecipe(id.data);
     res.status(204).end();
   } catch (error) {
     next(error);
@@ -965,6 +972,156 @@ app.post("/api/recipes/:id/run", rateLimit, async (req, res, next) => {
         requestId: res.locals.requestId,
       });
     res.json(await executeAndRecord(recipe, parsed.data.message));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 🪝 Webhook トリガーの管理と実行
+// 管理（発行・一覧・失効）は API キーと同じく owner のみ。
+// AUTH_REQUIRED=false のローカル利用では従来どおり素通りする。
+// 実行はログインの代わりにトリガートークンで認可するため、
+// /api/recipes 配下の authRequired には含めず専用パスに置く。
+app.get(
+  "/api/recipes/:id/triggers",
+  requireRole("owner"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    if (!id.success)
+      return res.status(400).json({
+        error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+        requestId: res.locals.requestId,
+      });
+    try {
+      if (!(await recipes.get(id.data)))
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_NOT_FOUND",
+            message: "レシピが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      res.json({ triggers: await triggers.listForRecipe(id.data) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+app.post(
+  "/api/recipes/:id/triggers",
+  requireRole("owner"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    const parsed = triggerCreateSchema.safeParse(req.body);
+    if (!id.success || !parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_TRIGGER",
+          message: "レシピIDまたはトリガー名を確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    try {
+      if (!(await recipes.get(id.data)))
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_NOT_FOUND",
+            message: "レシピが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      const result = await triggers.create(id.data, parsed.data.name);
+      // 🔐 生トークンはこの応答で一度だけ返す（保存はハッシュのみ）。
+      res.status(201).json({
+        ...result,
+        path: `/api/webhooks/${result.trigger.id}/run`,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+app.delete(
+  "/api/recipes/:id/triggers/:triggerId",
+  requireRole("owner"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    if (!id.success)
+      return res.status(400).json({
+        error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+        requestId: res.locals.requestId,
+      });
+    try {
+      const trigger = await triggers.revoke(
+        id.data,
+        String(req.params.triggerId),
+      );
+      if (!trigger)
+        return res.status(404).json({
+          error: {
+            code: "TRIGGER_NOT_FOUND",
+            message: "トリガーが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      res.json({ trigger });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+app.post("/api/webhooks/:id/run", rateLimit, async (req, res, next) => {
+  // 🔐 トークンは Bearer か専用ヘッダーで受け取る。URL クエリには
+  // 載せない（アクセスログや履歴に残るため）。
+  const bearer = req.headers.authorization?.startsWith("Bearer ")
+    ? req.headers.authorization.slice("Bearer ".length).trim()
+    : undefined;
+  const headerToken = req.headers["x-mojule-trigger-token"];
+  const token =
+    bearer || (typeof headerToken === "string" ? headerToken.trim() : undefined);
+  try {
+    const trigger = await triggers.verify(String(req.params.id), token);
+    if (!trigger)
+      return res.status(401).json({
+        error: {
+          code: "TRIGGER_UNAUTHORIZED",
+          message: "トリガートークンが正しくありません。",
+        },
+        requestId: res.locals.requestId,
+      });
+    // 📨 ボディは { message } 形式か、任意の JSON ペイロードを受ける。
+    // message が無い場合はペイロード全体を文字列化して入力に渡す。
+    // 入力上限は通常実行と同じ 12000 文字（全体の 1MB 上限も効く）。
+    const body = req.body as Record<string, unknown> | unknown[] | undefined;
+    const message =
+      body && !Array.isArray(body) && typeof body.message === "string"
+        ? body.message.trim()
+        : body && Object.keys(body).length > 0
+          ? JSON.stringify(body)
+          : "";
+    if (!message || message.length > 12000)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_REQUEST",
+          message: "入力内容を確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    const recipe = await recipes.get(trigger.recipeId);
+    if (!recipe)
+      return res.status(404).json({
+        error: {
+          code: "RECIPE_NOT_FOUND",
+          message: "レシピが見つかりません。",
+        },
+        requestId: res.locals.requestId,
+      });
+    res.json(
+      await executeAndRecord(recipe, message, undefined, undefined, {
+        source: "webhook",
+        triggerId: trigger.id,
+      }),
+    );
   } catch (error) {
     next(error);
   }

@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.5.1 |
+| バージョン | 1.6.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -20,6 +20,7 @@
 - **LLM 接続**: 既定は外部接続なしのデモモード。環境変数で OpenAI 互換 API に接続でき、主モデルが失敗したら予備モデル／予備接続先へ自動で切り替わります。応答したモデルは実行履歴に残ります。
 - **認証とワークスペース**: メール+パスワード認証、招待、ロール（owner / editor / viewer）、API キーを備えます。`AUTH_REQUIRED=true` で API 全体に認証を必須化できます。
 - **招待メール配信**: 既定は無効（外部接続なし）。`MOJULE_MAIL_ENABLED=true` と SMTP 設定で、招待トークンをメールで届けます。送信失敗時も招待は成立し、応答の `mail.status`（`disabled` / `sent` / `failed`）で状態が分かります。本番ではトークンを API レスポンスに含めません。
+- **Webhook トリガー**: 保存済みレシピごとにトリガートークン（`wh_` 接頭辞）を発行し、外部サービスから `POST /api/webhooks/:id/run` でレシピを起動できます。トークンはハッシュ保存で発行時のみ表示され、失効もできます。ボディは `{ message }` か任意の JSON ペイロード（message が無ければ全体を文字列化して入力へ、上限 12000 文字）。実行履歴にはトリガー経由であることが残ります。
 - **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
 
@@ -53,6 +54,7 @@ docker run -p 3000:3000 mojuleagent
 | `RECIPES_FILE` | `./data/recipes.json` | レシピの保存先 |
 | `RUN_HISTORY_FILE` | `./data/runs.json` | 実行履歴の保存先 |
 | `AUTH_FILE` | `./data/auth.json` | ユーザー・セッション・API キーの保存先 |
+| `WEBHOOK_TRIGGERS_FILE` | `./data/triggers.json` | Webhook トリガー（トークンハッシュ）の保存先 |
 | `AUTH_REQUIRED` | `false` | `true` で実行系を含む API に認証を必須化 |
 | `MOJULE_LLM_ENABLED` | `false` | `true` かつ API キー設定時に LLM へ接続 |
 | `OPENAI_API_KEY` | - | OpenAI 互換 API のキー |
@@ -89,6 +91,8 @@ docker run -p 3000:3000 mojuleagent
 - `POST /api/run` / `POST /api/ask` — 同期実行
 - `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）
 - `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）
+- `/api/recipes/:id/triggers` — Webhook トリガーの発行・一覧・失効（owner のみ）
+- `POST /api/webhooks/:id/run` — トリガートークン（Bearer か `x-mojule-trigger-token` ヘッダー）でレシピを起動
 - `/api/auth/*` / `/api/workspace/*` — 認証とワークスペース管理
 
 エラーは `{ error: { code, message }, requestId }` の形式で統一されています。

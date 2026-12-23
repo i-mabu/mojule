@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.5.1",
+    version: "1.6.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -300,6 +300,78 @@ export const openapiDocument = {
         responses: { "200": { description: "Execution result" } },
       },
     },
+    "/api/recipes/{id}/triggers": {
+      get: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        responses: {
+          "200": { description: "Webhook trigger metadata (owner only)" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+      post: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/TriggerCreate" },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description:
+              "Webhook trigger issued; raw token and run path shown once",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/TriggerCreated" },
+              },
+            },
+          },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/recipes/{id}/triggers/{triggerId}": {
+      delete: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/Id" },
+          { name: "triggerId", in: "path", required: true, schema: { type: "string" } },
+        ],
+        responses: {
+          "200": { description: "Webhook trigger revoked" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/webhooks/{id}/run": {
+      post: {
+        tags: ["execution"],
+        security: [{ bearerTriggerToken: [] }, { triggerTokenHeader: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/WebhookRunRequest" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Execution result with runId" },
+          "400": { description: "Empty or oversized payload" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
     "/api/run": {
       post: {
         tags: ["execution"],
@@ -478,6 +550,16 @@ export const openapiDocument = {
         type: "http",
         scheme: "bearer",
         bearerFormat: "mojuleagent API key",
+      },
+      bearerTriggerToken: {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "mojuleagent webhook trigger token",
+      },
+      triggerTokenHeader: {
+        type: "apiKey",
+        in: "header",
+        name: "x-mojule-trigger-token",
       },
     },
     parameters: {
@@ -668,6 +750,43 @@ export const openapiDocument = {
             items: { $ref: "#/components/schemas/RecipeNode" },
           },
         },
+      },
+      TriggerCreate: {
+        type: "object",
+        required: ["name"],
+        properties: { name: { type: "string", minLength: 1, maxLength: 80 } },
+      },
+      WebhookTrigger: {
+        type: "object",
+        required: ["id", "recipeId", "name", "prefix", "createdAt"],
+        properties: {
+          id: { type: "string" },
+          recipeId: { type: "string" },
+          name: { type: "string" },
+          prefix: { type: "string" },
+          createdAt: { type: "string", format: "date-time" },
+          lastUsedAt: { type: "string", format: "date-time" },
+          revokedAt: { type: "string", format: "date-time" },
+        },
+      },
+      TriggerCreated: {
+        type: "object",
+        required: ["trigger", "token", "path"],
+        properties: {
+          trigger: { $ref: "#/components/schemas/WebhookTrigger" },
+          token: {
+            type: "string",
+            description: "Raw trigger token, shown only at issuance",
+          },
+          path: { type: "string", description: "Webhook run path" },
+        },
+      },
+      WebhookRunRequest: {
+        type: "object",
+        description:
+          "Either { message } or an arbitrary JSON payload; without message the whole payload is stringified as the recipe input (max 12000 chars).",
+        properties: { message: { type: "string", minLength: 1 } },
+        additionalProperties: true,
       },
       RunRequest: {
         type: "object",
