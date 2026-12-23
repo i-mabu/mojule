@@ -3,6 +3,12 @@
 // 公開形のキーだけを検索・集計・並び替えする。秘密値は扱わない。
 
 import type { ApiKeyScope } from "./auth";
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+  type KeywordField,
+} from "./keyword-search";
 
 export interface ApiKeyListItem {
   id: string;
@@ -16,18 +22,36 @@ export interface ApiKeyListItem {
   revokedAt?: string;
 }
 
+export type ApiKeyListMatch = "all" | "name" | "prefix" | "id" | "scope";
+
 export interface ApiKeyListQuery {
   q?: string;
+  // 🔎 キーワードの対象。省略時はすべて。
+  match?: ApiKeyListMatch;
   scope?: ApiKeyScope;
+  // 🚫 除外スコープ（このスコープを持つキーを除く）。
+  excludeScope?: ApiKeyScope;
   status?: "active" | "revoked";
   rateLimit?: "limited" | "unlimited";
+  // ⏱️ レート制限の値の範囲。制限なしのキーは範囲指定時に除く。
+  minRateLimit?: number;
+  maxRateLimit?: number;
+  // 🕒 最終利用の有無と期間。未使用のキーは期間指定時に除く。
+  hasLastUsed?: boolean;
+  lastUsedFrom?: string;
+  lastUsedTo?: string;
   sort?:
     | "created-asc"
     | "created-desc"
+    | "relevance"
     | "name-asc"
     | "name-desc"
     | "last-used-desc"
-    | "last-used-asc";
+    | "last-used-asc"
+    | "rate-limit-asc"
+    | "rate-limit-desc"
+    | "scopes-asc"
+    | "scopes-desc";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
@@ -38,59 +62,126 @@ function compareText(left: string, right: string): number {
   return left.localeCompare(right, "ja", { sensitivity: "base" });
 }
 
-// 🔎 キーワードは名前・公開接頭辞・ID・スコープへの部分一致。
+// 🔎 キーワード対象の項目を集める。スコープは 1 件ずつ数える。
+function apiKeySearchFields(
+  key: ApiKeyListItem,
+  match: ApiKeyListMatch,
+): KeywordField[] {
+  const all: KeywordField[] = [
+    { kind: "name", value: key.name.toLowerCase() },
+    { kind: "prefix", value: key.prefix.toLowerCase() },
+    { kind: "id", value: key.id.toLowerCase() },
+    ...key.scopes.map((scope) => ({
+      kind: "scope",
+      value: scope.toLowerCase(),
+    })),
+  ];
+  return match === "all" ? all : all.filter((field) => field.kind === match);
+}
+
+// 🔎 キーワードは空白区切りの複数語・"引用句"・-語の除外として解釈する。
 // 集計と全件数は絞り込み前の全件から数え、選択肢を消さない。
 export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
-  const keyword = query.q?.trim().toLowerCase();
+  const terms = parseKeywordTerms(query.q);
+  const match = query.match || "all";
   const filtered = keys.filter((key) => {
-    if (
-      keyword &&
-      ![key.name, key.prefix, key.id, ...key.scopes].some((value) =>
-        value.toLowerCase().includes(keyword),
-      )
-    )
-      return false;
     if (query.scope && !key.scopes.includes(query.scope)) return false;
+    if (query.excludeScope && key.scopes.includes(query.excludeScope))
+      return false;
     if (query.status === "active" && key.revokedAt) return false;
     if (query.status === "revoked" && !key.revokedAt) return false;
     if (query.rateLimit === "limited" && key.rateLimitPerMinute === null)
       return false;
     if (query.rateLimit === "unlimited" && key.rateLimitPerMinute !== null)
       return false;
+    if (
+      query.minRateLimit !== undefined &&
+      (key.rateLimitPerMinute === null ||
+        key.rateLimitPerMinute < query.minRateLimit)
+    )
+      return false;
+    if (
+      query.maxRateLimit !== undefined &&
+      (key.rateLimitPerMinute === null ||
+        key.rateLimitPerMinute > query.maxRateLimit)
+    )
+      return false;
+    if (query.hasLastUsed === true && !key.lastUsedAt) return false;
+    if (query.hasLastUsed === false && key.lastUsedAt) return false;
+    if (
+      query.lastUsedFrom &&
+      (!key.lastUsedAt || key.lastUsedAt < query.lastUsedFrom)
+    )
+      return false;
+    if (
+      query.lastUsedTo &&
+      (!key.lastUsedAt || key.lastUsedAt > query.lastUsedTo)
+    )
+      return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
-    return true;
+    if (terms.length === 0) return true;
+    return keywordTermsMatch(apiKeySearchFields(key, match), terms);
   });
+  // ↕️ 同点は発行の古い順・名前順で安定させる。
+  // 関連度順は名前・接頭辞・スコープ・ID の順に一致を重く数える。
+  const byCreated = (left: ApiKeyListItem, right: ApiKeyListItem) =>
+    left.createdAt.localeCompare(right.createdAt) ||
+    compareText(left.name, right.name) ||
+    left.id.localeCompare(right.id);
   const sorted = [...filtered].sort((left, right) => {
     switch (query.sort) {
       case "created-desc":
         return (
           right.createdAt.localeCompare(left.createdAt) ||
-          compareText(left.name, right.name)
-        );
-      case "name-asc":
-        return (
           compareText(left.name, right.name) ||
-          left.createdAt.localeCompare(right.createdAt)
+          left.id.localeCompare(right.id)
         );
-      case "name-desc":
+      case "relevance": {
+        const weights = { name: 40, prefix: 30, scope: 20, id: 10 };
         return (
-          compareText(right.name, left.name) ||
-          left.createdAt.localeCompare(right.createdAt)
+          keywordRelevanceScore(apiKeySearchFields(right, match), terms, weights) -
+            keywordRelevanceScore(apiKeySearchFields(left, match), terms, weights) ||
+          byCreated(left, right)
         );
+      }
+      case "name-asc":
+        return compareText(left.name, right.name) || byCreated(left, right);
+      case "name-desc":
+        return compareText(right.name, left.name) || byCreated(left, right);
       case "last-used-desc":
       case "last-used-asc": {
         // 🕒 未使用のキーは向きによらず後ろへ置く。
-        if (!left.lastUsedAt && !right.lastUsedAt)
-          return left.createdAt.localeCompare(right.createdAt);
+        if (!left.lastUsedAt && !right.lastUsedAt) return byCreated(left, right);
         if (!left.lastUsedAt) return 1;
         if (!right.lastUsedAt) return -1;
-        return query.sort === "last-used-desc"
-          ? right.lastUsedAt.localeCompare(left.lastUsedAt)
-          : left.lastUsedAt.localeCompare(right.lastUsedAt);
+        return (
+          (query.sort === "last-used-desc"
+            ? right.lastUsedAt.localeCompare(left.lastUsedAt)
+            : left.lastUsedAt.localeCompare(right.lastUsedAt)) ||
+          byCreated(left, right)
+        );
       }
+      case "rate-limit-asc":
+      case "rate-limit-desc": {
+        // ⏱️ 制限なしのキーは向きによらず後ろへ置く。
+        if (left.rateLimitPerMinute === null && right.rateLimitPerMinute === null)
+          return byCreated(left, right);
+        if (left.rateLimitPerMinute === null) return 1;
+        if (right.rateLimitPerMinute === null) return -1;
+        return (
+          (query.sort === "rate-limit-asc"
+            ? left.rateLimitPerMinute - right.rateLimitPerMinute
+            : right.rateLimitPerMinute - left.rateLimitPerMinute) ||
+          byCreated(left, right)
+        );
+      }
+      case "scopes-asc":
+        return left.scopes.length - right.scopes.length || byCreated(left, right);
+      case "scopes-desc":
+        return right.scopes.length - left.scopes.length || byCreated(left, right);
       default:
-        return left.createdAt.localeCompare(right.createdAt);
+        return byCreated(left, right);
     }
   });
   const offset = query.offset || 0;
@@ -110,6 +201,20 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       status,
       count: keys.filter((key) =>
         status === "active" ? !key.revokedAt : Boolean(key.revokedAt),
+      ).length,
+    })),
+    rateLimits: (["limited", "unlimited"] as const).map((rateLimit) => ({
+      rateLimit,
+      count: keys.filter((key) =>
+        rateLimit === "limited"
+          ? key.rateLimitPerMinute !== null
+          : key.rateLimitPerMinute === null,
+      ).length,
+    })),
+    usages: (["used", "unused"] as const).map((usage) => ({
+      usage,
+      count: keys.filter((key) =>
+        usage === "used" ? Boolean(key.lastUsedAt) : !key.lastUsedAt,
       ).length,
     })),
   };

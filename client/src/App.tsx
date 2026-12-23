@@ -1079,6 +1079,12 @@ export default function App() {
   const [apiKeyStatusCounts, setApiKeyStatusCounts] = useState<
     Array<{ status: string; count: number }>
   >([]);
+  const [apiKeyRateLimitCounts, setApiKeyRateLimitCounts] = useState<
+    Array<{ rateLimit: string; count: number }>
+  >([]);
+  const [apiKeyUsageCounts, setApiKeyUsageCounts] = useState<
+    Array<{ usage: string; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -2371,6 +2377,8 @@ export default function App() {
       setApiKeyTotalAll(data.totalAll ?? data.total ?? 0);
       setApiKeyScopeCounts(data.scopes || []);
       setApiKeyStatusCounts(data.statuses || []);
+      setApiKeyRateLimitCounts(data.rateLimits || []);
+      setApiKeyUsageCounts(data.usages || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -2421,6 +2429,8 @@ export default function App() {
       setApiKeyTotalAll(data.totalAll ?? apiKeyTotalAll);
       setApiKeyScopeCounts(data.scopes || apiKeyScopeCounts);
       setApiKeyStatusCounts(data.statuses || apiKeyStatusCounts);
+      setApiKeyRateLimitCounts(data.rateLimits || apiKeyRateLimitCounts);
+      setApiKeyUsageCounts(data.usages || apiKeyUsageCounts);
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -5934,6 +5944,19 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("APIキー検索の対象")}
+            value={apiKeyFilters.match}
+            onChange={(event) =>
+              updateApiKeyFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="name">{t("名前だけ")}</option>
+            <option value="prefix">{t("接頭辞だけ")}</option>
+            <option value="id">{t("IDだけ")}</option>
+            <option value="scope">{t("スコープだけ")}</option>
+          </select>
+          <select
             aria-label={t("APIキーのスコープで絞り込み")}
             value={apiKeyFilters.scope}
             onChange={(event) =>
@@ -5941,6 +5964,25 @@ export default function App() {
             }
           >
             <option value="">{t("スコープすべて")}</option>
+            {apiKeyScopeOptions.map(({ scope }) => {
+              const count = apiKeyScopeCounts.find(
+                (entry) => entry.scope === scope,
+              )?.count;
+              return (
+                <option key={scope} value={scope}>
+                  {count === undefined ? scope : `${scope} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外スコープで絞り込み")}
+            value={apiKeyFilters.excludeScope}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeScope: event.target.value })
+            }
+          >
+            <option value="">{t("除外スコープなし")}</option>
             {apiKeyScopeOptions.map(({ scope }) => {
               const count = apiKeyScopeCounts.find(
                 (entry) => entry.scope === scope,
@@ -5980,8 +6022,59 @@ export default function App() {
             }
           >
             <option value="">{t("レート制限すべて")}</option>
-            <option value="limited">{t("レート制限あり")}</option>
-            <option value="unlimited">{t("レート制限なし")}</option>
+            {(["limited", "unlimited"] as const).map((rateLimit) => {
+              const count = apiKeyRateLimitCounts.find(
+                (entry) => entry.rateLimit === rateLimit,
+              )?.count;
+              const label =
+                rateLimit === "limited"
+                  ? t("レート制限あり")
+                  : t("レート制限なし");
+              return (
+                <option key={rateLimit} value={rateLimit}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <input
+            aria-label={t("APIキーのレート制限の下限")}
+            placeholder={t("下限/分")}
+            inputMode="numeric"
+            value={apiKeyFilters.minRateLimit}
+            onChange={(event) =>
+              updateApiKeyFilters({ minRateLimit: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーのレート制限の上限")}
+            placeholder={t("上限/分")}
+            inputMode="numeric"
+            value={apiKeyFilters.maxRateLimit}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxRateLimit: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("APIキーの利用有無で絞り込み")}
+            value={apiKeyFilters.usage}
+            onChange={(event) =>
+              updateApiKeyFilters({ usage: event.target.value })
+            }
+          >
+            <option value="">{t("利用有無すべて")}</option>
+            {(["used", "unused"] as const).map((usage) => {
+              const count = apiKeyUsageCounts.find(
+                (entry) => entry.usage === usage,
+              )?.count;
+              const label =
+                usage === "used" ? t("利用あり") : t("未使用");
+              return (
+                <option key={usage} value={usage}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
           </select>
           <select
             aria-label={t("APIキーの並び順")}
@@ -5992,10 +6085,15 @@ export default function App() {
           >
             <option value="created-asc">{t("発行の古い順")}</option>
             <option value="created-desc">{t("発行の新しい順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
             <option value="name-asc">{t("名前の昇順")}</option>
             <option value="name-desc">{t("名前の降順")}</option>
             <option value="last-used-desc">{t("最終利用の新しい順")}</option>
             <option value="last-used-asc">{t("最終利用の古い順")}</option>
+            <option value="rate-limit-asc">{t("レート制限の小さい順")}</option>
+            <option value="rate-limit-desc">{t("レート制限の大きい順")}</option>
+            <option value="scopes-asc">{t("スコープの少ない順")}</option>
+            <option value="scopes-desc">{t("スコープの多い順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -6029,6 +6127,22 @@ export default function App() {
               updateApiKeyFilters({ to: event.target.value })
             }
           />
+          <input
+            aria-label={t("APIキー最終利用開始日")}
+            type="date"
+            value={apiKeyFilters.lastUsedFrom}
+            onChange={(event) =>
+              updateApiKeyFilters({ lastUsedFrom: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキー最終利用終了日")}
+            type="date"
+            value={apiKeyFilters.lastUsedTo}
+            onChange={(event) =>
+              updateApiKeyFilters({ lastUsedTo: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -6050,7 +6164,11 @@ export default function App() {
         </div>
         {apiKeyListFilterError(apiKeyFilters) && (
           <p className="empty-state" role="alert">
-            {t("開始日は終了日以前にしてください。")}
+            {apiKeyListFilterError(apiKeyFilters) === "scope"
+              ? t("スコープと除外スコープは違うものにしてください。")
+              : apiKeyListFilterError(apiKeyFilters) === "rateLimit"
+                ? t("レート制限の範囲を確認してください。")
+                : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {issuedApiKey && (

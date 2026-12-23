@@ -758,21 +758,48 @@ export const apiKeySchema = z
   .strict();
 
 // 🔑 APIキー一覧の絞り込み。q は名前・公開接頭辞・ID・スコープへの
-// 部分一致、scope / status / rateLimit は完全一致、発行日時は範囲で絞る。
+// 複数語・引用句・除外語、scope / status / rateLimit は完全一致、
+// 発行日時・最終利用日時・レート制限の値は範囲で絞る。
 export const apiKeyListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    // 🔎 キーワードの対象。省略時はすべて。
+    match: z.enum(["all", "name", "prefix", "id", "scope"]).optional(),
     scope: z.enum(API_KEY_SCOPES).optional(),
+    // 🚫 除外スコープ（このスコープを持つキーを除く）。
+    excludeScope: z.enum(API_KEY_SCOPES).optional(),
     status: z.enum(["active", "revoked"]).optional(),
     rateLimit: z.enum(["limited", "unlimited"]).optional(),
+    // ⏱️ レート制限の値の範囲（1 分あたり）。
+    minRateLimit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(API_KEY_RATE_LIMIT_MAX)
+      .optional(),
+    maxRateLimit: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(API_KEY_RATE_LIMIT_MAX)
+      .optional(),
+    // 🕒 最終利用の有無。true / false の文字列だけを受け付ける。
+    hasLastUsed: booleanQuery.optional(),
+    lastUsedFrom: isoDateTime.optional(),
+    lastUsedTo: isoDateTime.optional(),
     sort: z
       .enum([
         "created-asc",
         "created-desc",
+        "relevance",
         "name-asc",
         "name-desc",
         "last-used-desc",
         "last-used-asc",
+        "rate-limit-asc",
+        "rate-limit-desc",
+        "scopes-asc",
+        "scopes-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -787,6 +814,35 @@ export const apiKeyListQuerySchema = z
       !query.createdTo ||
       query.createdFrom <= query.createdTo,
     { message: "createdFrom must be before createdTo" },
+  )
+  .refine((query) => !query.scope || query.scope !== query.excludeScope, {
+    message: "scope and excludeScope must differ",
+  })
+  .refine(
+    (query) =>
+      query.minRateLimit === undefined ||
+      query.maxRateLimit === undefined ||
+      query.minRateLimit <= query.maxRateLimit,
+    { message: "minRateLimit must not exceed maxRateLimit" },
+  )
+  .refine(
+    (query) =>
+      query.rateLimit !== "unlimited" ||
+      (query.minRateLimit === undefined && query.maxRateLimit === undefined),
+    { message: "rate limit range requires limited keys" },
+  )
+  .refine(
+    (query) =>
+      !query.lastUsedFrom ||
+      !query.lastUsedTo ||
+      query.lastUsedFrom <= query.lastUsedTo,
+    { message: "lastUsedFrom must be before lastUsedTo" },
+  )
+  .refine(
+    (query) =>
+      query.hasLastUsed !== false ||
+      (!query.lastUsedFrom && !query.lastUsedTo),
+    { message: "last used period requires used keys" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

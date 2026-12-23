@@ -112,7 +112,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.55.0",
+    version: "1.56.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -889,7 +889,20 @@ export const openapiDocument = {
         parameters: [
           { name: "q", in: "query", schema: { type: "string" } },
           {
+            name: "match",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["all", "name", "prefix", "id", "scope"],
+            },
+          },
+          {
             name: "scope",
+            in: "query",
+            schema: { $ref: "#/components/schemas/ApiKeyScope" },
+          },
+          {
+            name: "excludeScope",
             in: "query",
             schema: { $ref: "#/components/schemas/ApiKeyScope" },
           },
@@ -904,6 +917,31 @@ export const openapiDocument = {
             schema: { type: "string", enum: ["limited", "unlimited"] },
           },
           {
+            name: "minRateLimit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "maxRateLimit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "hasLastUsed",
+            in: "query",
+            schema: { type: "boolean" },
+          },
+          {
+            name: "lastUsedFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "lastUsedTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -911,10 +949,15 @@ export const openapiDocument = {
               enum: [
                 "created-asc",
                 "created-desc",
+                "relevance",
                 "name-asc",
                 "name-desc",
                 "last-used-desc",
                 "last-used-asc",
+                "rate-limit-asc",
+                "rate-limit-desc",
+                "scopes-asc",
+                "scopes-desc",
               ],
             },
           },
@@ -942,12 +985,20 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword, scope, status, rate-limit presence, and created period and sorted (default is created ascending), with total, totalAll, and per-scope and per-status counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
+              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, and created period and sorted (default is created ascending; relevance, rate-limit, and scope-count orders are also available, with unlimited and unused keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, and per-usage counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
             content: {
               "application/json": {
                 schema: {
                   type: "object",
-                  required: ["keys", "total", "totalAll", "scopes", "statuses"],
+                  required: [
+                    "keys",
+                    "total",
+                    "totalAll",
+                    "scopes",
+                    "statuses",
+                    "rateLimits",
+                    "usages",
+                  ],
                   properties: {
                     keys: {
                       type: "array",
@@ -977,6 +1028,34 @@ export const openapiDocument = {
                           status: {
                             type: "string",
                             enum: ["active", "revoked"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    rateLimits: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["rateLimit", "count"],
+                        properties: {
+                          rateLimit: {
+                            type: "string",
+                            enum: ["limited", "unlimited"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    usages: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["usage", "count"],
+                        properties: {
+                          usage: {
+                            type: "string",
+                            enum: ["used", "unused"],
                           },
                           count: { type: "integer", minimum: 0 },
                         },
