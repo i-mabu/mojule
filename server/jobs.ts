@@ -16,6 +16,8 @@ import type { RunActor } from "./runs";
 import { createJsonStore } from "./store";
 import { RunTimeoutError } from "./run-timeout";
 import { RunConcurrencyLimitError } from "./run-concurrency";
+import { searchJobs } from "./job-list";
+import type { JobListQuery } from "./job-list";
 
 export type JobStatus =
   | "queued"
@@ -202,12 +204,18 @@ function pruneAndPersist() {
   persist(result.removedByAge, result.removedByCount, result.kept);
 }
 function snapshot(job: JobRecord) {
-  const { recipe: _recipe, ...publicJob } = job;
+  const { recipe, ...publicJob } = job;
   const position =
     job.status === "queued"
       ? pending.findIndex((item) => item.job.id === job.id) + 1
       : 0;
-  return { ...publicJob, queuePosition: position || undefined };
+  // 📋 レシピ本体は伏せたまま、検索・表示用の ID と名前だけを足す。
+  return {
+    ...publicJob,
+    recipeId: recipe.id,
+    recipeName: recipe.name,
+    queuePosition: position || undefined,
+  };
 }
 // ⚠️ レシピ起因の失敗と上流起因の失敗を、メッセージの接頭辞で分類する。
 function classify(error: unknown): JobError {
@@ -394,11 +402,10 @@ export const jobs = {
       if (!set.size) listeners.delete(id);
     };
   },
-  list(filter: { status?: JobStatus } = {}) {
-    return [...store.values()]
-      .filter((job) => !filter.status || job.status === filter.status)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(snapshot);
+  // 🔎 絞り込み・集計・並び替えは job-list.ts に集約する。
+  // 条件なしは従来どおり投入の新しい順で全件を返す。
+  list(query: JobListQuery = {}) {
+    return searchJobs([...store.values()].map(snapshot), query);
   },
   // 🧹 現在の保持ポリシーと、整理の累計・最後の整理の記録。
   retention() {

@@ -86,7 +86,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.45.0",
+    version: "1.46.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1692,6 +1692,7 @@ export const openapiDocument = {
       get: {
         tags: ["execution"],
         parameters: [
+          { name: "q", in: "query", schema: { type: "string" } },
           {
             name: "status",
             in: "query",
@@ -1700,26 +1701,122 @@ export const openapiDocument = {
               enum: ["queued", "running", "completed", "failed", "cancelled"],
             },
           },
+          {
+            name: "errorCode",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "CANCELLED",
+                "INVALID_RECIPE",
+                "UPSTREAM_ERROR",
+                "TIMEOUT",
+                "CONCURRENCY_LIMIT",
+              ],
+            },
+          },
+          {
+            name: "actorKind",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ],
+            },
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "created-desc",
+                "created-asc",
+                "finished-desc",
+                "finished-asc",
+                "status",
+                "duration-desc",
+                "duration-asc",
+              ],
+            },
+          },
+          {
+            name: "createdFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "createdTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "finishedFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "finishedTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "limit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 1000 },
+          },
+          {
+            name: "offset",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
         ],
         responses: {
           "200": {
             description:
-              "Job list with total and retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts",
+              "Job list optionally filtered by keyword (id, message, recipe id/name, status, error, actor, progress), status, error code, actor kind, created period, and finished period and sorted (default is created descending; unfinished jobs last for finished/duration sorts), with total, totalAll, per-status, per-error-code, and per-actor-kind counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
             content: {
               "application/json": {
                 schema: {
                   type: "object",
-                  required: ["jobs", "total", "retention"],
+                  required: [
+                    "jobs",
+                    "total",
+                    "totalAll",
+                    "statuses",
+                    "errorCodes",
+                    "actorKinds",
+                    "retention",
+                  ],
                   properties: {
                     jobs: { type: "array", items: { type: "object" } },
                     total: { type: "integer", minimum: 0 },
+                    totalAll: { type: "integer", minimum: 0 },
+                    statuses: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    errorCodes: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    actorKinds: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
                     retention: { $ref: "#/components/schemas/JobRetention" },
                   },
                 },
               },
             },
           },
-          "400": { description: "Invalid status filter" },
+          "400": { description: "Invalid job list filter" },
         },
       },
       post: {

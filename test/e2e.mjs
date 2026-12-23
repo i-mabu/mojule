@@ -186,6 +186,21 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("ジョブ一覧の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "ジョブ検索",
+      "ジョブの状態で絞り込み",
+      "ジョブのエラー種別で絞り込み",
+      "ジョブの実行者で絞り込み",
+      "ジョブの並び順",
+      "ジョブの投入期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

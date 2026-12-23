@@ -151,15 +151,67 @@ export const runExportQuerySchema = z
   });
 export const recipeSaveSchema = recipeSchema;
 
-// 📋 ジョブ一覧の絞り込み。キャンセル・失敗だけを後から確認できるよう
-// 状態で絞れる。未知のパラメータは 400 で拒否する。
+// 📋 ジョブ一覧の絞り込み。q は ID・入力・レシピ・状態・エラー・
+// 実行者・進捗への部分一致、status / errorCode / actorKind は
+// 完全一致、投入・終了は範囲で絞る。未知のパラメータは 400 で拒否する。
 export const jobListQuerySchema = z
   .object({
+    q: z.string().trim().min(1).max(200).optional(),
     status: z
       .enum(["queued", "running", "completed", "failed", "cancelled"])
       .optional(),
+    errorCode: z
+      .enum([
+        "CANCELLED",
+        "INVALID_RECIPE",
+        "UPSTREAM_ERROR",
+        "TIMEOUT",
+        "CONCURRENCY_LIMIT",
+      ])
+      .optional(),
+    actorKind: z
+      .enum([
+        "member",
+        "api_key",
+        "webhook",
+        "schedule",
+        "anonymous",
+        "unknown",
+      ])
+      .optional(),
+    sort: z
+      .enum([
+        "created-desc",
+        "created-asc",
+        "finished-desc",
+        "finished-asc",
+        "status",
+        "duration-desc",
+        "duration-asc",
+      ])
+      .optional(),
+    createdFrom: isoDateTime.optional(),
+    createdTo: isoDateTime.optional(),
+    finishedFrom: isoDateTime.optional(),
+    finishedTo: isoDateTime.optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (query) =>
+      !query.createdFrom ||
+      !query.createdTo ||
+      query.createdFrom <= query.createdTo,
+    { message: "createdFrom must be before createdTo" },
+  )
+  .refine(
+    (query) =>
+      !query.finishedFrom ||
+      !query.finishedTo ||
+      query.finishedFrom <= query.finishedTo,
+    { message: "finishedFrom must be before finishedTo" },
+  );
 
 // 📄 レシピ複製。名前を指定しなければサーバー側で
 // 「元の名前 のコピー」として一意化する。

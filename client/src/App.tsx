@@ -122,6 +122,15 @@ import type {
   InvitationListFilters,
   InvitationListPeriod,
 } from "./invitation-list";
+import {
+  activeJobListFilterCount,
+  emptyJobListFilters,
+  jobListFilterError,
+  jobListPageSize,
+  jobListParams,
+  jobListPeriodRange,
+} from "./job-list";
+import type { JobListFilters, JobListPeriod } from "./job-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -338,10 +347,14 @@ type UsageSummary = {
 };
 type JobView = {
   id: string;
+  recipeId?: string;
+  recipeName?: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
   message?: string;
   createdAt?: string;
+  startedAt?: string;
   finishedAt?: string;
+  actor?: { kind: string; name?: string };
   progress?: { percent: number; stage: string; message: string };
   result?: RunResult;
   error?: { code: string; message: string };
@@ -828,9 +841,30 @@ export default function App() {
   // 🧹 保持ポリシーはサーバー側の設定をそのまま表示する。
   const [runRetention, setRunRetention] = useState<RunRetention | null>(null);
   const [job, setJob] = useState<JobView | null>(null);
-  // 📋 ジョブ履歴（完了・失敗・キャンセルの確認用）と状態絞り込み。
+  // 📋 ジョブ履歴（完了・失敗・キャンセルの確認用）と絞り込み。
+  // 初回は手動取得にし、一度取得した後は条件変更を自動で反映する。
   const [jobHistory, setJobHistory] = useState<JobView[]>([]);
-  const [jobStatus, setJobStatus] = useState("");
+  const [jobFilters, setJobFilters] =
+    useState<JobListFilters>(emptyJobListFilters);
+  const debouncedJobFilters = useDebouncedValue(jobFilters, 300);
+  const [jobsLoaded, setJobsLoaded] = useState(false);
+  const [jobsLoadFailed, setJobsLoadFailed] = useState(false);
+  const [jobTotal, setJobTotal] = useState(0);
+  const [jobTotalAll, setJobTotalAll] = useState(0);
+  const [jobStatusCounts, setJobStatusCounts] = useState<
+    Array<{ status: string; count: number }>
+  >([]);
+  const [jobErrorCounts, setJobErrorCounts] = useState<
+    Array<{ errorCode: string; count: number }>
+  >([]);
+  const [jobActorCounts, setJobActorCounts] = useState<
+    Array<{ actorKind: string; count: number }>
+  >([]);
+  const [jobVisible, setJobVisible] = useState(jobListPageSize);
+  const [jobLoadingMore, setJobLoadingMore] = useState(false);
+  const [jobListStatus, setJobListStatus] = useState("");
+  const jobRequestRef = useRef(0);
+  const jobSkipNextAutoRef = useRef(false);
   const [jobRetention, setJobRetention] = useState<JobRetention | null>(null);
   // 🪝 Webhook トリガー管理（対象レシピ・一覧・発行直後のトークン）。
   const [triggerRecipeId, setTriggerRecipeId] = useState("");
@@ -1073,6 +1107,16 @@ export default function App() {
     void refreshMembers(debouncedMemberFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [membersLoaded, connectionRefresh, debouncedMemberFilters]);
+  useEffect(() => {
+    // 📌 ジョブ一覧は初回取得後だけ自動反映する。
+    if (!jobsLoaded) return;
+    if (jobSkipNextAutoRef.current) {
+      jobSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshJobs(debouncedJobFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobsLoaded, connectionRefresh, debouncedJobFilters]);
   useEffect(() => {
     // 📌 招待一覧は初回取得後だけ自動反映する。
     if (!invitationsLoaded) return;
@@ -2390,18 +2434,95 @@ export default function App() {
       );
     }
   }
-  // 📋 ジョブ履歴の取得。状態で絞り込め、保持ポリシーも一緒に表示する。
-  async function refreshJobs() {
+  // 📋 ジョブ履歴の取得。絞り込みはサーバー側で判定し、
+  // 保持ポリシーも一緒に表示する。
+  function updateJobFilters(patch: Partial<JobListFilters>) {
+    setJobFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshJobs(filters = jobFilters) {
+    if (jobListFilterError(filters)) return;
+    const requestId = ++jobRequestRef.current;
+    setJobListStatus("");
     try {
-      const suffix = jobStatus ? `?status=${jobStatus}` : "";
-      const response = await fetch(`/api/jobs${suffix}`);
+      const params = jobListParams(filters, { limit: 100, offset: 0 });
+      const response = await fetch(`/api/jobs?${params}`);
       const data = await response.json();
+      if (requestId !== jobRequestRef.current) return;
       if (!response.ok)
         throw new Error(data.error?.message || t("ジョブ履歴を取得できませんでした"));
       setJobHistory(data.jobs || []);
+      setJobTotal(data.total ?? data.jobs?.length ?? 0);
+      setJobTotalAll(data.totalAll ?? data.total ?? 0);
+      setJobStatusCounts(data.statuses || []);
+      setJobErrorCounts(data.errorCodes || []);
+      setJobActorCounts(data.actorKinds || []);
       setJobRetention(data.retention || null);
-    } catch {
+      setJobVisible(jobListPageSize);
+      if (!jobsLoaded) jobSkipNextAutoRef.current = true;
+      setJobsLoaded(true);
+      setJobsLoadFailed(false);
+      setJobListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(jobListPageSize, data.jobs?.length || 0),
+          total: data.total,
+          totalAll: data.totalAll,
+        }),
+      );
+    } catch (cause) {
+      if (requestId !== jobRequestRef.current) return;
       setJobHistory([]);
+      setJobTotal(0);
+      setJobsLoadFailed(true);
+      setJobListStatus(
+        cause instanceof Error ? cause.message : t("ジョブ履歴の取得に失敗しました"),
+      );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  async function showMoreJobs() {
+    const nextVisible = jobVisible + jobListPageSize;
+    if (nextVisible <= jobHistory.length || jobHistory.length >= jobTotal) {
+      setJobVisible(nextVisible);
+      setJobListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, jobTotal),
+          total: jobTotal,
+          totalAll: jobTotalAll,
+        }),
+      );
+      return;
+    }
+    setJobLoadingMore(true);
+    try {
+      const params = jobListParams(jobFilters, {
+        limit: 100,
+        offset: jobHistory.length,
+      });
+      const response = await fetch(`/api/jobs?${params}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || t("ジョブ履歴を取得できませんでした"));
+      setJobHistory((current) => [...current, ...(data.jobs || [])]);
+      setJobTotal(data.total ?? jobTotal);
+      setJobTotalAll(data.totalAll ?? jobTotalAll);
+      setJobStatusCounts(data.statuses || jobStatusCounts);
+      setJobErrorCounts(data.errorCodes || jobErrorCounts);
+      setJobActorCounts(data.actorKinds || jobActorCounts);
+      setJobRetention(data.retention || jobRetention);
+      setJobVisible(nextVisible);
+      setJobListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, data.total ?? jobTotal),
+          total: data.total ?? jobTotal,
+          totalAll: data.totalAll ?? jobTotalAll,
+        }),
+      );
+    } catch (cause) {
+      setJobListStatus(
+        cause instanceof Error ? cause.message : t("ジョブ履歴の取得に失敗しました"),
+      );
+    } finally {
+      setJobLoadingMore(false);
     }
   }
   async function pollJob(id: string) {
@@ -3468,25 +3589,191 @@ export default function App() {
       <section className="history-panel" aria-labelledby="job-history-title">
         <div className="section-title">
           <h2 id="job-history-title">JOB HISTORY</h2>
-          <b>{jobHistory.length} jobs</b>
+          <b>{jobTotalAll} jobs</b>
         </div>
         <div className="history-tools">
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("ジョブ検索")}
+            placeholder={t("入力・レシピ・状態・エラー…")}
+            value={jobFilters.query}
+            onChange={(event) =>
+              updateJobFilters({ query: event.target.value })
+            }
+          />
           <select
-            aria-label={t("ジョブ状態")}
-            value={jobStatus}
-            onChange={(event) => setJobStatus(event.target.value)}
+            aria-label={t("ジョブの状態で絞り込み")}
+            value={jobFilters.status}
+            onChange={(event) =>
+              updateJobFilters({ status: event.target.value })
+            }
           >
             <option value="">{t("状態すべて")}</option>
-            <option value="completed">{t("完了")}</option>
-            <option value="failed">{t("失敗")}</option>
-            <option value="cancelled">{t("キャンセル")}</option>
-            <option value="queued">{t("実行待ち")}</option>
-            <option value="running">{t("実行中")}</option>
+            {(
+              ["queued", "running", "completed", "failed", "cancelled"] as const
+            ).map((status) => {
+              const count = jobStatusCounts.find(
+                (entry) => entry.status === status,
+              )?.count;
+              const label =
+                status === "completed"
+                  ? t("完了")
+                  : status === "failed"
+                    ? t("失敗")
+                    : status === "cancelled"
+                      ? t("キャンセル")
+                      : status === "queued"
+                        ? t("実行待ち")
+                        : t("実行中");
+              return (
+                <option key={status} value={status}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
           </select>
-          <button type="button" className="secondary" onClick={refreshJobs}>
+          <select
+            aria-label={t("ジョブのエラー種別で絞り込み")}
+            value={jobFilters.errorCode}
+            onChange={(event) =>
+              updateJobFilters({ errorCode: event.target.value })
+            }
+          >
+            <option value="">{t("エラーすべて")}</option>
+            {(
+              [
+                "CANCELLED",
+                "INVALID_RECIPE",
+                "UPSTREAM_ERROR",
+                "TIMEOUT",
+                "CONCURRENCY_LIMIT",
+              ] as const
+            ).map((errorCode) => {
+              const count = jobErrorCounts.find(
+                (entry) => entry.errorCode === errorCode,
+              )?.count;
+              return (
+                <option key={errorCode} value={errorCode}>
+                  {count === undefined
+                    ? errorCode
+                    : `${errorCode} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの実行者で絞り込み")}
+            value={jobFilters.actorKind}
+            onChange={(event) =>
+              updateJobFilters({ actorKind: event.target.value })
+            }
+          >
+            <option value="">{t("実行者すべて")}</option>
+            {(
+              [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ] as const
+            ).map((actorKind) => {
+              const count = jobActorCounts.find(
+                (entry) => entry.actorKind === actorKind,
+              )?.count;
+              const label =
+                actorKind === "member"
+                  ? t("メンバー")
+                  : actorKind === "api_key"
+                    ? t("APIキー")
+                    : actorKind === "webhook"
+                      ? "Webhook"
+                      : actorKind === "schedule"
+                        ? t("定期実行")
+                        : actorKind === "anonymous"
+                          ? t("未ログイン")
+                          : t("不明（旧履歴）");
+              return (
+                <option key={actorKind} value={actorKind}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの並び順")}
+            value={jobFilters.sort}
+            onChange={(event) =>
+              updateJobFilters({ sort: event.target.value })
+            }
+          >
+            <option value="created-desc">{t("投入の新しい順")}</option>
+            <option value="created-asc">{t("投入の古い順")}</option>
+            <option value="finished-desc">{t("終了の新しい順")}</option>
+            <option value="finished-asc">{t("終了の古い順")}</option>
+            <option value="status">{t("状態順")}</option>
+            <option value="duration-desc">{t("所要時間の長い順")}</option>
+            <option value="duration-asc">{t("所要時間の短い順")}</option>
+          </select>
+          <select
+            aria-label={t("ジョブの投入期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateJobFilters(
+                jobListPeriodRange(event.target.value as JobListPeriod),
+              );
+            }}
+          >
+            <option value="">{t("投入期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="last7">{t("過去7日")}</option>
+            <option value="last30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("ジョブ投入開始日")}
+            type="date"
+            value={jobFilters.from}
+            onChange={(event) =>
+              updateJobFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブ投入終了日")}
+            type="date"
+            value={jobFilters.to}
+            onChange={(event) => updateJobFilters({ to: event.target.value })}
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void refreshJobs()}
+          >
             {t("取得")}
           </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeJobListFilterCount(jobFilters) === 0}
+            onClick={() => setJobFilters(emptyJobListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeJobListFilterCount(jobFilters) > 0
+              ? ` (${activeJobListFilterCount(jobFilters)})`
+              : ""}
+          </button>
         </div>
+        {jobListFilterError(jobFilters) && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
+          </p>
+        )}
+        {jobListStatus && (
+          <p className="marketplace-status" role="status">{jobListStatus}</p>
+        )}
         {jobRetention && (
           <p className="empty-state">
             {t("終了済みジョブの保持: {limit} / {days}{pruned}", {
@@ -3507,33 +3794,56 @@ export default function App() {
             })}
           </p>
         )}
-        {jobHistory.length === 0 ? (
+        {!jobsLoaded ? (
           <p className="empty-state">
             {t("ジョブ履歴は「取得」で表示されます（完了・失敗・キャンセルは再起動後も残ります）。")}
           </p>
-        ) : (
-          <div className="history-grid">
-            {jobHistory.slice(0, 8).map((item) => (
-              <button type="button" key={item.id} onClick={() => setJob(item)}>
-                <b>
-                  {item.status === "completed"
-                    ? t("完了")
-                    : item.status === "failed"
-                      ? t("失敗")
-                      : item.status === "cancelled"
-                        ? t("キャンセル")
-                        : item.status}
-                </b>
-                <small>
-                  {item.createdAt
-                    ? new Date(item.createdAt).toLocaleString(dateLocale)
-                    : ""}
-                </small>
-                <span>{item.error?.message || item.message || ""}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        ) : !jobsLoadFailed && jobHistory.length === 0 ? (
+          <p className="empty-state">
+            {activeJobListFilterCount(jobFilters) > 0
+              ? t("条件に合うジョブはありません。")
+              : t("ジョブはまだありません。")}
+          </p>
+        ) : jobHistory.length > 0 ? (
+          <>
+            <div className="history-grid">
+              {jobHistory.slice(0, jobVisible).map((item) => (
+                <button type="button" key={item.id} onClick={() => setJob(item)}>
+                  <b>
+                    {item.status === "completed"
+                      ? t("完了")
+                      : item.status === "failed"
+                        ? t("失敗")
+                        : item.status === "cancelled"
+                          ? t("キャンセル")
+                          : item.status === "queued"
+                            ? t("実行待ち")
+                            : t("実行中")}
+                  </b>
+                  <small>
+                    {item.createdAt
+                      ? new Date(item.createdAt).toLocaleString(dateLocale)
+                      : ""}
+                    {item.recipeName ? ` · ${item.recipeName}` : ""}
+                  </small>
+                  <span>{item.error?.message || item.message || ""}</span>
+                </button>
+              ))}
+            </div>
+            {jobVisible < jobTotal && (
+              <div className="history-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={jobLoadingMore}
+                  onClick={() => void showMoreJobs()}
+                >
+                  {jobLoadingMore ? t("読み込み中…") : t("さらに表示")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : null}
       </section>
       <section className="saved-panel" aria-labelledby="saved-recipes-title">
         <div className="section-title">

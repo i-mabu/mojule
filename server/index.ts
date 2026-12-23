@@ -110,7 +110,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.45.0";
+const version = process.env.npm_package_version || "1.46.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1691,8 +1691,8 @@ app.get("/api/runs/:id", async (req, res, next) => {
 });
 
 app.get("/api/jobs", (req, res) => {
-  // 📋 状態で絞り込める（キャンセル・失敗の確認用）。応答には従来の
-  // jobs に加えて total と保持ポリシー・整理の記録を足す（互換維持）。
+  // 📋 キーワード・状態・エラー・実行者・期間で絞り込める。応答には
+  // 従来の jobs / total / retention に集計を足す（互換維持）。
   const query = jobListQuerySchema.safeParse(req.query);
   if (!query.success)
     return res.status(400).json({
@@ -1702,8 +1702,8 @@ app.get("/api/jobs", (req, res) => {
       },
       requestId: res.locals.requestId,
     });
-  const list = jobs.list(query.data);
-  res.json({ jobs: list, total: list.length, retention: jobs.retention() });
+  const result = jobs.list(query.data);
+  res.json({ ...result, retention: jobs.retention() });
 });
 app.get("/api/jobs/:id/events", (req, res) => {
   const job = jobs.get(String(req.params.id));
@@ -1717,8 +1717,10 @@ app.get("/api/jobs/:id/events", (req, res) => {
   res.setHeader("cache-control", "no-cache");
   res.setHeader("connection", "keep-alive");
   const send = (next: JobRecord) => {
-    const { recipe: _recipe, ...publicJob } = next;
-    res.write(`data: ${JSON.stringify(publicJob)}\n\n`);
+    const { recipe, ...publicJob } = next;
+    res.write(
+      `data: ${JSON.stringify({ ...publicJob, recipeId: recipe.id, recipeName: recipe.name })}\n\n`,
+    );
   };
   const unsubscribe = jobs.subscribe(String(req.params.id), send);
   const heartbeat = setInterval(() => res.write(": heartbeat\n\n"), 15_000);
