@@ -71,7 +71,7 @@ type RunSummary = {
   status?: "success" | "failed";
   error?: string;
   // ⏱️ タイムアウト失敗の識別。
-  errorCode?: "TIMEOUT";
+  errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
   source?: "webhook" | "schedule";
   // 🕘 保存済みレシピの実行では実行時点の版が残る。
   recipeVersion?: number;
@@ -1739,9 +1739,11 @@ export default function App() {
                   {run.recipeId}
                   {run.errorCode === "TIMEOUT"
                     ? "（タイムアウト）"
-                    : run.status === "failed"
-                      ? "（失敗）"
-                      : ""}
+                    : run.errorCode === "CONCURRENCY_LIMIT"
+                      ? "（同時実行上限）"
+                      : run.status === "failed"
+                        ? "（失敗）"
+                        : ""}
                   {run.source === "webhook" ? "（Webhook）" : ""}
                   {run.source === "schedule" ? "（定期実行）" : ""}
                   {run.recipeVersion ? `（v${run.recipeVersion}）` : ""}

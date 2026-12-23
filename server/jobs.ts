@@ -15,6 +15,7 @@ import type { Recipe, RecipeResult } from "../shared/module";
 import type { RunActor } from "./runs";
 import { createJsonStore } from "./store";
 import { RunTimeoutError } from "./run-timeout";
+import { RunConcurrencyLimitError } from "./run-concurrency";
 
 export type JobStatus =
   | "queued"
@@ -23,7 +24,12 @@ export type JobStatus =
   | "failed"
   | "cancelled";
 export type JobError = {
-  code: "CANCELLED" | "INVALID_RECIPE" | "UPSTREAM_ERROR" | "TIMEOUT";
+  code:
+    | "CANCELLED"
+    | "INVALID_RECIPE"
+    | "UPSTREAM_ERROR"
+    | "TIMEOUT"
+    | "CONCURRENCY_LIMIT";
   message: string;
 };
 export type JobProgress = {
@@ -208,6 +214,9 @@ function classify(error: unknown): JobError {
   // ⏱️ タイムアウトは失敗として残し、手動キャンセルと区別する。
   if (error instanceof RunTimeoutError)
     return { code: "TIMEOUT", message: error.message };
+  // 🚦 同時実行数の上限超過も失敗として残し、キャンセルと区別する。
+  if (error instanceof RunConcurrencyLimitError)
+    return { code: "CONCURRENCY_LIMIT", message: error.message };
   const message =
     error instanceof Error ? error.message : "ジョブ実行に失敗しました";
   return message.startsWith("Invalid recipe") ||
@@ -269,7 +278,9 @@ async function start(job: JobRecord, runner: Runner) {
           ? "キャンセルされました"
           : error instanceof RunTimeoutError
             ? "タイムアウトしました"
-            : "失敗しました",
+            : error instanceof RunConcurrencyLimitError
+              ? "同時実行数の上限に達しました"
+              : "失敗しました",
       },
     });
   }

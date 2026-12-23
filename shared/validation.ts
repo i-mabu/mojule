@@ -354,7 +354,7 @@ export const backupRunSchema = z
     status: z.enum(["success", "failed"]).optional(),
     error: z.string().max(10000).optional(),
     // ⏱️ タイムアウト失敗の識別。持たない旧レコードは通常の失敗。
-    errorCode: z.enum(["TIMEOUT"]).optional(),
+    errorCode: z.enum(["TIMEOUT", "CONCURRENCY_LIMIT"]).optional(),
     source: z.enum(["webhook", "schedule"]).optional(),
     triggerId: backupId.optional(),
     scheduleId: backupId.optional(),

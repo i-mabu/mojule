@@ -105,6 +105,7 @@ try {
       "test/totp.mjs",
       "test/usage.mjs",
       "test/run-timeout.mjs",
+      "test/run-concurrency.mjs",
     ],
     {
       cwd: root,

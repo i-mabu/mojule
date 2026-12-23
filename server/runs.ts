@@ -71,7 +71,7 @@ export type RunRecord = {
   error?: string;
   // ⏱️ タイムアウトによる失敗だけ errorCode で区別する
   // （手動キャンセルは履歴自体に残さない）。
-  errorCode?: "TIMEOUT";
+  errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
   // 🪝 起動経路。Webhook トリガー・定期実行経由の実行だけ source と
   // 対応する ID を残し、通常実行（旧レコード含む）は付けない。
   source?: "webhook" | "schedule";
@@ -475,7 +475,7 @@ export const runs = {
     outcome: {
       status?: RunStatus;
       error?: string;
-      errorCode?: "TIMEOUT";
+      errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
       source?: "webhook" | "schedule";
       triggerId?: string;
       scheduleId?: string;

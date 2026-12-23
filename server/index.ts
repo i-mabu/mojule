@@ -84,6 +84,11 @@ import {
   RunTimeoutError,
   runTimeoutDefaultMs,
 } from "./run-timeout";
+import {
+  executeWithRunConcurrency,
+  RunConcurrencyLimitError,
+  runConcurrencyStatus,
+} from "./run-concurrency";
 import { audit, type AuditAction } from "./audit";
 import {
   BACKUP_MAX_BYTES,
@@ -96,7 +101,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.24.0";
+const version = process.env.npm_package_version || "1.25.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -469,6 +474,52 @@ function runActorFromResponse(res: Response): RunActor {
 }
 
 async function executeAndRecord(
+  recipe: Recipe & { version?: number },
+  message: string,
+  progress?: (value: JobProgress) => void,
+  signal?: AbortSignal,
+  origin?:
+    | { source: "webhook"; triggerId: string }
+    | { source: "schedule"; scheduleId: string },
+  actor?: RunActor,
+) {
+  // 🚦 同時実行数の上限は全経路共通でここで数える。待機中は
+  // タイムアウトを数え始めず、手動キャンセルは待機中でも効く。
+  // 待機枠まで埋まっていたら失敗として履歴・通知に残して拒否する。
+  try {
+    return await executeWithRunConcurrency(
+      signal,
+      () =>
+        progress?.({
+          percent: 5,
+          stage: "queued",
+          message: "同時実行数の上限のため待機しています",
+        }),
+      () =>
+        executeAndRecordInner(recipe, message, progress, signal, origin, actor),
+    );
+  } catch (error) {
+    if (error instanceof RunConcurrencyLimitError) {
+      const failedRecord = await runs.create(
+        recipe.id,
+        message,
+        { output: {}, steps: [], mode: llmEnabled ? "llm" : "demo" },
+        {
+          status: "failed",
+          error: error.message,
+          errorCode: "CONCURRENCY_LIMIT" as const,
+          recipeVersion: recipe.version,
+          ...origin,
+          actor,
+        },
+      );
+      void notifyRun(failedRecord);
+    }
+    throw error;
+  }
+}
+
+async function executeAndRecordInner(
   // 🕘 保存済みレシピには現在の版が付き、実行履歴へそのまま残す。
   // 未保存レシピ（/api/run 等のインライン指定）には版が無い。
   recipe: Recipe & { version?: number },
@@ -563,6 +614,8 @@ app.get("/api/health", async (_req, res) =>
     // ⏱️ 実行タイムアウトのサーバー既定（0 は無制限。
     // レシピ個別指定が優先される）。
     runTimeoutMs: runTimeoutDefaultMs,
+    // 🚦 同時実行数の上限と現在の実行・待機数（上限 0 は無制限）。
+    runConcurrency: runConcurrencyStatus(),
     // 🧹 実行履歴の保持ポリシー（0 はその上限の無効化）。
     runRetentionMax: runRetention.maxRuns,
     runRetentionDays: runRetention.retentionDays,
@@ -2435,6 +2488,17 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
           carried === 413
             ? "リクエストが大きすぎます。"
             : "リクエスト形式を確認してください。",
+      },
+      requestId: res.locals.requestId,
+    });
+  // 🚦 同時実行数の上限超過は 429 で返し、上限と待機枠を添える。
+  if (error instanceof RunConcurrencyLimitError)
+    return res.status(429).json({
+      error: {
+        code: "RUN_CONCURRENCY_LIMITED",
+        message,
+        limit: error.limit,
+        queueMax: error.queueMax,
       },
       requestId: res.locals.requestId,
     });

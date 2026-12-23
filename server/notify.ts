@@ -71,7 +71,7 @@ export type RunNotification = {
   mode: "demo" | "llm";
   error?: string;
   // ⏱️ タイムアウト失敗の識別（通常の失敗には付かない）。
-  errorCode?: "TIMEOUT";
+  errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
   createdAt: string;
 };
 
