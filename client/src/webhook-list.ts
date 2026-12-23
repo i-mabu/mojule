@@ -14,12 +14,24 @@ export interface WebhookListFilters {
   usage: string;
   // 🚫 除外する利用有無（この利用有無を除く）。
   excludeUsage: string;
+  // 🔀 状態×利用有無の複合区分とその除外。
+  lifecycle: string;
+  excludeLifecycle: string;
+  // 🗓️ 発行年（UTC）とその除外。
+  createdYear: string;
+  excludeCreatedYear: string;
+  // 🔤 名前の文字数範囲。
+  minNameLength: string;
+  maxNameLength: string;
   sort: string;
   from: string;
   to: string;
   // 🕒 最終利用期間の開始・終了日。
   lastFrom: string;
   lastTo: string;
+  // 🕒 失効期間の開始・終了日。
+  revokedFrom: string;
+  revokedTo: string;
 }
 
 export type WebhookListPeriod = "all" | "today" | "past7" | "past30";
@@ -32,11 +44,19 @@ export const emptyWebhookListFilters: WebhookListFilters = {
   excludeStatus: "",
   usage: "",
   excludeUsage: "",
+  lifecycle: "",
+  excludeLifecycle: "",
+  createdYear: "",
+  excludeCreatedYear: "",
+  minNameLength: "",
+  maxNameLength: "",
   sort: "registered",
   from: "",
   to: "",
   lastFrom: "",
   lastTo: "",
+  revokedFrom: "",
+  revokedTo: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -73,24 +93,69 @@ export function activeWebhookListFilterCount(
     filters.excludeStatus,
     filters.usage,
     filters.excludeUsage,
+    filters.lifecycle,
+    filters.excludeLifecycle,
+    filters.createdYear,
+    filters.excludeCreatedYear,
+    filters.minNameLength || filters.maxNameLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastFrom || filters.lastTo,
+    filters.revokedFrom || filters.revokedTo,
   ].filter(Boolean).length;
 }
 
 // ⚠️ サーバーへ送る前に分かる逆転と重なりだけを知らせる。
 export function webhookListFilterError(
   filters: WebhookListFilters,
-): "period" | "lastUsed" | "status" | "usage" | null {
+):
+  | "period"
+  | "lastUsed"
+  | "revoked"
+  | "status"
+  | "usage"
+  | "lifecycle"
+  | "year"
+  | "nameLength"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (filters.lastFrom && filters.lastTo && filters.lastFrom > filters.lastTo)
     return "lastUsed";
+  if (
+    filters.revokedFrom &&
+    filters.revokedTo &&
+    filters.revokedFrom > filters.revokedTo
+  )
+    return "revoked";
   if (filters.status && filters.status === filters.excludeStatus)
     return "status";
   if (filters.usage && filters.usage === filters.excludeUsage)
     return "usage";
+  if (filters.lifecycle) {
+    const [status, usage] = filters.lifecycle.split("-");
+    if (
+      filters.lifecycle === filters.excludeLifecycle ||
+      (filters.status && filters.status !== status) ||
+      (filters.usage && filters.usage !== usage) ||
+      filters.excludeStatus === status ||
+      filters.excludeUsage === usage ||
+      (status === "active" && (filters.revokedFrom || filters.revokedTo)) ||
+      (usage === "unused" && (filters.lastFrom || filters.lastTo))
+    )
+      return "lifecycle";
+  }
+  if (
+    filters.createdYear &&
+    filters.createdYear === filters.excludeCreatedYear
+  )
+    return "year";
+  if (
+    filters.minNameLength &&
+    filters.maxNameLength &&
+    Number(filters.minNameLength) > Number(filters.maxNameLength)
+  )
+    return "nameLength";
   return null;
 }
 
@@ -108,6 +173,16 @@ export function webhookListParams(
     params.set("excludeStatus", filters.excludeStatus);
   if (filters.usage) params.set("usage", filters.usage);
   if (filters.excludeUsage) params.set("excludeUsage", filters.excludeUsage);
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.excludeLifecycle)
+    params.set("excludeLifecycle", filters.excludeLifecycle);
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.minNameLength)
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength)
+    params.set("maxNameLength", filters.maxNameLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(
@@ -125,6 +200,16 @@ export function webhookListParams(
     params.set(
       "lastUsedTo",
       new Date(`${filters.lastTo}T23:59:59`).toISOString(),
+    );
+  if (filters.revokedFrom)
+    params.set(
+      "revokedFrom",
+      new Date(`${filters.revokedFrom}T00:00:00`).toISOString(),
+    );
+  if (filters.revokedTo)
+    params.set(
+      "revokedTo",
+      new Date(`${filters.revokedTo}T23:59:59`).toISOString(),
     );
   if (page) {
     params.set("limit", String(page.limit));

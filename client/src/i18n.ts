@@ -465,6 +465,32 @@ const english: Record<string, string> = {
   "未利用優先": "Unused first",
   "Webhook最終利用開始日": "Webhook last used from",
   "Webhook最終利用終了日": "Webhook last used to",
+  "Webhookの複合区分で絞り込み": "Filter webhooks by combined state",
+  "複合区分すべて": "All combined states",
+  "有効・利用あり": "Active and used",
+  "有効・未利用": "Active and unused",
+  "失効済み・利用あり": "Revoked and used",
+  "失効済み・未利用": "Revoked and unused",
+  "Webhookの除外複合区分で絞り込み":
+    "Filter webhooks by excluded combined state",
+  "除外複合区分なし": "No excluded combined state",
+  "Webhookの発行年で絞り込み": "Filter webhooks by issued year",
+  "Webhookの除外発行年で絞り込み": "Filter webhooks by excluded issued year",
+  "Webhookの名前文字数下限": "Minimum webhook name length",
+  "Webhookの名前文字数上限": "Maximum webhook name length",
+  "複合区分順": "Combined state order",
+  "失効の新しい順": "Most recently revoked first",
+  "失効の古い順": "Least recently revoked first",
+  "Webhook失効開始日": "Webhook revoked from",
+  "Webhook失効終了日": "Webhook revoked to",
+  "複合区分と状態・利用有無・期間の条件が矛盾しています。":
+    "The combined state conflicts with the status, usage, or period filters.",
+  "発行年と除外発行年は別のものにしてください。":
+    "Choose different values for issued year and excluded issued year.",
+  "名前文字数の下限は上限以下にしてください。":
+    "The minimum name length must not exceed the maximum name length.",
+  "昇順": "ascending",
+  "降順": "descending",
   "状態と除外状態は別のものにしてください。":
     "Choose different values for status and excluded status.",
   "利用有無と除外利用有無は別のものにしてください。":

@@ -13,6 +13,12 @@ import type { WebhookTrigger } from "./triggers";
 
 export type WebhookStatusFilter = "active" | "revoked";
 export type WebhookUsageFilter = "used" | "unused";
+// 🔀 状態と利用有無を組み合わせた区分。
+export type WebhookLifecycleFilter =
+  | "active-used"
+  | "active-unused"
+  | "revoked-used"
+  | "revoked-unused";
 
 export interface WebhookListQuery {
   q?: string;
@@ -24,6 +30,15 @@ export interface WebhookListQuery {
   usage?: WebhookUsageFilter;
   // 🚫 除外する利用有無（この利用有無を除く）。
   excludeUsage?: WebhookUsageFilter;
+  // 🔀 状態×利用有無の複合区分とその除外。
+  lifecycle?: WebhookLifecycleFilter;
+  excludeLifecycle?: WebhookLifecycleFilter;
+  // 🗓️ 発行年（UTC）とその除外。
+  createdYear?: number;
+  excludeCreatedYear?: number;
+  // 🔤 名前の文字数（コードポイント数）の範囲。
+  minNameLength?: number;
+  maxNameLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -38,7 +53,14 @@ export interface WebhookListQuery {
     | "prefix-desc"
     | "revoked-first"
     | "used-first"
-    | "unused-first";
+    | "unused-first"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "id-asc"
+    | "id-desc"
+    | "lifecycle"
+    | "revoked-desc"
+    | "revoked-asc";
   createdFrom?: string;
   createdTo?: string;
   lastUsedFrom?: string;
@@ -51,6 +73,12 @@ export interface WebhookListQuery {
 
 const statuses: WebhookStatusFilter[] = ["active", "revoked"];
 const usages: WebhookUsageFilter[] = ["used", "unused"];
+const lifecycles: WebhookLifecycleFilter[] = [
+  "active-used",
+  "active-unused",
+  "revoked-used",
+  "revoked-unused",
+];
 
 function statusOf(trigger: WebhookTrigger): WebhookStatusFilter {
   return trigger.revokedAt ? "revoked" : "active";
@@ -58,6 +86,35 @@ function statusOf(trigger: WebhookTrigger): WebhookStatusFilter {
 
 function usageOf(trigger: WebhookTrigger): WebhookUsageFilter {
   return trigger.lastUsedAt ? "used" : "unused";
+}
+
+function lifecycleOf(trigger: WebhookTrigger): WebhookLifecycleFilter {
+  return `${statusOf(trigger)}-${usageOf(trigger)}` as WebhookLifecycleFilter;
+}
+
+// 🗓️ 発行年は UTC の年で数える。
+function createdYearOf(trigger: WebhookTrigger): number {
+  return new Date(trigger.createdAt).getUTCFullYear();
+}
+
+// 🔤 名前の文字数はコードポイント数で数える。
+function nameLengthOf(trigger: WebhookTrigger): number {
+  return [...trigger.name].length;
+}
+
+function compareRevoked(
+  left: WebhookTrigger,
+  right: WebhookTrigger,
+  descending: boolean,
+): number {
+  // 🕒 未失効のトリガーは向きによらず後ろへ置く。
+  if (!left.revokedAt && !right.revokedAt)
+    return left.createdAt.localeCompare(right.createdAt);
+  if (!left.revokedAt) return 1;
+  if (!right.revokedAt) return -1;
+  return descending
+    ? right.revokedAt.localeCompare(left.revokedAt)
+    : left.revokedAt.localeCompare(right.revokedAt);
 }
 
 function compareLastUsed(
@@ -119,6 +176,33 @@ export function searchWebhooks(
       return false;
     if (query.usage && usageOf(trigger) !== query.usage) return false;
     if (query.excludeUsage && usageOf(trigger) === query.excludeUsage)
+      return false;
+    if (query.lifecycle && lifecycleOf(trigger) !== query.lifecycle)
+      return false;
+    if (
+      query.excludeLifecycle &&
+      lifecycleOf(trigger) === query.excludeLifecycle
+    )
+      return false;
+    if (
+      query.createdYear !== undefined &&
+      createdYearOf(trigger) !== query.createdYear
+    )
+      return false;
+    if (
+      query.excludeCreatedYear !== undefined &&
+      createdYearOf(trigger) === query.excludeCreatedYear
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      nameLengthOf(trigger) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      nameLengthOf(trigger) > query.maxNameLength
+    )
       return false;
     if (query.createdFrom && trigger.createdAt < query.createdFrom)
       return false;
@@ -199,6 +283,31 @@ export function searchWebhooks(
             Number(Boolean(right.lastUsedAt)) ||
           left.createdAt.localeCompare(right.createdAt)
         );
+      case "name-length-asc":
+        return (
+          nameLengthOf(left) - nameLengthOf(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "name-length-desc":
+        return (
+          nameLengthOf(right) - nameLengthOf(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "id-asc":
+        return left.id.localeCompare(right.id);
+      case "id-desc":
+        return right.id.localeCompare(left.id);
+      case "lifecycle":
+        // 🔀 有効・利用あり → 有効・未利用 → 失効・利用あり → 失効・未利用。
+        return (
+          lifecycles.indexOf(lifecycleOf(left)) -
+            lifecycles.indexOf(lifecycleOf(right)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "revoked-desc":
+        return compareRevoked(left, right, true);
+      case "revoked-asc":
+        return compareRevoked(left, right, false);
       default:
         return 0;
     }
@@ -221,5 +330,18 @@ export function searchWebhooks(
       usage,
       count: triggers.filter((trigger) => usageOf(trigger) === usage).length,
     })),
+    lifecycles: lifecycles.map((lifecycle) => ({
+      lifecycle,
+      count: triggers.filter(
+        (trigger) => lifecycleOf(trigger) === lifecycle,
+      ).length,
+    })),
+    years: [...new Set(triggers.map(createdYearOf))]
+      .sort((left, right) => right - left)
+      .map((year) => ({
+        year,
+        count: triggers.filter((trigger) => createdYearOf(trigger) === year)
+          .length,
+      })),
   };
 }

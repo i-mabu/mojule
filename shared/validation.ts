@@ -589,8 +589,9 @@ export const scheduleListQuerySchema = z
 
 // 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として ID・名前・公開接頭辞・レシピ ID・状態・利用有無へ
-// 照合し、match で対象を絞れる。status / usage とその除外は完全一致、
-// 発行・最終利用・失効は範囲で絞る。未知のパラメータは 400 で拒否する。
+// 照合し、match で対象を絞れる。status / usage / lifecycle とその除外、
+// 発行年は完全一致、名前の文字数と発行・最終利用・失効は範囲で絞る。
+// 未知のパラメータは 400 で拒否する。
 export const webhookListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
@@ -601,6 +602,29 @@ export const webhookListQuerySchema = z
     excludeStatus: z.enum(["active", "revoked"]).optional(),
     usage: z.enum(["used", "unused"]).optional(),
     excludeUsage: z.enum(["used", "unused"]).optional(),
+    // 🔀 状態×利用有無の複合区分とその除外。
+    lifecycle: z
+      .enum([
+        "active-used",
+        "active-unused",
+        "revoked-used",
+        "revoked-unused",
+      ])
+      .optional(),
+    excludeLifecycle: z
+      .enum([
+        "active-used",
+        "active-unused",
+        "revoked-used",
+        "revoked-unused",
+      ])
+      .optional(),
+    // 🗓️ 発行年（UTC）とその除外。
+    createdYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeCreatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // 🔤 名前の文字数（コードポイント数）の範囲。
+    minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -617,6 +641,13 @@ export const webhookListQuerySchema = z
         "revoked-first",
         "used-first",
         "unused-first",
+        "name-length-asc",
+        "name-length-desc",
+        "id-asc",
+        "id-desc",
+        "lifecycle",
+        "revoked-desc",
+        "revoked-asc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -669,6 +700,41 @@ export const webhookListQuerySchema = z
         ? true
         : !query.revokedFrom && !query.revokedTo,
     { message: "active triggers have no revoked period" },
+  )
+  .refine(
+    (query) =>
+      !query.lifecycle || query.lifecycle !== query.excludeLifecycle,
+    { message: "lifecycle and excludeLifecycle must differ" },
+  )
+  .refine(
+    (query) =>
+      query.createdYear === undefined ||
+      query.createdYear !== query.excludeCreatedYear,
+    { message: "createdYear and excludeCreatedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minNameLength === undefined ||
+      query.maxNameLength === undefined ||
+      query.minNameLength <= query.maxNameLength,
+    { message: "minNameLength must not exceed maxNameLength" },
+  )
+  // 🔀 複合区分は状態・利用有無・期間と矛盾しない範囲だけ受け付ける。
+  .refine(
+    (query) => {
+      if (!query.lifecycle) return true;
+      const [status, usage] = query.lifecycle.split("-");
+      if (query.status && query.status !== status) return false;
+      if (query.usage && query.usage !== usage) return false;
+      if (query.excludeStatus === status) return false;
+      if (query.excludeUsage === usage) return false;
+      if (status === "active" && (query.revokedFrom || query.revokedTo))
+        return false;
+      if (usage === "unused" && (query.lastUsedFrom || query.lastUsedTo))
+        return false;
+      return true;
+    },
+    { message: "lifecycle conflicts with status, usage, or period filters" },
   );
 
 // 🕘 レシピのバージョン履歴の絞り込み。q は複数語・引用句・除外語で
