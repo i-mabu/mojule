@@ -4,10 +4,20 @@
 
 export interface VersionListFilters {
   query: string;
+  match: string;
   source: string;
+  excludeSource: string;
   state: string;
+  excludeState: string;
   moduleId: string;
+  excludeModuleId: string;
   tag: string;
+  excludeTag: string;
+  hasDescription: string;
+  hasTags: string;
+  timeout: string;
+  minTags: string;
+  maxTags: string;
   sort: string;
   from: string;
   to: string;
@@ -22,10 +32,20 @@ export type VersionListPeriod = "all" | "today" | "past7" | "past30";
 // 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyVersionListFilters: VersionListFilters = {
   query: "",
+  match: "all",
   source: "",
+  excludeSource: "",
   state: "",
+  excludeState: "",
   moduleId: "",
+  excludeModuleId: "",
   tag: "",
+  excludeTag: "",
+  hasDescription: "",
+  hasTags: "",
+  timeout: "",
+  minTags: "",
+  maxTags: "",
   sort: "version-desc",
   from: "",
   to: "",
@@ -64,10 +84,19 @@ export function activeVersionListFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.source,
+    filters.excludeSource,
     filters.state,
+    filters.excludeState,
     filters.moduleId,
+    filters.excludeModuleId,
     filters.tag,
+    filters.excludeTag,
+    filters.hasDescription,
+    filters.hasTags,
+    filters.timeout,
+    filters.minTags || filters.maxTags,
     filters.sort === "version-desc" ? "" : filters.sort,
     filters.from || filters.to,
     filters.minVersion || filters.maxVersion,
@@ -75,10 +104,19 @@ export function activeVersionListFilterCount(
   ].filter(Boolean).length;
 }
 
-// ⚠️ サーバーへ送る前に分かる範囲の逆転だけを知らせる。
+// ⚠️ サーバーへ送る前に分かる逆転・重なりだけを知らせる。
 export function versionListFilterError(
   filters: VersionListFilters,
-): "period" | "version" | "steps" | null {
+):
+  | "period"
+  | "version"
+  | "steps"
+  | "tags"
+  | "source"
+  | "state"
+  | "module"
+  | "tag"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (
@@ -93,6 +131,23 @@ export function versionListFilterError(
     Number(filters.minSteps) > Number(filters.maxSteps)
   )
     return "steps";
+  if (
+    filters.minTags &&
+    filters.maxTags &&
+    Number(filters.minTags) > Number(filters.maxTags)
+  )
+    return "tags";
+  if (filters.source && filters.source === filters.excludeSource)
+    return "source";
+  if (filters.state && filters.state === filters.excludeState)
+    return "state";
+  if (filters.moduleId && filters.moduleId === filters.excludeModuleId)
+    return "module";
+  if (
+    filters.tag &&
+    filters.tag.toLowerCase() === filters.excludeTag.toLowerCase()
+  )
+    return "tag";
   return null;
 }
 
@@ -103,10 +158,23 @@ export function versionListParams(
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match !== "all") params.set("match", filters.match);
   if (filters.source) params.set("source", filters.source);
+  if (filters.excludeSource)
+    params.set("excludeSource", filters.excludeSource);
   if (filters.state) params.set("state", filters.state);
+  if (filters.excludeState) params.set("excludeState", filters.excludeState);
   if (filters.moduleId) params.set("moduleId", filters.moduleId);
+  if (filters.excludeModuleId)
+    params.set("excludeModuleId", filters.excludeModuleId);
   if (filters.tag) params.set("tag", filters.tag);
+  if (filters.excludeTag) params.set("excludeTag", filters.excludeTag);
+  if (filters.hasDescription)
+    params.set("hasDescription", filters.hasDescription);
+  if (filters.hasTags) params.set("hasTags", filters.hasTags);
+  if (filters.timeout) params.set("timeout", filters.timeout);
+  if (filters.minTags) params.set("minTags", filters.minTags);
+  if (filters.maxTags) params.set("maxTags", filters.maxTags);
   if (filters.sort !== "version-desc") params.set("sort", filters.sort);
   if (filters.from)
     params.set("savedFrom", new Date(`${filters.from}T00:00:00`).toISOString());

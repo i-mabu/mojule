@@ -424,6 +424,45 @@ const english: Record<string, string> = {
   "最小ステップ数は最大ステップ数以下にしてください。":
     "The minimum steps must not exceed the maximum steps.",
   "条件に合うバージョンはありません。": "No versions match the filters.",
+  "バージョン履歴の検索対象": "Version history search target",
+  "版番号だけ": "Version only",
+  "種別だけ": "Kind only",
+  "現在・過去だけ": "Current or past only",
+  "復元元だけ": "Restored-from only",
+  "バージョン履歴の除外種別で絞り込み":
+    "Filter version history by excluded kind",
+  "除外種別なし": "No excluded kind",
+  "バージョン履歴の除外現在・過去で絞り込み":
+    "Filter version history by excluded current or past",
+  "除外現在・過去なし": "No excluded current or past",
+  "バージョン履歴の除外モジュールで絞り込み":
+    "Filter version history by excluded module",
+  "除外モジュールなし": "No excluded module",
+  "バージョン履歴の除外タグで絞り込み":
+    "Filter version history by excluded tag",
+  "除外タグなし": "No excluded tag",
+  "バージョン履歴の説明の有無で絞り込み":
+    "Filter version history by description presence",
+  "バージョン履歴のタグの有無で絞り込み":
+    "Filter version history by tag presence",
+  "バージョン履歴のタイムアウト設定で絞り込み":
+    "Filter version history by timeout setting",
+  "タイムアウトの短い順": "Shortest timeout first",
+  "タイムアウトの長い順": "Longest timeout first",
+  "バージョン履歴の最小タグ数": "Version history minimum tags",
+  "バージョン履歴の最大タグ数": "Version history maximum tags",
+  "最小タグ数": "Min tags",
+  "最大タグ数": "Max tags",
+  "最小タグ数は最大タグ数以下にしてください。":
+    "The minimum tags must not exceed the maximum tags.",
+  "種別と除外種別は別の種別にしてください。":
+    "Choose a different kind to exclude.",
+  "現在・過去と除外現在・過去は別の状態にしてください。":
+    "Choose a different current-or-past state to exclude.",
+  "使用モジュールと除外モジュールは別のモジュールにしてください。":
+    "Choose a different module to exclude.",
+  "タグと除外タグは別のタグにしてください。":
+    "Choose a different tag to exclude.",
 
   // 📌 保存済みレシピ・版履歴
   "レシピ検索": "Search recipes",

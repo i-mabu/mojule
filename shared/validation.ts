@@ -451,19 +451,51 @@ export const webhookListQuerySchema = z
     { message: "active triggers have no revoked period" },
   );
 
-// 🕘 レシピのバージョン履歴の絞り込み。q は版番号・名前・説明・タグ・
-// 使用モジュール・種別・復元元・現在／過去への部分一致、source / state /
-// moduleId / tag は完全一致、保存期間・版・ステップ数は範囲で絞る。
+// 🕘 レシピのバージョン履歴の絞り込み。q は複数語・引用句・除外語で
+// 版番号・名前・説明・タグ・使用モジュール・種別・復元元・現在／過去・
+// ノード設定へ部分一致し、match で対象を選べる。source / state /
+// moduleId / tag とその除外、説明・タグの有無、タイムアウト設定は
+// 完全一致、保存期間・版・ステップ数・タグ数は範囲で絞る。
 // 未知のパラメータは 400 で拒否する。
 export const versionListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    // 🔎 キーワードの対象。省略時はすべてを対象にする。
+    match: z
+      .enum([
+        "all",
+        "version",
+        "name",
+        "description",
+        "tag",
+        "module",
+        "source",
+        "state",
+        "restored",
+        "config",
+      ])
+      .optional(),
     source: z.enum(["save", "restore"]).optional(),
+    excludeSource: z.enum(["save", "restore"]).optional(),
     state: z.enum(["current", "past"]).optional(),
+    excludeState: z.enum(["current", "past"]).optional(),
     moduleId: moduleId.optional(),
+    excludeModuleId: moduleId.optional(),
     tag: z.string().trim().min(1).max(MAX_RECIPE_TAG_LENGTH).optional(),
+    excludeTag: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_RECIPE_TAG_LENGTH)
+      .optional(),
+    hasDescription: booleanQuery.optional(),
+    hasTags: booleanQuery.optional(),
+    timeout: z.enum(["default", "unlimited", "limited"]).optional(),
+    minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
+    maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     sort: z
       .enum([
+        "relevance",
         "version-desc",
         "version-asc",
         "saved-desc",
@@ -473,6 +505,10 @@ export const versionListQuerySchema = z
         "steps-asc",
         "steps-desc",
         "current",
+        "tags-asc",
+        "tags-desc",
+        "timeout-asc",
+        "timeout-desc",
       ])
       .optional(),
     savedFrom: isoDateTime.optional(),
@@ -503,6 +539,37 @@ export const versionListQuerySchema = z
       query.maxSteps === undefined ||
       query.minSteps <= query.maxSteps,
     { message: "minSteps must not exceed maxSteps" },
+  )
+  .refine(
+    (query) =>
+      query.minTags === undefined ||
+      query.maxTags === undefined ||
+      query.minTags <= query.maxTags,
+    { message: "minTags must not exceed maxTags" },
+  )
+  .refine((query) => !query.source || query.source !== query.excludeSource, {
+    message: "source and excludeSource must differ",
+  })
+  .refine((query) => !query.state || query.state !== query.excludeState, {
+    message: "state and excludeState must differ",
+  })
+  .refine(
+    (query) => !query.moduleId || query.moduleId !== query.excludeModuleId,
+    { message: "moduleId and excludeModuleId must differ" },
+  )
+  .refine(
+    (query) =>
+      !query.tag ||
+      !query.excludeTag ||
+      query.tag.toLowerCase() !== query.excludeTag.toLowerCase(),
+    { message: "tag and excludeTag must differ" },
+  )
+  .refine(
+    (query) =>
+      query.hasTags !== false ||
+      ((query.minTags === undefined || query.minTags === 0) &&
+        !query.tag),
+    { message: "versions without tags cannot require tags" },
   );
 
 // 📄 レシピ複製。名前を指定しなければサーバー側で

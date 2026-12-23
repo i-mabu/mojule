@@ -2,18 +2,48 @@
 // 認可と対象レシピの確認は呼び出し側で済ませ、ここでは
 // そのレシピの版だけを検索・集計・並び替えする。保存データは変えない。
 
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+} from "./keyword-search";
+import type { KeywordField } from "./keyword-search";
 import type { RecipeVersion } from "./recipes";
 
 export type VersionSourceFilter = "save" | "restore";
 export type VersionStateFilter = "current" | "past";
+export type VersionTimeoutFilter = "default" | "unlimited" | "limited";
+export type VersionMatchFilter =
+  | "all"
+  | "version"
+  | "name"
+  | "description"
+  | "tag"
+  | "module"
+  | "source"
+  | "state"
+  | "restored"
+  | "config";
 
 export interface VersionListQuery {
   q?: string;
+  // 🔎 キーワードの対象。省略時はすべてを対象にする。
+  match?: VersionMatchFilter;
   source?: VersionSourceFilter;
+  excludeSource?: VersionSourceFilter;
   state?: VersionStateFilter;
+  excludeState?: VersionStateFilter;
   moduleId?: string;
+  excludeModuleId?: string;
   tag?: string;
+  excludeTag?: string;
+  hasDescription?: boolean;
+  hasTags?: boolean;
+  timeout?: VersionTimeoutFilter;
+  minTags?: number;
+  maxTags?: number;
   sort?:
+    | "relevance"
     | "version-desc"
     | "version-asc"
     | "saved-desc"
@@ -22,7 +52,11 @@ export interface VersionListQuery {
     | "name-desc"
     | "steps-asc"
     | "steps-desc"
-    | "current";
+    | "current"
+    | "tags-asc"
+    | "tags-desc"
+    | "timeout-asc"
+    | "timeout-desc";
   savedFrom?: string;
   savedTo?: string;
   minVersion?: number;
@@ -35,6 +69,7 @@ export interface VersionListQuery {
 
 const sources: VersionSourceFilter[] = ["save", "restore"];
 const states: VersionStateFilter[] = ["current", "past"];
+const timeouts: VersionTimeoutFilter[] = ["default", "unlimited", "limited"];
 
 function stateOf(
   entry: RecipeVersion,
@@ -43,38 +78,100 @@ function stateOf(
   return entry.version === currentVersion ? "current" : "past";
 }
 
-// 🔎 キーワードは版番号・レシピ ID／名前／説明・タグ・使用モジュール・
-// 種別・復元元・現在／過去への部分一致。集計と全件数は絞り込み前の
+function timeoutOf(entry: RecipeVersion): VersionTimeoutFilter {
+  if (entry.recipe.timeoutMs === undefined) return "default";
+  return entry.recipe.timeoutMs === 0 ? "unlimited" : "limited";
+}
+
+// ⚙️ ノード設定の文字列だけを深さ・件数に上限を付けて集める。
+function configStrings(value: unknown, depth: number, out: string[]): void {
+  if (out.length >= 100 || depth > 4) return;
+  if (typeof value === "string") {
+    if (value) out.push(value);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) configStrings(item, depth + 1, out);
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const item of Object.values(value))
+      configStrings(item, depth + 1, out);
+  }
+}
+
+// 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
+// 版番号・名前・説明・タグ・使用モジュール・種別・現在／過去・
+// 復元元・ノード設定へ対象を絞れる。集計と全件数は絞り込み前の
 // 全件から数え、選択肢を消さない。
 export function searchVersions(
   versions: RecipeVersion[],
   currentVersion: number,
   query: VersionListQuery,
 ) {
-  const keyword = query.q?.trim().toLowerCase();
+  const terms = parseKeywordTerms(query.q);
   const wantedTag = query.tag?.toLowerCase();
+  const excludedTag = query.excludeTag?.toLowerCase();
+  const fieldsOf = (entry: RecipeVersion): KeywordField[] => {
+    const recipe = entry.recipe;
+    const config: string[] = [];
+    for (const node of recipe.nodes) configStrings(node.config, 0, config);
+    const fields: KeywordField[] = [
+      { kind: "version", value: String(entry.version) },
+      { kind: "version", value: `v${entry.version}` },
+      { kind: "name", value: recipe.name.toLowerCase() },
+      { kind: "description", value: recipe.description.toLowerCase() },
+      ...(recipe.tags || []).map((tag) => ({
+        kind: "tag",
+        value: tag.toLowerCase(),
+      })),
+      ...recipe.nodes.map((node) => ({
+        kind: "module",
+        value: node.moduleId.toLowerCase(),
+      })),
+      { kind: "source", value: entry.source },
+      { kind: "state", value: stateOf(entry, currentVersion) },
+      ...(entry.restoredFromVersion
+        ? [
+            { kind: "restored", value: String(entry.restoredFromVersion) },
+            { kind: "restored", value: `v${entry.restoredFromVersion}` },
+          ]
+        : []),
+      ...config.map((value) => ({ kind: "config", value: value.toLowerCase() })),
+      // 📌 レシピ ID は対象選択に無いが、すべて検索では従来どおり拾う。
+      { kind: "id", value: recipe.id.toLowerCase() },
+    ];
+    return !query.match || query.match === "all"
+      ? fields
+      : fields.filter((field) => field.kind === query.match);
+  };
+  const relevanceWeights = {
+    version: 40,
+    name: 35,
+    tag: 30,
+    module: 25,
+    description: 20,
+    restored: 15,
+    source: 10,
+    state: 10,
+    config: 5,
+    id: 5,
+  };
+  const relevanceOf = (entry: RecipeVersion) =>
+    keywordRelevanceScore(fieldsOf(entry), terms, relevanceWeights);
   const filtered = versions.filter((entry) => {
     const recipe = entry.recipe;
-    if (
-      keyword &&
-      ![
-        String(entry.version),
-        `v${entry.version}`,
-        recipe.id,
-        recipe.name,
-        recipe.description,
-        ...(recipe.tags || []),
-        ...recipe.nodes.map((node) => node.moduleId),
-        entry.source,
-        stateOf(entry, currentVersion),
-        ...(entry.restoredFromVersion
-          ? [String(entry.restoredFromVersion), `v${entry.restoredFromVersion}`]
-          : []),
-      ].some((value) => value.toLowerCase().includes(keyword))
-    )
+    if (terms.length && !keywordTermsMatch(fieldsOf(entry), terms))
       return false;
     if (query.source && entry.source !== query.source) return false;
+    if (query.excludeSource && entry.source === query.excludeSource)
+      return false;
     if (query.state && stateOf(entry, currentVersion) !== query.state)
+      return false;
+    if (
+      query.excludeState &&
+      stateOf(entry, currentVersion) === query.excludeState
+    )
       return false;
     if (
       query.moduleId &&
@@ -82,8 +179,39 @@ export function searchVersions(
     )
       return false;
     if (
+      query.excludeModuleId &&
+      recipe.nodes.some((node) => node.moduleId === query.excludeModuleId)
+    )
+      return false;
+    if (
       wantedTag &&
       !(recipe.tags || []).some((tag) => tag.toLowerCase() === wantedTag)
+    )
+      return false;
+    if (
+      excludedTag &&
+      (recipe.tags || []).some((tag) => tag.toLowerCase() === excludedTag)
+    )
+      return false;
+    if (
+      query.hasDescription !== undefined &&
+      Boolean(recipe.description.trim()) !== query.hasDescription
+    )
+      return false;
+    if (
+      query.hasTags !== undefined &&
+      Boolean((recipe.tags || []).length) !== query.hasTags
+    )
+      return false;
+    if (query.timeout && timeoutOf(entry) !== query.timeout) return false;
+    if (
+      query.minTags !== undefined &&
+      (recipe.tags || []).length < query.minTags
+    )
+      return false;
+    if (
+      query.maxTags !== undefined &&
+      (recipe.tags || []).length > query.maxTags
     )
       return false;
     if (query.savedFrom && entry.savedAt < query.savedFrom) return false;
@@ -103,6 +231,8 @@ export function searchVersions(
     right.version - left.version;
   const sorted = [...filtered].sort((left, right) => {
     switch (query.sort) {
+      case "relevance":
+        return relevanceOf(right) - relevanceOf(left) || tie(left, right);
       case "version-asc":
         return left.version - right.version;
       case "saved-desc":
@@ -135,6 +265,32 @@ export function searchVersions(
             Number(stateOf(right, currentVersion) !== "current") ||
           tie(left, right)
         );
+      case "tags-asc":
+        return (
+          (left.recipe.tags || []).length -
+            (right.recipe.tags || []).length || tie(left, right)
+        );
+      case "tags-desc":
+        return (
+          (right.recipe.tags || []).length -
+            (left.recipe.tags || []).length || tie(left, right)
+        );
+      case "timeout-asc":
+      case "timeout-desc": {
+        // ⏱️ 未指定（サーバー既定）は値の並びでは後ろへ置く。
+        const leftTimeout = left.recipe.timeoutMs;
+        const rightTimeout = right.recipe.timeoutMs;
+        if (leftTimeout === undefined || rightTimeout === undefined)
+          return (
+            Number(leftTimeout === undefined) -
+              Number(rightTimeout === undefined) || tie(left, right)
+          );
+        return (
+          (query.sort === "timeout-asc"
+            ? leftTimeout - rightTimeout
+            : rightTimeout - leftTimeout) || tie(left, right)
+        );
+      }
       default:
         return tie(left, right);
     }
@@ -182,5 +338,22 @@ export function searchVersions(
     tags: [...tagCounts.values()].sort(
       (a, b) => b.count - a.count || a.tag.localeCompare(b.tag),
     ),
+    descriptions: [true, false].map((hasDescription) => ({
+      hasDescription,
+      count: versions.filter(
+        (entry) =>
+          Boolean(entry.recipe.description.trim()) === hasDescription,
+      ).length,
+    })),
+    tagPresence: [true, false].map((hasTags) => ({
+      hasTags,
+      count: versions.filter(
+        (entry) => Boolean((entry.recipe.tags || []).length) === hasTags,
+      ).length,
+    })),
+    timeouts: timeouts.map((timeout) => ({
+      timeout,
+      count: versions.filter((entry) => timeoutOf(entry) === timeout).length,
+    })),
   };
 }

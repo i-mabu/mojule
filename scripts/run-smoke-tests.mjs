@@ -131,6 +131,7 @@ try {
       "test/webhook-list-filters.mjs",
       "test/usage-list-filters.mjs",
       "test/version-list-filters.mjs",
+      "test/version-list-search.mjs",
       "test/run-history-search.mjs",
       "test/audit-log-search.mjs",
       "test/recipe-list-search.mjs",

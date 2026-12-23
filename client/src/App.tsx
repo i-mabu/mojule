@@ -1051,6 +1051,15 @@ export default function App() {
   const [versionTagCounts, setVersionTagCounts] = useState<
     Array<{ tag: string; count: number }>
   >([]);
+  const [versionDescriptionCounts, setVersionDescriptionCounts] = useState<
+    Array<{ hasDescription: boolean; count: number }>
+  >([]);
+  const [versionTagPresenceCounts, setVersionTagPresenceCounts] = useState<
+    Array<{ hasTags: boolean; count: number }>
+  >([]);
+  const [versionTimeoutCounts, setVersionTimeoutCounts] = useState<
+    Array<{ timeout: string; count: number }>
+  >([]);
   const [versionVisible, setVersionVisible] = useState(versionListPageSize);
   const [versionLoadingMore, setVersionLoadingMore] = useState(false);
   const [versionListStatus, setVersionListStatus] = useState("");
@@ -1740,6 +1749,9 @@ export default function App() {
       setVersionStateCounts([]);
       setVersionModuleCounts([]);
       setVersionTagCounts([]);
+      setVersionDescriptionCounts([]);
+      setVersionTagPresenceCounts([]);
+      setVersionTimeoutCounts([]);
       setVersionVisible(versionListPageSize);
       setVersionListStatus("");
       return;
@@ -1764,6 +1776,9 @@ export default function App() {
       setVersionStateCounts(data.states || []);
       setVersionModuleCounts(data.modules || []);
       setVersionTagCounts(data.tags || []);
+      setVersionDescriptionCounts(data.descriptions || []);
+      setVersionTagPresenceCounts(data.tagPresence || []);
+      setVersionTimeoutCounts(data.timeouts || []);
       setVersionVisible(versionListPageSize);
       if (!versionsLoaded) versionSkipNextAutoRef.current = true;
       setVersionsLoaded(true);
@@ -1825,6 +1840,13 @@ export default function App() {
       setVersionStateCounts(data.states || versionStateCounts);
       setVersionModuleCounts(data.modules || versionModuleCounts);
       setVersionTagCounts(data.tags || versionTagCounts);
+      setVersionDescriptionCounts(
+        data.descriptions || versionDescriptionCounts,
+      );
+      setVersionTagPresenceCounts(
+        data.tagPresence || versionTagPresenceCounts,
+      );
+      setVersionTimeoutCounts(data.timeouts || versionTimeoutCounts);
       setVersionVisible(nextVisible);
       setVersionListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -5261,6 +5283,24 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("バージョン履歴の検索対象")}
+            value={versionFilters.match}
+            onChange={(event) =>
+              updateVersionFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="version">{t("版番号だけ")}</option>
+            <option value="name">{t("名前だけ")}</option>
+            <option value="description">{t("説明だけ")}</option>
+            <option value="tag">{t("タグだけ")}</option>
+            <option value="module">{t("使用モジュールだけ")}</option>
+            <option value="source">{t("種別だけ")}</option>
+            <option value="state">{t("現在・過去だけ")}</option>
+            <option value="restored">{t("復元元だけ")}</option>
+            <option value="config">{t("ノード設定だけ")}</option>
+          </select>
+          <select
             aria-label={t("バージョン履歴の種別で絞り込み")}
             value={versionFilters.source}
             onChange={(event) =>
@@ -5288,6 +5328,46 @@ export default function App() {
             }
           >
             <option value="">{t("現在・過去すべて")}</option>
+            {(["current", "past"] as const).map((state) => {
+              const count = versionStateCounts.find(
+                (entry) => entry.state === state,
+              )?.count;
+              const label = state === "current" ? t("現在の版") : t("過去の版");
+              return (
+                <option key={state} value={state}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の除外種別で絞り込み")}
+            value={versionFilters.excludeSource}
+            onChange={(event) =>
+              updateVersionFilters({ excludeSource: event.target.value })
+            }
+          >
+            <option value="">{t("除外種別なし")}</option>
+            {(["save", "restore"] as const).map((source) => {
+              const count = versionSourceCounts.find(
+                (entry) => entry.source === source,
+              )?.count;
+              const label = source === "save" ? t("通常保存") : t("復元");
+              return (
+                <option key={source} value={source}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の除外現在・過去で絞り込み")}
+            value={versionFilters.excludeState}
+            onChange={(event) =>
+              updateVersionFilters({ excludeState: event.target.value })
+            }
+          >
+            <option value="">{t("除外現在・過去なし")}</option>
             {(["current", "past"] as const).map((state) => {
               const count = versionStateCounts.find(
                 (entry) => entry.state === state,
@@ -5329,6 +5409,99 @@ export default function App() {
             ))}
           </select>
           <select
+            aria-label={t("バージョン履歴の除外モジュールで絞り込み")}
+            value={versionFilters.excludeModuleId}
+            onChange={(event) =>
+              updateVersionFilters({ excludeModuleId: event.target.value })
+            }
+          >
+            <option value="">{t("除外モジュールなし")}</option>
+            {versionModuleCounts.map((entry) => (
+              <option key={entry.moduleId} value={entry.moduleId}>
+                {entry.moduleId} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の除外タグで絞り込み")}
+            value={versionFilters.excludeTag}
+            onChange={(event) =>
+              updateVersionFilters({ excludeTag: event.target.value })
+            }
+          >
+            <option value="">{t("除外タグなし")}</option>
+            {versionTagCounts.map((entry) => (
+              <option key={entry.tag} value={entry.tag}>
+                {entry.tag} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の説明の有無で絞り込み")}
+            value={versionFilters.hasDescription}
+            onChange={(event) =>
+              updateVersionFilters({ hasDescription: event.target.value })
+            }
+          >
+            <option value="">{t("説明の有無すべて")}</option>
+            {([true, false] as const).map((hasDescription) => {
+              const count = versionDescriptionCounts.find(
+                (entry) => entry.hasDescription === hasDescription,
+              )?.count;
+              const label = hasDescription ? t("説明あり") : t("説明なし");
+              return (
+                <option key={String(hasDescription)} value={String(hasDescription)}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴のタグの有無で絞り込み")}
+            value={versionFilters.hasTags}
+            onChange={(event) =>
+              updateVersionFilters({ hasTags: event.target.value })
+            }
+          >
+            <option value="">{t("タグの有無すべて")}</option>
+            {([true, false] as const).map((hasTags) => {
+              const count = versionTagPresenceCounts.find(
+                (entry) => entry.hasTags === hasTags,
+              )?.count;
+              const label = hasTags ? t("タグあり") : t("タグなし");
+              return (
+                <option key={String(hasTags)} value={String(hasTags)}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴のタイムアウト設定で絞り込み")}
+            value={versionFilters.timeout}
+            onChange={(event) =>
+              updateVersionFilters({ timeout: event.target.value })
+            }
+          >
+            <option value="">{t("タイムアウトすべて")}</option>
+            {(["default", "unlimited", "limited"] as const).map((timeout) => {
+              const count = versionTimeoutCounts.find(
+                (entry) => entry.timeout === timeout,
+              )?.count;
+              const label =
+                timeout === "default"
+                  ? t("サーバー既定のみ")
+                  : timeout === "unlimited"
+                    ? t("タイムアウト無制限のみ")
+                    : t("タイムアウト指定あり");
+              return (
+                <option key={timeout} value={timeout}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
             aria-label={t("バージョン履歴の並び順")}
             value={versionFilters.sort}
             onChange={(event) =>
@@ -5336,6 +5509,7 @@ export default function App() {
             }
           >
             <option value="version-desc">{t("版の新しい順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
             <option value="version-asc">{t("版の古い順")}</option>
             <option value="saved-desc">{t("保存の新しい順")}</option>
             <option value="saved-asc">{t("保存の古い順")}</option>
@@ -5344,6 +5518,10 @@ export default function App() {
             <option value="steps-asc">{t("ステップの少ない順")}</option>
             <option value="steps-desc">{t("ステップの多い順")}</option>
             <option value="current">{t("現在の版を優先")}</option>
+            <option value="tags-asc">{t("タグの少ない順")}</option>
+            <option value="tags-desc">{t("タグの多い順")}</option>
+            <option value="timeout-asc">{t("タイムアウトの短い順")}</option>
+            <option value="timeout-desc">{t("タイムアウトの長い順")}</option>
           </select>
           <select
             aria-label={t("バージョン履歴の保存期間プリセット")}
@@ -5421,6 +5599,28 @@ export default function App() {
               updateVersionFilters({ maxSteps: event.target.value })
             }
           />
+          <input
+            aria-label={t("バージョン履歴の最小タグ数")}
+            type="number"
+            min="0"
+            max="10"
+            placeholder={t("最小タグ数")}
+            value={versionFilters.minTags}
+            onChange={(event) =>
+              updateVersionFilters({ minTags: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大タグ数")}
+            type="number"
+            min="0"
+            max="10"
+            placeholder={t("最大タグ数")}
+            value={versionFilters.maxTags}
+            onChange={(event) =>
+              updateVersionFilters({ maxTags: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -5454,6 +5654,31 @@ export default function App() {
         {versionListFilterError(versionFilters) === "steps" && (
           <p className="empty-state" role="alert">
             {t("最小ステップ数は最大ステップ数以下にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "tags" && (
+          <p className="empty-state" role="alert">
+            {t("最小タグ数は最大タグ数以下にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "source" && (
+          <p className="empty-state" role="alert">
+            {t("種別と除外種別は別の種別にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "state" && (
+          <p className="empty-state" role="alert">
+            {t("現在・過去と除外現在・過去は別の状態にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "module" && (
+          <p className="empty-state" role="alert">
+            {t("使用モジュールと除外モジュールは別のモジュールにしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "tag" && (
+          <p className="empty-state" role="alert">
+            {t("タグと除外タグは別のタグにしてください。")}
           </p>
         )}
         {versionListStatus && (
