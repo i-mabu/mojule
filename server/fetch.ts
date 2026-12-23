@@ -186,21 +186,29 @@ function isPublicAddress(address: string): boolean {
   return false;
 }
 
-type ResolvedAddress = { address: string; family: number };
+export type ResolvedAddress = { address: string; family: number };
 
 // 🔎 ホスト名を解決し、全アドレスが公開範囲であることを確認する。
 // 1 つでも非公開が混ざれば拒否する（混在応答でのすり替え防止）。
-async function resolvePublic(hostname: string): Promise<ResolvedAddress[]> {
+// 実行失敗通知（server/notify.ts）も同じ検証を共用する。
+export async function resolvePublicAddresses(
+  hostname: string,
+  options: { allowPrivate?: boolean; subject?: string } = {},
+): Promise<ResolvedAddress[]> {
+  const subject = options.subject || "外部データの取得先";
   const literal = isIP(hostname);
   const addresses: ResolvedAddress[] = literal
     ? [{ address: hostname, family: literal }]
     : await lookup(hostname, { all: true, verbatim: true }).catch(() => {
-        throw new Error("外部データの取得先を解決できませんでした");
+        throw new Error(`${subject}を解決できませんでした`);
       });
   if (addresses.length === 0)
-    throw new Error("外部データの取得先を解決できませんでした");
-  if (!allowPrivate && addresses.some((entry) => !isPublicAddress(entry.address)))
-    throw new Error("外部データの取得先が許可されていないアドレスです");
+    throw new Error(`${subject}を解決できませんでした`);
+  if (
+    !(options.allowPrivate ?? allowPrivate) &&
+    addresses.some((entry) => !isPublicAddress(entry.address))
+  )
+    throw new Error(`${subject}が許可されていないアドレスです`);
   return addresses;
 }
 
@@ -355,7 +363,7 @@ export async function fetchExternalText(
     const defaultPort = url.protocol === "https:" ? "443" : "80";
     if (url.port && url.port !== defaultPort && !allowPrivate)
       throw new Error("外部データの取得先ポートが許可されていません");
-    const addresses = await resolvePublic(hostname);
+    const addresses = await resolvePublicAddresses(hostname);
     const outcome = await fetchHop(url, addresses, signal);
     if (outcome.kind === "done") return outcome.result;
     if (hop === maxRedirects)

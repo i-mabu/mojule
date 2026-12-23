@@ -30,6 +30,7 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     MOJULE_MAIL_ENABLED: "false",
     MOJULE_FETCH_ALLOWED_HOSTS: "",
     MOJULE_MARKETPLACE_CATALOG_URL: "",
+    MOJULE_NOTIFY_WEBHOOK_URL: "",
     RECIPES_FILE: path.join(dataDir, "recipes.json"),
     RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
     AUTH_FILE: path.join(dataDir, "auth.json"),
@@ -77,6 +78,7 @@ try {
       "test/webhook.mjs",
       "test/schedule.mjs",
       "test/versions.mjs",
+      "test/notify.mjs",
     ],
     {
       cwd: root,

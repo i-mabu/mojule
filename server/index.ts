@@ -56,11 +56,12 @@ import { openapiDocument } from "./openapi";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
+import { notifyEnabled, notifyEvents, notifyRun } from "./notify";
 
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.8.0";
+const version = process.env.npm_package_version || "1.9.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -238,8 +239,8 @@ async function executeAndRecord(
   } catch (error) {
     // 📜 中断された実行は履歴に残さない（通常の実行と混ざると履歴が汚染される）。
     // それ以外の失敗は成否で絞り込めるよう、失敗として履歴に残す。
-    if (!signal?.aborted)
-      await runs.create(
+    if (!signal?.aborted) {
+      const failedRecord = await runs.create(
         recipe.id,
         message,
         { output: {}, steps: [], mode: llmEnabled ? "llm" : "demo" },
@@ -251,6 +252,9 @@ async function executeAndRecord(
           ...origin,
         },
       );
+      // 🔔 失敗通知は応答を遅らせないよう待たずに送る（ベストエフォート）。
+      void notifyRun(failedRecord);
+    }
     throw error;
   }
   if (signal?.aborted) throw new Error("Job cancelled");
@@ -263,6 +267,8 @@ async function executeAndRecord(
     recipeVersion: recipe.version,
     ...origin,
   });
+  // 🔔 成功通知は MOJULE_NOTIFY_EVENTS=all のときだけ送られる。
+  void notifyRun(record);
   return {
     ...result,
     runId: record.id,
@@ -284,6 +290,8 @@ app.get("/api/health", async (_req, res) =>
     fetch: fetchEnabled ? "enabled" : "disabled",
     fetchAllowedHostCount,
     marketplaceExternal: marketplaceExternalEnabled ? "enabled" : "disabled",
+    notify: notifyEnabled ? "enabled" : "disabled",
+    notifyEvents,
     schedulesEnabled: await schedules.enabledCount().catch(() => 0),
   }),
 );

@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.8.0 |
+| バージョン | 1.9.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -23,6 +23,7 @@
 - **招待メール配信**: 既定は無効（外部接続なし）。`MOJULE_MAIL_ENABLED=true` と SMTP 設定で、招待トークンをメールで届けます。送信失敗時も招待は成立し、応答の `mail.status`（`disabled` / `sent` / `failed`）で状態が分かります。本番ではトークンを API レスポンスに含めません。
 - **Webhook トリガー**: 保存済みレシピごとにトリガートークン（`wh_` 接頭辞）を発行し、外部サービスから `POST /api/webhooks/:id/run` でレシピを起動できます。トークンはハッシュ保存で発行時のみ表示され、失効もできます。ボディは `{ message }` か任意の JSON ペイロード（message が無ければ全体を文字列化して入力へ、上限 12000 文字）。実行履歴にはトリガー経由であることが残ります。
 - **定期実行スケジュール**: 保存済みレシピごとに間隔（1 分〜1 週間）と入力メッセージを登録すると、サーバーが期限に実行します（管理は owner のみ、1 レシピ 20 件まで）。既定では何も登録されておらず、勝手には実行されません。同じスケジュールの同時実行はせず、サーバー停止中の取りこぼしは再開後に 1 回だけ実行します。実行履歴には定期実行経由であることが残ります。
+- **実行結果の Webhook 通知**: 既定は無効（外部接続なし）。`MOJULE_NOTIFY_WEBHOOK_URL` を明示すると、実行の失敗（`MOJULE_NOTIFY_EVENTS=all` で成功も）を JSON で POST します。本文は実行 ID・レシピ・成否・起動経路・エラー文（先頭 500 文字）だけで、入力・出力・秘密情報は含めません。`MOJULE_NOTIFY_WEBHOOK_SECRET` 設定時は HMAC-SHA256 署名（`x-mojule-signature`）を付けます。送信はベストエフォートで、失敗しても実行結果は壊れません。
 - **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
 
@@ -83,12 +84,17 @@ docker run -p 3000:3000 mojuleagent
 | `MOJULE_FETCH_ALLOW_PRIVATE` | `false` | 開発・テスト専用。`true` でプライベート宛てと非標準ポートを許可（本番では使わない） |
 | `MOJULE_MARKETPLACE_CATALOG_URL` | - | 外部マーケットプレイスカタログの URL。未設定なら同梱カタログのみ。取得先ドメインは `MOJULE_FETCH_ALLOWED_HOSTS` への明示も必要 |
 | `MOJULE_MARKETPLACE_CACHE_TTL_MS` | `300000` | 外部カタログのキャッシュ保持時間（0–3600000、0 で無効） |
+| `MOJULE_NOTIFY_WEBHOOK_URL` | - | 実行結果の通知先 URL。未設定なら通知は無効。認証情報入り URL は不可 |
+| `MOJULE_NOTIFY_EVENTS` | `failed` | 通知対象。`failed` は失敗のみ、`all` は成功も通知 |
+| `MOJULE_NOTIFY_WEBHOOK_SECRET` | - | 設定時は本文の HMAC-SHA256 署名を `x-mojule-signature` ヘッダーへ付ける |
+| `MOJULE_NOTIFY_TIMEOUT_MS` | `10000` | 通知送信のタイムアウト（1000–30000） |
+| `MOJULE_NOTIFY_ALLOW_PRIVATE` | `false` | 開発・テスト専用。`true` でプライベート宛てと非標準ポートを許可（本番では使わない） |
 
 `.env.example` に雛形があります。実行時データ（`data/` 配下）は Git と Docker イメージのどちらにも含めません。
 
 ## API の入口
 
-- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得／外部カタログの有効状態、有効なスケジュール数を含む）
+- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得／外部カタログ／実行通知の有効状態、有効なスケジュール数を含む）
 - `GET /api/docs` — エンドポイント一覧（HTML）
 - `GET /api/openapi.json` — OpenAPI 3.1 契約
 - `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索（マーケットプレイス応答は `modules` と外部カタログ状態 `catalog` を含む）
