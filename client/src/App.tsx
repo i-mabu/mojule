@@ -310,6 +310,8 @@ type RunHistoryCounts = {
   modules: { moduleId: string; count: number }[];
   errorPresence: { hasError: boolean; count: number }[];
   versionPresence: { hasRecipeVersion: boolean; count: number }[];
+  roles: { role: string; count: number }[];
+  years: { year: number; count: number }[];
 };
 type RecipeStats = {
   recipeId: string;
@@ -4307,6 +4309,34 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("実行履歴の除外レシピで絞り込み")}
+            value={runFilters.excludeRecipeId}
+            onChange={(event) =>
+              updateRunFilters({ excludeRecipeId: event.target.value })
+            }
+          >
+            <option value="">{t("除外レシピなし")}</option>
+            {runFilters.excludeRecipeId &&
+              !allRecipes.some(
+                (recipe) => recipe.id === runFilters.excludeRecipeId,
+              ) && (
+                <option value={runFilters.excludeRecipeId}>
+                  {runFilters.excludeRecipeId}
+                </option>
+              )}
+            {allRecipes.map((recipe) => {
+              const count = runHistoryCounts?.recipes.find(
+                (entry) => entry.recipeId === recipe.id,
+              )?.count;
+              return (
+                <option key={recipe.id} value={recipe.id}>
+                  {recipe.name} ({recipe.id})
+                  {count === undefined ? "" : ` (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
             aria-label={t("成否")}
             value={runFilters.status}
             onChange={(event) => updateRunFilters({ status: event.target.value })}
@@ -4472,6 +4502,125 @@ export default function App() {
             </option>
           </select>
           <select
+            aria-label={t("実行履歴の除外エラー種別で絞り込み")}
+            value={runFilters.excludeErrorCode}
+            onChange={(event) =>
+              updateRunFilters({ excludeErrorCode: event.target.value })
+            }
+          >
+            <option value="">{t("除外エラー種別なし")}</option>
+            <option value="TIMEOUT">
+              {runCountLabel(t("タイムアウト"), runHistoryCounts?.errorCodes, 0)}
+            </option>
+            <option value="CONCURRENCY_LIMIT">
+              {runCountLabel(t("同時実行上限"), runHistoryCounts?.errorCodes, 1)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴のロールで絞り込み")}
+            value={runFilters.role}
+            onChange={(event) => updateRunFilters({ role: event.target.value })}
+          >
+            <option value="">{t("ロールすべて")}</option>
+            {runFilters.role &&
+              !runHistoryCounts?.roles.some(
+                (entry) => entry.role === runFilters.role,
+              ) && <option value={runFilters.role}>{runFilters.role}</option>}
+            {(runHistoryCounts?.roles || []).map((entry) => (
+              <option key={entry.role} value={entry.role}>
+                {entry.role} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外ロールで絞り込み")}
+            value={runFilters.excludeRole}
+            onChange={(event) =>
+              updateRunFilters({ excludeRole: event.target.value })
+            }
+          >
+            <option value="">{t("除外ロールなし")}</option>
+            {runFilters.excludeRole &&
+              !runHistoryCounts?.roles.some(
+                (entry) => entry.role === runFilters.excludeRole,
+              ) && (
+                <option value={runFilters.excludeRole}>
+                  {runFilters.excludeRole}
+                </option>
+              )}
+            {(runHistoryCounts?.roles || []).map((entry) => (
+              <option key={entry.role} value={entry.role}>
+                {entry.role} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の実行年で絞り込み")}
+            value={runFilters.createdYear}
+            onChange={(event) =>
+              updateRunFilters({ createdYear: event.target.value })
+            }
+          >
+            <option value="">{t("実行年すべて")}</option>
+            {runFilters.createdYear &&
+              !runHistoryCounts?.years.some(
+                (entry) => String(entry.year) === runFilters.createdYear,
+              ) && (
+                <option value={runFilters.createdYear}>
+                  {runFilters.createdYear}
+                </option>
+              )}
+            {(runHistoryCounts?.years || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行年で絞り込み")}
+            value={runFilters.excludeCreatedYear}
+            onChange={(event) =>
+              updateRunFilters({ excludeCreatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行年なし")}</option>
+            {runFilters.excludeCreatedYear &&
+              !runHistoryCounts?.years.some(
+                (entry) => String(entry.year) === runFilters.excludeCreatedYear,
+              ) && (
+                <option value={runFilters.excludeCreatedYear}>
+                  {runFilters.excludeCreatedYear}
+                </option>
+              )}
+            {(runHistoryCounts?.years || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("実行履歴の入力文字数下限")}
+            placeholder={t("入力 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minMessageLength}
+            onChange={(event) =>
+              updateRunFilters({ minMessageLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の入力文字数上限")}
+            placeholder={t("入力 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxMessageLength}
+            onChange={(event) =>
+              updateRunFilters({ maxMessageLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("実行履歴のエラーの有無で絞り込み")}
             value={runFilters.hasError}
             onChange={(event) =>
@@ -4554,6 +4703,50 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("実行履歴の除外モジュールで絞り込み")}
+            value={runFilters.excludeModuleId}
+            onChange={(event) =>
+              updateRunFilters({ excludeModuleId: event.target.value })
+            }
+          >
+            <option value="">{t("除外モジュールなし")}</option>
+            {runFilters.excludeModuleId &&
+              !runHistoryCounts?.modules.some(
+                (entry) => entry.moduleId === runFilters.excludeModuleId,
+              ) && (
+                <option value={runFilters.excludeModuleId}>
+                  {runFilters.excludeModuleId}
+                </option>
+              )}
+            {(runHistoryCounts?.modules || []).map((entry) => (
+              <option key={entry.moduleId} value={entry.moduleId}>
+                {entry.moduleId} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("実行履歴の使用モジュール種類数の下限")}
+            placeholder={t("モジュール種類 ≥")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minModules}
+            onChange={(event) =>
+              updateRunFilters({ minModules: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の使用モジュール種類数の上限")}
+            placeholder={t("モジュール種類 ≤")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxModules}
+            onChange={(event) =>
+              updateRunFilters({ maxModules: event.target.value })
+            }
+          />
           <input
             aria-label={t("実行履歴のステップ数の下限")}
             placeholder={t("ステップ ≥")}
@@ -4593,6 +4786,16 @@ export default function App() {
             <option value="steps-asc">{t("ステップの少ない順")}</option>
             <option value="version-desc">{t("版の大きい順")}</option>
             <option value="version-asc">{t("版の小さい順")}</option>
+            <option value="failed-first">{t("失敗を優先")}</option>
+            <option value="success-first">{t("成功を優先")}</option>
+            <option value="message-length-asc">{t("入力の短い順")}</option>
+            <option value="message-length-desc">{t("入力の長い順")}</option>
+            <option value="modules-asc">
+              {t("使用モジュールの少ない順")}
+            </option>
+            <option value="modules-desc">
+              {t("使用モジュールの多い順")}
+            </option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -4656,6 +4859,10 @@ export default function App() {
               ? t("開始日は終了日以前にしてください。")
               : runHistoryFilterError(runFilters) === "steps"
                 ? t("ステップ数の下限は上限以下にしてください。")
+                : runHistoryFilterError(runFilters) === "messageLength"
+                  ? t("入力の文字数下限は上限以下にしてください。")
+                  : runHistoryFilterError(runFilters) === "modules"
+                    ? t("使用モジュール種類数の下限は上限以下にしてください。")
                 : runHistoryFilterError(runFilters) === "overlap"
                   ? t("条件と除外条件は別のものにしてください。")
                   : t("所要時間の下限は上限以下にしてください。")}

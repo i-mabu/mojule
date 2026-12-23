@@ -105,6 +105,7 @@ export type RunFilter = {
     | "actor"
     | "module";
   recipeId?: string;
+  excludeRecipeId?: string;
   status?: RunStatus;
   excludeStatus?: RunStatus;
   mode?: "demo" | "llm";
@@ -116,6 +117,14 @@ export type RunFilter = {
   source?: "direct" | "webhook" | "schedule";
   excludeSource?: "direct" | "webhook" | "schedule";
   errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
+  excludeErrorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
+  // 👥 実行者のロール・実行年（UTC）・入力文字数の範囲。
+  role?: string;
+  excludeRole?: string;
+  createdYear?: number;
+  excludeCreatedYear?: number;
+  minMessageLength?: number;
+  maxMessageLength?: number;
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError?: boolean;
   hasRecipeVersion?: boolean;
@@ -124,6 +133,9 @@ export type RunFilter = {
   maxDurationMs?: number;
   // 🧩 使用モジュール（ステップに含まれるか）とステップ数の範囲。
   moduleId?: string;
+  excludeModuleId?: string;
+  minModules?: number;
+  maxModules?: number;
   minSteps?: number;
   maxSteps?: number;
   order?: "newest" | "oldest";
@@ -137,7 +149,13 @@ export type RunFilter = {
     | "recipe-asc"
     | "recipe-desc"
     | "version-desc"
-    | "version-asc";
+    | "version-asc"
+    | "failed-first"
+    | "success-first"
+    | "message-length-asc"
+    | "message-length-desc"
+    | "modules-asc"
+    | "modules-desc";
   from?: string;
   to?: string;
   limit?: number;
@@ -365,6 +383,15 @@ function stepsOf(record: RunRecord) {
 function moduleIdsOf(record: RunRecord) {
   return [...new Set(stepsOf(record).map((step) => step.moduleId))];
 }
+// 🗓️ 実行年は UTC の年。日時として読めない旧レコードは対象外。
+function createdYearOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  return Number.isNaN(created) ? null : new Date(created).getUTCFullYear();
+}
+// 🔤 入力の文字数はコードポイント数で数える。
+function messageLengthOf(record: RunRecord) {
+  return [...(record.message || "")].length;
+}
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
 // 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
 // 各種 ID も拾う（従来の対象を落とさない）。
@@ -461,6 +488,10 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     );
   return records
     .filter((record) => !filter.recipeId || record.recipeId === filter.recipeId)
+    .filter(
+      (record) =>
+        !filter.excludeRecipeId || record.recipeId !== filter.excludeRecipeId,
+    )
     .filter((record) => !filter.status || statusOf(record) === filter.status)
     .filter(
       (record) =>
@@ -499,6 +530,34 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter(
       (record) =>
+        !filter.excludeErrorCode || record.errorCode !== filter.excludeErrorCode,
+    )
+    .filter((record) => !filter.role || actorOf(record).role === filter.role)
+    .filter(
+      (record) => !filter.excludeRole || actorOf(record).role !== filter.excludeRole,
+    )
+    .filter(
+      (record) =>
+        filter.createdYear === undefined ||
+        createdYearOf(record) === filter.createdYear,
+    )
+    .filter(
+      (record) =>
+        filter.excludeCreatedYear === undefined ||
+        createdYearOf(record) !== filter.excludeCreatedYear,
+    )
+    .filter(
+      (record) =>
+        filter.minMessageLength === undefined ||
+        messageLengthOf(record) >= filter.minMessageLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxMessageLength === undefined ||
+        messageLengthOf(record) <= filter.maxMessageLength,
+    )
+    .filter(
+      (record) =>
         filter.hasError === undefined ||
         Boolean(record.error) === filter.hasError,
     )
@@ -525,6 +584,21 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     .filter(
       (record) =>
         !filter.moduleId || moduleIdsOf(record).includes(filter.moduleId),
+    )
+    .filter(
+      (record) =>
+        !filter.excludeModuleId ||
+        !moduleIdsOf(record).includes(filter.excludeModuleId),
+    )
+    .filter(
+      (record) =>
+        filter.minModules === undefined ||
+        moduleIdsOf(record).length >= filter.minModules,
+    )
+    .filter(
+      (record) =>
+        filter.maxModules === undefined ||
+        moduleIdsOf(record).length <= filter.maxModules,
     )
     .filter(
       (record) =>
@@ -568,6 +642,24 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
           return stepsOf(b).length - stepsOf(a).length || newest;
         case "steps-asc":
           return stepsOf(a).length - stepsOf(b).length || newest;
+        case "failed-first":
+          return (
+            (statusOf(a) === "failed" ? 0 : 1) -
+              (statusOf(b) === "failed" ? 0 : 1) || newest
+          );
+        case "success-first":
+          return (
+            (statusOf(a) === "success" ? 0 : 1) -
+              (statusOf(b) === "success" ? 0 : 1) || newest
+          );
+        case "message-length-asc":
+          return messageLengthOf(a) - messageLengthOf(b) || newest;
+        case "message-length-desc":
+          return messageLengthOf(b) - messageLengthOf(a) || newest;
+        case "modules-asc":
+          return moduleIdsOf(a).length - moduleIdsOf(b).length || newest;
+        case "modules-desc":
+          return moduleIdsOf(b).length - moduleIdsOf(a).length || newest;
         default:
           return (
             direction *
@@ -715,6 +807,17 @@ function runHistoryCounts(records: RunRecord[]) {
         (record) => (record.recipeVersion !== undefined) === hasRecipeVersion,
       ),
     })),
+    // 👥 ロール・実行年の集計。記録が無い実行は数えない。
+    roles: tally((record) => {
+      const role = actorOf(record).role;
+      return role ? [role] : [];
+    }).map(({ key, count }) => ({ role: key, count })),
+    years: tally((record) => {
+      const year = createdYearOf(record);
+      return year === null ? [] : [String(year)];
+    })
+      .map(({ key, count }) => ({ year: Number(key), count }))
+      .sort((a, b) => b.year - a.year),
   };
 }
 

@@ -204,6 +204,32 @@ const english: Record<string, string> = {
     "Filter run history by error presence",
   "実行履歴のレシピ版の記録で絞り込み":
     "Filter run history by recorded recipe version",
+  "実行履歴の除外レシピで絞り込み":
+    "Filter run history by excluded recipe",
+  "実行履歴の除外エラー種別で絞り込み":
+    "Filter run history by excluded error kind",
+  "除外エラー種別なし": "No excluded error kind",
+  "実行履歴のロールで絞り込み": "Filter run history by role",
+  "実行履歴の除外ロールで絞り込み": "Filter run history by excluded role",
+  "実行履歴の実行年で絞り込み": "Filter run history by run year",
+  "実行年すべて": "All run years",
+  "実行履歴の除外実行年で絞り込み":
+    "Filter run history by excluded run year",
+  "除外実行年なし": "No excluded run year",
+  "実行履歴の入力文字数下限": "Minimum run history message length",
+  "実行履歴の入力文字数上限": "Maximum run history message length",
+  "実行履歴の除外モジュールで絞り込み":
+    "Filter run history by excluded module",
+  "実行履歴の使用モジュール種類数の下限":
+    "Minimum distinct modules in run history",
+  "モジュール種類 ≥": "Module kinds ≥",
+  "実行履歴の使用モジュール種類数の上限":
+    "Maximum distinct modules in run history",
+  "モジュール種類 ≤": "Module kinds ≤",
+  "失敗を優先": "Failed first",
+  "成功を優先": "Successful first",
+  "使用モジュール種類数の下限は上限以下にしてください。":
+    "Minimum distinct modules must not exceed the maximum.",
   "レシピ版の記録すべて": "Any recorded recipe version",
   "版の記録あり": "With recorded version",
   "版の記録なし": "Without recorded version",

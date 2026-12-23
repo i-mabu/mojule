@@ -6,6 +6,7 @@ export interface RunHistoryFilters {
   query: string;
   match: string;
   recipeId: string;
+  excludeRecipeId: string;
   status: string;
   excludeStatus: string;
   mode: string;
@@ -16,12 +17,22 @@ export interface RunHistoryFilters {
   source: string;
   excludeSource: string;
   errorCode: string;
+  excludeErrorCode: string;
+  role: string;
+  excludeRole: string;
+  createdYear: string;
+  excludeCreatedYear: string;
+  minMessageLength: string;
+  maxMessageLength: string;
   hasError: string;
   hasRecipeVersion: string;
   recipeVersion: string;
   minDurationMs: string;
   maxDurationMs: string;
   moduleId: string;
+  excludeModuleId: string;
+  minModules: string;
+  maxModules: string;
   minSteps: string;
   maxSteps: string;
   order: string;
@@ -36,6 +47,7 @@ export const emptyRunHistoryFilters: RunHistoryFilters = {
   query: "",
   match: "all",
   recipeId: "",
+  excludeRecipeId: "",
   status: "",
   excludeStatus: "",
   mode: "",
@@ -46,12 +58,22 @@ export const emptyRunHistoryFilters: RunHistoryFilters = {
   source: "",
   excludeSource: "",
   errorCode: "",
+  excludeErrorCode: "",
+  role: "",
+  excludeRole: "",
+  createdYear: "",
+  excludeCreatedYear: "",
+  minMessageLength: "",
+  maxMessageLength: "",
   hasError: "",
   hasRecipeVersion: "",
   recipeVersion: "",
   minDurationMs: "",
   maxDurationMs: "",
   moduleId: "",
+  excludeModuleId: "",
+  minModules: "",
+  maxModules: "",
   minSteps: "",
   maxSteps: "",
   order: "newest",
@@ -86,6 +108,7 @@ export function activeRunHistoryFilterCount(
     filters.query.trim(),
     filters.match === "all" ? "" : filters.match,
     filters.recipeId,
+    filters.excludeRecipeId,
     filters.status,
     filters.excludeStatus,
     filters.mode,
@@ -96,12 +119,22 @@ export function activeRunHistoryFilterCount(
     filters.source,
     filters.excludeSource,
     filters.errorCode,
+    filters.excludeErrorCode,
+    filters.role,
+    filters.excludeRole,
+    filters.createdYear,
+    filters.excludeCreatedYear,
+    filters.minMessageLength,
+    filters.maxMessageLength,
     filters.hasError,
     filters.hasRecipeVersion,
     filters.recipeVersion,
     filters.minDurationMs,
     filters.maxDurationMs,
     filters.moduleId,
+    filters.excludeModuleId,
+    filters.minModules,
+    filters.maxModules,
     filters.minSteps,
     filters.maxSteps,
     filters.order === "newest" ? "" : filters.order,
@@ -113,14 +146,21 @@ export function activeRunHistoryFilterCount(
 // 値そのものの正しさはサーバー側の検証が正本。
 export function runHistoryFilterError(
   filters: RunHistoryFilters,
-): "period" | "duration" | "steps" | "overlap" | null {
+): "period" | "duration" | "steps" | "messageLength" | "modules" | "overlap" | null {
   // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせ。
   if (
     (filters.status && filters.status === filters.excludeStatus) ||
     (filters.mode && filters.mode === filters.excludeMode) ||
     (filters.actorKind && filters.actorKind === filters.excludeActorKind) ||
     (filters.source && filters.source === filters.excludeSource) ||
+    (filters.recipeId && filters.recipeId === filters.excludeRecipeId) ||
+    (filters.errorCode && filters.errorCode === filters.excludeErrorCode) ||
+    (filters.moduleId && filters.moduleId === filters.excludeModuleId) ||
+    (filters.role && filters.role === filters.excludeRole) ||
+    (filters.createdYear &&
+      filters.createdYear === filters.excludeCreatedYear) ||
     (filters.hasError === "false" && filters.errorCode) ||
+    (filters.hasError === "false" && filters.excludeErrorCode) ||
     (filters.hasRecipeVersion === "false" && filters.recipeVersion)
   )
     return "overlap";
@@ -135,6 +175,26 @@ export function runHistoryFilterError(
     min > max
   )
     return "duration";
+  const minMessageLength = Number(filters.minMessageLength);
+  const maxMessageLength = Number(filters.maxMessageLength);
+  if (
+    filters.minMessageLength !== "" &&
+    filters.maxMessageLength !== "" &&
+    Number.isFinite(minMessageLength) &&
+    Number.isFinite(maxMessageLength) &&
+    minMessageLength > maxMessageLength
+  )
+    return "messageLength";
+  const minModules = Number(filters.minModules);
+  const maxModules = Number(filters.maxModules);
+  if (
+    filters.minModules !== "" &&
+    filters.maxModules !== "" &&
+    Number.isFinite(minModules) &&
+    Number.isFinite(maxModules) &&
+    minModules > maxModules
+  )
+    return "modules";
   const minSteps = Number(filters.minSteps);
   const maxSteps = Number(filters.maxSteps);
   if (
@@ -158,6 +218,8 @@ export function runHistoryParams(
   if (filters.match && filters.match !== "all")
     params.set("match", filters.match);
   if (filters.recipeId) params.set("recipeId", filters.recipeId);
+  if (filters.excludeRecipeId)
+    params.set("excludeRecipeId", filters.excludeRecipeId);
   if (filters.status) params.set("status", filters.status);
   if (filters.excludeStatus)
     params.set("excludeStatus", filters.excludeStatus);
@@ -171,6 +233,17 @@ export function runHistoryParams(
   if (filters.excludeSource)
     params.set("excludeSource", filters.excludeSource);
   if (filters.errorCode) params.set("errorCode", filters.errorCode);
+  if (filters.excludeErrorCode)
+    params.set("excludeErrorCode", filters.excludeErrorCode);
+  if (filters.role) params.set("role", filters.role);
+  if (filters.excludeRole) params.set("excludeRole", filters.excludeRole);
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.minMessageLength)
+    params.set("minMessageLength", filters.minMessageLength);
+  if (filters.maxMessageLength)
+    params.set("maxMessageLength", filters.maxMessageLength);
   if (filters.hasError) params.set("hasError", filters.hasError);
   if (filters.hasRecipeVersion)
     params.set("hasRecipeVersion", filters.hasRecipeVersion);
@@ -181,6 +254,10 @@ export function runHistoryParams(
   if (filters.maxDurationMs)
     params.set("maxDurationMs", filters.maxDurationMs);
   if (filters.moduleId) params.set("moduleId", filters.moduleId);
+  if (filters.excludeModuleId)
+    params.set("excludeModuleId", filters.excludeModuleId);
+  if (filters.minModules) params.set("minModules", filters.minModules);
+  if (filters.maxModules) params.set("maxModules", filters.maxModules);
   if (filters.minSteps) params.set("minSteps", filters.minSteps);
   if (filters.maxSteps) params.set("maxSteps", filters.maxSteps);
   // 🔃 関連度・所要時間・ステップ数・レシピ・版順は sort、
@@ -196,6 +273,12 @@ export function runHistoryParams(
       "recipe-desc",
       "version-desc",
       "version-asc",
+      "failed-first",
+      "success-first",
+      "message-length-asc",
+      "message-length-desc",
+      "modules-asc",
+      "modules-desc",
     ].includes(filters.order)
   )
     params.set("sort", filters.order);

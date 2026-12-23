@@ -119,6 +119,7 @@ const runFilterShape = {
     ])
     .optional(),
   recipeId: recipeIdSchema.optional(),
+  excludeRecipeId: recipeIdSchema.optional(),
   status: z.enum(["success", "failed"]).optional(),
   excludeStatus: z.enum(["success", "failed"]).optional(),
   mode: z.enum(["demo", "llm"]).optional(),
@@ -136,6 +137,16 @@ const runFilterShape = {
   source: z.enum(["direct", "webhook", "schedule"]).optional(),
   excludeSource: z.enum(["direct", "webhook", "schedule"]).optional(),
   errorCode: z.enum(["TIMEOUT", "CONCURRENCY_LIMIT"]).optional(),
+  excludeErrorCode: z.enum(["TIMEOUT", "CONCURRENCY_LIMIT"]).optional(),
+  // 👥 実行者のロールとその除外（記録が無い実行は対象外）。
+  role: z.string().trim().min(1).max(100).optional(),
+  excludeRole: z.string().trim().min(1).max(100).optional(),
+  // 🗓️ 実行年（UTC）とその除外。
+  createdYear: z.coerce.number().int().min(1970).max(9999).optional(),
+  excludeCreatedYear: z.coerce.number().int().min(1970).max(9999).optional(),
+  // 🔤 入力の文字数（コードポイント数）の範囲。
+  minMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
+  maxMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError: booleanQuery.optional(),
   hasRecipeVersion: booleanQuery.optional(),
@@ -144,6 +155,10 @@ const runFilterShape = {
   maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
   // 🧩 使用モジュールとステップ数の範囲、所要時間・ステップ数順。
   moduleId: moduleId.optional(),
+  excludeModuleId: moduleId.optional(),
+  // 🧩 使用モジュール種類数の範囲。
+  minModules: z.coerce.number().int().min(0).max(10000).optional(),
+  maxModules: z.coerce.number().int().min(0).max(10000).optional(),
   minSteps: z.coerce.number().int().min(0).max(10000).optional(),
   maxSteps: z.coerce.number().int().min(0).max(10000).optional(),
   order: z.enum(["newest", "oldest"]).optional(),
@@ -158,6 +173,12 @@ const runFilterShape = {
       "recipe-desc",
       "version-desc",
       "version-asc",
+      "failed-first",
+      "success-first",
+      "message-length-asc",
+      "message-length-desc",
+      "modules-asc",
+      "modules-desc",
     ])
     .optional(),
   from: isoDateTime.optional(),
@@ -179,6 +200,17 @@ const stepsRange = (query: { minSteps?: number; maxSteps?: number }) =>
   query.minSteps === undefined ||
   query.maxSteps === undefined ||
   query.minSteps <= query.maxSteps;
+const messageLengthRange = (query: {
+  minMessageLength?: number;
+  maxMessageLength?: number;
+}) =>
+  query.minMessageLength === undefined ||
+  query.maxMessageLength === undefined ||
+  query.minMessageLength <= query.maxMessageLength;
+const modulesRange = (query: { minModules?: number; maxModules?: number }) =>
+  query.minModules === undefined ||
+  query.maxModules === undefined ||
+  query.minModules <= query.maxModules;
 // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
 const runFilterConsistent = (query: {
   status?: string;
@@ -189,7 +221,16 @@ const runFilterConsistent = (query: {
   excludeActorKind?: string;
   source?: string;
   excludeSource?: string;
+  recipeId?: string;
+  excludeRecipeId?: string;
   errorCode?: string;
+  excludeErrorCode?: string;
+  moduleId?: string;
+  excludeModuleId?: string;
+  role?: string;
+  excludeRole?: string;
+  createdYear?: number;
+  excludeCreatedYear?: number;
   hasError?: boolean;
   recipeVersion?: number;
   hasRecipeVersion?: boolean;
@@ -198,7 +239,14 @@ const runFilterConsistent = (query: {
     ? (!query.mode || query.mode !== query.excludeMode) &&
       (!query.actorKind || query.actorKind !== query.excludeActorKind) &&
       (!query.source || query.source !== query.excludeSource) &&
+      (!query.recipeId || query.recipeId !== query.excludeRecipeId) &&
+      (!query.errorCode || query.errorCode !== query.excludeErrorCode) &&
+      (!query.moduleId || query.moduleId !== query.excludeModuleId) &&
+      (!query.role || query.role !== query.excludeRole) &&
+      (query.createdYear === undefined ||
+        query.createdYear !== query.excludeCreatedYear) &&
       !(query.hasError === false && query.errorCode) &&
+      !(query.hasError === false && query.excludeErrorCode) &&
       !(query.hasRecipeVersion === false && query.recipeVersion !== undefined)
     : false;
 export const runQuerySchema = z
@@ -209,6 +257,10 @@ export const runQuerySchema = z
     message: "minDurationMs must not exceed maxDurationMs",
   })
   .refine(stepsRange, { message: "minSteps must not exceed maxSteps" })
+  .refine(messageLengthRange, {
+    message: "minMessageLength must not exceed maxMessageLength",
+  })
+  .refine(modulesRange, { message: "minModules must not exceed maxModules" })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
   });
@@ -223,6 +275,10 @@ export const runExportQuerySchema = z
     message: "minDurationMs must not exceed maxDurationMs",
   })
   .refine(stepsRange, { message: "minSteps must not exceed maxSteps" })
+  .refine(messageLengthRange, {
+    message: "minMessageLength must not exceed maxMessageLength",
+  })
+  .refine(modulesRange, { message: "minModules must not exceed maxModules" })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
   });
