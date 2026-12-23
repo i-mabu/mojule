@@ -42,11 +42,12 @@ import { auth, type User } from "./auth";
 import { openapiDocument } from "./openapi";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
+import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.3.0";
+const version = process.env.npm_package_version || "1.4.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -251,6 +252,8 @@ app.get("/api/health", (_req, res) =>
     llmModel,
     llmFallbackCount,
     mail: mailEnabled ? "enabled" : "disabled",
+    fetch: fetchEnabled ? "enabled" : "disabled",
+    fetchAllowedHostCount,
   }),
 );
 app.get("/api/openapi.json", (_req, res) => res.json(openapiDocument));

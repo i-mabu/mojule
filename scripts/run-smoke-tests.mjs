@@ -28,6 +28,7 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     NODE_ENV: "test",
     MOJULE_LLM_ENABLED: "false",
     MOJULE_MAIL_ENABLED: "false",
+    MOJULE_FETCH_ALLOWED_HOSTS: "",
     RECIPES_FILE: path.join(dataDir, "recipes.json"),
     RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
     AUTH_FILE: path.join(dataDir, "auth.json"),
@@ -67,6 +68,7 @@ try {
       "test/security.mjs",
       "test/mail.mjs",
       "test/llm.mjs",
+      "test/fetch.mjs",
     ],
     {
       cwd: root,

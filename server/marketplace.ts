@@ -137,6 +137,25 @@ const catalog: MarketplaceModule[] = [
       { name: "matched", type: "json", description: "条件に一致したか" },
     ],
   },
+  {
+    id: "knowledge.fetch",
+    name: "外部データ取得",
+    version: "1.0.0",
+    category: "knowledge",
+    description: "許可ドメインの URL からテキストを取得し、入力へ付加します。",
+    author: "mojuleagent",
+    license: "MIT",
+    repository: CORE,
+    tags: ["knowledge", "fetch", "url", "external"],
+    inputs: [
+      { name: "text", type: "text", required: true, description: "入力" },
+    ],
+    outputs: [
+      { name: "text", type: "text", description: "取得結果を付加した入力" },
+      { name: "source", type: "text", description: "取得元 URL（クエリ除く）" },
+      { name: "status", type: "json", description: "HTTP ステータス" },
+    ],
+  },
 ];
 
 export function searchMarketplace(query = "", category = "") {

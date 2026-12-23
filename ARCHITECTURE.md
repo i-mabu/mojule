@@ -11,6 +11,7 @@ server/
   modules.ts       モジュールレジストリとレシピ実行エンジン
   marketplace.ts   マーケットプレイスのカタログ検索
   llm.ts           OpenAI 互換 LLM への接続（オプトイン）とデモ応答
+  fetch.ts         外部データ取得（許可ドメイン制、SSRF 対策つき）
   mail.ts          招待メールの SMTP 配信（オプトイン、既定は無効）
   recipes.ts       レシピの保存（JSON ファイル）
   runs.ts          実行履歴の保存（JSON ファイル、最新 100 件）
@@ -43,6 +44,7 @@ data/              実行時データ（Git / Docker イメージには含めな
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。
 - 検証では「必須ポートが前段までの出力で満たされるか」を辿る。知識・変換カテゴリは `text` を引き継ぎ、`output.markdown` は answer / summary / keywords / text のいずれかを受け付ける。
 - `control.branch`（制御カテゴリ）は直列実行のまま条件分岐を担う。config の演算子（contains / not-contains / equals / starts-with / ends-with / matches）と値で入力テキストを評価し、`whenTrue` / `whenFalse` テンプレート（`{text}` 置換、空なら素通し）で後段へ流す `text` を切り替え、`branch`（"true"/"false"）と `matched` も出力する。グラフ実行へは作り替えず、設定の検証（演算子・型・正規表現の長さ上限）はレシピ検証時に行う。
+- `knowledge.fetch`（知識カテゴリ）は `MOJULE_FETCH_ALLOWED_HOSTS` で許可したドメインの URL からテキストを取得し、入力の前に付加する。未設定なら無効（エラー）。http/https のみで認証情報入り URL は拒否し、プライベート・ループバック・予約アドレス宛てと許可外ドメインへのリダイレクトは拒否する。DNS 解決結果を検証して接続先を固定し、サイズ上限・タイムアウト・テキスト形式のみ受付で後段を守る。取得元はクエリを除いてステップ出力に残す。
 - `ai.respond` は LLM 有効時は OpenAI 互換 API を呼び、無効時はデモ応答を返す。実行結果の `mode` にどちらだったかを記録する。主モデルが失敗（接続エラー・タイムアウト・エラー応答・空応答）したら、`MOJULE_LLM_FALLBACK_MODELS`（同じ接続先の予備モデル列）と `MOJULE_LLM_FALLBACK_BASE_URL` 等（予備接続先）の順に切り替える。呼び出し側のキャンセルでは切り替えない。応答したモデル名と `fallback` の有無をステップ出力へ残し、履歴から追える。API キーは認証ヘッダー以外へ出さない。
 
 ## 非同期ジョブ

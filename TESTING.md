@@ -12,10 +12,11 @@ pnpm test:e2e   # ブラウザ E2E のみ（Chromium が無い環境ではスキ
 
 | ファイル | 種別 | 内容 |
 | --- | --- | --- |
-| `test/smoke.mjs` | スモーク（18 件） | 主要 API の正常系と代表的な異常系。デモ実行、履歴、モジュール順序、レシピ CRUD、検証エラー、ジョブ完了、認証フロー、API キー、OpenAPI 取得など |
+| `test/smoke.mjs` | スモーク | 主要 API の正常系と代表的な異常系。デモ実行、履歴、モジュール順序、レシピ CRUD、検証エラー、ジョブ完了、認証フロー、API キー、OpenAPI 取得など |
 | `test/contract.mjs` | 契約 | OpenAPI の構造検証（$ref 解決、タグ、セキュリティ方式）、全 33 オペレーションのプローブと期待ステータス、エラー封筒と成功応答の形、レート制限ヘッダー |
 | `test/contract.mjs`（AUTH_REQUIRED 部） | 認証ゲート | AUTH_REQUIRED=true の別サーバーで、未認証拒否（`/api/run`・`/api/ask` を含む）、拒否された実行が履歴に残らないこと、RBAC、オーナーのロール変更拒否、ワークスペース名、API キーの保存形式を固定 |
-| `test/security.mjs` | セキュリティ回帰（3 件） | `.dockerignore` / `.gitignore` が `data/` と `.env` を覆うこと、Dockerfile が非 root 実行で data をコピーしないこと |
+| `test/security.mjs` | セキュリティ回帰 | `.dockerignore` / `.gitignore` が `data/` と `.env` を覆うこと、Dockerfile が非 root 実行で data をコピーしないこと |
+| `test/fetch.mjs` | 外部取得（2 件） | モック外部サーバーで `knowledge.fetch` の取得・付加、許可外ドメイン／リダイレクト先／サイズ超過／バイナリ／認証情報入り URL の拒否、許可リスト未設定時の無効化とプライベート宛て拒否を固定 |
 | `test/e2e.mjs` | ブラウザ E2E（4 件） | 実画面でのレジストリ表示、レシピ実行と履歴反映、保存と API 連携、コンソールエラー/失敗リクエストの不在 |
 
 ## 原則

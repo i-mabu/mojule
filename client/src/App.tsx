@@ -109,6 +109,8 @@ export default function App() {
     "質問として丁寧に答えてください: {text}",
   );
   const [branchWhenFalse, setBranchWhenFalse] = useState("{text}");
+  // 🌐 外部データ取得モジュールの取得先 URL。
+  const [fetchUrl, setFetchUrl] = useState("https://example.com/data.txt");
   const [recipeName, setRecipeName] = useState("My first recipe");
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   const [runHistory, setRunHistory] = useState<RunSummary[]>([]);
@@ -188,6 +190,9 @@ export default function App() {
                 },
               }
             : {}),
+          ...(moduleId === "knowledge.fetch"
+            ? { config: { url: fetchUrl } }
+            : {}),
         },
       ];
     });
@@ -241,7 +246,9 @@ export default function App() {
                   whenFalse: branchWhenFalse,
                 },
               }
-            : node,
+            : node.moduleId === "knowledge.fetch"
+              ? { ...node, config: { url: fetchUrl } }
+              : node,
       ),
     };
   }
@@ -289,6 +296,11 @@ export default function App() {
         if (savedBranch.whenTrue) setBranchWhenTrue(savedBranch.whenTrue);
         if (savedBranch.whenFalse) setBranchWhenFalse(savedBranch.whenFalse);
       }
+      // 🌐 外部データ取得の URL も復元する。
+      const savedFetchUrl = (data.recipe.nodes as RecipeNode[]).find(
+        (node) => node.moduleId === "knowledge.fetch" && node.config?.url,
+      )?.config?.url;
+      if (savedFetchUrl) setFetchUrl(savedFetchUrl);
       setResult(null);
     } catch (cause) {
       setError(
@@ -559,6 +571,19 @@ export default function App() {
                 id="branch-false"
                 value={branchWhenFalse}
                 onChange={(event) => setBranchWhenFalse(event.target.value)}
+              />
+            </>
+          )}
+          {nodes.some((node) => node.moduleId === "knowledge.fetch") && (
+            <>
+              <label htmlFor="fetch-url">
+                外部データ取得: URL（許可ドメインのみ）
+              </label>
+              <input
+                id="fetch-url"
+                type="url"
+                value={fetchUrl}
+                onChange={(event) => setFetchUrl(event.target.value)}
               />
             </>
           )}

@@ -4,14 +4,15 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.3.0 |
+| バージョン | 1.4.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
 
 ## 概要
 
-- **モジュールレジストリ**: 入力・知識・推論・変換・制御・出力の 8 モジュールを提供し、入力/出力ポートで接続を検証します。
+- **モジュールレジストリ**: 入力・知識・推論・変換・制御・出力の 9 モジュールを提供し、入力/出力ポートで接続を検証します。
+- **外部データ取得**: `knowledge.fetch` が許可ドメイン（`MOJULE_FETCH_ALLOWED_HOSTS`）の URL からテキストを取得して入力へ付加します。未設定なら無効で、プライベート宛て・認証情報入り URL・許可外へのリダイレクトは拒否します（SSRF 対策）。
 - **条件分岐**: `control.branch` が条件（contains / equals / matches 等）を評価し、真/偽で後段へ流すテキストを切り替えます。
 - **レシピビルダー**: ブラウザ上でモジュールを追加・並べ替えしてレシピを作成し、保存・再実行できます。
 - **実行方法**: 同期実行（`POST /api/run`）、質問形式（`POST /api/ask`）、SSE 進捗付きの非同期ジョブ（`POST /api/jobs`）の 3 系統。
@@ -69,12 +70,16 @@ docker run -p 3000:3000 mojuleagent
 | `MOJULE_MAIL_SMTP_USER` | - | SMTP 認証ユーザー（設定時のみ AUTH LOGIN） |
 | `MOJULE_MAIL_SMTP_PASSWORD` | - | SMTP 認証パスワード |
 | `MOJULE_APP_URL` | - | 招待リンクのベース URL（例: `https://example.com`） |
+| `MOJULE_FETCH_ALLOWED_HOSTS` | - | 外部データ取得を許可するドメイン（カンマ区切り、`*.example.com` はサブドメインのみ）。未設定なら取得は無効 |
+| `MOJULE_FETCH_MAX_BYTES` | `262144` | 外部データ取得の応答サイズ上限（1024–1048576） |
+| `MOJULE_FETCH_TIMEOUT_MS` | `10000` | 外部データ取得のタイムアウト（1000–30000） |
+| `MOJULE_FETCH_ALLOW_PRIVATE` | `false` | 開発・テスト専用。`true` でプライベート宛てと非標準ポートを許可（本番では使わない） |
 
 `.env.example` に雛形があります。実行時データ（`data/` 配下）は Git と Docker イメージのどちらにも含めません。
 
 ## API の入口
 
-- `GET /api/health` — 死活確認（バージョンと LLM モードを含む）
+- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得の有効状態を含む）
 - `GET /api/docs` — エンドポイント一覧（HTML）
 - `GET /api/openapi.json` — OpenAPI 3.1 契約
 - `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索
@@ -88,7 +93,7 @@ docker run -p 3000:3000 mojuleagent
 ## 開発
 
 ```bash
-pnpm verify   # 型チェック + テスト + ビルド + E2E（CI と同じ）
+pnpm verify   # 型チェック + テスト + ビルド + E2E（CI と同じ。CI は Node 20 / 22 で実行）
 ```
 
 詳しくは [DEVELOPMENT.md](DEVELOPMENT.md) と [TESTING.md](TESTING.md) を参照してください。

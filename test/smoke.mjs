@@ -78,6 +78,7 @@ describe("smoke", () => {
         "text.keyword-extract",
         "knowledge.glossary",
         "control.branch",
+        "knowledge.fetch",
       ],
     );
     assert.equal(body.recipe.nodes.length, 3);
@@ -486,9 +487,10 @@ describe("smoke", () => {
     const spec = await api("/api/openapi.json");
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.1.0");
-    assert.equal(spec.body.info.version, "1.3.0");
+    assert.equal(spec.body.info.version, "1.4.0");
     const health = await api("/api/health");
-    assert.equal(health.body.version, "1.3.0");
+    assert.equal(health.body.version, "1.4.0");
+    assert.equal(health.body.fetch, "disabled");
     assert.ok(spec.body.paths["/api/jobs/{id}/events"]);
     const docs = await fetch(`${base}/api/docs`);
     assert.equal(docs.status, 200);

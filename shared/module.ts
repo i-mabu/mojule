@@ -30,6 +30,13 @@ export type BranchConfig = {
   whenFalse?: string;
 };
 
+// 🌐 外部データ取得モジュール（knowledge.fetch）の設定。
+// url のテキストを取得し、入力の前に知識として付加する。
+// 取得できるドメインはサーバー側の許可リストで制限する。
+export type FetchConfig = {
+  url?: string;
+};
+
 // 📦 モジュール間を受け渡す値。ポートの値は基本的にテキストだが、
 // 将来の JSON ポートに備えて構造化された値も許容する。
 export type ModuleValue =

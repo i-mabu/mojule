@@ -6,6 +6,7 @@
 import type {
   BranchConfig,
   BranchOperator,
+  FetchConfig,
   ModuleManifest,
   ModuleStep,
   ModuleValue,
@@ -13,6 +14,7 @@ import type {
   RecipeResult,
 } from "../shared/module";
 import { answer } from "./llm";
+import { fetchExternalText, validateFetchUrl } from "./fetch";
 
 type Handler = (
   input: Record<string, ModuleValue>,
@@ -225,6 +227,40 @@ const registry: RegisteredModule[] = [
       };
     },
   },
+  {
+    manifest: {
+      id: "knowledge.fetch",
+      name: "外部データ取得",
+      version: "1.0.0",
+      category: "knowledge",
+      description:
+        "許可ドメインの URL からテキストを取得し、入力へ付加します。",
+      inputs: [
+        { name: "text", type: "text", required: true, description: "入力" },
+      ],
+      outputs: [
+        { name: "text", type: "text", description: "取得結果を付加した入力" },
+        { name: "source", type: "text", description: "取得元 URL（クエリ除く）" },
+        { name: "status", type: "json", description: "HTTP ステータス" },
+      ],
+    },
+    run: async (input, config, signal) => {
+      // 🌐 SSRF 対策（許可ドメイン・宛先検証・サイズ上限）は fetch.ts が担う。
+      const fetched = await fetchExternalText(
+        (config as FetchConfig).url ?? "",
+        signal,
+      );
+      return {
+        output: {
+          text: [fetched.text.trim(), asText(input.text)]
+            .filter(Boolean)
+            .join("\n\n"),
+          source: fetched.source,
+          status: fetched.status,
+        },
+      };
+    },
+  },
 ];
 
 // 🔀 条件分岐の評価。演算子と値は config で受け取り、
@@ -315,6 +351,14 @@ export function validateRecipe(recipe: Recipe): string[] {
         if (config[key] !== undefined && typeof config[key] !== "string")
           issues.push(`${node.id}: branch ${key} must be a string`);
       }
+    }
+    // 🌐 外部データ取得の URL は実行前に静的検証する。
+    // 許可ドメインと宛先アドレスの判定は実行時が正。
+    if (node.moduleId === "knowledge.fetch") {
+      for (const issue of validateFetchUrl(
+        (node.config as FetchConfig | undefined)?.url,
+      ))
+        issues.push(`${node.id}: ${issue}`);
     }
     if (!module) continue;
     for (const port of module.manifest.inputs.filter(

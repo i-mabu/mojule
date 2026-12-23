@@ -1,5 +1,6 @@
 # ✅ CI
-# 型チェック・テスト・ビルド・E2E を 1 ジョブで検証する。
+# 型チェック・テスト・ビルド・E2E を pnpm verify で一括検証する。
+# Node はサポート下限（20）と現行 LTS 系（22）の両方で回す。
 name: CI
 
 on:
@@ -12,10 +13,20 @@ on:
 permissions:
   contents: read
 
+# 🔁 PR では古い実行を打ち切る。main への push は最後まで走らせる。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   verify:
+    name: verify (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -28,7 +39,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
           cache: pnpm
 
       - name: Install dependencies
@@ -37,6 +48,8 @@ jobs:
       # 🌐 E2E 用に Chrome を用意する（無い環境ではランナーがスキップする）。
       - name: Setup Chrome
         uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
 
       - name: Verify
         run: pnpm verify

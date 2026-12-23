@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.3.0",
+    version: "1.4.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -25,7 +25,12 @@ export const openapiDocument = {
     "/api/health": {
       get: {
         tags: ["system"],
-        responses: { "200": { description: "Service health" } },
+        responses: {
+          "200": {
+            description:
+              "Service health (version, LLM mode, mail and external fetch status)",
+          },
+        },
       },
     },
     "/api/modules": {

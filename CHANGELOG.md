@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## v1.4.0（2026-12-23）
+
+- 外部データ取得モジュール `knowledge.fetch`（知識カテゴリ）を追加した（#6）。許可ドメイン（`MOJULE_FETCH_ALLOWED_HOSTS`、カンマ区切り、`*.example.com` はサブドメインのみ）を明示した場合だけ URL からテキストを取得して入力へ付加し、未設定なら無効。SSRF 対策として http/https のみ、認証情報入り URL の拒否、プライベート・ループバック・予約アドレス宛ての拒否、リダイレクト先の再検証、DNS 解決結果への接続先固定（リバインディング防止）、応答サイズ上限（既定 256KB）とタイムアウト（既定 10 秒）、テキスト形式のみ受付を実装した。取得元はクエリを除いてステップ出力と履歴に残す。マーケットプレイス掲載、レシピビルダーの URL 設定欄、URL の静的検証、`GET /api/health` への `fetch` 状態追加つき。モジュールは 9 件になった。
+- CI を整備した。GitHub Actions が push / pull request で Node 20 / 22 のマトリクスで `pnpm verify`（型チェック・テスト・ビルド・E2E）を実行し、PR では古い実行を打ち切る。Dependabot（GitHub Actions と npm 依存、週次）も追加した。
+
 ## v1.3.0（2026-12-23）
 
 - LLM プロバイダのフォールバックを追加した（#5）。主モデルが失敗（接続エラー・タイムアウト・エラー応答・空応答）したら、`MOJULE_LLM_FALLBACK_MODELS`（同じ接続先の予備モデル、カンマ区切り）と `MOJULE_LLM_FALLBACK_BASE_URL` / `MOJULE_LLM_FALLBACK_API_KEY` / `MOJULE_LLM_FALLBACK_MODEL`（予備接続先）の順に自動で切り替える。既定は従来どおり外部接続なしのデモモードで、設定したときだけ接続する。応答したモデル名と `fallback` の有無が `ai.respond` のステップ出力と実行履歴に残り、`GET /api/health` に `llmModel` と `llmFallbackCount` を追加した。API キーはログ・レスポンス・履歴へ出さない。
