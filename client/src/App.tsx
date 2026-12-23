@@ -131,6 +131,18 @@ import {
   jobListPeriodRange,
 } from "./job-list";
 import type { JobListFilters, JobListPeriod } from "./job-list";
+import {
+  activeScheduleListFilterCount,
+  emptyScheduleListFilters,
+  scheduleListFilterError,
+  scheduleListPageSize,
+  scheduleListParams,
+  scheduleListPeriodRange,
+} from "./schedule-list";
+import type {
+  ScheduleListFilters,
+  ScheduleListPeriod,
+} from "./schedule-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -876,6 +888,27 @@ export default function App() {
   const [scheduleMessage, setScheduleMessage] = useState("");
   const [scheduleInterval, setScheduleInterval] = useState("60");
   const [schedules, setSchedules] = useState<RecipeSchedule[]>([]);
+  // 🔎 スケジュール一覧の絞り込み。対象レシピを選んで一度取得した後は
+  // 条件変更を自動で反映する。
+  const [scheduleFilters, setScheduleFilters] =
+    useState<ScheduleListFilters>(emptyScheduleListFilters);
+  const debouncedScheduleFilters = useDebouncedValue(scheduleFilters, 300);
+  const [schedulesLoaded, setSchedulesLoaded] = useState(false);
+  const [schedulesLoadFailed, setSchedulesLoadFailed] = useState(false);
+  const [scheduleTotal, setScheduleTotal] = useState(0);
+  const [scheduleTotalAll, setScheduleTotalAll] = useState(0);
+  const [scheduleEnabledCounts, setScheduleEnabledCounts] = useState<
+    Array<{ enabled: boolean; count: number }>
+  >([]);
+  const [scheduleLastStatusCounts, setScheduleLastStatusCounts] = useState<
+    Array<{ status: string; count: number }>
+  >([]);
+  const [scheduleVisible, setScheduleVisible] =
+    useState(scheduleListPageSize);
+  const [scheduleLoadingMore, setScheduleLoadingMore] = useState(false);
+  const [scheduleListStatus, setScheduleListStatus] = useState("");
+  const scheduleRequestRef = useRef(0);
+  const scheduleSkipNextAutoRef = useRef(false);
   // 🕘 バージョン履歴管理（対象レシピ・版一覧・現在の版）。
   const [versionRecipeId, setVersionRecipeId] = useState("");
   const [recipeVersions, setRecipeVersions] = useState<RecipeVersion[]>([]);
@@ -1117,6 +1150,16 @@ export default function App() {
     void refreshJobs(debouncedJobFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobsLoaded, connectionRefresh, debouncedJobFilters]);
+  useEffect(() => {
+    // 📌 スケジュール一覧は対象レシピの初回取得後だけ自動反映する。
+    if (!schedulesLoaded || !scheduleRecipeId) return;
+    if (scheduleSkipNextAutoRef.current) {
+      scheduleSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshSchedules(scheduleRecipeId, debouncedScheduleFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [schedulesLoaded, connectionRefresh, debouncedScheduleFilters]);
   useEffect(() => {
     // 📌 招待一覧は初回取得後だけ自動反映する。
     if (!invitationsLoaded) return;
@@ -1657,28 +1700,124 @@ export default function App() {
   }
   // ⏰ スケジュール管理はサーバー側で owner のみに制限される。
   // ここでは一覧取得・登録・有効切替・削除を呼ぶだけにする。
-  async function refreshSchedules(recipeId: string) {
+  function updateScheduleFilters(patch: Partial<ScheduleListFilters>) {
+    setScheduleFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshSchedules(
+    recipeId = scheduleRecipeId,
+    filters = scheduleFilters,
+  ) {
     if (!recipeId) {
+      scheduleRequestRef.current += 1;
       setSchedules([]);
+      setSchedulesLoaded(false);
+      setSchedulesLoadFailed(false);
+      setScheduleTotal(0);
+      setScheduleTotalAll(0);
+      setScheduleEnabledCounts([]);
+      setScheduleLastStatusCounts([]);
+      setScheduleVisible(scheduleListPageSize);
+      setScheduleListStatus("");
       return;
     }
+    if (scheduleListFilterError(filters)) return;
+    const requestId = ++scheduleRequestRef.current;
+    setScheduleListStatus("");
     try {
+      const params = scheduleListParams(filters, { limit: 100, offset: 0 });
       const response = await fetch(
-        `/api/recipes/${encodeURIComponent(recipeId)}/schedules`,
+        `/api/recipes/${encodeURIComponent(recipeId)}/schedules?${params}`,
+      );
+      const data = await response.json();
+      if (requestId !== scheduleRequestRef.current) return;
+      if (!response.ok)
+        throw new Error(
+          data.error?.message || t("スケジュールを読み込めませんでした"),
+        );
+      setSchedules(data.schedules || []);
+      setScheduleTotal(data.total ?? data.schedules?.length ?? 0);
+      setScheduleTotalAll(data.totalAll ?? data.total ?? 0);
+      setScheduleEnabledCounts(data.enabledStates || []);
+      setScheduleLastStatusCounts(data.lastStatuses || []);
+      setScheduleVisible(scheduleListPageSize);
+      if (!schedulesLoaded) scheduleSkipNextAutoRef.current = true;
+      setSchedulesLoaded(true);
+      setSchedulesLoadFailed(false);
+      setScheduleListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(scheduleListPageSize, data.schedules?.length || 0),
+          total: data.total,
+          totalAll: data.totalAll,
+        }),
+      );
+    } catch (cause) {
+      if (requestId !== scheduleRequestRef.current) return;
+      setSchedules([]);
+      setScheduleTotal(0);
+      setSchedulesLoadFailed(true);
+      setScheduleListStatus(
+        cause instanceof Error
+          ? cause.message
+          : t("スケジュール読込に失敗しました"),
+      );
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("スケジュール読込に失敗しました"),
+      );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  async function showMoreSchedules() {
+    const nextVisible = scheduleVisible + scheduleListPageSize;
+    if (nextVisible <= schedules.length || schedules.length >= scheduleTotal) {
+      setScheduleVisible(nextVisible);
+      setScheduleListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, scheduleTotal),
+          total: scheduleTotal,
+          totalAll: scheduleTotalAll,
+        }),
+      );
+      return;
+    }
+    setScheduleLoadingMore(true);
+    try {
+      const params = scheduleListParams(scheduleFilters, {
+        limit: 100,
+        offset: schedules.length,
+      });
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(scheduleRecipeId)}/schedules?${params}`,
       );
       const data = await response.json();
       if (!response.ok)
         throw new Error(
           data.error?.message || t("スケジュールを読み込めませんでした"),
         );
-      setSchedules(data.schedules || []);
+      setSchedules((current) => [...current, ...(data.schedules || [])]);
+      setScheduleTotal(data.total ?? scheduleTotal);
+      setScheduleTotalAll(data.totalAll ?? scheduleTotalAll);
+      setScheduleEnabledCounts(data.enabledStates || scheduleEnabledCounts);
+      setScheduleLastStatusCounts(
+        data.lastStatuses || scheduleLastStatusCounts,
+      );
+      setScheduleVisible(nextVisible);
+      setScheduleListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, data.total ?? scheduleTotal),
+          total: data.total ?? scheduleTotal,
+          totalAll: data.totalAll ?? scheduleTotalAll,
+        }),
+      );
     } catch (cause) {
-      setSchedules([]);
-      setError(
+      setScheduleListStatus(
         cause instanceof Error
           ? cause.message
           : t("スケジュール読込に失敗しました"),
       );
+    } finally {
+      setScheduleLoadingMore(false);
     }
   }
   async function createSchedule() {
@@ -4260,7 +4399,7 @@ export default function App() {
       <section className="saved-panel" aria-labelledby="schedules-title">
         <div className="section-title">
           <h2 id="schedules-title">SCHEDULES</h2>
-          <b>{schedules.length} schedules</b>
+          <b>{scheduleTotalAll} schedules</b>
         </div>
         <div className="history-tools">
           <select
@@ -4311,55 +4450,242 @@ export default function App() {
             {t("登録")}
           </button>
         </div>
-        {scheduleRecipeId && schedules.length === 0 ? (
-          <p className="empty-state">
-            {t("このレシピのスケジュールはまだありません。")}
+        <div className="history-tools">
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("スケジュール検索")}
+            placeholder={t("名前・入力・最終結果…")}
+            value={scheduleFilters.query}
+            onChange={(event) =>
+              updateScheduleFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("スケジュールの有効状態で絞り込み")}
+            value={scheduleFilters.enabled}
+            onChange={(event) =>
+              updateScheduleFilters({ enabled: event.target.value })
+            }
+          >
+            <option value="">{t("有効状態すべて")}</option>
+            {([true, false] as const).map((enabled) => {
+              const count = scheduleEnabledCounts.find(
+                (entry) => entry.enabled === enabled,
+              )?.count;
+              const label = enabled ? t("有効") : t("無効");
+              return (
+                <option key={String(enabled)} value={String(enabled)}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの最終結果で絞り込み")}
+            value={scheduleFilters.lastStatus}
+            onChange={(event) =>
+              updateScheduleFilters({ lastStatus: event.target.value })
+            }
+          >
+            <option value="">{t("最終結果すべて")}</option>
+            {(["success", "failed", "skipped", "none"] as const).map(
+              (status) => {
+                const count = scheduleLastStatusCounts.find(
+                  (entry) => entry.status === status,
+                )?.count;
+                const label =
+                  status === "success"
+                    ? t("成功")
+                    : status === "failed"
+                      ? t("失敗")
+                      : status === "skipped"
+                        ? t("見送り")
+                        : t("未実行");
+                return (
+                  <option key={status} value={status}>
+                    {count === undefined ? label : `${label} (${count})`}
+                  </option>
+                );
+              },
+            )}
+          </select>
+          <select
+            aria-label={t("スケジュールの並び順")}
+            value={scheduleFilters.sort}
+            onChange={(event) =>
+              updateScheduleFilters({ sort: event.target.value })
+            }
+          >
+            <option value="registered">{t("スケジュール登録順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="interval-asc">{t("間隔の短い順")}</option>
+            <option value="interval-desc">{t("間隔の長い順")}</option>
+            <option value="next-asc">{t("次回の近い順")}</option>
+            <option value="next-desc">{t("次回の遠い順")}</option>
+            <option value="last-run-desc">{t("最終実行の新しい順")}</option>
+            <option value="last-run-asc">{t("最終実行の古い順")}</option>
+            <option value="created-desc">{t("登録の新しい順")}</option>
+            <option value="created-asc">{t("登録の古い順")}</option>
+            <option value="enabled">{t("有効なもの優先")}</option>
+          </select>
+          <input
+            aria-label={t("間隔の下限（分）")}
+            type="number"
+            min="1"
+            max="10080"
+            placeholder={t("間隔 ≥ 分")}
+            value={scheduleFilters.minInterval}
+            onChange={(event) =>
+              updateScheduleFilters({ minInterval: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("間隔の上限（分）")}
+            type="number"
+            min="1"
+            max="10080"
+            placeholder={t("間隔 ≤ 分")}
+            value={scheduleFilters.maxInterval}
+            onChange={(event) =>
+              updateScheduleFilters({ maxInterval: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("スケジュールの次回期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateScheduleFilters(
+                scheduleListPeriodRange(
+                  event.target.value as ScheduleListPeriod,
+                ),
+              );
+            }}
+          >
+            <option value="">{t("次回期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="next7">{t("今後7日")}</option>
+            <option value="next30">{t("今後30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("スケジュール次回開始日")}
+            type="date"
+            value={scheduleFilters.from}
+            onChange={(event) =>
+              updateScheduleFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュール次回終了日")}
+            type="date"
+            value={scheduleFilters.to}
+            onChange={(event) =>
+              updateScheduleFilters({ to: event.target.value })
+            }
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={!scheduleRecipeId}
+            onClick={() => void refreshSchedules()}
+          >
+            {t("取得")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeScheduleListFilterCount(scheduleFilters) === 0}
+            onClick={() => setScheduleFilters(emptyScheduleListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeScheduleListFilterCount(scheduleFilters) > 0
+              ? ` (${activeScheduleListFilterCount(scheduleFilters)})`
+              : ""}
+          </button>
+        </div>
+        {scheduleListFilterError(scheduleFilters) && (
+          <p className="empty-state" role="alert">
+            {scheduleListFilterError(scheduleFilters) === "interval"
+              ? t("間隔の下限は上限以下にしてください。")
+              : t("開始日は終了日以前にしてください。")}
           </p>
-        ) : (
-          <div className="saved-grid">
-            {schedules.map((schedule) => (
-              <article key={schedule.id} className="trigger-card">
-                <b>
-                  {schedule.name}
-                  {schedule.enabled ? "" : t("（無効）")}
-                </b>
-                <small>
-                  {t("{minutes} 分ごと · 次回 {date}", {
-                    minutes: schedule.intervalMinutes,
-                    date: new Date(schedule.nextRunAt).toLocaleString(
-                      dateLocale,
-                    ),
-                  })}
-                  {schedule.lastRunAt
-                    ? t(" · 最終実行 {date}", {
-                        date: new Date(schedule.lastRunAt).toLocaleString(
-                          dateLocale,
-                        ),
-                      })
-                    : ""}
-                  {schedule.lastStatus
-                    ? ` · ${schedule.lastStatus === "success" ? t("成功") : schedule.lastStatus === "failed" ? t("失敗") : t("見送り")}`
-                    : ""}
-                </small>
-                <span>{schedule.message}</span>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => toggleSchedule(schedule)}
-                >
-                  {schedule.enabled ? t("無効化") : t("有効化")}
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  onClick={() => deleteSchedule(schedule.id)}
-                >
-                  {t("削除")}
-                </button>
-              </article>
-            ))}
-          </div>
         )}
+        {scheduleListStatus && (
+          <p className="marketplace-status" role="status">
+            {scheduleListStatus}
+          </p>
+        )}
+        {scheduleRecipeId &&
+        schedulesLoaded &&
+        !schedulesLoadFailed &&
+        schedules.length === 0 ? (
+          <p className="empty-state">
+            {activeScheduleListFilterCount(scheduleFilters) > 0
+              ? t("条件に合うスケジュールはありません。")
+              : t("このレシピのスケジュールはまだありません。")}
+          </p>
+        ) : schedules.length > 0 ? (
+          <>
+            <div className="saved-grid">
+              {schedules.slice(0, scheduleVisible).map((schedule) => (
+                <article key={schedule.id} className="trigger-card">
+                  <b>
+                    {schedule.name}
+                    {schedule.enabled ? "" : t("（無効）")}
+                  </b>
+                  <small>
+                    {t("{minutes} 分ごと · 次回 {date}", {
+                      minutes: schedule.intervalMinutes,
+                      date: new Date(schedule.nextRunAt).toLocaleString(
+                        dateLocale,
+                      ),
+                    })}
+                    {schedule.lastRunAt
+                      ? t(" · 最終実行 {date}", {
+                          date: new Date(schedule.lastRunAt).toLocaleString(
+                            dateLocale,
+                          ),
+                        })
+                      : ""}
+                    {schedule.lastStatus
+                      ? ` · ${schedule.lastStatus === "success" ? t("成功") : schedule.lastStatus === "failed" ? t("失敗") : t("見送り")}`
+                      : ""}
+                  </small>
+                  <span>{schedule.message}</span>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => toggleSchedule(schedule)}
+                  >
+                    {schedule.enabled ? t("無効化") : t("有効化")}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => deleteSchedule(schedule.id)}
+                  >
+                    {t("削除")}
+                  </button>
+                </article>
+              ))}
+            </div>
+            {scheduleVisible < scheduleTotal && (
+              <div className="history-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={scheduleLoadingMore}
+                  onClick={() => void showMoreSchedules()}
+                >
+                  {scheduleLoadingMore ? t("読み込み中…") : t("さらに表示")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : null}
       </section>
       <section className="saved-panel" aria-labelledby="api-keys-title">
         <div className="section-title">

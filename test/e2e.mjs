@@ -201,6 +201,20 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("スケジュール一覧の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "スケジュール検索",
+      "スケジュールの有効状態で絞り込み",
+      "スケジュールの最終結果で絞り込み",
+      "スケジュールの並び順",
+      "スケジュールの次回期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

@@ -213,6 +213,62 @@ export const jobListQuerySchema = z
     { message: "finishedFrom must be before finishedTo" },
   );
 
+// 📋 スケジュール一覧の絞り込み。q は ID・名前・入力・レシピ ID・
+// 最終結果・エラーへの部分一致、enabled / lastStatus は完全一致、
+// 間隔・次回・最終実行は範囲で絞る。未知のパラメータは 400 で拒否する。
+export const scheduleListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    enabled: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
+    lastStatus: z.enum(["success", "failed", "skipped", "none"]).optional(),
+    sort: z
+      .enum([
+        "registered",
+        "name-asc",
+        "name-desc",
+        "interval-asc",
+        "interval-desc",
+        "next-asc",
+        "next-desc",
+        "last-run-desc",
+        "last-run-asc",
+        "created-desc",
+        "created-asc",
+        "enabled",
+      ])
+      .optional(),
+    minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
+    maxIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
+    nextFrom: isoDateTime.optional(),
+    nextTo: isoDateTime.optional(),
+    lastRunFrom: isoDateTime.optional(),
+    lastRunTo: isoDateTime.optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
+  })
+  .strict()
+  .refine(
+    (query) =>
+      query.minIntervalMinutes === undefined ||
+      query.maxIntervalMinutes === undefined ||
+      query.minIntervalMinutes <= query.maxIntervalMinutes,
+    { message: "minIntervalMinutes must not exceed maxIntervalMinutes" },
+  )
+  .refine(
+    (query) => !query.nextFrom || !query.nextTo || query.nextFrom <= query.nextTo,
+    { message: "nextFrom must be before nextTo" },
+  )
+  .refine(
+    (query) =>
+      !query.lastRunFrom ||
+      !query.lastRunTo ||
+      query.lastRunFrom <= query.lastRunTo,
+    { message: "lastRunFrom must be before lastRunTo" },
+  );
+
 // 📄 レシピ複製。名前を指定しなければサーバー側で
 // 「元の名前 のコピー」として一意化する。
 export const recipeDuplicateSchema = z

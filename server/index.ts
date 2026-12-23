@@ -52,6 +52,7 @@ import {
   runQuerySchema,
   runRequestSchema,
   scheduleCreateSchema,
+  scheduleListQuerySchema,
   sessionIdSchema,
   scheduleUpdateSchema,
   totpConfirmSchema,
@@ -83,6 +84,7 @@ import { openapiDocument } from "./openapi";
 import { searchMembers } from "./members";
 import { searchApiKeys } from "./api-keys";
 import { searchInvitations } from "./invitations";
+import { searchSchedules } from "./schedule-list";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
@@ -110,7 +112,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.46.0";
+const version = process.env.npm_package_version || "1.47.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -2277,9 +2279,18 @@ app.get(
   requireRole("owner"),
   async (req, res, next) => {
     const id = recipeIdSchema.safeParse(req.params.id);
+    const query = scheduleListQuerySchema.safeParse(req.query);
     if (!id.success)
       return res.status(400).json({
         error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+        requestId: res.locals.requestId,
+      });
+    if (!query.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_QUERY",
+          message: "スケジュール一覧の絞り込み条件を確認してください。",
+        },
         requestId: res.locals.requestId,
       });
     try {
@@ -2291,7 +2302,11 @@ app.get(
           },
           requestId: res.locals.requestId,
         });
-      res.json({ schedules: await schedules.listForRecipe(id.data) });
+      // 📋 キーワード・有効状態・最終結果・間隔・次回期間で絞り込める。
+      // 応答には従来の schedules に総数と集計を足す（互換維持）。
+      res.json(
+        searchSchedules(await schedules.listForRecipe(id.data), query.data),
+      );
     } catch (error) {
       next(error);
     }
