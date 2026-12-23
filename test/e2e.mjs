@@ -215,6 +215,20 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("Webhook一覧の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "Webhook検索",
+      "Webhookの状態で絞り込み",
+      "Webhookの利用有無で絞り込み",
+      "Webhookの並び順",
+      "Webhookの発行期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

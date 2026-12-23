@@ -128,6 +128,7 @@ try {
       "test/invitation-list-filters.mjs",
       "test/job-list-filters.mjs",
       "test/schedule-list-filters.mjs",
+      "test/webhook-list-filters.mjs",
     ],
     {
       cwd: root,

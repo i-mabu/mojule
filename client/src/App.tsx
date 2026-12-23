@@ -143,6 +143,18 @@ import type {
   ScheduleListFilters,
   ScheduleListPeriod,
 } from "./schedule-list";
+import {
+  activeWebhookListFilterCount,
+  emptyWebhookListFilters,
+  webhookListFilterError,
+  webhookListPageSize,
+  webhookListParams,
+  webhookListPeriodRange,
+} from "./webhook-list";
+import type {
+  WebhookListFilters,
+  WebhookListPeriod,
+} from "./webhook-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -882,6 +894,26 @@ export default function App() {
   const [triggerRecipeId, setTriggerRecipeId] = useState("");
   const [triggerName, setTriggerName] = useState("");
   const [triggers, setTriggers] = useState<WebhookTrigger[]>([]);
+  // 🔎 Webhook 一覧の絞り込み。対象レシピを選んで一度取得した後は
+  // 条件変更を自動で反映する。
+  const [webhookFilters, setWebhookFilters] =
+    useState<WebhookListFilters>(emptyWebhookListFilters);
+  const debouncedWebhookFilters = useDebouncedValue(webhookFilters, 300);
+  const [triggersLoaded, setTriggersLoaded] = useState(false);
+  const [triggersLoadFailed, setTriggersLoadFailed] = useState(false);
+  const [triggerTotal, setTriggerTotal] = useState(0);
+  const [triggerTotalAll, setTriggerTotalAll] = useState(0);
+  const [triggerStatusCounts, setTriggerStatusCounts] = useState<
+    Array<{ status: string; count: number }>
+  >([]);
+  const [triggerUsageCounts, setTriggerUsageCounts] = useState<
+    Array<{ usage: string; count: number }>
+  >([]);
+  const [triggerVisible, setTriggerVisible] = useState(webhookListPageSize);
+  const [triggerLoadingMore, setTriggerLoadingMore] = useState(false);
+  const [webhookListStatus, setWebhookListStatus] = useState("");
+  const triggerRequestRef = useRef(0);
+  const triggerSkipNextAutoRef = useRef(false);
   // ⏰ 定期実行スケジュール管理（対象レシピ・一覧・登録フォーム）。
   const [scheduleRecipeId, setScheduleRecipeId] = useState("");
   const [scheduleName, setScheduleName] = useState("");
@@ -1150,6 +1182,16 @@ export default function App() {
     void refreshJobs(debouncedJobFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobsLoaded, connectionRefresh, debouncedJobFilters]);
+  useEffect(() => {
+    // 📌 Webhook 一覧は対象レシピの初回取得後だけ自動反映する。
+    if (!triggersLoaded || !triggerRecipeId) return;
+    if (triggerSkipNextAutoRef.current) {
+      triggerSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshTriggers(triggerRecipeId, debouncedWebhookFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [triggersLoaded, connectionRefresh, debouncedWebhookFilters]);
   useEffect(() => {
     // 📌 スケジュール一覧は対象レシピの初回取得後だけ自動反映する。
     if (!schedulesLoaded || !scheduleRecipeId) return;
@@ -1636,24 +1678,122 @@ export default function App() {
   }
   // 🪝 トリガー管理はサーバー側で owner のみに制限される。
   // ここでは一覧取得・発行・失効を呼ぶだけで、認可は UI に寄せない。
-  async function refreshTriggers(recipeId: string) {
+  function updateWebhookFilters(patch: Partial<WebhookListFilters>) {
+    setWebhookFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshTriggers(
+    recipeId: string,
+    filters = webhookFilters,
+  ) {
     if (!recipeId) {
+      triggerRequestRef.current += 1;
       setTriggers([]);
+      setTriggersLoaded(false);
+      setTriggersLoadFailed(false);
+      setTriggerTotal(0);
+      setTriggerTotalAll(0);
+      setTriggerStatusCounts([]);
+      setTriggerUsageCounts([]);
+      setTriggerVisible(webhookListPageSize);
+      setWebhookListStatus("");
       return;
     }
+    if (webhookListFilterError(filters)) return;
+    const requestId = ++triggerRequestRef.current;
+    setWebhookListStatus("");
     try {
+      const params = webhookListParams(filters, { limit: 100, offset: 0 });
       const response = await fetch(
-        `/api/recipes/${encodeURIComponent(recipeId)}/triggers`,
+        `/api/recipes/${encodeURIComponent(recipeId)}/triggers?${params}`,
+      );
+      const data = await response.json();
+      if (requestId !== triggerRequestRef.current) return;
+      if (!response.ok)
+        throw new Error(
+          data.error?.message || t("トリガーを読み込めませんでした"),
+        );
+      setTriggers(data.triggers || []);
+      setTriggerTotal(data.total ?? data.triggers?.length ?? 0);
+      setTriggerTotalAll(data.totalAll ?? data.total ?? 0);
+      setTriggerStatusCounts(data.statuses || []);
+      setTriggerUsageCounts(data.usages || []);
+      setTriggerVisible(webhookListPageSize);
+      if (!triggersLoaded) triggerSkipNextAutoRef.current = true;
+      setTriggersLoaded(true);
+      setTriggersLoadFailed(false);
+      setWebhookListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(webhookListPageSize, data.triggers?.length || 0),
+          total: data.total,
+          totalAll: data.totalAll,
+        }),
+      );
+    } catch (cause) {
+      if (requestId !== triggerRequestRef.current) return;
+      setTriggers([]);
+      setTriggerTotal(0);
+      setTriggersLoadFailed(true);
+      setWebhookListStatus(
+        cause instanceof Error
+          ? cause.message
+          : t("トリガー読込に失敗しました"),
+      );
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("トリガー読込に失敗しました"),
+      );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  async function showMoreTriggers() {
+    const nextVisible = triggerVisible + webhookListPageSize;
+    if (nextVisible <= triggers.length || triggers.length >= triggerTotal) {
+      setTriggerVisible(nextVisible);
+      setWebhookListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, triggerTotal),
+          total: triggerTotal,
+          totalAll: triggerTotalAll,
+        }),
+      );
+      return;
+    }
+    setTriggerLoadingMore(true);
+    try {
+      const params = webhookListParams(webhookFilters, {
+        limit: 100,
+        offset: triggers.length,
+      });
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(triggerRecipeId)}/triggers?${params}`,
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || t("トリガーを読み込めませんでした"));
-      setTriggers(data.triggers || []);
-    } catch (cause) {
-      setTriggers([]);
-      setError(
-        cause instanceof Error ? cause.message : t("トリガー読込に失敗しました"),
+        throw new Error(
+          data.error?.message || t("トリガーを読み込めませんでした"),
+        );
+      setTriggers((current) => [...current, ...(data.triggers || [])]);
+      setTriggerTotal(data.total ?? triggerTotal);
+      setTriggerTotalAll(data.totalAll ?? triggerTotalAll);
+      setTriggerStatusCounts(data.statuses || triggerStatusCounts);
+      setTriggerUsageCounts(data.usages || triggerUsageCounts);
+      setTriggerVisible(nextVisible);
+      setWebhookListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, data.total ?? triggerTotal),
+          total: data.total ?? triggerTotal,
+          totalAll: data.totalAll ?? triggerTotalAll,
+        }),
       );
+    } catch (cause) {
+      setWebhookListStatus(
+        cause instanceof Error
+          ? cause.message
+          : t("トリガー読込に失敗しました"),
+      );
+    } finally {
+      setTriggerLoadingMore(false);
     }
   }
   async function issueTrigger() {
@@ -4315,7 +4455,7 @@ export default function App() {
       <section className="saved-panel" aria-labelledby="webhook-triggers-title">
         <div className="section-title">
           <h2 id="webhook-triggers-title">WEBHOOK TRIGGERS</h2>
-          <b>{triggers.length} triggers</b>
+          <b>{triggerTotalAll} triggers</b>
         </div>
         <div className="history-tools">
           <select
@@ -4359,42 +4499,192 @@ export default function App() {
             {t("（Authorization: Bearer <トークン>、ボディは { message } か任意の JSON）")}
           </p>
         )}
-        {triggerRecipeId && triggers.length === 0 ? (
-          <p className="empty-state">
-            {t("このレシピのトリガーはまだありません。")}
+        <div className="history-tools">
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("Webhook検索")}
+            placeholder={t("名前・接頭辞・ID・状態…")}
+            value={webhookFilters.query}
+            onChange={(event) =>
+              updateWebhookFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("Webhookの状態で絞り込み")}
+            value={webhookFilters.status}
+            onChange={(event) =>
+              updateWebhookFilters({ status: event.target.value })
+            }
+          >
+            <option value="">{t("状態すべて")}</option>
+            {(["active", "revoked"] as const).map((status) => {
+              const count = triggerStatusCounts.find(
+                (entry) => entry.status === status,
+              )?.count;
+              const label = status === "active" ? t("有効") : t("失効済み");
+              return (
+                <option key={status} value={status}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの利用有無で絞り込み")}
+            value={webhookFilters.usage}
+            onChange={(event) =>
+              updateWebhookFilters({ usage: event.target.value })
+            }
+          >
+            <option value="">{t("利用有無すべて")}</option>
+            {(["used", "unused"] as const).map((usage) => {
+              const count = triggerUsageCounts.find(
+                (entry) => entry.usage === usage,
+              )?.count;
+              const label = usage === "used" ? t("利用あり") : t("未利用");
+              return (
+                <option key={usage} value={usage}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの並び順")}
+            value={webhookFilters.sort}
+            onChange={(event) =>
+              updateWebhookFilters({ sort: event.target.value })
+            }
+          >
+            <option value="registered">{t("Webhook発行順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="created-desc">{t("発行の新しい順")}</option>
+            <option value="created-asc">{t("発行の古い順")}</option>
+            <option value="last-used-desc">{t("最終利用の新しい順")}</option>
+            <option value="last-used-asc">{t("最終利用の古い順")}</option>
+            <option value="status">{t("有効なもの優先")}</option>
+          </select>
+          <select
+            aria-label={t("Webhookの発行期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateWebhookFilters(
+                webhookListPeriodRange(
+                  event.target.value as WebhookListPeriod,
+                ),
+              );
+            }}
+          >
+            <option value="">{t("発行期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="past7">{t("過去7日")}</option>
+            <option value="past30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("Webhook発行開始日")}
+            type="date"
+            value={webhookFilters.from}
+            onChange={(event) =>
+              updateWebhookFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhook発行終了日")}
+            type="date"
+            value={webhookFilters.to}
+            onChange={(event) =>
+              updateWebhookFilters({ to: event.target.value })
+            }
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={!triggerRecipeId}
+            onClick={() => void refreshTriggers(triggerRecipeId)}
+          >
+            {t("取得")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeWebhookListFilterCount(webhookFilters) === 0}
+            onClick={() => setWebhookFilters(emptyWebhookListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeWebhookListFilterCount(webhookFilters) > 0
+              ? ` (${activeWebhookListFilterCount(webhookFilters)})`
+              : ""}
+          </button>
+        </div>
+        {webhookListFilterError(webhookFilters) && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
           </p>
-        ) : (
-          <div className="saved-grid">
-            {triggers.map((trigger) => (
-              <article key={trigger.id} className="trigger-card">
-                <b>
-                  {trigger.name}
-                  {trigger.revokedAt ? t("（失効済み）") : ""}
-                </b>
-                <small>
-                  {trigger.prefix}… ·{" "}
-                  {new Date(trigger.createdAt).toLocaleString(dateLocale)}
-                  {trigger.lastUsedAt
-                    ? t(" · 最終利用 {date}", {
-                        date: new Date(trigger.lastUsedAt).toLocaleString(
-                          dateLocale,
-                        ),
-                      })
-                    : ""}
-                </small>
-                {!trigger.revokedAt && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => revokeTrigger(trigger.id)}
-                  >
-                    {t("失効")}
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
         )}
+        {webhookListStatus && (
+          <p className="marketplace-status" role="status">
+            {webhookListStatus}
+          </p>
+        )}
+        {triggerRecipeId &&
+        triggersLoaded &&
+        !triggersLoadFailed &&
+        triggers.length === 0 ? (
+          <p className="empty-state">
+            {activeWebhookListFilterCount(webhookFilters) > 0
+              ? t("条件に合うWebhookはありません。")
+              : t("このレシピのトリガーはまだありません。")}
+          </p>
+        ) : triggers.length > 0 ? (
+          <>
+            <div className="saved-grid">
+              {triggers.slice(0, triggerVisible).map((trigger) => (
+                <article key={trigger.id} className="trigger-card">
+                  <b>
+                    {trigger.name}
+                    {trigger.revokedAt ? t("（失効済み）") : ""}
+                  </b>
+                  <small>
+                    {trigger.prefix}… ·{" "}
+                    {new Date(trigger.createdAt).toLocaleString(dateLocale)}
+                    {trigger.lastUsedAt
+                      ? t(" · 最終利用 {date}", {
+                          date: new Date(trigger.lastUsedAt).toLocaleString(
+                            dateLocale,
+                          ),
+                        })
+                      : ""}
+                  </small>
+                  {!trigger.revokedAt && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => revokeTrigger(trigger.id)}
+                    >
+                      {t("失効")}
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+            {triggerVisible < triggerTotal && (
+              <div className="history-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={triggerLoadingMore}
+                  onClick={() => void showMoreTriggers()}
+                >
+                  {triggerLoadingMore ? t("読み込み中…") : t("さらに表示")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : null}
       </section>
       <section className="saved-panel" aria-labelledby="schedules-title">
         <div className="section-title">

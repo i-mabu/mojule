@@ -121,6 +121,8 @@ data/              実行時データ（Git / Docker イメージには含めな
 
 49. スケジュール一覧の絞り込みは `client/src/schedule-list.ts` の条件変換と `client/src/App.tsx` の SCHEDULES パネル、`server/schedule-list.ts` の `searchSchedules` が担う。API は `GET /api/recipes/:id/schedules` への任意クエリ追加（`q` / `enabled` / `lastStatus` / `sort` / `minIntervalMinutes` / `maxIntervalMinutes` / `nextFrom` / `nextTo` / `lastRunFrom` / `lastRunTo` / `limit` / `offset`）と応答項目追加（`total` / `totalAll` / `enabledStates` / `lastStatuses` 集計、既存の `schedules` は維持）だけの互換拡張とし、既定は従来どおり登録順、キーワード対象は ID・レシピ ID・名前・入力・最終結果・エラー・有効状態とする。最終結果が記録されていないスケジュールは `none`（未実行）として扱い、最終実行の並びでは後ろへ置く。集計と全件数は絞り込み前の全件から数え、選択肢が絞り込みで消えないようにする。画面では対象レシピを選んで一度取得した後は条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。保存データは不変。条件変換・画面接続と API は `test/schedule-list-filters.mjs`、実際の操作部品は E2E で固定する。
 
+50. Webhook 一覧の絞り込みは `client/src/webhook-list.ts` の条件変換と `client/src/App.tsx` の WEBHOOK TRIGGERS パネル、`server/webhook-list.ts` の `searchWebhooks` が担う。API は `GET /api/recipes/:id/triggers` への任意クエリ追加（`q` / `status` / `usage` / `sort` / `createdFrom` / `createdTo` / `lastUsedFrom` / `lastUsedTo` / `limit` / `offset`）と応答項目追加（`total` / `totalAll` / `statuses` / `usages` 集計、既存の `triggers` は維持）だけの互換拡張とし、既定は従来どおり発行順、キーワード対象は ID・レシピ ID・名前・公開接頭辞・状態・利用有無とする。最終利用が記録されていないトリガーは `unused`（未利用）として扱い、最終利用の並びでは後ろへ置く。集計と全件数は絞り込み前の全件から数え、選択肢が絞り込みで消えないようにする。画面では対象レシピを選んで一度取得した後は条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。トークンの秘密値は一覧に含めず、保存データは不変。条件変換・画面接続と API は `test/webhook-list-filters.mjs`、実際の操作部品は E2E で固定する。
+
 ## レシピ実行エンジン
 
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。

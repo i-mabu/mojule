@@ -60,6 +60,7 @@ import {
   totpSetupSchema,
   triggerCreateSchema,
   usageQuerySchema,
+  webhookListQuerySchema,
 } from "../shared/validation";
 import type { Recipe } from "../shared/module";
 import { recipes } from "./recipes";
@@ -85,6 +86,7 @@ import { searchMembers } from "./members";
 import { searchApiKeys } from "./api-keys";
 import { searchInvitations } from "./invitations";
 import { searchSchedules } from "./schedule-list";
+import { searchWebhooks } from "./webhook-list";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
@@ -112,7 +114,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.47.0";
+const version = process.env.npm_package_version || "1.48.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -2174,9 +2176,18 @@ app.get(
   requireRole("owner"),
   async (req, res, next) => {
     const id = recipeIdSchema.safeParse(req.params.id);
+    const query = webhookListQuerySchema.safeParse(req.query);
     if (!id.success)
       return res.status(400).json({
         error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+        requestId: res.locals.requestId,
+      });
+    if (!query.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_QUERY",
+          message: "Webhook一覧の絞り込み条件を確認してください。",
+        },
         requestId: res.locals.requestId,
       });
     try {
@@ -2188,7 +2199,11 @@ app.get(
           },
           requestId: res.locals.requestId,
         });
-      res.json({ triggers: await triggers.listForRecipe(id.data) });
+      // 📋 キーワード・状態・利用有無・発行期間で絞り込める。
+      // 応答には従来の triggers に総数と集計を足す（互換維持）。
+      res.json(
+        searchWebhooks(await triggers.listForRecipe(id.data), query.data),
+      );
     } catch (error) {
       next(error);
     }

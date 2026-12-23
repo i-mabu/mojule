@@ -269,6 +269,49 @@ export const scheduleListQuerySchema = z
     { message: "lastRunFrom must be before lastRunTo" },
   );
 
+// 🪝 Webhook トリガー一覧の絞り込み。q は ID・名前・公開接頭辞・
+// レシピ ID・状態・利用有無への部分一致、status / usage は完全一致、
+// 発行・最終利用は範囲で絞る。未知のパラメータは 400 で拒否する。
+export const webhookListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    status: z.enum(["active", "revoked"]).optional(),
+    usage: z.enum(["used", "unused"]).optional(),
+    sort: z
+      .enum([
+        "registered",
+        "name-asc",
+        "name-desc",
+        "created-desc",
+        "created-asc",
+        "last-used-desc",
+        "last-used-asc",
+        "status",
+      ])
+      .optional(),
+    createdFrom: isoDateTime.optional(),
+    createdTo: isoDateTime.optional(),
+    lastUsedFrom: isoDateTime.optional(),
+    lastUsedTo: isoDateTime.optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
+  })
+  .strict()
+  .refine(
+    (query) =>
+      !query.createdFrom ||
+      !query.createdTo ||
+      query.createdFrom <= query.createdTo,
+    { message: "createdFrom must be before createdTo" },
+  )
+  .refine(
+    (query) =>
+      !query.lastUsedFrom ||
+      !query.lastUsedTo ||
+      query.lastUsedFrom <= query.lastUsedTo,
+    { message: "lastUsedFrom must be before lastUsedTo" },
+  );
+
 // 📄 レシピ複製。名前を指定しなければサーバー側で
 // 「元の名前 のコピー」として一意化する。
 export const recipeDuplicateSchema = z

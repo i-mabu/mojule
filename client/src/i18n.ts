@@ -307,6 +307,19 @@ const english: Record<string, string> = {
   "間隔の下限は上限以下にしてください。":
     "The minimum interval must not exceed the maximum interval.",
   "条件に合うスケジュールはありません。": "No schedules match the filters.",
+  "Webhook検索": "Search webhooks",
+  "名前・接頭辞・ID・状態…": "Name, prefix, ID, or status…",
+  "Webhookの状態で絞り込み": "Filter webhooks by status",
+  "Webhookの利用有無で絞り込み": "Filter webhooks by usage",
+  "利用有無すべて": "All usage states",
+  "利用あり": "Used",
+  "未利用": "Unused",
+  "Webhookの並び順": "Webhook sort order",
+  "Webhook発行順": "Issued order",
+  "Webhookの発行期間プリセット": "Webhook issued period preset",
+  "Webhook発行開始日": "Webhook issued from",
+  "Webhook発行終了日": "Webhook issued to",
+  "条件に合うWebhookはありません。": "No webhooks match the filters.",
 
   // 📌 保存済みレシピ・版履歴
   "レシピ検索": "Search recipes",
