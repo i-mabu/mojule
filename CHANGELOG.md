@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v1.3.0（2026-12-23）
+
+- LLM プロバイダのフォールバックを追加した（#5）。主モデルが失敗（接続エラー・タイムアウト・エラー応答・空応答）したら、`MOJULE_LLM_FALLBACK_MODELS`（同じ接続先の予備モデル、カンマ区切り）と `MOJULE_LLM_FALLBACK_BASE_URL` / `MOJULE_LLM_FALLBACK_API_KEY` / `MOJULE_LLM_FALLBACK_MODEL`（予備接続先）の順に自動で切り替える。既定は従来どおり外部接続なしのデモモードで、設定したときだけ接続する。応答したモデル名と `fallback` の有無が `ai.respond` のステップ出力と実行履歴に残り、`GET /api/health` に `llmModel` と `llmFallbackCount` を追加した。API キーはログ・レスポンス・履歴へ出さない。
+
 ## v1.2.0（2026-12-23）
 
 - 招待メール配信アダプターを追加した（#4）。新規依存なしで Node 標準の net / tls による最小 SMTP クライアントを実装し、既定は無効（外部接続なし）。`MOJULE_MAIL_ENABLED=true` と `MOJULE_MAIL_FROM` / `MOJULE_MAIL_SMTP_HOST` 等の設定でのみ送信し、STARTTLS と AUTH LOGIN に対応する。送信失敗時も招待は成立し、応答の `mail.status`（`disabled` / `sent` / `failed`）で状態が分かる。本番では従来どおり招待トークンを API レスポンスに含めず、メール本文にだけ入れる。`GET /api/health` に `mail` の状態を追加した。

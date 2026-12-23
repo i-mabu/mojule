@@ -80,11 +80,23 @@ const registry: RegisteredModule[] = [
       inputs: [
         { name: "text", type: "text", required: true, description: "質問" },
       ],
-      outputs: [{ name: "answer", type: "text", description: "回答" }],
+      outputs: [
+        { name: "answer", type: "text", description: "回答" },
+        { name: "model", type: "text", description: "応答したモデル" },
+        { name: "fallback", type: "json", description: "予備へ切り替えたか" },
+      ],
     },
     run: async (input, _config, signal) => {
       const result = await answer(asText(input.text), signal);
-      return { output: { answer: result.answer }, mode: result.mode };
+      // 🏷️ どのモデルで応答したかをステップ出力へ残し、履歴から追えるようにする。
+      return {
+        output: {
+          answer: result.answer,
+          model: result.model || "demo",
+          fallback: result.fallback,
+        },
+        mode: result.mode,
+      };
     },
   },
   {

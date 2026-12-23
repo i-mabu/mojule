@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.2.0",
+    version: "1.3.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },

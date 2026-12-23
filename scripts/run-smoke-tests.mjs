@@ -66,6 +66,7 @@ try {
       "test/contract.mjs",
       "test/security.mjs",
       "test/mail.mjs",
+      "test/llm.mjs",
     ],
     {
       cwd: root,

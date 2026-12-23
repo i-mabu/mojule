@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.2.0 |
+| バージョン | 1.3.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -15,7 +15,7 @@
 - **条件分岐**: `control.branch` が条件（contains / equals / matches 等）を評価し、真/偽で後段へ流すテキストを切り替えます。
 - **レシピビルダー**: ブラウザ上でモジュールを追加・並べ替えしてレシピを作成し、保存・再実行できます。
 - **実行方法**: 同期実行（`POST /api/run`）、質問形式（`POST /api/ask`）、SSE 進捗付きの非同期ジョブ（`POST /api/jobs`）の 3 系統。
-- **LLM 接続**: 既定は外部接続なしのデモモード。環境変数で OpenAI 互換 API に接続できます。
+- **LLM 接続**: 既定は外部接続なしのデモモード。環境変数で OpenAI 互換 API に接続でき、主モデルが失敗したら予備モデル／予備接続先へ自動で切り替わります。応答したモデルは実行履歴に残ります。
 - **認証とワークスペース**: メール+パスワード認証、招待、ロール（owner / editor / viewer）、API キーを備えます。`AUTH_REQUIRED=true` で API 全体に認証を必須化できます。
 - **招待メール配信**: 既定は無効（外部接続なし）。`MOJULE_MAIL_ENABLED=true` と SMTP 設定で、招待トークンをメールで届けます。送信失敗時も招待は成立し、応答の `mail.status`（`disabled` / `sent` / `failed`）で状態が分かります。本番ではトークンを API レスポンスに含めません。
 - **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
@@ -56,6 +56,10 @@ docker run -p 3000:3000 mojuleagent
 | `OPENAI_API_KEY` | - | OpenAI 互換 API のキー |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | 接続先（http/https のみ） |
 | `OPENAI_MODEL` | `gpt-4o-mini` | 使用モデル |
+| `MOJULE_LLM_FALLBACK_MODELS` | - | 同じ接続先の予備モデル（カンマ区切り、順に試行） |
+| `MOJULE_LLM_FALLBACK_BASE_URL` | - | 予備の接続先（OpenAI 互換、http/https のみ） |
+| `MOJULE_LLM_FALLBACK_API_KEY` | - | 予備接続先のキー（未指定時は `OPENAI_API_KEY`） |
+| `MOJULE_LLM_FALLBACK_MODEL` | - | 予備接続先のモデル（未指定時は `OPENAI_MODEL`） |
 | `MOJULE_MAIL_ENABLED` | `false` | `true` で招待メールを SMTP 送信（要 `MOJULE_MAIL_FROM` と `MOJULE_MAIL_SMTP_HOST`） |
 | `MOJULE_MAIL_FROM` | - | 招待メールの送信元アドレス |
 | `MOJULE_MAIL_SMTP_HOST` | - | SMTP サーバーのホスト |
