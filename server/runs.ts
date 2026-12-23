@@ -94,14 +94,31 @@ export type RunRecord = {
 // 🔎 絞り込み条件。検証は shared/validation.ts のスキーマ側で行う。
 export type RunFilter = {
   q?: string;
+  // 🔎 キーワードの対象。省略時はすべてを対象にする。
+  match?:
+    | "all"
+    | "id"
+    | "message"
+    | "recipe"
+    | "output"
+    | "error"
+    | "actor"
+    | "module";
   recipeId?: string;
   status?: RunStatus;
+  excludeStatus?: RunStatus;
   mode?: "demo" | "llm";
+  excludeMode?: "demo" | "llm";
   actorKind?: RunActorKind;
+  excludeActorKind?: RunActorKind;
   actorId?: string;
   actor?: string;
   source?: "direct" | "webhook" | "schedule";
+  excludeSource?: "direct" | "webhook" | "schedule";
   errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
+  // ⚠️ エラー文・レシピ版の記録の有無。
+  hasError?: boolean;
+  hasRecipeVersion?: boolean;
   recipeVersion?: number;
   minDurationMs?: number;
   maxDurationMs?: number;
@@ -111,7 +128,16 @@ export type RunFilter = {
   maxSteps?: number;
   order?: "newest" | "oldest";
   // 🔃 所要時間・ステップ数での並び替え。指定時は order より優先する。
-  sort?: "duration-desc" | "duration-asc" | "steps-desc" | "steps-asc";
+  sort?:
+    | "relevance"
+    | "duration-desc"
+    | "duration-asc"
+    | "steps-desc"
+    | "steps-asc"
+    | "recipe-asc"
+    | "recipe-desc"
+    | "version-desc"
+    | "version-asc";
   from?: string;
   to?: string;
   limit?: number;
@@ -310,49 +336,82 @@ function stepsOf(record: RunRecord) {
 function moduleIdsOf(record: RunRecord) {
   return [...new Set(stepsOf(record).map((step) => step.moduleId))];
 }
-// 🔎 キーワードは入力・レシピ ID・出力・エラー文に加え、実行者・
-// 起動経路・エラー種別などの識別情報も対象にする。
-function matchesQuery(record: RunRecord, q: string) {
-  const needle = q.toLowerCase();
+// 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
+// 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
+// 各種 ID も拾う（従来の対象を落とさない）。
+function runKeywordFields(
+  record: RunRecord,
+  match: RunFilter["match"],
+): KeywordField[] {
   const actor = actorOf(record);
   const output = Object.values(record.result?.output || {})
     .map((value) => (typeof value === "string" ? value : JSON.stringify(value)))
     .join(" ");
-  return [
-    record.id,
-    record.message,
-    record.recipeId,
-    record.error || "",
-    record.errorCode || "",
-    record.source || "",
-    record.triggerId || "",
-    record.scheduleId || "",
-    actor.kind,
-    actor.id || "",
-    actor.name || "",
-    actor.prefix || "",
-    actor.role || "",
-    ...moduleIdsOf(record),
-    output,
-  ]
-    .join(" ")
-    .toLowerCase()
-    .includes(needle);
+  const fields: KeywordField[] = [
+    { kind: "id", value: record.id.toLowerCase() },
+    { kind: "message", value: record.message.toLowerCase() },
+    { kind: "recipe", value: record.recipeId.toLowerCase() },
+    { kind: "output", value: output.toLowerCase() },
+    {
+      kind: "error",
+      value: [record.error || "", record.errorCode || ""]
+        .join(" ")
+        .toLowerCase(),
+    },
+    {
+      kind: "actor",
+      value: [
+        actor.kind,
+        actor.id || "",
+        actor.name || "",
+        actor.prefix || "",
+        actor.role || "",
+      ]
+        .join(" ")
+        .toLowerCase(),
+    },
+    ...moduleIdsOf(record).map((moduleId) => ({
+      kind: "module",
+      value: moduleId.toLowerCase(),
+    })),
+    { kind: "status", value: statusOf(record) },
+    {
+      kind: "mode",
+      value: record.result?.mode === "llm" ? "llm" : "demo",
+    },
+    { kind: "source", value: sourceOf(record) },
+    {
+      kind: "trigger",
+      value: [record.triggerId || "", record.scheduleId || ""]
+        .join(" ")
+        .toLowerCase(),
+    },
+  ];
+  return !match || match === "all"
+    ? fields
+    : fields.filter((field) => field.kind === match);
 }
-// 👤 実行者キーワードは ID・名前・公開接頭辞・ロール・種別への
-// 部分一致。旧履歴は起動経路から補った実行者で判定する。
+// ⭐ 関連度はレシピ・入力・出力・エラー・実行者・使用モジュール・
+// ID の順に一致を重く数える。
+const runRelevanceWeights = {
+  recipe: 40,
+  message: 35,
+  output: 30,
+  error: 25,
+  actor: 20,
+  module: 15,
+  id: 10,
+  status: 5,
+  mode: 5,
+  source: 5,
+  trigger: 5,
+};
+// 👤 実行者キーワードも複数語・引用句・除外語として解釈する。
 function matchesActor(record: RunRecord, q: string) {
-  const actor = actorOf(record);
-  return [
-    actor.kind,
-    actor.id || "",
-    actor.name || "",
-    actor.prefix || "",
-    actor.role || "",
-  ]
-    .join(" ")
-    .toLowerCase()
-    .includes(q.toLowerCase());
+  return keywordTermsMatch(
+    runKeywordFields(record, "actor"),
+    parseKeywordTerms(q),
+  );
 }
 // 🪝 起動経路。direct は Webhook・定期実行以外で、actor の無い
 // 旧履歴も direct として扱う。
@@ -364,12 +423,38 @@ function sourceOf(record: RunRecord): "direct" | "webhook" | "schedule" {
 }
 function applyFilter(records: RunRecord[], filter: RunFilter) {
   const direction = filter.order === "oldest" ? 1 : -1;
+  const terms = parseKeywordTerms(filter.q);
+  const relevanceOf = (record: RunRecord) =>
+    keywordRelevanceScore(
+      runKeywordFields(record, filter.match),
+      terms,
+      runRelevanceWeights,
+    );
   return records
     .filter((record) => !filter.recipeId || record.recipeId === filter.recipeId)
     .filter((record) => !filter.status || statusOf(record) === filter.status)
-    .filter((record) => !filter.mode || record.result?.mode === filter.mode)
+    .filter(
+      (record) =>
+        !filter.excludeStatus || statusOf(record) !== filter.excludeStatus,
+    )
+    .filter(
+      (record) =>
+        !filter.mode ||
+        (record.result?.mode === "llm" ? "llm" : "demo") === filter.mode,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeMode ||
+        (record.result?.mode === "llm" ? "llm" : "demo") !==
+          filter.excludeMode,
+    )
     .filter(
       (record) => !filter.actorKind || actorOf(record).kind === filter.actorKind,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeActorKind ||
+        actorOf(record).kind !== filter.excludeActorKind,
     )
     .filter(
       (record) => !filter.actorId || actorOf(record).id === filter.actorId,
@@ -377,7 +462,21 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     .filter((record) => !filter.actor || matchesActor(record, filter.actor))
     .filter((record) => !filter.source || sourceOf(record) === filter.source)
     .filter(
+      (record) =>
+        !filter.excludeSource || sourceOf(record) !== filter.excludeSource,
+    )
+    .filter(
       (record) => !filter.errorCode || record.errorCode === filter.errorCode,
+    )
+    .filter(
+      (record) =>
+        filter.hasError === undefined ||
+        Boolean(record.error) === filter.hasError,
+    )
+    .filter(
+      (record) =>
+        filter.hasRecipeVersion === undefined ||
+        (record.recipeVersion !== undefined) === filter.hasRecipeVersion,
     )
     .filter(
       (record) =>
@@ -408,12 +507,30 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter((record) => !filter.from || record.createdAt >= filter.from)
     .filter((record) => !filter.to || record.createdAt <= filter.to)
-    .filter((record) => !filter.q || matchesQuery(record, filter.q))
+    .filter(
+      (record) =>
+        !terms.length ||
+        keywordTermsMatch(runKeywordFields(record, filter.match), terms),
+    )
     .sort((a, b) => {
       // 🔃 所要時間・ステップ数順は同点なら新しい順で安定させる。
       const newest =
         b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
       switch (filter.sort) {
+        case "relevance":
+          return relevanceOf(b) - relevanceOf(a) || newest;
+        case "recipe-asc":
+          return a.recipeId.localeCompare(b.recipeId) || newest;
+        case "recipe-desc":
+          return b.recipeId.localeCompare(a.recipeId) || newest;
+        // 📌 版の記録が無い実行は、どちらの向きでも後ろに置く。
+        case "version-desc":
+          return (b.recipeVersion ?? -1) - (a.recipeVersion ?? -1) || newest;
+        case "version-asc":
+          return (
+            (a.recipeVersion ?? Number.MAX_SAFE_INTEGER) -
+              (b.recipeVersion ?? Number.MAX_SAFE_INTEGER) || newest
+          );
         case "duration-desc":
           return durationMsOf(b) - durationMsOf(a) || newest;
         case "duration-asc":
@@ -557,6 +674,17 @@ function runHistoryCounts(records: RunRecord[]) {
     modules: tally(moduleIdsOf).map(({ key, count }) => ({
       moduleId: key,
       count,
+    })),
+    // ⚠️ エラー文・レシピ版の記録の有無。
+    errorPresence: [true, false].map((hasError) => ({
+      hasError,
+      count: countWhere((record) => Boolean(record.error) === hasError),
+    })),
+    versionPresence: [true, false].map((hasRecipeVersion) => ({
+      hasRecipeVersion,
+      count: countWhere(
+        (record) => (record.recipeVersion !== undefined) === hasRecipeVersion,
+      ),
     })),
   };
 }

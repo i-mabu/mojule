@@ -9,7 +9,16 @@ const runSearchParameters = [
     in: "query",
     schema: { type: "string", maxLength: 200 },
     description:
-      "Keyword matched against message, recipe, output, error, actor, source, modules used, and identifiers",
+      "Keyword as space-separated terms (all must match), \"quoted phrases\", and -term exclusions, matched against message, recipe, output, error, actor, source, modules used, and identifiers",
+  },
+  {
+    name: "match",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: ["all", "id", "message", "recipe", "output", "error", "actor", "module"],
+    },
+    description: "Keyword target; all (default) also covers status, mode, source, and identifiers",
   },
   { name: "recipeId", in: "query", schema: { type: "string" } },
   {
@@ -18,7 +27,17 @@ const runSearchParameters = [
     schema: { type: "string", enum: ["success", "failed"] },
   },
   {
+    name: "excludeStatus",
+    in: "query",
+    schema: { type: "string", enum: ["success", "failed"] },
+  },
+  {
     name: "mode",
+    in: "query",
+    schema: { type: "string", enum: ["demo", "llm"] },
+  },
+  {
+    name: "excludeMode",
     in: "query",
     schema: { type: "string", enum: ["demo", "llm"] },
   },
@@ -32,6 +51,14 @@ const runSearchParameters = [
     description: "Filter by actor kind; unknown covers legacy unattributed runs",
   },
   {
+    name: "excludeActorKind",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: ["member", "api_key", "webhook", "schedule", "anonymous", "unknown"],
+    },
+  },
+  {
     name: "actorId",
     in: "query",
     schema: { type: "string", maxLength: 200 },
@@ -41,7 +68,8 @@ const runSearchParameters = [
     name: "actor",
     in: "query",
     schema: { type: "string", maxLength: 200 },
-    description: "Keyword matched against actor id, name, prefix, role, and kind",
+    description:
+      "Keyword (space-separated terms, quoted phrases, -term exclusions) matched against actor id, name, prefix, role, and kind",
   },
   {
     name: "source",
@@ -50,9 +78,26 @@ const runSearchParameters = [
     description: "Entry point; direct means neither webhook nor schedule",
   },
   {
+    name: "excludeSource",
+    in: "query",
+    schema: { type: "string", enum: ["direct", "webhook", "schedule"] },
+  },
+  {
     name: "errorCode",
     in: "query",
     schema: { type: "string", enum: ["TIMEOUT", "CONCURRENCY_LIMIT"] },
+  },
+  {
+    name: "hasError",
+    in: "query",
+    schema: { type: "boolean" },
+    description: "Only runs with (true) or without (false) a recorded error message",
+  },
+  {
+    name: "hasRecipeVersion",
+    in: "query",
+    schema: { type: "boolean" },
+    description: "Only runs with (true) or without (false) a recorded recipe version",
   },
   {
     name: "recipeVersion",
@@ -95,10 +140,20 @@ const runSearchParameters = [
     in: "query",
     schema: {
       type: "string",
-      enum: ["duration-desc", "duration-asc", "steps-desc", "steps-asc"],
+      enum: [
+        "relevance",
+        "duration-desc",
+        "duration-asc",
+        "steps-desc",
+        "steps-asc",
+        "recipe-asc",
+        "recipe-desc",
+        "version-desc",
+        "version-asc",
+      ],
     },
     description:
-      "Sort by total duration or step count (ties newest first); takes precedence over order",
+      "Sort by keyword relevance, total duration, step count, recipe id, or recorded recipe version (runs without a version last; ties newest first); takes precedence over order",
   },
   {
     name: "from",
@@ -112,7 +167,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.62.0",
+    version: "1.63.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2582,7 +2637,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Execution history searchable by keyword, recipe, status, mode, actor, entry point, error code, recipe version, duration, module used, step count, and period, sortable by recency, duration, or step count, with matching total, overall totalAll, per-choice counts computed before filtering, and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only.",
+              "Execution history searchable by keyword (space-separated terms, quoted phrases, -term exclusions, with a selectable target), recipe, status and excluded status, mode and excluded mode, actor and excluded actor kind, entry point and excluded entry point, error code, error presence, recorded recipe version presence and value, duration, module used, step count, and period, sortable by recency, relevance, duration, step count, recipe, or recorded version, with matching total, overall totalAll, per-choice counts computed before filtering, and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only. Contradictory filter/exclusion combinations return 400.",
             content: {
               "application/json": {
                 schema: {
@@ -2618,6 +2673,14 @@ export const openapiDocument = {
                         },
                         recipes: { type: "array", items: { type: "object" } },
                         modules: { type: "array", items: { type: "object" } },
+                        errorPresence: {
+                          type: "array",
+                          items: { type: "object" },
+                        },
+                        versionPresence: {
+                          type: "array",
+                          items: { type: "object" },
+                        },
                       },
                     },
                     limit: { type: "integer", minimum: 1, maximum: 1000 },

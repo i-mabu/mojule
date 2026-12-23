@@ -133,6 +133,7 @@ try {
       "test/version-list-filters.mjs",
       "test/version-list-search.mjs",
       "test/run-history-search.mjs",
+      "test/run-history-search2.mjs",
       "test/audit-log-search.mjs",
       "test/recipe-list-search.mjs",
       "test/module-list-search.mjs",

@@ -189,6 +189,26 @@ const english: Record<string, string> = {
   // 📌 実行履歴・ジョブ履歴
   "履歴検索": "Search history",
   "キーワードで検索…": "Search by keyword…",
+  "実行履歴の検索対象": "Run history search target",
+  "実行履歴の除外成否で絞り込み": "Filter run history by excluded status",
+  "除外成否なし": "No excluded status",
+  "実行履歴の除外モードで絞り込み": "Filter run history by excluded mode",
+  "除外モードなし": "No excluded mode",
+  "実行履歴の除外実行者で絞り込み": "Filter run history by excluded actor",
+  "実行者": "Actor",
+  "使用モジュール": "Module used",
+  "実行履歴の除外起動経路で絞り込み":
+    "Filter run history by excluded entry point",
+  "除外経路なし": "No excluded entry point",
+  "実行履歴のエラーの有無で絞り込み":
+    "Filter run history by error presence",
+  "実行履歴のレシピ版の記録で絞り込み":
+    "Filter run history by recorded recipe version",
+  "レシピ版の記録すべて": "Any recorded recipe version",
+  "版の記録あり": "With recorded version",
+  "版の記録なし": "Without recorded version",
+  "条件と除外条件は別のものにしてください。":
+    "Filter and exclusion must be different.",
   "成否": "Status",
   "成否すべて": "All statuses",
   "モード": "Mode",

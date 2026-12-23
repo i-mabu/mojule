@@ -307,6 +307,8 @@ type RunHistoryCounts = {
   errorCodes: { errorCode: string; count: number }[];
   recipes: { recipeId: string; count: number }[];
   modules: { moduleId: string; count: number }[];
+  errorPresence: { hasError: boolean; count: number }[];
+  versionPresence: { hasRecipeVersion: boolean; count: number }[];
 };
 type RecipeStats = {
   recipeId: string;
@@ -4107,10 +4109,24 @@ export default function App() {
             type="search"
             autoComplete="off"
             aria-label={t("履歴検索")}
-            placeholder={t("キーワードで検索…")}
+            placeholder={t("キーワードで検索（空白で複数語、-語で除外）")}
             value={runFilters.query}
             onChange={(event) => updateRunFilters({ query: event.target.value })}
           />
+          <select
+            aria-label={t("実行履歴の検索対象")}
+            value={runFilters.match}
+            onChange={(event) => updateRunFilters({ match: event.target.value })}
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="id">ID</option>
+            <option value="message">{t("入力")}</option>
+            <option value="recipe">{t("レシピ")}</option>
+            <option value="output">{t("出力")}</option>
+            <option value="error">{t("エラー")}</option>
+            <option value="actor">{t("実行者")}</option>
+            <option value="module">{t("使用モジュール")}</option>
+          </select>
           <select
             aria-label={t("レシピで絞り込み")}
             value={runFilters.recipeId}
@@ -4149,11 +4165,41 @@ export default function App() {
             </option>
           </select>
           <select
+            aria-label={t("実行履歴の除外成否で絞り込み")}
+            value={runFilters.excludeStatus}
+            onChange={(event) =>
+              updateRunFilters({ excludeStatus: event.target.value })
+            }
+          >
+            <option value="">{t("除外成否なし")}</option>
+            <option value="success">
+              {runCountLabel(t("成功"), runHistoryCounts?.statuses, 0)}
+            </option>
+            <option value="failed">
+              {runCountLabel(t("失敗"), runHistoryCounts?.statuses, 1)}
+            </option>
+          </select>
+          <select
             aria-label={t("モード")}
             value={runFilters.mode}
             onChange={(event) => updateRunFilters({ mode: event.target.value })}
           >
             <option value="">{t("モードすべて")}</option>
+            <option value="demo">
+              {runCountLabel(t("デモ"), runHistoryCounts?.modes, 0)}
+            </option>
+            <option value="llm">
+              {runCountLabel("LLM", runHistoryCounts?.modes, 1)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の除外モードで絞り込み")}
+            value={runFilters.excludeMode}
+            onChange={(event) =>
+              updateRunFilters({ excludeMode: event.target.value })
+            }
+          >
+            <option value="">{t("除外モードなし")}</option>
             <option value="demo">
               {runCountLabel(t("デモ"), runHistoryCounts?.modes, 0)}
             </option>
@@ -4169,6 +4215,33 @@ export default function App() {
             }
           >
             <option value="">{t("実行者すべて")}</option>
+            <option value="member">
+              {runCountLabel(t("メンバー"), runHistoryCounts?.actorKinds, 0)}
+            </option>
+            <option value="api_key">
+              {runCountLabel(t("APIキー"), runHistoryCounts?.actorKinds, 1)}
+            </option>
+            <option value="webhook">
+              {runCountLabel("Webhook", runHistoryCounts?.actorKinds, 2)}
+            </option>
+            <option value="schedule">
+              {runCountLabel(t("定期実行"), runHistoryCounts?.actorKinds, 3)}
+            </option>
+            <option value="anonymous">
+              {runCountLabel(t("未ログイン"), runHistoryCounts?.actorKinds, 4)}
+            </option>
+            <option value="unknown">
+              {runCountLabel(t("不明（旧履歴）"), runHistoryCounts?.actorKinds, 5)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行者で絞り込み")}
+            value={runFilters.excludeActorKind}
+            onChange={(event) =>
+              updateRunFilters({ excludeActorKind: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行者なし")}</option>
             <option value="member">
               {runCountLabel(t("メンバー"), runHistoryCounts?.actorKinds, 0)}
             </option>
@@ -4211,6 +4284,24 @@ export default function App() {
             </option>
           </select>
           <select
+            aria-label={t("実行履歴の除外起動経路で絞り込み")}
+            value={runFilters.excludeSource}
+            onChange={(event) =>
+              updateRunFilters({ excludeSource: event.target.value })
+            }
+          >
+            <option value="">{t("除外経路なし")}</option>
+            <option value="direct">
+              {runCountLabel(t("通常実行"), runHistoryCounts?.sources, 0)}
+            </option>
+            <option value="webhook">
+              {runCountLabel("Webhook", runHistoryCounts?.sources, 1)}
+            </option>
+            <option value="schedule">
+              {runCountLabel(t("定期実行"), runHistoryCounts?.sources, 2)}
+            </option>
+          </select>
+          <select
             aria-label={t("エラー種別")}
             value={runFilters.errorCode}
             onChange={(event) =>
@@ -4223,6 +4314,36 @@ export default function App() {
             </option>
             <option value="CONCURRENCY_LIMIT">
               {runCountLabel(t("同時実行上限"), runHistoryCounts?.errorCodes, 1)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴のエラーの有無で絞り込み")}
+            value={runFilters.hasError}
+            onChange={(event) =>
+              updateRunFilters({ hasError: event.target.value })
+            }
+          >
+            <option value="">{t("エラーの有無すべて")}</option>
+            <option value="true">
+              {runCountLabel(t("エラーあり"), runHistoryCounts?.errorPresence, 0)}
+            </option>
+            <option value="false">
+              {runCountLabel(t("エラーなし"), runHistoryCounts?.errorPresence, 1)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴のレシピ版の記録で絞り込み")}
+            value={runFilters.hasRecipeVersion}
+            onChange={(event) =>
+              updateRunFilters({ hasRecipeVersion: event.target.value })
+            }
+          >
+            <option value="">{t("レシピ版の記録すべて")}</option>
+            <option value="true">
+              {runCountLabel(t("版の記録あり"), runHistoryCounts?.versionPresence, 0)}
+            </option>
+            <option value="false">
+              {runCountLabel(t("版の記録なし"), runHistoryCounts?.versionPresence, 1)}
             </option>
           </select>
           <input
@@ -4312,14 +4433,10 @@ export default function App() {
             <option value="relevance">{t("関連度の高い順")}</option>
             <option value="recipe-asc">{t("レシピ名の昇順")}</option>
             <option value="recipe-desc">{t("レシピ名の降順")}</option>
-            <option value="progress-desc">{t("進捗の高い順")}</option>
-            <option value="progress-asc">{t("進捗の低い順")}</option>
             <option value="steps-desc">{t("ステップの多い順")}</option>
-            <option value="created-desc">{t("作成の新しい順")}</option>
-            <option value="created-asc">{t("作成の古い順")}</option>
+            <option value="steps-asc">{t("ステップの少ない順")}</option>
             <option value="version-desc">{t("版の大きい順")}</option>
             <option value="version-asc">{t("版の小さい順")}</option>
-            <option value="steps-asc">{t("ステップの少ない順")}</option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -4383,7 +4500,9 @@ export default function App() {
               ? t("開始日は終了日以前にしてください。")
               : runHistoryFilterError(runFilters) === "steps"
                 ? t("ステップ数の下限は上限以下にしてください。")
-                : t("所要時間の下限は上限以下にしてください。")}
+                : runHistoryFilterError(runFilters) === "overlap"
+                  ? t("条件と除外条件は別のものにしてください。")
+                  : t("所要時間の下限は上限以下にしてください。")}
           </p>
         )}
         {runRetention && (

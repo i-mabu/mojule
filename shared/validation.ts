@@ -105,18 +105,40 @@ const booleanQuery = z
   .transform((value) => value === "true");
 const runFilterShape = {
   q: z.string().trim().min(1).max(200).optional(),
+  // 🔎 キーワードの対象。省略時はすべて。q は複数語・引用句・除外語。
+  match: z
+    .enum([
+      "all",
+      "id",
+      "message",
+      "recipe",
+      "output",
+      "error",
+      "actor",
+      "module",
+    ])
+    .optional(),
   recipeId: recipeIdSchema.optional(),
   status: z.enum(["success", "failed"]).optional(),
+  excludeStatus: z.enum(["success", "failed"]).optional(),
   mode: z.enum(["demo", "llm"]).optional(),
+  excludeMode: z.enum(["demo", "llm"]).optional(),
   // 👤 実行者の種別・ID・キーワード（名前・接頭辞・ロールへの部分一致）。
   actorKind: z
+    .enum(["member", "api_key", "webhook", "schedule", "anonymous", "unknown"])
+    .optional(),
+  excludeActorKind: z
     .enum(["member", "api_key", "webhook", "schedule", "anonymous", "unknown"])
     .optional(),
   actorId: z.string().trim().min(1).max(200).optional(),
   actor: z.string().trim().min(1).max(200).optional(),
   // 🪝 起動経路。direct は Webhook・定期実行以外（旧履歴含む）。
   source: z.enum(["direct", "webhook", "schedule"]).optional(),
+  excludeSource: z.enum(["direct", "webhook", "schedule"]).optional(),
   errorCode: z.enum(["TIMEOUT", "CONCURRENCY_LIMIT"]).optional(),
+  // ⚠️ エラー文・レシピ版の記録の有無。
+  hasError: booleanQuery.optional(),
+  hasRecipeVersion: booleanQuery.optional(),
   recipeVersion: z.coerce.number().int().min(1).max(1000000).optional(),
   minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
   maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
@@ -126,7 +148,17 @@ const runFilterShape = {
   maxSteps: z.coerce.number().int().min(0).max(10000).optional(),
   order: z.enum(["newest", "oldest"]).optional(),
   sort: z
-    .enum(["duration-desc", "duration-asc", "steps-desc", "steps-asc"])
+    .enum([
+      "relevance",
+      "duration-desc",
+      "duration-asc",
+      "steps-desc",
+      "steps-asc",
+      "recipe-asc",
+      "recipe-desc",
+      "version-desc",
+      "version-asc",
+    ])
     .optional(),
   from: isoDateTime.optional(),
   to: isoDateTime.optional(),
@@ -147,6 +179,28 @@ const stepsRange = (query: { minSteps?: number; maxSteps?: number }) =>
   query.minSteps === undefined ||
   query.maxSteps === undefined ||
   query.minSteps <= query.maxSteps;
+// 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
+const runFilterConsistent = (query: {
+  status?: string;
+  excludeStatus?: string;
+  mode?: string;
+  excludeMode?: string;
+  actorKind?: string;
+  excludeActorKind?: string;
+  source?: string;
+  excludeSource?: string;
+  errorCode?: string;
+  hasError?: boolean;
+  recipeVersion?: number;
+  hasRecipeVersion?: boolean;
+}) =>
+  query.status !== query.excludeStatus || !query.status
+    ? (!query.mode || query.mode !== query.excludeMode) &&
+      (!query.actorKind || query.actorKind !== query.excludeActorKind) &&
+      (!query.source || query.source !== query.excludeSource) &&
+      !(query.hasError === false && query.errorCode) &&
+      !(query.hasRecipeVersion === false && query.recipeVersion !== undefined)
+    : false;
 export const runQuerySchema = z
   .object(runFilterShape)
   .strict()
@@ -154,7 +208,10 @@ export const runQuerySchema = z
   .refine(durationRange, {
     message: "minDurationMs must not exceed maxDurationMs",
   })
-  .refine(stepsRange, { message: "minSteps must not exceed maxSteps" });
+  .refine(stepsRange, { message: "minSteps must not exceed maxSteps" })
+  .refine(runFilterConsistent, {
+    message: "filter and exclusion must not overlap",
+  });
 export const runExportQuerySchema = z
   .object({
     ...runFilterShape,
@@ -165,7 +222,10 @@ export const runExportQuerySchema = z
   .refine(durationRange, {
     message: "minDurationMs must not exceed maxDurationMs",
   })
-  .refine(stepsRange, { message: "minSteps must not exceed maxSteps" });
+  .refine(stepsRange, { message: "minSteps must not exceed maxSteps" })
+  .refine(runFilterConsistent, {
+    message: "filter and exclusion must not overlap",
+  });
 export const recipeSaveSchema = recipeSchema;
 
 // 📋 ジョブ一覧の絞り込み。q は ID・入力・レシピ・状態・エラー・

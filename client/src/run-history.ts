@@ -4,13 +4,20 @@
 
 export interface RunHistoryFilters {
   query: string;
+  match: string;
   recipeId: string;
   status: string;
+  excludeStatus: string;
   mode: string;
+  excludeMode: string;
   actorKind: string;
+  excludeActorKind: string;
   actor: string;
   source: string;
+  excludeSource: string;
   errorCode: string;
+  hasError: string;
+  hasRecipeVersion: string;
   recipeVersion: string;
   minDurationMs: string;
   maxDurationMs: string;
@@ -27,13 +34,20 @@ export type RunHistoryPeriod = "all" | "today" | "last7" | "last30";
 // 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyRunHistoryFilters: RunHistoryFilters = {
   query: "",
+  match: "all",
   recipeId: "",
   status: "",
+  excludeStatus: "",
   mode: "",
+  excludeMode: "",
   actorKind: "",
+  excludeActorKind: "",
   actor: "",
   source: "",
+  excludeSource: "",
   errorCode: "",
+  hasError: "",
+  hasRecipeVersion: "",
   recipeVersion: "",
   minDurationMs: "",
   maxDurationMs: "",
@@ -70,13 +84,20 @@ export function activeRunHistoryFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.recipeId,
     filters.status,
+    filters.excludeStatus,
     filters.mode,
+    filters.excludeMode,
     filters.actorKind,
+    filters.excludeActorKind,
     filters.actor.trim(),
     filters.source,
+    filters.excludeSource,
     filters.errorCode,
+    filters.hasError,
+    filters.hasRecipeVersion,
     filters.recipeVersion,
     filters.minDurationMs,
     filters.maxDurationMs,
@@ -92,7 +113,17 @@ export function activeRunHistoryFilterCount(
 // 値そのものの正しさはサーバー側の検証が正本。
 export function runHistoryFilterError(
   filters: RunHistoryFilters,
-): "period" | "duration" | "steps" | null {
+): "period" | "duration" | "steps" | "overlap" | null {
+  // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせ。
+  if (
+    (filters.status && filters.status === filters.excludeStatus) ||
+    (filters.mode && filters.mode === filters.excludeMode) ||
+    (filters.actorKind && filters.actorKind === filters.excludeActorKind) ||
+    (filters.source && filters.source === filters.excludeSource) ||
+    (filters.hasError === "false" && filters.errorCode) ||
+    (filters.hasRecipeVersion === "false" && filters.recipeVersion)
+  )
+    return "overlap";
   if (filters.from && filters.to && filters.from > filters.to) return "period";
   const min = Number(filters.minDurationMs);
   const max = Number(filters.maxDurationMs);
@@ -124,13 +155,25 @@ export function runHistoryParams(
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match && filters.match !== "all")
+    params.set("match", filters.match);
   if (filters.recipeId) params.set("recipeId", filters.recipeId);
   if (filters.status) params.set("status", filters.status);
+  if (filters.excludeStatus)
+    params.set("excludeStatus", filters.excludeStatus);
   if (filters.mode) params.set("mode", filters.mode);
+  if (filters.excludeMode) params.set("excludeMode", filters.excludeMode);
   if (filters.actorKind) params.set("actorKind", filters.actorKind);
+  if (filters.excludeActorKind)
+    params.set("excludeActorKind", filters.excludeActorKind);
   if (filters.actor.trim()) params.set("actor", filters.actor.trim());
   if (filters.source) params.set("source", filters.source);
+  if (filters.excludeSource)
+    params.set("excludeSource", filters.excludeSource);
   if (filters.errorCode) params.set("errorCode", filters.errorCode);
+  if (filters.hasError) params.set("hasError", filters.hasError);
+  if (filters.hasRecipeVersion)
+    params.set("hasRecipeVersion", filters.hasRecipeVersion);
   if (filters.recipeVersion)
     params.set("recipeVersion", filters.recipeVersion);
   if (filters.minDurationMs)
@@ -140,11 +183,20 @@ export function runHistoryParams(
   if (filters.moduleId) params.set("moduleId", filters.moduleId);
   if (filters.minSteps) params.set("minSteps", filters.minSteps);
   if (filters.maxSteps) params.set("maxSteps", filters.maxSteps);
-  // 🔃 所要時間・ステップ数順は sort、新旧は従来の order で送る。
+  // 🔃 関連度・所要時間・ステップ数・レシピ・版順は sort、
+  // 新旧は従来の order で送る。
   if (
-    ["duration-desc", "duration-asc", "steps-desc", "steps-asc"].includes(
-      filters.order,
-    )
+    [
+      "relevance",
+      "duration-desc",
+      "duration-asc",
+      "steps-desc",
+      "steps-asc",
+      "recipe-asc",
+      "recipe-desc",
+      "version-desc",
+      "version-asc",
+    ].includes(filters.order)
   )
     params.set("sort", filters.order);
   else if (filters.order !== "newest") params.set("order", filters.order);
