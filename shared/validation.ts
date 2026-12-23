@@ -1135,8 +1135,18 @@ export const invitationListQuerySchema = z
     // 🚫 除外ロール（このロールを除く）。
     excludeRole: z.enum(["editor", "viewer"]).optional(),
     status: z.enum(["active", "expired"]).optional(),
+    // 🚫 除外状態（この状態を除く）。
+    excludeStatus: z.enum(["active", "expired"]).optional(),
     // 📧 メールドメインの完全一致。
     domain: z.string().trim().min(1).max(240).optional(),
+    // 🚫 除外ドメイン（このドメインを除く）。
+    excludeDomain: z.string().trim().min(1).max(240).optional(),
+    // 🗓️ 発行年（UTC）と除外発行年。
+    createdYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeCreatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // 🔤 名前の文字数範囲（コードポイント数）。
+    minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     // 🕒 発行日時の記録の有無。true / false の文字列だけを受け付ける。
     hasCreated: booleanQuery.optional(),
     sort: z
@@ -1152,6 +1162,14 @@ export const invitationListQuerySchema = z
         "relevance",
         "role",
         "role-desc",
+        "domain-asc",
+        "domain-desc",
+        "name-length-asc",
+        "name-length-desc",
+        "email-length-asc",
+        "email-length-desc",
+        "active-first",
+        "expired-first",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -1183,6 +1201,37 @@ export const invitationListQuerySchema = z
     (query) =>
       query.hasCreated !== false || (!query.createdFrom && !query.createdTo),
     { message: "created period requires recorded invitations" },
+  )
+  .refine((query) => !query.status || query.status !== query.excludeStatus, {
+    message: "status and excludeStatus must differ",
+  })
+  .refine(
+    (query) =>
+      !query.domain ||
+      !query.excludeDomain ||
+      query.domain.trim().toLowerCase() !==
+        query.excludeDomain.trim().toLowerCase(),
+    { message: "domain and excludeDomain must differ" },
+  )
+  .refine(
+    (query) =>
+      query.createdYear === undefined ||
+      query.createdYear !== query.excludeCreatedYear,
+    { message: "createdYear and excludeCreatedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.hasCreated !== false ||
+      (query.createdYear === undefined &&
+        query.excludeCreatedYear === undefined),
+    { message: "created year requires recorded invitations" },
+  )
+  .refine(
+    (query) =>
+      query.minNameLength === undefined ||
+      query.maxNameLength === undefined ||
+      query.minNameLength <= query.maxNameLength,
+    { message: "minNameLength must not exceed maxNameLength" },
   );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),

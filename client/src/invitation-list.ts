@@ -12,8 +12,18 @@ export interface InvitationListFilters {
   // 🚫 除外ロール（このロールを除く）。
   excludeRole: string;
   status: string;
+  // 🚫 除外状態（この状態を除く）。
+  excludeStatus: string;
   // 📧 メールドメインの完全一致。
   domain: string;
+  // 🚫 除外ドメイン（このドメインを除く）。
+  excludeDomain: string;
+  // 🗓️ 発行年（UTC）と除外発行年。
+  createdYear: string;
+  excludeCreatedYear: string;
+  // 🔤 名前の文字数範囲（コードポイント数）。
+  minNameLength: string;
+  maxNameLength: string;
   // 🕒 発行日時の記録の有無（"" / recorded / missing）。
   createdRecord: string;
   sort: string;
@@ -30,7 +40,13 @@ export const emptyInvitationListFilters: InvitationListFilters = {
   role: "",
   excludeRole: "",
   status: "",
+  excludeStatus: "",
   domain: "",
+  excludeDomain: "",
+  createdYear: "",
+  excludeCreatedYear: "",
+  minNameLength: "",
+  maxNameLength: "",
   createdRecord: "",
   sort: "created-asc",
   from: "",
@@ -66,7 +82,12 @@ export function activeInvitationListFilterCount(
     filters.role,
     filters.excludeRole,
     filters.status,
+    filters.excludeStatus,
     filters.domain,
+    filters.excludeDomain,
+    filters.createdYear,
+    filters.excludeCreatedYear,
+    filters.minNameLength || filters.maxNameLength,
     filters.createdRecord,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
@@ -76,10 +97,33 @@ export function activeInvitationListFilterCount(
 // ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function invitationListFilterError(
   filters: InvitationListFilters,
-): "period" | "role" | null {
+):
+  | "period"
+  | "role"
+  | "status"
+  | "domain"
+  | "year"
+  | "nameLength"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (filters.role && filters.role === filters.excludeRole) return "role";
+  if (filters.status && filters.status === filters.excludeStatus)
+    return "status";
+  if (
+    filters.domain &&
+    filters.domain.trim().toLowerCase() ===
+      filters.excludeDomain.trim().toLowerCase()
+  )
+    return "domain";
+  if (filters.createdYear && filters.createdYear === filters.excludeCreatedYear)
+    return "year";
+  if (
+    filters.minNameLength &&
+    filters.maxNameLength &&
+    Number(filters.minNameLength) > Number(filters.maxNameLength)
+  )
+    return "nameLength";
   return null;
 }
 
@@ -95,7 +139,14 @@ export function invitationListParams(
   if (filters.role) params.set("role", filters.role);
   if (filters.excludeRole) params.set("excludeRole", filters.excludeRole);
   if (filters.status) params.set("status", filters.status);
+  if (filters.excludeStatus) params.set("excludeStatus", filters.excludeStatus);
   if (filters.domain) params.set("domain", filters.domain);
+  if (filters.excludeDomain) params.set("excludeDomain", filters.excludeDomain);
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.minNameLength) params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength) params.set("maxNameLength", filters.maxNameLength);
   if (filters.createdRecord)
     params.set(
       "hasCreated",

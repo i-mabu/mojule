@@ -298,8 +298,6 @@ const english: Record<string, string> = {
   "レシピ名の降順": "Recipe name descending",
   "進捗の高い順": "Highest progress first",
   "進捗の低い順": "Lowest progress first",
-  "状態と除外状態は違うものにしてください。":
-    "Status and excluded status must differ.",
   "最小所要時間は最大所要時間以下にしてください。":
     "The minimum duration must not exceed the maximum duration.",
   "入力・レシピ・状態・エラー…": "Message, recipe, status, error…",
@@ -651,8 +649,18 @@ const english: Record<string, string> = {
   "条件に合うメンバーはいません。": "No members match the filters.",
   "メンバーはまだいません。": "No members yet.",
   "参加: {date}": "Joined: {date}",
-  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・メールドメイン・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
-    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, email domain, issued-time record, and issued period (owner only). Invitation tokens are never shown.",
+  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
+    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, excluded status, email domain, excluded domain, issued year, excluded issued year, name length, issued-time record, and issued period (owner only). Invitation tokens are never shown.",
+  "招待の除外状態で絞り込み": "Filter invitations by excluded status",
+  "招待の除外ドメインで絞り込み": "Filter invitations by excluded domain",
+  "招待の発行年で絞り込み": "Filter invitations by issued year",
+  "招待の除外発行年で絞り込み": "Filter invitations by excluded issued year",
+  "招待の名前の最小文字数": "Minimum invitation name length",
+  "招待の名前の最大文字数": "Maximum invitation name length",
+  "有効の優先": "Active first",
+  "期限切れの優先": "Expired first",
+  "状態と除外状態は違うものにしてください。":
+    "Status and excluded status must differ.",
   "招待検索の対象": "Invitation search target",
   "状態だけ": "Status only",
   "招待の発行日時の記録で絞り込み": "Filter invitations by issued-time record",

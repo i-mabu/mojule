@@ -35,8 +35,19 @@ export interface InvitationListQuery {
   // 🚫 除外ロール（このロールを除く）。
   excludeRole?: "editor" | "viewer";
   status?: "active" | "expired";
+  // 🚫 除外状態（この状態を除く）。
+  excludeStatus?: "active" | "expired";
   // 📧 メールドメインの完全一致（大文字小文字は区別しない）。
   domain?: string;
+  // 🚫 除外ドメイン（このドメインを除く）。
+  excludeDomain?: string;
+  // 🗓️ 発行年（UTC）。記録なしの招待は対象外。
+  createdYear?: number;
+  // 🚫 除外発行年（UTC）。記録なしの招待は残る。
+  excludeCreatedYear?: number;
+  // 🔤 名前の文字数範囲（コードポイント数）。
+  minNameLength?: number;
+  maxNameLength?: number;
   // 🕒 発行日時の記録の有無。
   hasCreated?: boolean;
   sort?:
@@ -50,7 +61,15 @@ export interface InvitationListQuery {
     | "email-desc"
     | "relevance"
     | "role"
-    | "role-desc";
+    | "role-desc"
+    | "domain-asc"
+    | "domain-desc"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "email-length-asc"
+    | "email-length-desc"
+    | "active-first"
+    | "expired-first";
   createdFrom?: string;
   createdTo?: string;
   expiresFrom?: string;
@@ -83,6 +102,25 @@ function compareCreated(
     : left.createdAt.localeCompare(right.createdAt);
 }
 
+const statusOrder: Record<InvitationListItem["status"], number> = {
+  active: 0,
+  expired: 1,
+};
+
+// 🗓️ 発行年（UTC）。記録が無ければ undefined。
+function invitationCreatedYear(
+  invitation: InvitationListItem,
+): number | undefined {
+  if (!invitation.createdAt) return undefined;
+  const year = new Date(invitation.createdAt).getUTCFullYear();
+  return Number.isNaN(year) ? undefined : year;
+}
+
+// 🔤 コードポイント数で数える。
+function textLength(value: string): number {
+  return [...value].length;
+}
+
 // 📧 メールアドレスの @ より後ろ。無ければ空文字。
 function invitationDomain(invitation: InvitationListItem): string {
   const at = invitation.email.lastIndexOf("@");
@@ -113,12 +151,37 @@ export function searchInvitations(
   const terms = parseKeywordTerms(query.q);
   const match = query.match || "all";
   const domain = query.domain?.trim().toLowerCase();
+  const excludeDomain = query.excludeDomain?.trim().toLowerCase();
   const filtered = invitations.filter((invitation) => {
     if (query.role && invitation.role !== query.role) return false;
     if (query.excludeRole && invitation.role === query.excludeRole)
       return false;
     if (query.status && invitation.status !== query.status) return false;
+    if (query.excludeStatus && invitation.status === query.excludeStatus)
+      return false;
     if (domain && invitationDomain(invitation) !== domain) return false;
+    if (excludeDomain && invitationDomain(invitation) === excludeDomain)
+      return false;
+    if (
+      query.createdYear !== undefined &&
+      invitationCreatedYear(invitation) !== query.createdYear
+    )
+      return false;
+    if (
+      query.excludeCreatedYear !== undefined &&
+      invitationCreatedYear(invitation) === query.excludeCreatedYear
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      textLength(invitation.name) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      textLength(invitation.name) > query.maxNameLength
+    )
+      return false;
     if (query.hasCreated === true && !invitation.createdAt) return false;
     if (query.hasCreated === false && invitation.createdAt) return false;
     if (
@@ -186,6 +249,46 @@ export function searchInvitations(
           roleOrder[right.role] - roleOrder[left.role] ||
           compareText(left.name, right.name)
         );
+      case "domain-asc":
+        return (
+          compareText(invitationDomain(left), invitationDomain(right)) ||
+          compareText(left.email, right.email)
+        );
+      case "domain-desc":
+        return (
+          compareText(invitationDomain(right), invitationDomain(left)) ||
+          compareText(left.email, right.email)
+        );
+      case "name-length-asc":
+        return (
+          textLength(left.name) - textLength(right.name) ||
+          compareText(left.name, right.name)
+        );
+      case "name-length-desc":
+        return (
+          textLength(right.name) - textLength(left.name) ||
+          compareText(left.name, right.name)
+        );
+      case "email-length-asc":
+        return (
+          textLength(left.email) - textLength(right.email) ||
+          compareText(left.email, right.email)
+        );
+      case "email-length-desc":
+        return (
+          textLength(right.email) - textLength(left.email) ||
+          compareText(left.email, right.email)
+        );
+      case "active-first":
+        return (
+          statusOrder[left.status] - statusOrder[right.status] ||
+          compareCreated(left, right, false)
+        );
+      case "expired-first":
+        return (
+          statusOrder[right.status] - statusOrder[left.status] ||
+          compareCreated(left, right, false)
+        );
       default:
         return compareCreated(left, right, false);
     }
@@ -226,5 +329,16 @@ export function searchInvitations(
           : !invitation.createdAt,
       ).length,
     })),
+    // 🗓️ 発行年（UTC）の集計。記録なしは含めない。
+    years: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const year = invitationCreatedYear(invitation);
+        if (year !== undefined) counts.set(year, (counts.get(year) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([year, count]) => ({ year, count }));
+    })(),
   };
 }
