@@ -970,6 +970,15 @@ export default function App() {
   const [jobErrorPresenceCounts, setJobErrorPresenceCounts] = useState<
     Array<{ hasError: boolean; count: number }>
   >([]);
+  const [jobStageCounts, setJobStageCounts] = useState<
+    Array<{ stage: string; count: number }>
+  >([]);
+  const [jobLifecycleCounts, setJobLifecycleCounts] = useState<
+    Array<{ lifecycle: string; count: number }>
+  >([]);
+  const [jobCancelRequestCounts, setJobCancelRequestCounts] = useState<
+    Array<{ cancelRequested: boolean; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -3180,6 +3189,9 @@ export default function App() {
       setJobActorCounts(data.actorKinds || []);
       setJobRecipeCounts(data.recipes || []);
       setJobErrorPresenceCounts(data.errorPresence || []);
+      setJobStageCounts(data.stages || []);
+      setJobLifecycleCounts(data.lifecycles || []);
+      setJobCancelRequestCounts(data.cancelRequests || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -3234,6 +3246,11 @@ export default function App() {
       setJobActorCounts(data.actorKinds || jobActorCounts);
       setJobRecipeCounts(data.recipes || jobRecipeCounts);
       setJobErrorPresenceCounts(data.errorPresence || jobErrorPresenceCounts);
+      setJobStageCounts(data.stages || jobStageCounts);
+      setJobLifecycleCounts(data.lifecycles || jobLifecycleCounts);
+      setJobCancelRequestCounts(
+        data.cancelRequests || jobCancelRequestCounts,
+      );
       setJobRetention(data.retention || jobRetention);
       setJobVisible(nextVisible);
       setJobListStatus(
@@ -4891,6 +4908,235 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("ジョブの除外エラー種別で絞り込み")}
+            value={jobFilters.excludeErrorCode}
+            onChange={(event) =>
+              updateJobFilters({ excludeErrorCode: event.target.value })
+            }
+          >
+            <option value="">{t("除外エラーなし")}</option>
+            {(
+              [
+                "CANCELLED",
+                "INVALID_RECIPE",
+                "UPSTREAM_ERROR",
+                "TIMEOUT",
+                "CONCURRENCY_LIMIT",
+              ] as const
+            ).map((errorCode) => {
+              const count = jobErrorCounts.find(
+                (entry) => entry.errorCode === errorCode,
+              )?.count;
+              return (
+                <option key={errorCode} value={errorCode}>
+                  {count === undefined
+                    ? errorCode
+                    : `${errorCode} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外実行者で絞り込み")}
+            value={jobFilters.excludeActorKind}
+            onChange={(event) =>
+              updateJobFilters({ excludeActorKind: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行者なし")}</option>
+            {(
+              [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ] as const
+            ).map((actorKind) => {
+              const count = jobActorCounts.find(
+                (entry) => entry.actorKind === actorKind,
+              )?.count;
+              const label =
+                actorKind === "member"
+                  ? t("メンバー")
+                  : actorKind === "api_key"
+                    ? t("APIキー")
+                    : actorKind === "webhook"
+                      ? "Webhook"
+                      : actorKind === "schedule"
+                        ? t("定期実行")
+                        : actorKind === "anonymous"
+                          ? t("未ログイン")
+                          : t("不明（旧履歴）");
+              return (
+                <option key={actorKind} value={actorKind}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外レシピで絞り込み")}
+            value={jobFilters.excludeRecipeId}
+            onChange={(event) =>
+              updateJobFilters({ excludeRecipeId: event.target.value })
+            }
+          >
+            <option value="">{t("除外レシピなし")}</option>
+            {jobRecipeCounts.map((entry) => (
+              <option key={entry.recipeId} value={entry.recipeId}>
+                {`${entry.recipeName} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの進捗段階で絞り込み")}
+            value={jobFilters.stage}
+            onChange={(event) =>
+              updateJobFilters({ stage: event.target.value })
+            }
+          >
+            <option value="">{t("進捗段階すべて")}</option>
+            {(
+              [
+                "queued",
+                "running",
+                "recording",
+                "completed",
+                "failed",
+                "cancelled",
+              ] as const
+            ).map((stage) => {
+              const count = jobStageCounts.find(
+                (entry) => entry.stage === stage,
+              )?.count;
+              return (
+                <option key={stage} value={stage}>
+                  {count === undefined ? stage : `${stage} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外進捗段階で絞り込み")}
+            value={jobFilters.excludeStage}
+            onChange={(event) =>
+              updateJobFilters({ excludeStage: event.target.value })
+            }
+          >
+            <option value="">{t("除外進捗段階なし")}</option>
+            {(
+              [
+                "queued",
+                "running",
+                "recording",
+                "completed",
+                "failed",
+                "cancelled",
+              ] as const
+            ).map((stage) => {
+              const count = jobStageCounts.find(
+                (entry) => entry.stage === stage,
+              )?.count;
+              return (
+                <option key={stage} value={stage}>
+                  {count === undefined ? stage : `${stage} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <input
+            aria-label={t("ジョブの最小進捗率")}
+            type="number"
+            min="0"
+            max="100"
+            placeholder={t("進捗率 ≥")}
+            value={jobFilters.minProgress}
+            onChange={(event) =>
+              updateJobFilters({ minProgress: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大進捗率")}
+            type="number"
+            min="0"
+            max="100"
+            placeholder={t("進捗率 ≤")}
+            value={jobFilters.maxProgress}
+            onChange={(event) =>
+              updateJobFilters({ maxProgress: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最小待ち時間（秒）")}
+            type="number"
+            min="0"
+            placeholder={t("待ち時間（秒）≥")}
+            value={jobFilters.minWaitSeconds}
+            onChange={(event) =>
+              updateJobFilters({ minWaitSeconds: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大待ち時間（秒）")}
+            type="number"
+            min="0"
+            placeholder={t("待ち時間（秒）≤")}
+            value={jobFilters.maxWaitSeconds}
+            onChange={(event) =>
+              updateJobFilters({ maxWaitSeconds: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("ジョブの実行中・終了済みで絞り込み")}
+            value={jobFilters.lifecycle}
+            onChange={(event) =>
+              updateJobFilters({ lifecycle: event.target.value })
+            }
+          >
+            <option value="">{t("実行中・終了済みすべて")}</option>
+            {(
+              [
+                ["active", t("実行中・待機中")],
+                ["finished", t("終了済み")],
+              ] as const
+            ).map(([lifecycle, label]) => {
+              const count = jobLifecycleCounts.find(
+                (entry) => entry.lifecycle === lifecycle,
+              )?.count;
+              return (
+                <option key={lifecycle} value={lifecycle}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブのキャンセル要求で絞り込み")}
+            value={jobFilters.cancelRequest}
+            onChange={(event) =>
+              updateJobFilters({ cancelRequest: event.target.value })
+            }
+          >
+            <option value="">{t("キャンセル要求すべて")}</option>
+            {(
+              [
+                ["requested", true, t("キャンセル要求あり")],
+                ["not-requested", false, t("キャンセル要求なし")],
+              ] as const
+            ).map(([value, cancelRequested, label]) => {
+              const count = jobCancelRequestCounts.find(
+                (entry) => entry.cancelRequested === cancelRequested,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
           <input
             aria-label={t("ジョブの最小所要時間（秒）")}
             type="number"
@@ -4930,6 +5176,13 @@ export default function App() {
             <option value="recipe-desc">{t("レシピ名の降順")}</option>
             <option value="progress-desc">{t("進捗の高い順")}</option>
             <option value="progress-asc">{t("進捗の低い順")}</option>
+            <option value="started-desc">{t("開始の新しい順")}</option>
+            <option value="started-asc">{t("開始の古い順")}</option>
+            <option value="wait-desc">{t("待ち時間の長い順")}</option>
+            <option value="wait-asc">{t("待ち時間の短い順")}</option>
+            <option value="message-asc">{t("入力の昇順")}</option>
+            <option value="message-desc">{t("入力の降順")}</option>
+            <option value="stage">{t("進捗段階順")}</option>
           </select>
           <select
             aria-label={t("ジョブの投入期間プリセット")}
@@ -4961,6 +5214,22 @@ export default function App() {
             value={jobFilters.to}
             onChange={(event) => updateJobFilters({ to: event.target.value })}
           />
+          <input
+            aria-label={t("ジョブ開始開始日")}
+            type="date"
+            value={jobFilters.startedFrom}
+            onChange={(event) =>
+              updateJobFilters({ startedFrom: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブ開始終了日")}
+            type="date"
+            value={jobFilters.startedTo}
+            onChange={(event) =>
+              updateJobFilters({ startedTo: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -4986,7 +5255,17 @@ export default function App() {
               ? t("状態と除外状態は違うものにしてください。")
               : jobListFilterError(jobFilters) === "duration"
                 ? t("最小所要時間は最大所要時間以下にしてください。")
-                : t("開始日は終了日以前にしてください。")}
+                : jobListFilterError(jobFilters) === "started-period"
+                  ? t("開始期間の開始日は終了日以前にしてください。")
+                  : jobListFilterError(jobFilters) === "overlap"
+                    ? t("条件と除外条件は違うものにしてください。")
+                    : jobListFilterError(jobFilters) === "progress"
+                      ? t("最小進捗率は最大進捗率以下にしてください。")
+                      : jobListFilterError(jobFilters) === "wait"
+                        ? t("最小待ち時間は最大待ち時間以下にしてください。")
+                        : jobListFilterError(jobFilters) === "lifecycle"
+                          ? t("実行中・終了済みと状態の条件が矛盾しています。")
+                          : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {jobListStatus && (

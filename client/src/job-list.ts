@@ -17,12 +17,30 @@ export interface JobListFilters {
   actorKind: string;
   // 📖 レシピ ID の完全一致。
   recipeId: string;
+  // 🚫 除外エラー種別・除外実行者・除外レシピ。
+  excludeErrorCode: string;
+  excludeActorKind: string;
+  excludeRecipeId: string;
+  // 📍 進捗段階とその除外、進捗率の範囲。
+  stage: string;
+  excludeStage: string;
+  minProgress: string;
+  maxProgress: string;
+  // ⏳ 待ち時間の範囲（秒）。空欄は制限なし。
+  minWaitSeconds: string;
+  maxWaitSeconds: string;
+  // 🔄 実行中／終了済みとキャンセル要求の有無（"" / requested / not-requested）。
+  lifecycle: string;
+  cancelRequest: string;
   // ⏱️ 所要時間の範囲（秒）。空欄は制限なし。
   minDurationSeconds: string;
   maxDurationSeconds: string;
   sort: string;
   from: string;
   to: string;
+  // 🕒 開始期間。空欄は制限なし。
+  startedFrom: string;
+  startedTo: string;
 }
 
 export type JobListPeriod = "all" | "today" | "last7" | "last30";
@@ -37,11 +55,24 @@ export const emptyJobListFilters: JobListFilters = {
   errorPresence: "",
   actorKind: "",
   recipeId: "",
+  excludeErrorCode: "",
+  excludeActorKind: "",
+  excludeRecipeId: "",
+  stage: "",
+  excludeStage: "",
+  minProgress: "",
+  maxProgress: "",
+  minWaitSeconds: "",
+  maxWaitSeconds: "",
+  lifecycle: "",
+  cancelRequest: "",
   minDurationSeconds: "",
   maxDurationSeconds: "",
   sort: "created-desc",
   from: "",
   to: "",
+  startedFrom: "",
+  startedTo: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -74,20 +105,80 @@ export function activeJobListFilterCount(filters: JobListFilters): number {
     filters.errorPresence,
     filters.actorKind,
     filters.recipeId,
+    filters.excludeErrorCode,
+    filters.excludeActorKind,
+    filters.excludeRecipeId,
+    filters.stage,
+    filters.excludeStage,
+    filters.minProgress || filters.maxProgress,
+    filters.minWaitSeconds || filters.maxWaitSeconds,
+    filters.lifecycle,
+    filters.cancelRequest,
     filters.minDurationSeconds || filters.maxDurationSeconds,
     filters.sort === "created-desc" ? "" : filters.sort,
     filters.from || filters.to,
+    filters.startedFrom || filters.startedTo,
   ].filter(Boolean).length;
 }
 
 // ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function jobListFilterError(
   filters: JobListFilters,
-): "period" | "status" | "duration" | null {
+):
+  | "period"
+  | "status"
+  | "duration"
+  | "started-period"
+  | "overlap"
+  | "progress"
+  | "wait"
+  | "lifecycle"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
+  if (
+    filters.startedFrom &&
+    filters.startedTo &&
+    filters.startedFrom > filters.startedTo
+  )
+    return "started-period";
   if (filters.status && filters.status === filters.excludeStatus)
     return "status";
+  if (
+    (filters.errorCode && filters.errorCode === filters.excludeErrorCode) ||
+    (filters.actorKind && filters.actorKind === filters.excludeActorKind) ||
+    (filters.recipeId && filters.recipeId === filters.excludeRecipeId) ||
+    (filters.stage && filters.stage === filters.excludeStage)
+  )
+    return "overlap";
+  if (
+    filters.lifecycle &&
+    ((filters.lifecycle === "active" &&
+      ["completed", "failed", "cancelled"].includes(filters.status)) ||
+      (filters.lifecycle === "finished" &&
+        ["queued", "running"].includes(filters.status)))
+  )
+    return "lifecycle";
+  const minProgress = Number(filters.minProgress);
+  const maxProgress = Number(filters.maxProgress);
+  if (
+    filters.minProgress &&
+    filters.maxProgress &&
+    Number.isFinite(minProgress) &&
+    Number.isFinite(maxProgress) &&
+    minProgress > maxProgress
+  )
+    return "progress";
+  const minWait = Number(filters.minWaitSeconds);
+  const maxWait = Number(filters.maxWaitSeconds);
+  if (
+    filters.minWaitSeconds &&
+    filters.maxWaitSeconds &&
+    Number.isFinite(minWait) &&
+    Number.isFinite(maxWait) &&
+    minWait > maxWait
+  )
+    return "wait";
   const min = Number(filters.minDurationSeconds);
   const max = Number(filters.maxDurationSeconds);
   if (
@@ -117,6 +208,33 @@ export function jobListParams(
     params.set("hasError", filters.errorPresence === "with" ? "true" : "false");
   if (filters.actorKind) params.set("actorKind", filters.actorKind);
   if (filters.recipeId) params.set("recipeId", filters.recipeId);
+  if (filters.excludeErrorCode)
+    params.set("excludeErrorCode", filters.excludeErrorCode);
+  if (filters.excludeActorKind)
+    params.set("excludeActorKind", filters.excludeActorKind);
+  if (filters.excludeRecipeId)
+    params.set("excludeRecipeId", filters.excludeRecipeId);
+  if (filters.stage) params.set("stage", filters.stage);
+  if (filters.excludeStage) params.set("excludeStage", filters.excludeStage);
+  if (filters.minProgress) params.set("minProgress", filters.minProgress);
+  if (filters.maxProgress) params.set("maxProgress", filters.maxProgress);
+  // ⏳ 画面は秒、API はミリ秒で受ける。
+  if (filters.minWaitSeconds)
+    params.set(
+      "minWaitMs",
+      String(Math.round(Number(filters.minWaitSeconds) * 1000)),
+    );
+  if (filters.maxWaitSeconds)
+    params.set(
+      "maxWaitMs",
+      String(Math.round(Number(filters.maxWaitSeconds) * 1000)),
+    );
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.cancelRequest)
+    params.set(
+      "cancelRequested",
+      filters.cancelRequest === "requested" ? "true" : "false",
+    );
   // ⏱️ 画面は秒、API はミリ秒で受ける。
   if (filters.minDurationSeconds)
     params.set(
@@ -136,6 +254,16 @@ export function jobListParams(
     );
   if (filters.to)
     params.set("createdTo", new Date(`${filters.to}T23:59:59`).toISOString());
+  if (filters.startedFrom)
+    params.set(
+      "startedFrom",
+      new Date(`${filters.startedFrom}T00:00:00`).toISOString(),
+    );
+  if (filters.startedTo)
+    params.set(
+      "startedTo",
+      new Date(`${filters.startedTo}T23:59:59`).toISOString(),
+    );
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

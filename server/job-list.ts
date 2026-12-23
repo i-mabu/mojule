@@ -23,6 +23,7 @@ export interface JobListItem {
   progress: { percent: number; stage: string; message: string };
   actor?: RunActor;
   error?: JobError;
+  cancelRequested?: boolean;
 }
 
 export interface JobListQuery {
@@ -40,7 +41,22 @@ export interface JobListQuery {
   minDurationMs?: number;
   maxDurationMs?: number;
   errorCode?: JobError["code"];
+  // 🚫 除外エラー種別・除外実行者・除外レシピ。
+  excludeErrorCode?: JobError["code"];
   actorKind?: RunActorKind;
+  excludeActorKind?: RunActorKind;
+  excludeRecipeId?: string;
+  // 📍 進捗段階とその除外、進捗率の範囲。
+  stage?: string;
+  excludeStage?: string;
+  minProgress?: number;
+  maxProgress?: number;
+  // ⏳ 投入から開始までの待ち時間の範囲（ミリ秒）。
+  minWaitMs?: number;
+  maxWaitMs?: number;
+  // 🔄 実行中（待機・実行）／終了済みの区別とキャンセル要求の有無。
+  lifecycle?: "active" | "finished";
+  cancelRequested?: boolean;
   sort?:
     | "created-desc"
     | "created-asc"
@@ -53,9 +69,18 @@ export interface JobListQuery {
     | "recipe-asc"
     | "recipe-desc"
     | "progress-desc"
-    | "progress-asc";
+    | "progress-asc"
+    | "started-desc"
+    | "started-asc"
+    | "wait-desc"
+    | "wait-asc"
+    | "message-asc"
+    | "message-desc"
+    | "stage";
   createdFrom?: string;
   createdTo?: string;
+  startedFrom?: string;
+  startedTo?: string;
   finishedFrom?: string;
   finishedTo?: string;
   limit?: number;
@@ -76,6 +101,17 @@ const errorCodes: Array<JobError["code"]> = [
   "TIMEOUT",
   "CONCURRENCY_LIMIT",
 ];
+const stages = [
+  "queued",
+  "running",
+  "recording",
+  "completed",
+  "failed",
+  "cancelled",
+];
+const stageOrder: Record<string, number> = Object.fromEntries(
+  stages.map((stage, index) => [stage, index]),
+);
 const actorKinds: RunActorKind[] = [
   "member",
   "api_key",
@@ -97,6 +133,48 @@ function durationMs(job: JobListItem): number | null {
   if (!job.startedAt || !job.finishedAt) return null;
   const duration = Date.parse(job.finishedAt) - Date.parse(job.startedAt);
   return Number.isNaN(duration) ? null : duration;
+}
+
+function waitMs(job: JobListItem): number | null {
+  if (!job.startedAt) return null;
+  const wait = Date.parse(job.startedAt) - Date.parse(job.createdAt);
+  return Number.isNaN(wait) ? null : wait;
+}
+
+function lifecycleOf(job: JobListItem): "active" | "finished" {
+  return job.status === "queued" || job.status === "running"
+    ? "active"
+    : "finished";
+}
+
+function compareStarted(
+  left: JobListItem,
+  right: JobListItem,
+  descending: boolean,
+): number {
+  // 🕒 開始していないジョブは向きによらず後ろへ置く。
+  if (!left.startedAt && !right.startedAt)
+    return right.createdAt.localeCompare(left.createdAt);
+  if (!left.startedAt) return 1;
+  if (!right.startedAt) return -1;
+  return descending
+    ? right.startedAt.localeCompare(left.startedAt)
+    : left.startedAt.localeCompare(right.startedAt);
+}
+
+function compareWait(
+  left: JobListItem,
+  right: JobListItem,
+  descending: boolean,
+): number {
+  // ⏳ 待ち時間が分からないジョブは向きによらず後ろへ置く。
+  const leftWait = waitMs(left);
+  const rightWait = waitMs(right);
+  if (leftWait === null && rightWait === null)
+    return right.createdAt.localeCompare(left.createdAt);
+  if (leftWait === null) return 1;
+  if (rightWait === null) return -1;
+  return descending ? rightWait - leftWait : leftWait - rightWait;
 }
 
 function compareFinished(
@@ -185,6 +263,36 @@ export function searchJobs<T extends JobListItem>(
     if (query.hasError !== undefined && Boolean(job.error) !== query.hasError)
       return false;
     if (query.recipeId && job.recipeId !== query.recipeId) return false;
+    if (query.excludeRecipeId && job.recipeId === query.excludeRecipeId)
+      return false;
+    if (query.stage && job.progress.stage !== query.stage) return false;
+    if (query.excludeStage && job.progress.stage === query.excludeStage)
+      return false;
+    if (
+      query.minProgress !== undefined &&
+      job.progress.percent < query.minProgress
+    )
+      return false;
+    if (
+      query.maxProgress !== undefined &&
+      job.progress.percent > query.maxProgress
+    )
+      return false;
+    if (query.minWaitMs !== undefined || query.maxWaitMs !== undefined) {
+      const wait = waitMs(job);
+      if (wait === null) return false;
+      if (query.minWaitMs !== undefined && wait < query.minWaitMs)
+        return false;
+      if (query.maxWaitMs !== undefined && wait > query.maxWaitMs)
+        return false;
+    }
+    if (query.lifecycle && lifecycleOf(job) !== query.lifecycle)
+      return false;
+    if (
+      query.cancelRequested !== undefined &&
+      Boolean(job.cancelRequested) !== query.cancelRequested
+    )
+      return false;
     if (query.minDurationMs !== undefined || query.maxDurationMs !== undefined) {
       const duration = durationMs(job);
       if (duration === null) return false;
@@ -194,11 +302,25 @@ export function searchJobs<T extends JobListItem>(
         return false;
     }
     if (query.errorCode && job.error?.code !== query.errorCode) return false;
+    if (query.excludeErrorCode && job.error?.code === query.excludeErrorCode)
+      return false;
     // 👥 実行者が記録されていない旧ジョブは unknown として扱う。
     if (query.actorKind && (job.actor?.kind || "unknown") !== query.actorKind)
       return false;
+    if (
+      query.excludeActorKind &&
+      (job.actor?.kind || "unknown") === query.excludeActorKind
+    )
+      return false;
     if (query.createdFrom && job.createdAt < query.createdFrom) return false;
     if (query.createdTo && job.createdAt > query.createdTo) return false;
+    if (
+      query.startedFrom &&
+      (!job.startedAt || job.startedAt < query.startedFrom)
+    )
+      return false;
+    if (query.startedTo && (!job.startedAt || job.startedAt > query.startedTo))
+      return false;
     if (
       query.finishedFrom &&
       (!job.finishedAt || job.finishedAt < query.finishedFrom)
@@ -254,6 +376,30 @@ export function searchJobs<T extends JobListItem>(
           left.progress.percent - right.progress.percent ||
           right.createdAt.localeCompare(left.createdAt)
         );
+      case "started-desc":
+        return compareStarted(left, right, true);
+      case "started-asc":
+        return compareStarted(left, right, false);
+      case "wait-desc":
+        return compareWait(left, right, true);
+      case "wait-asc":
+        return compareWait(left, right, false);
+      case "message-asc":
+        return (
+          left.message.localeCompare(right.message) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "message-desc":
+        return (
+          right.message.localeCompare(left.message) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "stage":
+        return (
+          (stageOrder[left.progress.stage] ?? stages.length) -
+            (stageOrder[right.progress.stage] ?? stages.length) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
@@ -296,6 +442,20 @@ export function searchJobs<T extends JobListItem>(
     errorPresence: [true, false].map((hasError) => ({
       hasError,
       count: jobs.filter((job) => Boolean(job.error) === hasError).length,
+    })),
+    stages: stages.map((stage) => ({
+      stage,
+      count: jobs.filter((job) => job.progress.stage === stage).length,
+    })),
+    lifecycles: (["active", "finished"] as const).map((lifecycle) => ({
+      lifecycle,
+      count: jobs.filter((job) => lifecycleOf(job) === lifecycle).length,
+    })),
+    cancelRequests: [true, false].map((cancelRequested) => ({
+      cancelRequested,
+      count: jobs.filter(
+        (job) => Boolean(job.cancelRequested) === cancelRequested,
+      ).length,
     })),
   };
 }

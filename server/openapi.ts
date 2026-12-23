@@ -167,7 +167,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.69.0",
+    version: "1.70.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -3169,6 +3169,96 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 86400000 },
           },
           {
+            name: "excludeErrorCode",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "CANCELLED",
+                "INVALID_RECIPE",
+                "UPSTREAM_ERROR",
+                "TIMEOUT",
+                "CONCURRENCY_LIMIT",
+              ],
+            },
+          },
+          {
+            name: "excludeActorKind",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ],
+            },
+          },
+          { name: "excludeRecipeId", in: "query", schema: { type: "string" } },
+          {
+            name: "stage",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "queued",
+                "running",
+                "recording",
+                "completed",
+                "failed",
+                "cancelled",
+              ],
+            },
+          },
+          {
+            name: "excludeStage",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "queued",
+                "running",
+                "recording",
+                "completed",
+                "failed",
+                "cancelled",
+              ],
+            },
+          },
+          {
+            name: "minProgress",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxProgress",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "minWaitMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 86400000 },
+          },
+          {
+            name: "maxWaitMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 86400000 },
+          },
+          {
+            name: "lifecycle",
+            in: "query",
+            schema: { type: "string", enum: ["active", "finished"] },
+          },
+          {
+            name: "cancelRequested",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"] },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -3186,6 +3276,13 @@ export const openapiDocument = {
                 "recipe-desc",
                 "progress-desc",
                 "progress-asc",
+                "started-desc",
+                "started-asc",
+                "wait-desc",
+                "wait-asc",
+                "message-asc",
+                "message-desc",
+                "stage",
               ],
             },
           },
@@ -3196,6 +3293,16 @@ export const openapiDocument = {
           },
           {
             name: "createdTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "startedFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "startedTo",
             in: "query",
             schema: { type: "string", format: "date-time" },
           },
@@ -3223,7 +3330,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Job list optionally filtered by keyword (space-separated terms, quoted phrases, -term exclusion; target selectable among id, message, recipe id/name, status, error, actor, progress), status, excluded status, error code, error presence, actor kind, recipe id, duration range, created period, and finished period and sorted (default is created descending; relevance weighs recipe, id, message, status, error, actor, progress; unfinished jobs last for finished/duration sorts), with total, totalAll, per-status, per-error-code, per-actor-kind, per-recipe, and error-presence counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
+              "Job list optionally filtered by keyword (space-separated terms, quoted phrases, -term exclusion; target selectable among id, message, recipe id/name, status, error, actor, progress), status, excluded status, error code, excluded error code, error presence, actor kind, excluded actor kind, recipe id, excluded recipe id, progress stage, excluded progress stage, progress range, wait range, active/finished lifecycle, cancel-request presence, duration range, created period, started period, and finished period and sorted (default is created descending; relevance weighs recipe, id, message, status, error, actor, progress; unstarted/unfinished jobs last for started/wait/finished/duration sorts), with total, totalAll, per-status, per-error-code, per-actor-kind, per-recipe, error-presence, per-stage, per-lifecycle, and cancel-request counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
             content: {
               "application/json": {
                 schema: {
@@ -3237,6 +3344,9 @@ export const openapiDocument = {
                     "actorKinds",
                     "recipes",
                     "errorPresence",
+                    "stages",
+                    "lifecycles",
+                    "cancelRequests",
                     "retention",
                   ],
                   properties: {
@@ -3260,6 +3370,18 @@ export const openapiDocument = {
                       items: { type: "object" },
                     },
                     errorPresence: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    stages: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    lifecycles: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    cancelRequests: {
                       type: "array",
                       items: { type: "object" },
                     },

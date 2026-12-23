@@ -269,6 +269,56 @@ export const jobListQuerySchema = z
     hasError: booleanQuery.optional(),
     // 📖 レシピ ID の完全一致。
     recipeId: z.string().trim().min(1).max(200).optional(),
+    // 🚫 除外エラー種別・除外実行者・除外レシピ。
+    excludeErrorCode: z
+      .enum([
+        "CANCELLED",
+        "INVALID_RECIPE",
+        "UPSTREAM_ERROR",
+        "TIMEOUT",
+        "CONCURRENCY_LIMIT",
+      ])
+      .optional(),
+    excludeActorKind: z
+      .enum([
+        "member",
+        "api_key",
+        "webhook",
+        "schedule",
+        "anonymous",
+        "unknown",
+      ])
+      .optional(),
+    excludeRecipeId: z.string().trim().min(1).max(200).optional(),
+    // 📍 進捗段階とその除外、進捗率の範囲。
+    stage: z
+      .enum([
+        "queued",
+        "running",
+        "recording",
+        "completed",
+        "failed",
+        "cancelled",
+      ])
+      .optional(),
+    excludeStage: z
+      .enum([
+        "queued",
+        "running",
+        "recording",
+        "completed",
+        "failed",
+        "cancelled",
+      ])
+      .optional(),
+    minProgress: z.coerce.number().min(0).max(100).optional(),
+    maxProgress: z.coerce.number().min(0).max(100).optional(),
+    // ⏳ 投入から開始までの待ち時間の範囲（ミリ秒）。
+    minWaitMs: z.coerce.number().int().min(0).max(86400000).optional(),
+    maxWaitMs: z.coerce.number().int().min(0).max(86400000).optional(),
+    // 🔄 実行中／終了済みの区別とキャンセル要求の有無。
+    lifecycle: z.enum(["active", "finished"]).optional(),
+    cancelRequested: booleanQuery.optional(),
     // ⏱️ 所要時間の範囲（ミリ秒）。
     minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
@@ -286,10 +336,19 @@ export const jobListQuerySchema = z
         "recipe-desc",
         "progress-desc",
         "progress-asc",
+        "started-desc",
+        "started-asc",
+        "wait-desc",
+        "wait-asc",
+        "message-asc",
+        "message-desc",
+        "stage",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
     createdTo: isoDateTime.optional(),
+    startedFrom: isoDateTime.optional(),
+    startedTo: isoDateTime.optional(),
     finishedFrom: isoDateTime.optional(),
     finishedTo: isoDateTime.optional(),
     limit: z.coerce.number().int().min(1).max(1000).optional(),
@@ -324,6 +383,50 @@ export const jobListQuerySchema = z
       query.maxDurationMs === undefined ||
       query.minDurationMs <= query.maxDurationMs,
     { message: "minDurationMs must not exceed maxDurationMs" },
+  )
+  .refine(
+    (query) =>
+      !query.startedFrom ||
+      !query.startedTo ||
+      query.startedFrom <= query.startedTo,
+    { message: "startedFrom must be before startedTo" },
+  )
+  .refine(
+    (query) =>
+      (!query.errorCode || query.errorCode !== query.excludeErrorCode) &&
+      (!query.actorKind || query.actorKind !== query.excludeActorKind) &&
+      (!query.recipeId || query.recipeId !== query.excludeRecipeId) &&
+      (!query.stage || query.stage !== query.excludeStage),
+    { message: "filter and exclusion must not overlap" },
+  )
+  .refine(
+    (query) =>
+      query.minProgress === undefined ||
+      query.maxProgress === undefined ||
+      query.minProgress <= query.maxProgress,
+    { message: "minProgress must not exceed maxProgress" },
+  )
+  .refine(
+    (query) =>
+      query.minWaitMs === undefined ||
+      query.maxWaitMs === undefined ||
+      query.minWaitMs <= query.maxWaitMs,
+    { message: "minWaitMs must not exceed maxWaitMs" },
+  )
+  .refine(
+    (query) => {
+      if (!query.lifecycle) return true;
+      const active = (status?: string) =>
+        status === "queued" || status === "running";
+      const finished = (status?: string) =>
+        status === "completed" ||
+        status === "failed" ||
+        status === "cancelled";
+      return query.lifecycle === "active"
+        ? !finished(query.status)
+        : !active(query.status);
+    },
+    { message: "lifecycle and status filters must not contradict" },
   );
 
 // 📋 スケジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・

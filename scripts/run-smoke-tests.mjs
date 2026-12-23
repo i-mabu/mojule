@@ -147,6 +147,7 @@ try {
       "test/invitation-list-search.mjs",
       "test/invitation-list-search2.mjs",
       "test/job-list-search.mjs",
+      "test/job-list-search2.mjs",
       "test/schedule-list-search.mjs",
       "test/webhook-list-search.mjs",
       "test/usage-list-search.mjs",
