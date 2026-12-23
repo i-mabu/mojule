@@ -143,6 +143,19 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("メンバー一覧の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "メンバー検索",
+      "メンバーのロールで絞り込み",
+      "メンバーの並び順",
+      "メンバーの参加期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

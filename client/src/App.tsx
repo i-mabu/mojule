@@ -92,6 +92,15 @@ import type {
   MarketplaceListFilters,
   ModuleListFilters,
 } from "./module-list";
+import {
+  activeMemberListFilterCount,
+  emptyMemberListFilters,
+  memberListFilterError,
+  memberListPageSize,
+  memberListParams,
+  memberListPeriodRange,
+} from "./member-list";
+import type { MemberListFilters, MemberListPeriod } from "./member-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -258,6 +267,13 @@ type TotpStatus = {
   enabledAt: string | null;
   recoveryCodesRemaining: number;
   setupPending: boolean;
+};
+type WorkspaceMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: "owner" | "editor" | "viewer";
+  createdAt: string;
 };
 type AuditEntry = {
   id: string;
@@ -837,6 +853,23 @@ export default function App() {
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
   const auditRequestRef = useRef(0);
   const auditSkipNextAutoRef = useRef(false);
+  // 👥 メンバー一覧。初回は手動取得にし、未ログイン時の失敗を先回りして出さない。
+  const [members, setMembers] = useState<WorkspaceMember[]>([]);
+  const [memberFilters, setMemberFilters] =
+    useState<MemberListFilters>(emptyMemberListFilters);
+  const debouncedMemberFilters = useDebouncedValue(memberFilters, 300);
+  const [membersLoaded, setMembersLoaded] = useState(false);
+  const [membersLoadFailed, setMembersLoadFailed] = useState(false);
+  const [memberTotal, setMemberTotal] = useState(0);
+  const [memberTotalAll, setMemberTotalAll] = useState(0);
+  const [memberRoleCounts, setMemberRoleCounts] = useState<
+    Array<{ role: string; count: number }>
+  >([]);
+  const [memberVisible, setMemberVisible] = useState(memberListPageSize);
+  const [memberLoadingMore, setMemberLoadingMore] = useState(false);
+  const [memberStatus, setMemberStatus] = useState("");
+  const memberRequestRef = useRef(0);
+  const memberSkipNextAutoRef = useRef(false);
   // 🪪 セッション管理とパスワード変更（本人・Cookie セッションのみ）。
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [sessionStatus, setSessionStatus] = useState("");
@@ -949,6 +982,16 @@ export default function App() {
     void refreshAuditLog(debouncedAuditFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auditLoaded, connectionRefresh, debouncedAuditFilters]);
+  useEffect(() => {
+    // 📌 メンバー一覧は初回取得後だけ自動反映する。
+    if (!membersLoaded) return;
+    if (memberSkipNextAutoRef.current) {
+      memberSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshMembers(debouncedMemberFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [membersLoaded, connectionRefresh, debouncedMemberFilters]);
 
   function addModule(moduleId: string) {
     // 🔑 採番は現在の編集状態に対して行う。外側の古い一覧で数えると、
@@ -1989,6 +2032,90 @@ export default function App() {
       );
     } finally {
       setAuditLoadingMore(false);
+    }
+  }
+  // 👥 メンバー一覧の取得。認可と絞り込みはサーバー側で判定する。
+  function updateMemberFilters(patch: Partial<MemberListFilters>) {
+    setMemberFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshMembers(filters = memberFilters) {
+    if (memberListFilterError(filters)) return;
+    const requestId = ++memberRequestRef.current;
+    setMemberStatus("");
+    try {
+      const params = memberListParams(filters, { limit: 100, offset: 0 });
+      const response = await fetch(`/api/workspace/members?${params}`);
+      const data = await response.json();
+      if (requestId !== memberRequestRef.current) return;
+      if (!response.ok)
+        throw new Error(data.error?.message || t("メンバー一覧を取得できませんでした"));
+      setMembers(data.members || []);
+      setMemberTotal(data.total ?? data.members?.length ?? 0);
+      setMemberTotalAll(data.totalAll ?? data.total ?? 0);
+      setMemberRoleCounts(data.roles || []);
+      setMemberVisible(memberListPageSize);
+      if (!membersLoaded) memberSkipNextAutoRef.current = true;
+      setMembersLoaded(true);
+      setMembersLoadFailed(false);
+      setMemberStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(memberListPageSize, data.members?.length || 0),
+          total: data.total,
+          totalAll: data.totalAll,
+        }),
+      );
+    } catch (cause) {
+      if (requestId !== memberRequestRef.current) return;
+      setMembers([]);
+      setMemberTotal(0);
+      setMembersLoadFailed(true);
+      setMemberStatus(
+        cause instanceof Error ? cause.message : t("メンバー一覧の取得に失敗しました"),
+      );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  async function showMoreMembers() {
+    const nextVisible = memberVisible + memberListPageSize;
+    if (nextVisible <= members.length || members.length >= memberTotal) {
+      setMemberVisible(nextVisible);
+      setMemberStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, memberTotal),
+          total: memberTotal,
+          totalAll: memberTotalAll,
+        }),
+      );
+      return;
+    }
+    setMemberLoadingMore(true);
+    try {
+      const params = memberListParams(memberFilters, {
+        limit: 100,
+        offset: members.length,
+      });
+      const response = await fetch(`/api/workspace/members?${params}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || t("メンバー一覧を取得できませんでした"));
+      setMembers((current) => [...current, ...(data.members || [])]);
+      setMemberTotal(data.total ?? memberTotal);
+      setMemberTotalAll(data.totalAll ?? memberTotalAll);
+      setMemberRoleCounts(data.roles || memberRoleCounts);
+      setMemberVisible(nextVisible);
+      setMemberStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, data.total ?? memberTotal),
+          total: data.total ?? memberTotal,
+          totalAll: data.totalAll ?? memberTotalAll,
+        }),
+      );
+    } catch (cause) {
+      setMemberStatus(
+        cause instanceof Error ? cause.message : t("メンバー一覧の取得に失敗しました"),
+      );
+    } finally {
+      setMemberLoadingMore(false);
     }
   }
   // 📊 利用状況の集計取得。owner 以外はサーバーが 403 を返す。
@@ -3951,6 +4078,157 @@ export default function App() {
             ))}
           </p>
         )}
+      </section>
+      <section className="saved-panel" aria-labelledby="members-title">
+        <div className="section-title">
+          <h2 id="members-title">MEMBERS</h2>
+          <b>{memberTotalAll} members</b>
+        </div>
+        <p className="empty-state">
+          {t("ワークスペースのメンバーを名前・メール・ロール・参加期間で絞り込めます。")}
+        </p>
+        <div className="history-tools">
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("メンバー検索")}
+            placeholder={t("名前・メール・ID…")}
+            value={memberFilters.query}
+            onChange={(event) =>
+              updateMemberFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("メンバーのロールで絞り込み")}
+            value={memberFilters.role}
+            onChange={(event) =>
+              updateMemberFilters({ role: event.target.value })
+            }
+          >
+            <option value="">{t("ロールすべて")}</option>
+            {(["owner", "editor", "viewer"] as const).map((role) => {
+              const count = memberRoleCounts.find(
+                (entry) => entry.role === role,
+              )?.count;
+              return (
+                <option key={role} value={role}>
+                  {count === undefined ? role : `${role} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("メンバーの並び順")}
+            value={memberFilters.sort}
+            onChange={(event) =>
+              updateMemberFilters({ sort: event.target.value })
+            }
+          >
+            <option value="joined-asc">{t("参加の古い順")}</option>
+            <option value="joined-desc">{t("参加の新しい順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="email-asc">{t("メールの昇順")}</option>
+            <option value="role">{t("ロール順")}</option>
+          </select>
+          <select
+            aria-label={t("メンバーの参加期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateMemberFilters(
+                memberListPeriodRange(event.target.value as MemberListPeriod),
+              );
+            }}
+          >
+            <option value="">{t("参加期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="last7">{t("過去7日")}</option>
+            <option value="last30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("メンバー参加開始日")}
+            type="date"
+            value={memberFilters.from}
+            onChange={(event) =>
+              updateMemberFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバー参加終了日")}
+            type="date"
+            value={memberFilters.to}
+            onChange={(event) =>
+              updateMemberFilters({ to: event.target.value })
+            }
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void refreshMembers()}
+          >
+            {t("メンバーを検索")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeMemberListFilterCount(memberFilters) === 0}
+            onClick={() => setMemberFilters(emptyMemberListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeMemberListFilterCount(memberFilters) > 0
+              ? ` (${activeMemberListFilterCount(memberFilters)})`
+              : ""}
+          </button>
+        </div>
+        {memberListFilterError(memberFilters) && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
+          </p>
+        )}
+        {memberStatus && (
+          <p className="marketplace-status" role="status">{memberStatus}</p>
+        )}
+        {membersLoaded && !membersLoadFailed && members.length === 0 ? (
+          <p className="empty-state">
+            {activeMemberListFilterCount(memberFilters) > 0
+              ? t("条件に合うメンバーはいません。")
+              : t("メンバーはまだいません。")}
+          </p>
+        ) : members.length > 0 ? (
+          <>
+            <div className="saved-grid">
+              {members.slice(0, memberVisible).map((member) => (
+                <article key={member.id} className="trigger-card">
+                  <b>
+                    {member.name}（{member.role}）
+                  </b>
+                  <span>{member.email}</span>
+                  <small>
+                    {t("参加: {date}", {
+                      date: new Date(member.createdAt).toLocaleDateString(
+                        dateLocale,
+                      ),
+                    })}
+                  </small>
+                </article>
+              ))}
+            </div>
+            {memberVisible < memberTotal && (
+              <div className="history-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={memberLoadingMore}
+                  onClick={() => void showMoreMembers()}
+                >
+                  {memberLoadingMore ? t("読み込み中…") : t("さらに表示")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : null}
       </section>
       <section className="saved-panel" aria-labelledby="workspace-backup-title">
         <div className="section-title">

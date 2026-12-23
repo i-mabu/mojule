@@ -279,6 +279,36 @@ export const marketplaceListQuerySchema = z
   })
   .strict();
 
+// 👥 メンバー一覧の絞り込み。q は名前・メール・ID・ロールへの
+// 部分一致、role は完全一致、参加日時は範囲で絞る。
+export const memberListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    role: z.enum(["owner", "editor", "viewer"]).optional(),
+    sort: z
+      .enum([
+        "joined-asc",
+        "joined-desc",
+        "name-asc",
+        "name-desc",
+        "email-asc",
+        "role",
+      ])
+      .optional(),
+    joinedFrom: isoDateTime.optional(),
+    joinedTo: isoDateTime.optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
+  })
+  .strict()
+  .refine(
+    (query) =>
+      !query.joinedFrom ||
+      !query.joinedTo ||
+      query.joinedFrom <= query.joinedTo,
+    { message: "joinedFrom must be before joinedTo" },
+  );
+
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。
 export const recipePinSchema = z.object({ pinned: z.boolean() }).strict();
 

@@ -35,6 +35,7 @@ import {
   jobListQuerySchema,
   loginSchema,
   marketplaceListQuerySchema,
+  memberListQuerySchema,
   moduleListQuerySchema,
   passwordChangeSchema,
   recipeDuplicateSchema,
@@ -77,6 +78,7 @@ import {
   type User,
 } from "./auth";
 import { openapiDocument } from "./openapi";
+import { searchMembers } from "./members";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
@@ -104,7 +106,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.42.0";
+const version = process.env.npm_package_version || "1.43.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1122,10 +1124,17 @@ app.get("/api/workspace", requireUser, async (_req, res, next) => {
     next(error);
   }
 });
-app.get("/api/workspace/members", requireUser, async (_req, res, next) => {
+app.get("/api/workspace/members", requireUser, async (req, res, next) => {
+  const query = memberListQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: { code: "INVALID_QUERY", message: "絞り込み条件を確認してください。" },
+      requestId: res.locals.requestId,
+    });
   try {
     const user = res.locals.user as User;
-    res.json({ members: await auth.members(user.workspaceId) });
+    // 👥 認可とワークスペース境界は従来どおりで、絞り込みだけを重ねる。
+    res.json(searchMembers(await auth.members(user.workspaceId), query.data));
   } catch (error) {
     next(error);
   }

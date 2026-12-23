@@ -123,6 +123,7 @@ try {
       "test/audit-log-filters.mjs",
       "test/recipe-list-filters.mjs",
       "test/module-list-filters.mjs",
+      "test/member-list-filters.mjs",
     ],
     {
       cwd: root,
