@@ -38,8 +38,8 @@ describe("performance", () => {
   it("検索入力はデバウンスしてから再取得する", () => {
     assert.match(app, /function useDebouncedValue/);
     assert.match(app, /useDebouncedValue\(marketQuery, 200\)/);
-    assert.match(app, /useDebouncedValue\(recipeQuery, 200\)/);
+    assert.match(app, /useDebouncedValue\(recipeFilters, 200\)/);
     assert.match(app, /\[debouncedMarketQuery, connectionRefresh\]/);
-    assert.match(app, /\[\s*debouncedRecipeQuery,\s*recipeTagFilter/);
+    assert.match(app, /\[debouncedRecipeFilters, connectionRefresh\]/);
   });
 });

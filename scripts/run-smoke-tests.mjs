@@ -121,6 +121,7 @@ try {
       "test/notifications.mjs",
       "test/run-history-filters.mjs",
       "test/audit-log-filters.mjs",
+      "test/recipe-list-filters.mjs",
     ],
     {
       cwd: root,

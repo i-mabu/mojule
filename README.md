@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.40.0 |
+| バージョン | 1.41.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -15,7 +15,7 @@
 - **マーケットプレイス**: 同梱カタログに加え、`MOJULE_MARKETPLACE_CATALOG_URL` と許可ドメイン（`MOJULE_FETCH_ALLOWED_HOSTS`）を明示した場合だけ外部カタログ（`schemaVersion: 1` の JSON）を取得して統合します。項目ごとに検証し、不正項目や同梱 ID との衝突は取り込みません。外部モジュールのコード取得・実行はせず、既存モジュールへ対応付けられた項目だけレシピへ追加でき、未対応項目はメタデータ表示のみです。取得失敗時は同梱カタログのみで動作します。
 - **外部データ取得**: `knowledge.fetch` が許可ドメイン（`MOJULE_FETCH_ALLOWED_HOSTS`）の URL からテキストを取得して入力へ付加します。未設定なら無効で、プライベート宛て・認証情報入り URL・許可外へのリダイレクトは拒否します（SSRF 対策）。
 - **条件分岐**: `control.branch` が条件（contains / equals / matches 等）を評価し、真/偽で後段へ流すテキストを切り替えます。
-- **レシピビルダー**: ブラウザ上でモジュールを追加・並べ替えしてレシピを作成し、保存・再実行できます。保存時にタグ（最大 10 件・1 件 40 文字まで、カンマ区切り）を付けられ、保存済みレシピ一覧はキーワードとタグで絞り込め、各レシピを複製できます。
+- **レシピビルダー**: ブラウザ上でモジュールを追加・並べ替えしてレシピを作成し、保存・再実行できます。保存時にタグ（最大 10 件・1 件 40 文字まで、カンマ区切り）を付けられ、保存済みレシピ一覧はキーワード・複数タグ・お気に入り・使用モジュール・更新期間・ステップ数・タグの有無・タイムアウト設定で絞り込み、並び順も選べます。各レシピを複製できます。
 - **レシピのお気に入り（ピン留め）**: 保存済みレシピをワークスペース共有でピン留めでき（変更は保存と同じく owner / editor のみ）、一覧ではお気に入りが先に並びます。「お気に入りだけ」の絞り込みもできます。ピン留めは内容の変更ではないため版・更新日時は進まず、保存・バージョン復元でも保たれます（複製先は未ピンから始まります）。バックアップ／復元にも含まれます。
 - **レシピ単体の書き出し／取り込み**: 保存済みレシピ 1 件を JSON ファイル（`kind: "mojule.recipe"`、レシピ本体はバックアップ内の項目と同一形式）で書き出し、取り込めます。版履歴・タグ・お気に入りは含まれますが、Webhook トリガーと定期実行スケジュールは含めず、取り込み先で改めて発行・登録が必要です。書き出しはレシピ閲覧と同じ扱い（viewer も可）、取り込みは保存と同じく owner / editor のみです。ID が既存と衝突した場合は上書きせず、新しい ID（「元の ID-import」、衝突時は連番）で取り込み、応答と画面で改名が分かります。
 - **レシピの複製**: 保存済みレシピを新しい ID・第 1 版として複製できます（保存と同じく owner / editor のみ）。名前は「元の名前 のコピー」として一意化され（指定も可）、タグ・説明・ノードは引き継ぎます。版履歴・Webhook トリガー・定期実行スケジュールは引き継がないため、複製先で改めて発行・登録が必要です。
@@ -140,7 +140,7 @@ docker run -p 3000:3000 mojuleagent
 - `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索（マーケットプレイス応答は `modules` と外部カタログ状態 `catalog` を含む）
 - `POST /api/run` / `POST /api/ask` — 同期実行（応答に適用タイムアウト `timeoutMs` を含み、期限超過は `504 RUN_TIMEOUT`）
 - `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）。`GET /api/jobs?status=` で状態絞り込みつき一覧（応答に `total` と保持ポリシー・整理の記録 `retention` を含む）、`GET /api/jobs/:id`・`POST /api/jobs/:id/cancel`・`POST /api/jobs/:id/retry`
-- `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/recipes?q=&tag=&pinned=` でキーワード・タグ・お気に入り絞り込み、お気に入り優先の並び、応答に `total`・`pinnedCount` とタグ集計を含む。`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索（応答に保持ポリシーと整理の記録 `retention` を含む、`limit` は最大 1000）、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）
+- `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/recipes?q=&tag=&pinned=&moduleId=&sort=&updatedFrom=&updatedTo=&minSteps=&maxSteps=&hasTags=&timeout=` でキーワード（モジュール ID 含む）・複数タグ・お気に入り・使用モジュール・更新期間・ステップ数・タグの有無・タイムアウト設定の絞り込みと並び替え（既定はお気に入り優先）、応答に `total`・`totalAll`・`pinnedCount` とタグ／モジュール集計を含む。`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索（応答に保持ポリシーと整理の記録 `retention` を含む、`limit` は最大 1000）、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）
 - `PUT /api/recipes/:id/pin` — お気に入り（ピン留め）の付け外し（owner / editor のみ、ワークスペース共有、版・更新日時は進まない）
 - `GET /api/recipes/:id/export` / `POST /api/recipes/import` — レシピ単体の書き出し（viewer も可、版履歴・タグ・お気に入り含む、トリガー・スケジュールは含めない）と取り込み（owner / editor のみ、ID 衝突時は改名して取り込む）
 - `POST /api/recipes/:id/duplicate` — レシピの複製（owner / editor のみ、新しい ID・第 1 版、タグ継承、版履歴・トリガー・スケジュールは引き継がない）

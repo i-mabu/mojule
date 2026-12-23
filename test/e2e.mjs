@@ -690,6 +690,34 @@ describe("e2e", () => {
     assert.match(state.text, /owner only/);
   });
 
+  it("レシピ一覧をモジュール・並び順・更新期間などで絞り込める", async () => {
+    const state = await evaluate(`(() => {
+      const labels = [...document.querySelectorAll("[aria-label]")]
+        .map((item) => item.getAttribute("aria-label"));
+      const section = document.querySelector("#saved-recipes-title")
+        ?.closest("section");
+      const clear = [...(section?.querySelectorAll("button") || [])]
+        .find((item) => item.textContent.includes("条件をクリア"));
+      return {
+        labels,
+        clearDisabled: clear?.disabled ?? null,
+        text: section?.textContent || "",
+      };
+    })()`);
+    for (const label of [
+      "タグで絞り込み",
+      "使用モジュールで絞り込み",
+      "レシピの並び順",
+      "更新期間のプリセット",
+      "ステップ数の下限",
+      "タグの有無",
+      "タイムアウト設定",
+    ])
+      assert.ok(state.labels.includes(label), label);
+    assert.equal(state.clearDisabled, true);
+    assert.match(state.text, /recipes/);
+  });
+
   it("コンソールエラーと失敗リクエストが無い", () => {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(failedResponses, []);

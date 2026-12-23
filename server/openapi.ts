@@ -86,7 +86,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.40.0",
+    version: "1.41.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -776,7 +776,7 @@ export const openapiDocument = {
             in: "query",
             schema: { type: "string", maxLength: 200 },
             description:
-              "Keyword matched against id, name, description, and tags",
+              "Keyword matched against id, name, description, tags, and module ids",
           },
           {
             name: "tag",
@@ -790,13 +790,74 @@ export const openapiDocument = {
             in: "query",
             schema: { type: "string", enum: ["true", "false"] },
             description:
-              "Filter by workspace-shared favorite (pin). Pinned recipes sort first",
+              "Filter by workspace-shared favorite (pin). Pinned recipes sort first by default",
+          },
+          {
+            name: "moduleId",
+            in: "query",
+            schema: { type: "string", maxLength: 120 },
+            description: "Only recipes using this module",
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "pinned",
+                "updated-desc",
+                "updated-asc",
+                "name-asc",
+                "name-desc",
+                "steps-asc",
+                "steps-desc",
+              ],
+            },
+            description:
+              "Sort order (default pinned: favorites first, then newest update)",
+          },
+          {
+            name: "updatedFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+            description: "Only recipes updated at or after this time",
+          },
+          {
+            name: "updatedTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+            description: "Only recipes updated at or before this time",
+          },
+          {
+            name: "minSteps",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 24 },
+            description: "Minimum number of steps (nodes)",
+          },
+          {
+            name: "maxSteps",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 24 },
+            description: "Maximum number of steps (nodes)",
+          },
+          {
+            name: "hasTags",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"] },
+            description: "Filter by whether the recipe has any tag",
+          },
+          {
+            name: "timeout",
+            in: "query",
+            schema: { type: "string", enum: ["set", "unlimited", "default"] },
+            description:
+              "Filter by timeout setting: set, unlimited (0), or server default (unset)",
           },
         ],
         responses: {
           "200": {
             description:
-              "Saved recipes (pinned first) with total count, pinned count, and tag counts (counts taken before filtering)",
+              "Saved recipes with matched total, overall total (totalAll), pinned count, and tag/module counts (counts taken before filtering)",
           },
           "400": { description: "Invalid search query" },
         },

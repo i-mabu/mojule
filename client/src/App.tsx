@@ -70,6 +70,16 @@ import {
   emptyAuditLogFilters,
 } from "./audit-log";
 import type { AuditLogFilters, AuditLogPeriod } from "./audit-log";
+import {
+  activeRecipeListFilterCount,
+  emptyRecipeListFilters,
+  hasRecipeListFilters,
+  recipeListFilterError,
+  recipeListPageSize,
+  recipeListParams,
+  recipeListPeriodRange,
+} from "./recipe-list";
+import type { RecipeListFilters, RecipeListPeriod } from "./recipe-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -711,13 +721,20 @@ export default function App() {
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   // 📌 版履歴・トリガー等の選択肢は絞り込みの影響を受けない全件を持つ。
   const [allRecipes, setAllRecipes] = useState<SavedRecipe[]>([]);
-  const [recipeQuery, setRecipeQuery] = useState("");
-  const [recipeTagFilter, setRecipeTagFilter] = useState("");
-  // 📌 お気に入りだけ表示する絞り込み。
-  const [recipePinnedOnly, setRecipePinnedOnly] = useState(false);
+  // 📚 レシピ一覧の絞り込み条件。判定はサーバー側で行う。
+  const [recipeFilters, setRecipeFilters] = useState<RecipeListFilters>(
+    emptyRecipeListFilters,
+  );
+  const debouncedRecipeFilters = useDebouncedValue(recipeFilters, 200);
   const [recipeTagCounts, setRecipeTagCounts] = useState<
     { tag: string; count: number }[]
   >([]);
+  const [recipeModuleCounts, setRecipeModuleCounts] = useState<
+    { moduleId: string; count: number }[]
+  >([]);
+  const [recipeTotal, setRecipeTotal] = useState(0);
+  const [recipeTotalAll, setRecipeTotalAll] = useState(0);
+  const [recipeVisible, setRecipeVisible] = useState(recipeListPageSize);
   const [runHistory, setRunHistory] = useState<RunSummary[]>([]);
   // 📜 履歴の検索条件とレシピ単位の集計。条件変更は自動で反映する。
   const [runFilters, setRunFilters] =
@@ -815,7 +832,6 @@ export default function App() {
   const [error, setError] = useState("");
 
   const debouncedMarketQuery = useDebouncedValue(marketQuery, 200);
-  const debouncedRecipeQuery = useDebouncedValue(recipeQuery, 200);
 
   // 🧩 Registry は /api/modules から一度だけ取得する。
   // Marketplace の検索結果で上書きすると、検索のたびに Registry まで絞られる。
@@ -849,34 +865,31 @@ export default function App() {
     return () => controller.abort();
   }, [debouncedMarketQuery, connectionRefresh]);
 
-  // 🏷️ 一覧はキーワード・タグで絞り込める。タグ集計は絞り込み前の
-  // 全件分が返るため、選択肢は絞り込み中も消えない。
+  // 🏷️ 一覧はキーワード・タグ等で絞り込める。タグ・モジュール集計は
+  // 絞り込み前の全件分が返るため、選択肢は絞り込み中も消えない。
+  useEffect(() => {
+    setRecipeVisible(recipeListPageSize);
+  }, [debouncedRecipeFilters]);
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams();
-    if (debouncedRecipeQuery.trim())
-      params.set("q", debouncedRecipeQuery.trim());
-    if (recipeTagFilter) params.set("tag", recipeTagFilter);
-    if (recipePinnedOnly) params.set("pinned", "true");
+    const params = recipeListParams(debouncedRecipeFilters);
     const query = params.toString() ? `?${params.toString()}` : "";
     fetch(`/api/recipes${query}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((data) => {
         setSavedRecipes(data.recipes || []);
-        if (!debouncedRecipeQuery.trim() && !recipeTagFilter && !recipePinnedOnly)
+        if (!hasRecipeListFilters(debouncedRecipeFilters))
           setAllRecipes(data.recipes || []);
         setRecipeTagCounts(data.tags || []);
+        setRecipeModuleCounts(data.modules || []);
+        setRecipeTotal(data.total ?? (data.recipes || []).length);
+        setRecipeTotalAll(data.totalAll ?? data.total ?? 0);
       })
       .catch((cause) => {
         if ((cause as Error).name !== "AbortError") setSavedRecipes([]);
       });
     return () => controller.abort();
-  }, [
-    debouncedRecipeQuery,
-    recipeTagFilter,
-    recipePinnedOnly,
-    connectionRefresh,
-  ]);
+  }, [debouncedRecipeFilters, connectionRefresh]);
   useEffect(() => {
     // 📌 条件変更と接続復帰のどちらでも読み直す。入力はデバウンス済み。
     void refreshHistory(debouncedRunFilters);
@@ -947,6 +960,9 @@ export default function App() {
     const next = [...current.nodes];
     [next[index], next[target]] = [next[target], next[index]];
     updateEditor({ ...current, nodes: next });
+  }
+  function updateRecipeFilters(patch: Partial<RecipeListFilters>) {
+    setRecipeFilters((current) => ({ ...current, ...patch }));
   }
   function resetRecipe() {
     const current = editorHistoryRef.current.present;
@@ -1095,7 +1111,7 @@ export default function App() {
               (b.updatedAt || "").localeCompare(a.updatedAt || ""),
           );
       setSavedRecipes((current) =>
-        recipePinnedOnly && !data.recipe.pinned
+        recipeFilters.pinnedOnly && !data.recipe.pinned
           ? current.filter((item) => item.id !== recipe.id)
           : apply(current),
       );
@@ -3019,7 +3035,7 @@ export default function App() {
       <section className="saved-panel" aria-labelledby="saved-recipes-title">
         <div className="section-title">
           <h2 id="saved-recipes-title">SAVED RECIPES</h2>
-          <b>{savedRecipes.length} recipes</b>
+          <b>{Math.min(recipeVisible, savedRecipes.length)} / {recipeTotal} recipes</b>
         </div>
         <div className="history-tools">
           <input
@@ -3028,15 +3044,23 @@ export default function App() {
             autoComplete="off"
             aria-label={t("レシピ検索")}
             placeholder={t("キーワードで検索")}
-            value={recipeQuery}
-            onChange={(event) => setRecipeQuery(event.target.value)}
+            value={recipeFilters.query}
+            onChange={(event) =>
+              updateRecipeFilters({ query: event.target.value })
+            }
           />
           <select
             aria-label={t("タグで絞り込み")}
-            value={recipeTagFilter}
-            onChange={(event) => setRecipeTagFilter(event.target.value)}
+            multiple
+            value={recipeFilters.tags}
+            onChange={(event) =>
+              updateRecipeFilters({
+                tags: [...event.target.selectedOptions].map(
+                  (option) => option.value,
+                ),
+              })
+            }
           >
-            <option value="">{t("すべてのタグ")}</option>
             {recipeTagCounts.map((entry) => (
               <option key={entry.tag} value={entry.tag}>
                 {entry.tag}（{entry.count}）
@@ -3047,12 +3071,147 @@ export default function App() {
             <input
               type="checkbox"
               aria-label={t("お気に入りだけ表示")}
-              checked={recipePinnedOnly}
-              onChange={(event) => setRecipePinnedOnly(event.target.checked)}
+              checked={recipeFilters.pinnedOnly}
+              onChange={(event) =>
+                updateRecipeFilters({ pinnedOnly: event.target.checked })
+              }
             />
             {t("お気に入りだけ")}
           </label>
+          <select
+            aria-label={t("使用モジュールで絞り込み")}
+            value={recipeFilters.moduleId}
+            onChange={(event) =>
+              updateRecipeFilters({ moduleId: event.target.value })
+            }
+          >
+            <option value="">{t("モジュールすべて")}</option>
+            {recipeModuleCounts.map((entry) => (
+              <option key={entry.moduleId} value={entry.moduleId}>
+                {entry.moduleId}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("レシピの並び順")}
+            value={recipeFilters.sort}
+            onChange={(event) =>
+              updateRecipeFilters({ sort: event.target.value })
+            }
+          >
+            <option value="pinned">{t("お気に入り優先")}</option>
+            <option value="updated-desc">{t("更新の新しい順")}</option>
+            <option value="updated-asc">{t("更新の古い順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="steps-asc">{t("ステップの少ない順")}</option>
+            <option value="steps-desc">{t("ステップの多い順")}</option>
+          </select>
+          <select
+            aria-label={t("更新期間のプリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateRecipeFilters(
+                recipeListPeriodRange(event.target.value as RecipeListPeriod),
+              );
+            }}
+          >
+            <option value="">{t("更新期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="last7">{t("過去7日")}</option>
+            <option value="last30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("更新開始日")}
+            type="date"
+            value={recipeFilters.updatedFrom}
+            onChange={(event) =>
+              updateRecipeFilters({ updatedFrom: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("更新終了日")}
+            type="date"
+            value={recipeFilters.updatedTo}
+            onChange={(event) =>
+              updateRecipeFilters({ updatedTo: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ステップ数の下限")}
+            placeholder={t("ステップ ≥")}
+            type="number"
+            min="0"
+            max="24"
+            step="1"
+            value={recipeFilters.minSteps}
+            onChange={(event) =>
+              updateRecipeFilters({ minSteps: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ステップ数の上限")}
+            placeholder={t("ステップ ≤")}
+            type="number"
+            min="0"
+            max="24"
+            step="1"
+            value={recipeFilters.maxSteps}
+            onChange={(event) =>
+              updateRecipeFilters({ maxSteps: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("タグの有無")}
+            value={recipeFilters.hasTags}
+            onChange={(event) =>
+              updateRecipeFilters({ hasTags: event.target.value })
+            }
+          >
+            <option value="">{t("タグの有無すべて")}</option>
+            <option value="true">{t("タグあり")}</option>
+            <option value="false">{t("タグなし")}</option>
+          </select>
+          <select
+            aria-label={t("タイムアウト設定")}
+            value={recipeFilters.timeout}
+            onChange={(event) =>
+              updateRecipeFilters({ timeout: event.target.value })
+            }
+          >
+            <option value="">{t("タイムアウトすべて")}</option>
+            <option value="set">{t("タイムアウト指定あり")}</option>
+            <option value="unlimited">{t("タイムアウト無制限のみ")}</option>
+            <option value="default">{t("サーバー既定のみ")}</option>
+          </select>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeRecipeListFilterCount(recipeFilters) === 0}
+            onClick={() => setRecipeFilters(emptyRecipeListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeRecipeListFilterCount(recipeFilters) > 0
+              ? ` (${activeRecipeListFilterCount(recipeFilters)})`
+              : ""}
+          </button>
         </div>
+        {recipeListFilterError(recipeFilters) && (
+          <p className="empty-state" role="alert">
+            {recipeListFilterError(recipeFilters) === "period"
+              ? t("更新開始日は更新終了日以前にしてください。")
+              : t("ステップ数の下限は上限以下にしてください。")}
+          </p>
+        )}
+        <p className="history-stats" role="status">
+          {t("表示 {visible} / 該当 {total} 件（全 {all} 件）", {
+            visible: Math.min(recipeVisible, savedRecipes.length),
+            total: recipeTotal,
+            all: recipeTotalAll,
+          })}
+        </p>
         <div className="history-tools">
           <input
             aria-label={t("レシピファイル")}
@@ -3076,13 +3235,13 @@ export default function App() {
         )}
         {savedRecipes.length === 0 ? (
           <p className="empty-state">
-            {recipeQuery || recipeTagFilter || recipePinnedOnly
+            {activeRecipeListFilterCount(recipeFilters) > 0
               ? t("条件に合うレシピはありません。")
               : t("保存したレシピはここに表示されます。")}
           </p>
         ) : (
           <div className="saved-grid">
-            {savedRecipes.map((recipe) => (
+            {savedRecipes.slice(0, recipeVisible).map((recipe) => (
               <article key={recipe.id} className="saved-card">
                 <button type="button" onClick={() => loadRecipe(recipe.id)}>
                   <b>{recipe.name}</b>
@@ -3130,6 +3289,19 @@ export default function App() {
                 </a>
               </article>
             ))}
+          </div>
+        )}
+        {recipeVisible < savedRecipes.length && (
+          <div className="history-tools">
+            <button
+              type="button"
+              className="secondary"
+              onClick={() =>
+                setRecipeVisible((current) => current + recipeListPageSize)
+              }
+            >
+              {t("さらに表示")}
+            </button>
           </div>
         )}
       </section>

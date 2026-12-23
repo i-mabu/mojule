@@ -133,44 +133,140 @@ function byPinnedThenUpdated(a: StoredRecord, b: StoredRecord): number {
   return b.updatedAt.localeCompare(a.updatedAt);
 }
 
+// ↕️ 一覧の並び順。既定以外はお気に入りを優先せず、その軸だけで並べる。
+export type RecipeListSort =
+  | "pinned"
+  | "updated-desc"
+  | "updated-asc"
+  | "name-asc"
+  | "name-desc"
+  | "steps-asc"
+  | "steps-desc";
+function recipeComparator(
+  sort: RecipeListSort = "pinned",
+): (a: StoredRecord, b: StoredRecord) => number {
+  const tie = (a: StoredRecord, b: StoredRecord) =>
+    a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+  switch (sort) {
+    case "updated-desc":
+      return (a, b) => b.updatedAt.localeCompare(a.updatedAt) || tie(a, b);
+    case "updated-asc":
+      return (a, b) => a.updatedAt.localeCompare(b.updatedAt) || tie(a, b);
+    case "name-asc":
+      return tie;
+    case "name-desc":
+      return (a, b) =>
+        b.name.localeCompare(a.name) || a.id.localeCompare(b.id);
+    case "steps-asc":
+      return (a, b) => a.nodes.length - b.nodes.length || tie(a, b);
+    case "steps-desc":
+      return (a, b) => b.nodes.length - a.nodes.length || tie(a, b);
+    default:
+      return byPinnedThenUpdated;
+  }
+}
+
 export const recipes = {
   list: async () =>
     (await store.read()).map(normalize).sort(byPinnedThenUpdated).map(publicRecipe),
   // 🏷️ キーワード・タグで絞り込む。タグ集計は絞り込み前の全件から数え、
   // 画面のタグ一覧が絞り込みで消えないようにする。
   search: async (
-    filter: { q?: string; tags?: string[]; pinned?: boolean } = {},
+    filter: {
+      q?: string;
+      tags?: string[];
+      pinned?: boolean;
+      moduleId?: string;
+      sort?: RecipeListSort;
+      updatedFrom?: string;
+      updatedTo?: string;
+      minSteps?: number;
+      maxSteps?: number;
+      hasTags?: boolean;
+      timeout?: "set" | "unlimited" | "default";
+    } = {},
   ) => {
-    const all = (await store.read()).map(normalize).sort(byPinnedThenUpdated);
+    const all = (await store.read()).map(normalize);
     const counts = new Map<string, { tag: string; count: number }>();
-    for (const recipe of all)
+    const moduleCounts = new Map<string, number>();
+    for (const recipe of all) {
       for (const tag of recipe.tags || []) {
         const key = tag.toLowerCase();
         const entry = counts.get(key) || { tag, count: 0 };
         entry.count += 1;
         counts.set(key, entry);
       }
+      // 🧩 使用モジュール集計はレシピ単位で数える（同じモジュールの
+      // 複数ノードは 1 件）。絞り込み前の全件から数える。
+      for (const moduleId of new Set(recipe.nodes.map((node) => node.moduleId)))
+        moduleCounts.set(moduleId, (moduleCounts.get(moduleId) || 0) + 1);
+    }
     const keyword = filter.q?.toLowerCase();
     const wanted = (filter.tags || []).map((tag) => tag.toLowerCase());
-    const matched = all.filter((recipe) => {
-      if (filter.pinned !== undefined && recipe.pinned !== filter.pinned)
-        return false;
-      const tags = (recipe.tags || []).map((tag) => tag.toLowerCase());
-      if (!wanted.every((tag) => tags.includes(tag))) return false;
-      if (!keyword) return true;
-      return [recipe.id, recipe.name, recipe.description, ...(recipe.tags || [])]
-        .join("\n")
-        .toLowerCase()
-        .includes(keyword);
-    });
+    const matched = all
+      .filter((recipe) => {
+        if (filter.pinned !== undefined && recipe.pinned !== filter.pinned)
+          return false;
+        const tags = (recipe.tags || []).map((tag) => tag.toLowerCase());
+        if (!wanted.every((tag) => tags.includes(tag))) return false;
+        if (
+          filter.moduleId &&
+          !recipe.nodes.some((node) => node.moduleId === filter.moduleId)
+        )
+          return false;
+        if (filter.updatedFrom && recipe.updatedAt < filter.updatedFrom)
+          return false;
+        if (filter.updatedTo && recipe.updatedAt > filter.updatedTo)
+          return false;
+        if (
+          filter.minSteps !== undefined &&
+          recipe.nodes.length < filter.minSteps
+        )
+          return false;
+        if (
+          filter.maxSteps !== undefined &&
+          recipe.nodes.length > filter.maxSteps
+        )
+          return false;
+        if (
+          filter.hasTags !== undefined &&
+          (recipe.tags || []).length > 0 !== filter.hasTags
+        )
+          return false;
+        if (filter.timeout === "set" && !(recipe.timeoutMs && recipe.timeoutMs > 0))
+          return false;
+        if (filter.timeout === "unlimited" && recipe.timeoutMs !== 0)
+          return false;
+        if (filter.timeout === "default" && recipe.timeoutMs !== undefined)
+          return false;
+        if (!keyword) return true;
+        return [
+          recipe.id,
+          recipe.name,
+          recipe.description,
+          ...(recipe.tags || []),
+          ...recipe.nodes.map((node) => node.moduleId),
+        ]
+          .join("\n")
+          .toLowerCase()
+          .includes(keyword);
+      })
+      .sort(recipeComparator(filter.sort));
     return {
       recipes: matched.map(publicRecipe),
       total: matched.length,
+      // 📚 全件数は絞り込み前の件数（表示件数／該当総数の案内用）。
+      totalAll: all.length,
       // 📌 お気に入り件数は絞り込み前の全件から数える（タグ集計と同じ扱い）。
       pinnedCount: all.filter((recipe) => recipe.pinned).length,
       tags: [...counts.values()].sort(
         (a, b) => b.count - a.count || a.tag.localeCompare(b.tag),
       ),
+      modules: [...moduleCounts.entries()]
+        .map(([moduleId, count]) => ({ moduleId, count }))
+        .sort(
+          (a, b) => b.count - a.count || a.moduleId.localeCompare(b.moduleId),
+        ),
     };
   },
   get: async (id: string) => {

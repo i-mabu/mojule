@@ -191,17 +191,55 @@ const recipeTagQuery = z
       })
       .slice(0, MAX_RECIPE_TAGS);
   });
+const booleanQuery = z
+  .enum(["true", "false"])
+  .transform((value) => value === "true");
 export const recipeListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
     tag: recipeTagQuery.optional(),
     // 📌 お気に入り絞り込み。true / false の文字列だけを受け付ける。
-    pinned: z
-      .enum(["true", "false"])
-      .transform((value) => value === "true")
+    pinned: booleanQuery.optional(),
+    // 🧩 使用モジュールで絞り込む。
+    moduleId: moduleId.optional(),
+    // ↕️ 並び順。省略時はお気に入り優先・更新の新しい順。
+    sort: z
+      .enum([
+        "pinned",
+        "updated-desc",
+        "updated-asc",
+        "name-asc",
+        "name-desc",
+        "steps-asc",
+        "steps-desc",
+      ])
       .optional(),
+    // 🗓️ 更新日時の範囲。
+    updatedFrom: isoDateTime.optional(),
+    updatedTo: isoDateTime.optional(),
+    // 🪜 ステップ数の範囲（ノード上限に合わせる）。
+    minSteps: z.coerce.number().int().min(0).max(24).optional(),
+    maxSteps: z.coerce.number().int().min(0).max(24).optional(),
+    // 🏷️ タグの有無。
+    hasTags: booleanQuery.optional(),
+    // ⏱️ タイムアウト指定の有無・無制限・サーバー既定。
+    timeout: z.enum(["set", "unlimited", "default"]).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (query) =>
+      !query.updatedFrom ||
+      !query.updatedTo ||
+      query.updatedFrom <= query.updatedTo,
+    { message: "updatedFrom must be before updatedTo" },
+  )
+  .refine(
+    (query) =>
+      query.minSteps === undefined ||
+      query.maxSteps === undefined ||
+      query.minSteps <= query.maxSteps,
+    { message: "minSteps must not exceed maxSteps" },
+  );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。
 export const recipePinSchema = z.object({ pinned: z.boolean() }).strict();
