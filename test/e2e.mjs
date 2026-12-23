@@ -196,7 +196,8 @@ describe("e2e", () => {
       await evaluate("Boolean(document.querySelector('.shortcut-dialog'))"),
       false,
     );
-    await evaluate("document.body.focus()");
+    // 📌 入力欄の外へ出た状態にする（body.focus() では入力欄に残る場合がある）。
+    await evaluate("document.activeElement?.blur()");
     assert.equal(await dispatchKey({ key: "?", shiftKey: true }), true);
     await waitForText("キーボードショートカット");
     await waitForText("Ctrl / Cmd + Enter");
