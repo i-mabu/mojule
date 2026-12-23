@@ -108,7 +108,8 @@ describe("audit log filters", () => {
 
   it("初回取得後の自動反映・クリア・件数・追加表示を画面へ組み込む", () => {
     assert.match(app, /useDebouncedValue\(auditFilters, 300\)/);
-    assert.match(app, /if \(auditLoaded\) void refreshAuditLog/);
+    assert.match(app, /if \(!auditLoaded\) return;/);
+    assert.match(app, /void refreshAuditLog\(debouncedAuditFilters\)/);
     assert.match(app, /監査ログの操作種別/);
     assert.match(app, /監査ログの対象検索/);
     assert.match(app, /監査ログの期間プリセット/);
