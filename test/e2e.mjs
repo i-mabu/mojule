@@ -589,6 +589,43 @@ describe("e2e", () => {
     await response.arrayBuffer();
   });
 
+  it("ホーム画面へ追加できる形で配信され Service Worker が登録される", async () => {
+    const manifestResponse = await fetch(`${base}/manifest.webmanifest`);
+    assert.equal(manifestResponse.status, 200);
+    assert.match(
+      manifestResponse.headers.get("content-type") || "",
+      /application\/manifest\+json/,
+    );
+    const manifest = await manifestResponse.json();
+    assert.equal(manifest.display, "standalone");
+    assert.equal(manifest.start_url, "/");
+    for (const icon of manifest.icons) {
+      const iconResponse = await fetch(`${base}${icon.src}`);
+      assert.equal(iconResponse.status, 200, icon.src);
+      assert.match(iconResponse.headers.get("content-type") || "", /image\/png/);
+      await iconResponse.arrayBuffer();
+    }
+    const swResponse = await fetch(`${base}/sw.js`);
+    assert.equal(swResponse.status, 200);
+    assert.equal(swResponse.headers.get("cache-control"), "no-cache");
+    assert.equal(swResponse.headers.get("service-worker-allowed"), "/");
+    const swSource = await swResponse.text();
+    assert.match(swSource, /mojule-shell-1\.37\.0-/);
+    assert.ok(!swSource.includes("__PRECACHE_URLS__"));
+    const registration = await evaluate(`(async () => {
+      const ready = await navigator.serviceWorker.ready;
+      const names = await caches.keys();
+      return {
+        script: ready.active?.scriptURL || "",
+        caches: names.filter((name) => name.startsWith("mojule-shell-")),
+        manifest: document.querySelector('link[rel="manifest"]')?.getAttribute("href"),
+      };
+    })()`);
+    assert.ok(registration.script.endsWith("/sw.js"), registration.script);
+    assert.ok(registration.caches.length >= 1, registration.caches.join(","));
+    assert.equal(registration.manifest, "/manifest.webmanifest");
+  });
+
   it("コンソールエラーと失敗リクエストが無い", () => {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(failedResponses, []);

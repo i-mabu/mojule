@@ -37,6 +37,8 @@ import {
   recoveredNoticeMs,
 } from "./connection";
 import type { ConnectionEvent, ConnectionState } from "./connection";
+import { isStandaloneDisplay } from "./pwa";
+import type { BeforeInstallPromptEvent } from "./pwa";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -334,6 +336,36 @@ export default function App() {
   );
   const connectionRef = useRef(connection);
   const [connectionRefresh, setConnectionRefresh] = useState(0);
+  // 📱 ホーム画面への追加。ブラウザが提案できる場合だけボタンを出し、
+  // 既に追加済み（standalone 表示）なら出さない。
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null);
+  useEffect(() => {
+    if (
+      isStandaloneDisplay(
+        undefined,
+        (window.navigator as { standalone?: boolean }).standalone,
+      )
+    )
+      return;
+    const onBeforeInstallPrompt = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => setInstallPrompt(null);
+    window.addEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+    window.addEventListener("appinstalled", onAppInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstallPrompt);
+      window.removeEventListener("appinstalled", onAppInstalled);
+    };
+  }, []);
+  async function installToHomeScreen() {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  }
   function updateConnection(event: ConnectionEvent) {
     const next = nextConnectionState(connectionRef.current, event);
     connectionRef.current = next;
@@ -1948,6 +1980,15 @@ export default function App() {
           role="group"
           aria-label={t("表示設定")}
         >
+          {installPrompt && (
+            <button
+              type="button"
+              className="shortcut-button"
+              onClick={() => void installToHomeScreen()}
+            >
+              {t("ホーム画面に追加")}
+            </button>
+          )}
           <button
             type="button"
             className="shortcut-button"

@@ -101,6 +101,8 @@ data/              実行時データ（Git / Docker イメージには含めな
 
 38. オフライン表示は `client/src/connection.ts` の状態判定と `client/src/App.tsx` の通知・再取得が担い、画面側だけで完結させる。起動時は `navigator.onLine` の申告だけを見て通常表示へ通信を足さず、切断中も編集と下書き自動保存（決定 33）は止めない。復帰はブラウザの `online` 通知または「再試行」で既存の `GET /api/health` を `cache: "no-store"` で確認し、成功した場合だけ復帰通知を出してモジュール・マーケットプレイス・保存済みレシピ・実行履歴を通常の取得経路で読み直す。失敗時は切断通知のままにし、確認中は再試行を重ねない。復帰通知は 5 秒で消す。通知はテーマ変数で描き、英語表示にも追随し、印刷には出さない。API 契約・保存データは不変。状態遷移と health 確認は `test/offline.mjs`、切断表示から再試行で復帰する流れは E2E で固定する。
 
+39. ホーム画面への追加は `client/public/manifest.webmanifest`・アイコン・`client/public/sw.js` と `client/src/pwa.ts` が担い、API 契約・保存データは変えない。Service Worker は本番ビルドでのみ登録し、オンライン時は画面遷移も含めてネットワーク優先（届かないときだけ控えの `index.html` を返す）として、オフラインキャッシュで古い画面を残さない。キャッシュ優先は内容ハッシュ付きの `/assets/*` だけとし、`/api/*` は常にネットワークへ通して応答を保存しない。キャッシュ名はビルド時（`vite.config.ts`）に版と内容ハッシュから決めてプリキャッシュ一覧と一緒に埋め、古い `mojule-shell-*` は有効化時に消す。配信ではマニフェストを `application/manifest+json`、`sw.js` を `no-cache` と `Service-Worker-Allowed: /` で返す。追加ボタンは `beforeinstallprompt` が来た場合だけ出し、standalone 表示では出さない。方針は `test/pwa.mjs`、配信ヘッダーと登録は E2E で固定する。
+
 ## レシピ実行エンジン
 
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。

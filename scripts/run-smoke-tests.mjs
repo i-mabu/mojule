@@ -117,6 +117,7 @@ try {
       "test/accessibility.mjs",
       "test/performance.mjs",
       "test/offline.mjs",
+      "test/pwa.mjs",
     ],
     {
       cwd: root,

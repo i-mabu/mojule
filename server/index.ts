@@ -102,7 +102,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.36.0";
+const version = process.env.npm_package_version || "1.37.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -2507,6 +2507,12 @@ if (process.env.NODE_ENV !== "production") {
     express.static(dist, {
       index: "index.html",
       setHeaders(res, filePath) {
+        // 📱 マニフェストは正しい型で返し、Service Worker は毎回確認
+        // させて更新を取りこぼさない（古い画面を残さないため）。
+        if (filePath.endsWith("manifest.webmanifest"))
+          res.setHeader("Content-Type", "application/manifest+json");
+        if (filePath.endsWith(`${path.sep}sw.js`))
+          res.setHeader("Service-Worker-Allowed", "/");
         if (filePath.includes(`${path.sep}assets${path.sep}`))
           res.setHeader(
             "Cache-Control",

@@ -36,6 +36,7 @@ const english: Record<string, string> = {
   "閉じる": "Close",
   "本文へスキップ": "Skip to main content",
   "表示設定": "Display settings",
+  "ホーム画面に追加": "Add to Home Screen",
   "接続が切れています。編集と下書きの自動保存は続けられますが、保存・実行・一覧の更新は接続が戻るまでできません。":
     "You are offline. You can keep editing and drafts will still autosave, but saving, running, and refreshing lists need a connection.",
   "接続を確認しています…": "Checking the connection…",
