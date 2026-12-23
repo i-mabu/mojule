@@ -36,6 +36,18 @@ const english: Record<string, string> = {
   "レシピ編集をやり直す": "Redo recipe edit",
   "取り消し": "Undo",
   "やり直し": "Redo",
+  "下書きを破棄": "Discard draft",
+  "ブラウザ内の下書きを復元しました（{time}に自動保存）。保存済みレシピは変更されていません。":
+    "Restored the draft stored in this browser (autosaved at {time}). Saved recipes were not changed.",
+  "下書きを自動保存しました（{time}）。このブラウザ内だけに保存され、再読み込み時に復元されます。":
+    "Draft autosaved ({time}). It is stored only in this browser and will be restored on reload.",
+  "下書きを自動保存しています…": "Autosaving draft…",
+  "保存されていた下書きを復元できなかったため破棄しました。":
+    "The stored draft could not be restored and was discarded.",
+  "下書きを自動保存できませんでした。このブラウザでは復元できません。":
+    "The draft could not be autosaved. It cannot be restored in this browser.",
+  "未保存の下書きはありません。下書きはこのブラウザ内だけに自動保存されます。":
+    "No unsaved draft. Drafts are autosaved only in this browser.",
   "レシピを実行": "Run recipe",
   "バックグラウンド実行": "Run in background",
   "レシピを保存": "Save recipe",

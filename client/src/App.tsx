@@ -15,6 +15,14 @@ import {
   undoEditorHistory,
 } from "./editor-history";
 import type { EditorHistory } from "./editor-history";
+import {
+  clearDraft,
+  draftAutosaveDelayMs,
+  loadDraft,
+  sameDraftState,
+  saveDraft,
+} from "./draft";
+import type { DraftRecipeNode, RecipeDraftState } from "./draft";
 
 type CatalogModule = {
   id: string;
@@ -35,11 +43,7 @@ type MarketplaceStatus = {
   externalCount: number;
   rejectedCount: number;
 };
-type RecipeNode = {
-  id: string;
-  moduleId: string;
-  config?: Record<string, string>;
-};
+type RecipeNode = DraftRecipeNode;
 type SavedRecipe = {
   id: string;
   name: string;
@@ -251,20 +255,14 @@ const defaultNodes: RecipeNode[] = [
   { id: "respond-1", moduleId: "ai.respond" },
   { id: "output-1", moduleId: "output.markdown" },
 ];
-// ↩️ 取り消し・やり直しの対象になる編集中のレシピ状態。
-// 保存済みデータではなく画面の入力だけを持ち、実行用メッセージは
-// レシピの一部ではないため含めない。
-type RecipeEditorState = {
-  nodes: RecipeNode[];
-  recipeName: string;
-  recipeTags: string;
-  recipeTimeoutSeconds: string;
-  context: string;
-  branchValue: string;
-  branchWhenTrue: string;
-  branchWhenFalse: string;
-  fetchUrl: string;
-};
+// ↩️ 取り消し・やり直しと下書き自動保存の対象になる編集中の
+// レシピ状態。保存済みデータではなく画面の入力だけを持ち、
+// 実行用メッセージはレシピの一部ではないため含めない。
+type RecipeEditorState = RecipeDraftState;
+// 💾 下書きの状態表示。復元できたか・保存できたかが分かるようにする。
+type DraftStatus =
+  | { kind: "clean" | "pending" | "invalid" | "unavailable" }
+  | { kind: "saved" | "restored"; savedAt: string };
 
 export default function App() {
   // 🌐 表示言語。既定は従来どおり日本語で、選択はこのブラウザにだけ
@@ -304,24 +302,47 @@ export default function App() {
   );
   // ↩️ レシピ編集の状態と、その取り消し・やり直し履歴。
   // 履歴は画面のメモリだけに持ち、保存・実行の API は変えない。
+  const [defaultEditorState] = useState<RecipeEditorState>(() => ({
+    nodes: defaultNodes.map((node) => ({ ...node })),
+    recipeName: "My first recipe",
+    // 🏷️ 保存時に付けるタグ（カンマ区切り）。
+    recipeTags: "",
+    // ⏱️ 実行タイムアウト（秒で入力）。空欄はサーバー既定、0 は無制限。
+    recipeTimeoutSeconds: "",
+    context: t("このAIはモジュールを組み合わせて動作します。"),
+    // 🔀 条件分岐モジュールの設定（真/偽で流すテキストを切り替える）。
+    branchValue: t("質問"),
+    branchWhenTrue: t("質問として丁寧に答えてください: {text}"),
+    branchWhenFalse: "{text}",
+    // 🌐 外部データ取得モジュールの取得先 URL。
+    fetchUrl: "https://example.com/data.txt",
+  }));
+  // 💾 下書きはこのブラウザ内だけから読み取る。形を検証できた
+  // 未保存の編集だけを復元し、保存済みレシピ自体は変えない。
+  const [initialDraft] = useState(() => loadDraft(window.localStorage));
+  const [draftBaseState, setDraftBaseState] = useState<RecipeEditorState>(
+    () =>
+      initialDraft.status === "restored"
+        ? initialDraft.draft.baseState
+        : defaultEditorState,
+  );
+  const [draftStatus, setDraftStatus] = useState<DraftStatus>(() =>
+    initialDraft.status === "restored"
+      ? { kind: "restored", savedAt: initialDraft.draft.savedAt }
+      : initialDraft.status === "invalid"
+        ? { kind: "invalid" }
+        : initialDraft.status === "unavailable"
+          ? { kind: "unavailable" }
+          : { kind: "clean" },
+  );
   const [editorHistory, setEditorHistory] = useState<
     EditorHistory<RecipeEditorState>
   >(() =>
-    createEditorHistory({
-      nodes: defaultNodes.map((node) => ({ ...node })),
-      recipeName: "My first recipe",
-      // 🏷️ 保存時に付けるタグ（カンマ区切り）。
-      recipeTags: "",
-      // ⏱️ 実行タイムアウト（秒で入力）。空欄はサーバー既定、0 は無制限。
-      recipeTimeoutSeconds: "",
-      context: t("このAIはモジュールを組み合わせて動作します。"),
-      // 🔀 条件分岐モジュールの設定（真/偽で流すテキストを切り替える）。
-      branchValue: t("質問"),
-      branchWhenTrue: t("質問として丁寧に答えてください: {text}"),
-      branchWhenFalse: "{text}",
-      // 🌐 外部データ取得モジュールの取得先 URL。
-      fetchUrl: "https://example.com/data.txt",
-    }),
+    createEditorHistory(
+      initialDraft.status === "restored"
+        ? initialDraft.draft.state
+        : defaultEditorState,
+    ),
   );
   const editorHistoryRef = useRef(editorHistory);
   const {
@@ -368,6 +389,112 @@ export default function App() {
   function redoRecipeEdit() {
     commitEditorHistory(redoEditorHistory(editorHistoryRef.current));
   }
+  // 💾 下書きの自動保存。保存・読み込み時点の状態（draftBaseState）と
+  // 異なる編集だけを、入力が止まってからこのブラウザ内へ保存する。
+  // サーバーへは送らず、保存済みレシピや API 契約は変えない。
+  const draftBaseStateRef = useRef(draftBaseState);
+  draftBaseStateRef.current = draftBaseState;
+  const lastAutosavedDraftRef = useRef<string | null>(
+    initialDraft.status === "restored"
+      ? JSON.stringify({
+          baseState: initialDraft.draft.baseState,
+          state: initialDraft.draft.state,
+        })
+      : null,
+  );
+  const draftEffectStartedRef = useRef(false);
+  useEffect(() => {
+    const present = editorHistory.present;
+    const firstEffect = !draftEffectStartedRef.current;
+    draftEffectStartedRef.current = true;
+    if (sameDraftState(present, draftBaseState)) {
+      // 🧹 保存・読み込み時点へ戻ったら下書きは不要になる。
+      // 壊れた下書きの通知だけは最初の表示で消さない。
+      clearDraft(window.localStorage);
+      lastAutosavedDraftRef.current = null;
+      setDraftStatus((current) =>
+        firstEffect && current.kind === "invalid"
+          ? current
+          : { kind: "clean" },
+      );
+      return;
+    }
+    const fingerprint = JSON.stringify({
+      baseState: draftBaseState,
+      state: present,
+    });
+    if (fingerprint === lastAutosavedDraftRef.current) return;
+    setDraftStatus({ kind: "pending" });
+    const timer = window.setTimeout(() => {
+      const savedAt = saveDraft(
+        window.localStorage,
+        draftBaseState,
+        present,
+      );
+      if (savedAt) {
+        lastAutosavedDraftRef.current = fingerprint;
+        setDraftStatus({ kind: "saved", savedAt });
+      } else {
+        setDraftStatus({ kind: "unavailable" });
+      }
+    }, draftAutosaveDelayMs);
+    return () => window.clearTimeout(timer);
+  }, [editorHistory.present, draftBaseState]);
+  // 💾 画面を閉じる・隠す直前にも、待ち時間中の下書きを保存する。
+  useEffect(() => {
+    const flushDraft = () => {
+      const present = editorHistoryRef.current.present;
+      const baseState = draftBaseStateRef.current;
+      if (sameDraftState(present, baseState)) return;
+      const fingerprint = JSON.stringify({ baseState, state: present });
+      if (fingerprint === lastAutosavedDraftRef.current) return;
+      const savedAt = saveDraft(window.localStorage, baseState, present);
+      if (savedAt) lastAutosavedDraftRef.current = fingerprint;
+    };
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") flushDraft();
+    };
+    window.addEventListener("pagehide", flushDraft);
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", flushDraft);
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+    };
+  }, []);
+  // 🧹 下書きを破棄して保存・読み込み時点の状態へ戻す。
+  // 編集 1 件として記録するため、取り消しで下書きへ戻れる。
+  function discardDraft() {
+    clearDraft(window.localStorage);
+    lastAutosavedDraftRef.current = null;
+    updateEditor(draftBaseState);
+    setDraftStatus({ kind: "clean" });
+  }
+  const draftSavedTime =
+    draftStatus.kind === "saved" || draftStatus.kind === "restored"
+      ? new Date(draftStatus.savedAt).toLocaleString(dateLocale)
+      : "";
+  const draftStatusText =
+    draftStatus.kind === "restored"
+      ? t(
+          "ブラウザ内の下書きを復元しました（{time}に自動保存）。保存済みレシピは変更されていません。",
+          { time: draftSavedTime },
+        )
+      : draftStatus.kind === "saved"
+        ? t(
+            "下書きを自動保存しました（{time}）。このブラウザ内だけに保存され、再読み込み時に復元されます。",
+            { time: draftSavedTime },
+          )
+        : draftStatus.kind === "pending"
+          ? t("下書きを自動保存しています…")
+          : draftStatus.kind === "invalid"
+            ? t("保存されていた下書きを復元できなかったため破棄しました。")
+            : draftStatus.kind === "unavailable"
+              ? t(
+                  "下書きを自動保存できませんでした。このブラウザでは復元できません。",
+                )
+              : t(
+                  "未保存の下書きはありません。下書きはこのブラウザ内だけに自動保存されます。",
+                );
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   // 📌 版履歴・トリガー等の選択肢は絞り込みの影響を受けない全件を持つ。
   const [allRecipes, setAllRecipes] = useState<SavedRecipe[]>([]);
@@ -645,6 +772,9 @@ export default function App() {
   }
   async function saveRecipe() {
     setError("");
+    // 💾 保存した時点の編集状態を下書きの基準にする。保存中に
+    // 続けた編集は、基準と異なる分だけ下書きとして残る。
+    const savingState = editorHistoryRef.current.present;
     try {
       const response = await fetch("/api/recipes", {
         method: "POST",
@@ -662,6 +792,7 @@ export default function App() {
         data.recipe,
         ...current.filter((item) => item.id !== data.recipe.id),
       ]);
+      setDraftBaseState(savingState);
       if (versionRecipeId === data.recipe.id)
         await refreshVersions(data.recipe.id);
     } catch (cause) {
@@ -816,7 +947,7 @@ export default function App() {
       const savedFetchUrl = loadedNodes.find(
         (node) => node.moduleId === "knowledge.fetch" && node.config?.url,
       )?.config?.url;
-      updateEditor({
+      const loadedState: RecipeEditorState = {
         ...current,
         recipeName: data.recipe.name,
         recipeTags: (data.recipe.tags || []).join(", "),
@@ -835,7 +966,11 @@ export default function App() {
           ? { branchWhenFalse: savedBranch.whenFalse }
           : {}),
         ...(savedFetchUrl ? { fetchUrl: savedFetchUrl } : {}),
-      });
+      };
+      // 💾 読み込んだ状態を下書きの基準にし、直前の下書きは消す。
+      // 取り消しで直前の編集へ戻れば、その分は再び下書きになる。
+      setDraftBaseState(loadedState);
+      updateEditor(loadedState);
       setResult(null);
     } catch (cause) {
       setError(
@@ -1896,6 +2031,21 @@ export default function App() {
             >
               {t("保存")}
             </button>
+          </div>
+          <div className="draft-status" role="status" aria-live="polite">
+            <span>{draftStatusText}</span>
+            {(draftStatus.kind === "pending" ||
+              draftStatus.kind === "saved" ||
+              draftStatus.kind === "restored" ||
+              draftStatus.kind === "unavailable") && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={discardDraft}
+              >
+                {t("下書きを破棄")}
+              </button>
+            )}
           </div>
           <div className="recipe-editor" data-recipe-editor="true">
             {nodes.map((node, index) => (

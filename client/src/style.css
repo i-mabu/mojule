@@ -396,6 +396,24 @@ button:disabled {
 .recipe-tools input {
   flex: 1;
 }
+/* 💾 下書きの自動保存・復元の状態表示 */
+.draft-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  color: var(--panel-dark-muted);
+  font-size: 13px;
+}
+.draft-status button {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--panel-dark-surface-2);
+  color: var(--panel-dark-soft-text);
+  font-weight: 800;
+}
 .recipe-editor {
   display: grid;
   gap: 8px;

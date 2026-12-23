@@ -291,6 +291,50 @@ describe("e2e", () => {
     assert.equal(await recipeName(), original);
   });
 
+  it("下書きが自動保存され、再読み込みで復元・破棄できる", async () => {
+    const setRecipeName = (value) =>
+      evaluate(`(() => {
+        const input = document.querySelector(
+          ".recipe-tools input[aria-label='レシピ名']",
+        );
+        if (!input) throw new Error("レシピ名の入力欄が見つかりません");
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(input, ${JSON.stringify(value)});
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return input.value;
+      })()`);
+    const recipeName = () =>
+      evaluate(
+        "document.querySelector(\".recipe-tools input[aria-label='レシピ名']\")?.value",
+      );
+    const original = await recipeName();
+    await setRecipeName("Draft check recipe");
+    await waitForText("下書きを自動保存しました");
+    const stored = await evaluate(
+      "window.localStorage.getItem('mojule.recipe-draft')",
+    );
+    assert.ok(stored?.includes("Draft check recipe"));
+    await send("Page.reload", { ignoreCache: true });
+    await waitForText("ブラウザ内の下書きを復元しました");
+    assert.equal(await recipeName(), "Draft check recipe");
+    await evaluate(`(() => {
+      const button = [...document.querySelectorAll(".draft-status button")]
+        .find((item) => item.textContent.trim() === "下書きを破棄");
+      if (!button) throw new Error("下書きを破棄するボタンが見つかりません");
+      button.click();
+      return true;
+    })()`);
+    await waitForText("未保存の下書きはありません");
+    assert.equal(await recipeName(), original);
+    assert.equal(
+      await evaluate("window.localStorage.getItem('mojule.recipe-draft')"),
+      null,
+    );
+  });
+
   it("表示言語を英語へ切り替えられ、再読み込み後も保たれる", async () => {
     const switchLocale = (value) =>
       evaluate(`(() => {

@@ -111,6 +111,7 @@ try {
       "test/theme.mjs",
       "test/shortcuts.mjs",
       "test/editor-history.mjs",
+      "test/draft.mjs",
     ],
     {
       cwd: root,
