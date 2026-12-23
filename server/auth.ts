@@ -172,7 +172,9 @@ function isLive(session: Session) {
 // 🕐 セッション発行時に期限切れを掃除し、ファイルの肥大化を防ぐ。
 function addSession(data: AuthData, user: StoredUser, userAgent?: string) {
   const token = newToken();
-  const now = new Date().toISOString();
+  // 🕐 発行時刻と期限は同じ時刻から数える（ミリ秒のずれを作らない）。
+  const nowMs = Date.now();
+  const now = new Date(nowMs).toISOString();
   data.sessions = data.sessions.filter(isLive);
   data.sessions.push({
     id: randomUUID(),
@@ -181,7 +183,7 @@ function addSession(data: AuthData, user: StoredUser, userAgent?: string) {
     createdAt: now,
     lastUsedAt: now,
     ...(userAgent ? { userAgent: userAgent.slice(0, 200) } : {}),
-    expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+    expiresAt: new Date(nowMs + SESSION_TTL_MS).toISOString(),
   });
   return token;
 }
