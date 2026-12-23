@@ -586,20 +586,39 @@ export const marketplaceListQuerySchema = z
   })
   .strict();
 
-// 👥 メンバー一覧の絞り込み。q は名前・メール・ID・ロールへの
-// 部分一致、role は完全一致、参加日時は範囲で絞る。
+// 👥 メンバー一覧の絞り込み。q は空白区切りの複数語・"引用句"・
+// -語の除外として解釈し、対象は match で選べる。role / excludeRole /
+// domain は完全一致、参加日時は範囲で絞る。
 export const memberListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    // 🔎 キーワードの対象。省略時はすべて（ドメインを含む）。
+    match: z
+      .enum(["all", "name", "email", "domain", "id", "role"])
+      .optional(),
     role: z.enum(["owner", "editor", "viewer"]).optional(),
+    // 🚫 除外ロール（このロールを除く）。
+    excludeRole: z.enum(["owner", "editor", "viewer"]).optional(),
+    // 📧 メールドメインの完全一致。@ や空白を含む形は受け付けない。
+    domain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1)
+      .max(253)
+      .regex(/^[^@\s]+$/)
+      .optional(),
     sort: z
       .enum([
         "joined-asc",
         "joined-desc",
+        "relevance",
         "name-asc",
         "name-desc",
         "email-asc",
+        "email-desc",
         "role",
+        "role-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -614,7 +633,10 @@ export const memberListQuerySchema = z
       !query.joinedTo ||
       query.joinedFrom <= query.joinedTo,
     { message: "joinedFrom must be before joinedTo" },
-  );
+  )
+  .refine((query) => !query.role || query.role !== query.excludeRole, {
+    message: "role and excludeRole must differ",
+  });
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。
 export const recipePinSchema = z.object({ pinned: z.boolean() }).strict();

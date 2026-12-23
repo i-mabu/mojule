@@ -1119,6 +1119,9 @@ export default function App() {
   const [memberRoleCounts, setMemberRoleCounts] = useState<
     Array<{ role: string; count: number }>
   >([]);
+  const [memberDomainCounts, setMemberDomainCounts] = useState<
+    Array<{ domain: string; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -2796,6 +2799,7 @@ export default function App() {
       setMemberTotal(data.total ?? data.members?.length ?? 0);
       setMemberTotalAll(data.totalAll ?? data.total ?? 0);
       setMemberRoleCounts(data.roles || []);
+      setMemberDomainCounts(data.domains || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -2845,6 +2849,7 @@ export default function App() {
       setMemberTotal(data.total ?? memberTotal);
       setMemberTotalAll(data.totalAll ?? memberTotalAll);
       setMemberRoleCounts(data.roles || memberRoleCounts);
+      setMemberDomainCounts(data.domains || memberDomainCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -6299,19 +6304,33 @@ export default function App() {
           <b>{memberTotalAll} members</b>
         </div>
         <p className="empty-state">
-          {t("ワークスペースのメンバーを名前・メール・ロール・参加期間で絞り込めます。")}
+          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・参加期間で絞り込めます。")}
         </p>
         <div className="history-tools">
           <input
             type="search"
             autoComplete="off"
             aria-label={t("メンバー検索")}
-            placeholder={t("名前・メール・ID…")}
+            placeholder={t("キーワードで検索（空白で複数語、-語で除外）")}
             value={memberFilters.query}
             onChange={(event) =>
               updateMemberFilters({ query: event.target.value })
             }
           />
+          <select
+            aria-label={t("メンバー検索の対象")}
+            value={memberFilters.match}
+            onChange={(event) =>
+              updateMemberFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="name">{t("名前だけ")}</option>
+            <option value="email">{t("メールだけ")}</option>
+            <option value="domain">{t("ドメインだけ")}</option>
+            <option value="id">{t("IDだけ")}</option>
+            <option value="role">{t("ロールだけ")}</option>
+          </select>
           <select
             aria-label={t("メンバーのロールで絞り込み")}
             value={memberFilters.role}
@@ -6332,6 +6351,34 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("除外ロールで絞り込み")}
+            value={memberFilters.excludeRole}
+            onChange={(event) =>
+              updateMemberFilters({ excludeRole: event.target.value })
+            }
+          >
+            <option value="">{t("除外ロールなし")}</option>
+            {memberRoleCounts.map((entry) => (
+              <option key={entry.role} value={entry.role}>
+                {entry.role}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メールドメインで絞り込み")}
+            value={memberFilters.domain}
+            onChange={(event) =>
+              updateMemberFilters({ domain: event.target.value })
+            }
+          >
+            <option value="">{t("ドメインすべて")}</option>
+            {memberDomainCounts.map((entry) => (
+              <option key={entry.domain} value={entry.domain}>
+                {entry.domain}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -6342,8 +6389,11 @@ export default function App() {
             <option value="joined-desc">{t("参加の新しい順")}</option>
             <option value="name-asc">{t("名前の昇順")}</option>
             <option value="name-desc">{t("名前の降順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
             <option value="email-asc">{t("メールの昇順")}</option>
+            <option value="email-desc">{t("メールの降順")}</option>
             <option value="role">{t("ロール順")}</option>
+            <option value="role-desc">{t("ロール逆順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -6398,7 +6448,9 @@ export default function App() {
         </div>
         {memberListFilterError(memberFilters) && (
           <p className="empty-state" role="alert">
-            {t("開始日は終了日以前にしてください。")}
+            {memberListFilterError(memberFilters) === "role"
+              ? t("ロールと除外ロールは違うものにしてください。")
+              : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (

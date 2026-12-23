@@ -1,10 +1,18 @@
 // 👥 メンバー一覧の絞り込み条件
 // 画面の入力をメンバー一覧 API のクエリへ変換するだけにし、
 // 絞り込み・認可・検証の正本はサーバー側に置く。
+// キーワードは空白区切りの複数語・"引用句"・-語の除外として
+// サーバー側で解釈する。
 
 export interface MemberListFilters {
   query: string;
+  // 🔎 キーワードの対象（all / name / email / domain / id / role）。
+  match: string;
   role: string;
+  // 🚫 除外ロール（このロールを除く）。
+  excludeRole: string;
+  // 📧 メールドメインの完全一致。
+  domain: string;
   sort: string;
   from: string;
   to: string;
@@ -12,10 +20,13 @@ export interface MemberListFilters {
 
 export type MemberListPeriod = "all" | "today" | "last7" | "last30";
 
-// 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
+// 📌 初期条件。並び順と検索対象だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyMemberListFilters: MemberListFilters = {
   query: "",
+  match: "all",
   role: "",
+  excludeRole: "",
+  domain: "",
   sort: "joined-asc",
   from: "",
   to: "",
@@ -46,30 +57,37 @@ export function activeMemberListFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.role,
+    filters.excludeRole,
+    filters.domain,
     filters.sort === "joined-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
 }
 
-// ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
+// ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function memberListFilterError(
   filters: MemberListFilters,
-): "period" | null {
-  return filters.from && filters.to && filters.from > filters.to
-    ? "period"
-    : null;
+): "period" | "role" | null {
+  if (filters.from && filters.to && filters.from > filters.to)
+    return "period";
+  if (filters.role && filters.role === filters.excludeRole) return "role";
+  return null;
 }
 
 // 📤 メンバー一覧 API のクエリへ変換する。
-// 空欄と既定の並び順は送らない。
+// 空欄と既定の並び順・検索対象は送らない。
 export function memberListParams(
   filters: MemberListFilters,
   page?: { limit: number; offset: number },
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match !== "all") params.set("match", filters.match);
   if (filters.role) params.set("role", filters.role);
+  if (filters.excludeRole) params.set("excludeRole", filters.excludeRole);
+  if (filters.domain) params.set("domain", filters.domain);
   if (filters.sort !== "joined-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(
