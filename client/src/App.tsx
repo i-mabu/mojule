@@ -431,6 +431,12 @@ type UsageSummary = {
     errorCodes?: Array<{ errorCode: string; count: number }>;
     recipes?: Array<{ recipeId: string; count: number }>;
     modules?: Array<{ moduleId: string; count: number }>;
+    roles?: Array<{ role: string; count: number }>;
+    errorPresence?: Array<{ hasError: boolean; count: number }>;
+    versionPresence?: Array<{
+      hasRecipeVersion: boolean;
+      count: number;
+    }>;
   };
 };
 type JobView = {
@@ -8975,6 +8981,49 @@ export default function App() {
               updateUsageFilters({ maxTotal: event.target.value })
             }
           />
+          <select aria-label={t("利用状況の除外成否で絞り込み")} value={usageFilters.excludeStatus} onChange={(e)=>updateUsageFilters({excludeStatus:e.target.value})}>
+            <option value="">{t("除外成否なし")}</option>
+            {(["success","failed"] as const).map((status)=>{const count=usage?.counts.statuses.find((x)=>x.status===status)?.count;const label=status==="success"?t("成功"):t("失敗");return <option key={status} value={status}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外モードで絞り込み")} value={usageFilters.excludeMode} onChange={(e)=>updateUsageFilters({excludeMode:e.target.value})}>
+            <option value="">{t("除外モードなし")}</option>
+            {(["demo","llm"] as const).map((mode)=>{const count=usage?.counts.modes.find((x)=>x.mode===mode)?.count;return <option key={mode} value={mode}>{count===undefined?mode:`${mode} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外レシピで絞り込み")} value={usageFilters.excludeRecipeId} onChange={(e)=>updateUsageFilters({excludeRecipeId:e.target.value})}>
+            <option value="">{t("除外レシピなし")}</option>
+            {(usage?.counts.recipes||[]).map((entry)=><option key={entry.recipeId} value={entry.recipeId}>{`${entry.recipeId} (${entry.count})`}</option>)}
+          </select>
+          <select aria-label={t("利用状況の除外起動経路で絞り込み")} value={usageFilters.excludeSource} onChange={(e)=>updateUsageFilters({excludeSource:e.target.value})}>
+            <option value="">{t("除外経路なし")}</option>
+            {(["direct","webhook","schedule"] as const).map((source)=>{const count=usage?.counts.sources?.find((x)=>x.source===source)?.count;const label=source==="direct"?t("通常実行"):source==="webhook"?"Webhook":t("定期実行");return <option key={source} value={source}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外モジュールで絞り込み")} value={usageFilters.excludeModuleId} onChange={(e)=>updateUsageFilters({excludeModuleId:e.target.value})}>
+            <option value="">{t("除外モジュールなし")}</option>
+            {(usage?.counts.modules||[]).map((entry)=><option key={entry.moduleId} value={entry.moduleId}>{`${entry.moduleId} (${entry.count})`}</option>)}
+          </select>
+          <select aria-label={t("利用状況のロールで絞り込み")} value={usageFilters.role} onChange={(e)=>updateUsageFilters({role:e.target.value})}>
+            <option value="">{t("ロールすべて")}</option>
+            {(usage?.counts.roles||[]).map((entry)=><option key={entry.role} value={entry.role}>{`${entry.role} (${entry.count})`}</option>)}
+          </select>
+          <select aria-label={t("利用状況の除外ロールで絞り込み")} value={usageFilters.excludeRole} onChange={(e)=>updateUsageFilters({excludeRole:e.target.value})}>
+            <option value="">{t("除外ロールなし")}</option>
+            {(usage?.counts.roles||[]).map((entry)=><option key={entry.role} value={entry.role}>{`${entry.role} (${entry.count})`}</option>)}
+          </select>
+          <select aria-label={t("利用状況のエラー文の有無で絞り込み")} value={usageFilters.hasError} onChange={(e)=>updateUsageFilters({hasError:e.target.value})}>
+            <option value="">{t("エラー文の有無すべて")}</option>
+            {([true,false] as const).map((hasError)=>{const count=usage?.counts.errorPresence?.find((x)=>x.hasError===hasError)?.count;const label=hasError?t("エラー文あり"):t("エラー文なし");return <option key={String(hasError)} value={String(hasError)}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況のレシピ版記録の有無で絞り込み")} value={usageFilters.hasRecipeVersion} onChange={(e)=>updateUsageFilters({hasRecipeVersion:e.target.value})}>
+            <option value="">{t("版記録の有無すべて")}</option>
+            {([true,false] as const).map((hasRecipeVersion)=>{const count=usage?.counts.versionPresence?.find((x)=>x.hasRecipeVersion===hasRecipeVersion)?.count;const label=hasRecipeVersion?t("版記録あり"):t("版記録なし");return <option key={String(hasRecipeVersion)} value={String(hasRecipeVersion)}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <input aria-label={t("利用状況のレシピ版で絞り込み")} type="number" min="1" placeholder={t("レシピ版")} value={usageFilters.recipeVersion} onChange={(e)=>updateUsageFilters({recipeVersion:e.target.value})} />
+          <input aria-label={t("利用状況の失敗数の下限")} type="number" min="0" placeholder={t("失敗数の下限")} value={usageFilters.minFailed} onChange={(e)=>updateUsageFilters({minFailed:e.target.value})} />
+          <input aria-label={t("利用状況の失敗数の上限")} type="number" min="0" placeholder={t("失敗数の上限")} value={usageFilters.maxFailed} onChange={(e)=>updateUsageFilters({maxFailed:e.target.value})} />
+          <input aria-label={t("利用状況の成功率の下限")} type="number" min="0" max="100" placeholder={t("成功率の下限（%）")} value={usageFilters.minSuccessRate} onChange={(e)=>updateUsageFilters({minSuccessRate:e.target.value})} />
+          <input aria-label={t("利用状況の成功率の上限")} type="number" min="0" max="100" placeholder={t("成功率の上限（%）")} value={usageFilters.maxSuccessRate} onChange={(e)=>updateUsageFilters({maxSuccessRate:e.target.value})} />
+          <input aria-label={t("利用状況の平均所要時間の下限")} type="number" min="0" placeholder={t("平均所要時間の下限（ms）")} value={usageFilters.minAverageDurationMs} onChange={(e)=>updateUsageFilters({minAverageDurationMs:e.target.value})} />
+          <input aria-label={t("利用状況の平均所要時間の上限")} type="number" min="0" placeholder={t("平均所要時間の上限（ms）")} value={usageFilters.maxAverageDurationMs} onChange={(e)=>updateUsageFilters({maxAverageDurationMs:e.target.value})} />
           <select
             aria-label={t("利用状況の並び順")}
             value={usageFilters.sort}
@@ -8995,6 +9044,12 @@ export default function App() {
             <option value="last-run-asc">{t("最終実行の古い順")}</option>
             <option value="failed-desc">{t("失敗の多い順")}</option>
             <option value="failed-asc">{t("失敗の少ない順")}</option>
+            <option value="success-desc">{t("成功の多い順")}</option>
+            <option value="success-asc">{t("成功の少ない順")}</option>
+            <option value="llm-desc">{t("LLM実行の多い順")}</option>
+            <option value="llm-asc">{t("LLM実行の少ない順")}</option>
+            <option value="demo-desc">{t("デモ実行の多い順")}</option>
+            <option value="demo-asc">{t("デモ実行の少ない順")}</option>
           </select>
           <select
             aria-label={t("利用状況の期間プリセット")}
@@ -9053,7 +9108,11 @@ export default function App() {
               ? t("実行者と除外実行者は別の種別にしてください。")
               : usageListFilterError(usageFilters) === "total"
                 ? t("回数の下限は上限以下にしてください。")
-                : t("開始日は終了日以前にしてください。")}
+                : usageListFilterError(usageFilters) === "conflict"
+                  ? t("条件と除外条件は別の値にしてください。")
+                  : usageListFilterError(usageFilters) === "range"
+                    ? t("範囲の下限は上限以下にしてください。")
+                    : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {usageStatus && <p className="marketplace-status" role="status">{usageStatus}</p>}

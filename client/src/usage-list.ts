@@ -13,8 +13,24 @@ export interface UsageListFilters {
   minTotal: string;
   maxTotal: string;
   status: string;
+  excludeStatus: string;
   mode: string;
+  excludeMode: string;
   recipeId: string;
+  excludeRecipeId: string;
+  excludeSource: string;
+  excludeModuleId: string;
+  role: string;
+  excludeRole: string;
+  hasError: string;
+  hasRecipeVersion: string;
+  recipeVersion: string;
+  minFailed: string;
+  maxFailed: string;
+  minSuccessRate: string;
+  maxSuccessRate: string;
+  minAverageDurationMs: string;
+  maxAverageDurationMs: string;
   sort: string;
   from: string;
   to: string;
@@ -34,8 +50,24 @@ export const emptyUsageListFilters: UsageListFilters = {
   minTotal: "",
   maxTotal: "",
   status: "",
+  excludeStatus: "",
   mode: "",
+  excludeMode: "",
   recipeId: "",
+  excludeRecipeId: "",
+  excludeSource: "",
+  excludeModuleId: "",
+  role: "",
+  excludeRole: "",
+  hasError: "",
+  hasRecipeVersion: "",
+  recipeVersion: "",
+  minFailed: "",
+  maxFailed: "",
+  minSuccessRate: "",
+  maxSuccessRate: "",
+  minAverageDurationMs: "",
+  maxAverageDurationMs: "",
   sort: "total-desc",
   from: "",
   to: "",
@@ -82,8 +114,21 @@ export function activeUsageListFilterCount(
     filters.moduleId.trim(),
     filters.minTotal || filters.maxTotal,
     filters.status,
+    filters.excludeStatus,
     filters.mode,
+    filters.excludeMode,
     filters.recipeId.trim(),
+    filters.excludeRecipeId,
+    filters.excludeSource,
+    filters.excludeModuleId,
+    filters.role,
+    filters.excludeRole,
+    filters.hasError,
+    filters.hasRecipeVersion,
+    filters.recipeVersion,
+    filters.minFailed || filters.maxFailed,
+    filters.minSuccessRate || filters.maxSuccessRate,
+    filters.minAverageDurationMs || filters.maxAverageDurationMs,
     filters.sort === "total-desc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -92,7 +137,7 @@ export function activeUsageListFilterCount(
 // ⚠️ サーバーへ送る前に分かる逆転・重なりだけを知らせる。
 export function usageListFilterError(
   filters: UsageListFilters,
-): "period" | "actorKind" | "total" | null {
+): "period" | "actorKind" | "total" | "conflict" | "range" | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (
@@ -106,6 +151,29 @@ export function usageListFilterError(
     Number(filters.minTotal) > Number(filters.maxTotal)
   )
     return "total";
+  const pairs: Array<[string, string]> = [
+    [filters.status, filters.excludeStatus],
+    [filters.mode, filters.excludeMode],
+    [filters.source, filters.excludeSource],
+    [filters.recipeId.trim(), filters.excludeRecipeId],
+    [filters.moduleId.trim(), filters.excludeModuleId],
+    [filters.role, filters.excludeRole],
+  ];
+  if (pairs.some(([a, b]) => a && a === b)) return "conflict";
+  if (filters.hasError === "false" && filters.errorCode) return "conflict";
+  if (filters.hasRecipeVersion === "false" && filters.recipeVersion)
+    return "conflict";
+  const ranges: Array<[string, string]> = [
+    [filters.minFailed, filters.maxFailed],
+    [filters.minSuccessRate, filters.maxSuccessRate],
+    [filters.minAverageDurationMs, filters.maxAverageDurationMs],
+  ];
+  if (
+    ranges.some(
+      ([min, max]) => min && max && Number(min) > Number(max),
+    )
+  )
+    return "range";
   return null;
 }
 
@@ -128,9 +196,35 @@ export function usageListParams(
   if (filters.minTotal) params.set("minTotal", filters.minTotal);
   if (filters.maxTotal) params.set("maxTotal", filters.maxTotal);
   if (filters.status) params.set("status", filters.status);
+  if (filters.excludeStatus)
+    params.set("excludeStatus", filters.excludeStatus);
   if (filters.mode) params.set("mode", filters.mode);
+  if (filters.excludeMode) params.set("excludeMode", filters.excludeMode);
   if (filters.recipeId.trim())
     params.set("recipeId", filters.recipeId.trim());
+  if (filters.excludeRecipeId)
+    params.set("excludeRecipeId", filters.excludeRecipeId);
+  if (filters.excludeSource)
+    params.set("excludeSource", filters.excludeSource);
+  if (filters.excludeModuleId)
+    params.set("excludeModuleId", filters.excludeModuleId);
+  if (filters.role) params.set("role", filters.role);
+  if (filters.excludeRole) params.set("excludeRole", filters.excludeRole);
+  if (filters.hasError) params.set("hasError", filters.hasError);
+  if (filters.hasRecipeVersion)
+    params.set("hasRecipeVersion", filters.hasRecipeVersion);
+  if (filters.recipeVersion)
+    params.set("recipeVersion", filters.recipeVersion);
+  if (filters.minFailed) params.set("minFailed", filters.minFailed);
+  if (filters.maxFailed) params.set("maxFailed", filters.maxFailed);
+  if (filters.minSuccessRate)
+    params.set("minSuccessRate", filters.minSuccessRate);
+  if (filters.maxSuccessRate)
+    params.set("maxSuccessRate", filters.maxSuccessRate);
+  if (filters.minAverageDurationMs)
+    params.set("minAverageDurationMs", filters.minAverageDurationMs);
+  if (filters.maxAverageDurationMs)
+    params.set("maxAverageDurationMs", filters.maxAverageDurationMs);
   if (filters.sort !== "total-desc") params.set("sort", filters.sort);
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());

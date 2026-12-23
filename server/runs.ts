@@ -189,7 +189,13 @@ export type UsageSort =
   | "last-run-desc"
   | "last-run-asc"
   | "failed-desc"
-  | "failed-asc";
+  | "failed-asc"
+  | "success-desc"
+  | "success-asc"
+  | "llm-desc"
+  | "llm-asc"
+  | "demo-desc"
+  | "demo-asc";
 // 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
 // 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
 export type UsageQuery = {
@@ -205,8 +211,25 @@ export type UsageQuery = {
   minTotal?: number;
   maxTotal?: number;
   status?: RunStatus;
+  excludeStatus?: RunStatus;
   mode?: "demo" | "llm";
+  excludeMode?: "demo" | "llm";
   recipeId?: string;
+  excludeRecipeId?: string;
+  excludeSource?: "direct" | "webhook" | "schedule";
+  excludeModuleId?: string;
+  role?: string;
+  excludeRole?: string;
+  hasError?: boolean;
+  hasRecipeVersion?: boolean;
+  recipeVersion?: number;
+  // 📊 集計後の各一覧への失敗数・成功率（%）・平均所要時間の範囲。
+  minFailed?: number;
+  maxFailed?: number;
+  minSuccessRate?: number;
+  maxSuccessRate?: number;
+  minAverageDurationMs?: number;
+  maxAverageDurationMs?: number;
   sort?: UsageSort;
   from?: string;
   to?: string;
@@ -241,6 +264,12 @@ export type UsageSummary = {
     }>;
     recipes: Array<{ recipeId: string; count: number }>;
     modules: Array<{ moduleId: string; count: number }>;
+    roles: Array<{ role: string; count: number }>;
+    errorPresence: Array<{ hasError: boolean; count: number }>;
+    versionPresence: Array<{
+      hasRecipeVersion: boolean;
+      count: number;
+    }>;
   };
 };
 
@@ -812,14 +841,44 @@ export const runs = {
       if (filter.excludeActorKind && actor.kind === filter.excludeActorKind)
         return false;
       if (filter.status && statusOf(record) !== filter.status) return false;
-      if (filter.mode && (record.result?.mode === "llm" ? "llm" : "demo") !== filter.mode)
+      if (filter.excludeStatus && statusOf(record) === filter.excludeStatus)
         return false;
+      const mode = record.result?.mode === "llm" ? "llm" : "demo";
+      if (filter.mode && mode !== filter.mode) return false;
+      if (filter.excludeMode && mode === filter.excludeMode) return false;
       if (filter.recipeId && record.recipeId !== filter.recipeId)
         return false;
+      if (filter.excludeRecipeId && record.recipeId === filter.excludeRecipeId)
+        return false;
       if (filter.source && sourceOf(record) !== filter.source) return false;
+      if (filter.excludeSource && sourceOf(record) === filter.excludeSource)
+        return false;
       if (filter.errorCode && record.errorCode !== filter.errorCode)
         return false;
       if (filter.moduleId && !moduleIdsOf(record).includes(filter.moduleId))
+        return false;
+      if (
+        filter.excludeModuleId &&
+        moduleIdsOf(record).includes(filter.excludeModuleId)
+      )
+        return false;
+      if (filter.role && actor.role !== filter.role) return false;
+      if (filter.excludeRole && actor.role === filter.excludeRole)
+        return false;
+      if (
+        filter.hasError !== undefined &&
+        Boolean(record.error) !== filter.hasError
+      )
+        return false;
+      if (
+        filter.hasRecipeVersion !== undefined &&
+        (record.recipeVersion !== undefined) !== filter.hasRecipeVersion
+      )
+        return false;
+      if (
+        filter.recipeVersion !== undefined &&
+        record.recipeVersion !== filter.recipeVersion
+      )
         return false;
       if (terms.length && !keywordTermsMatch(fieldsOf(record), terms))
         return false;
@@ -940,6 +999,18 @@ export const runs = {
             b.total - a.total ||
             a.name.localeCompare(b.name, "ja")
           );
+        case "success-desc":
+          return b.success - a.success || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "success-asc":
+          return a.success - b.success || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "llm-desc":
+          return b.modes.llm - a.modes.llm || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "llm-asc":
+          return a.modes.llm - b.modes.llm || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "demo-desc":
+          return b.modes.demo - a.modes.demo || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "demo-asc":
+          return a.modes.demo - b.modes.demo || b.total - a.total || a.name.localeCompare(b.name, "ja");
         default:
           return b.total - a.total || a.name.localeCompare(b.name, "ja");
       }
@@ -947,7 +1018,17 @@ export const runs = {
     // 📊 回数範囲は集計後の各一覧へ適用する（全体の集計は変えない）。
     const withinTotal = (entry: UsageBucket) =>
       (filter.minTotal === undefined || entry.total >= filter.minTotal) &&
-      (filter.maxTotal === undefined || entry.total <= filter.maxTotal);
+      (filter.maxTotal === undefined || entry.total <= filter.maxTotal) &&
+      (filter.minFailed === undefined || entry.failed >= filter.minFailed) &&
+      (filter.maxFailed === undefined || entry.failed <= filter.maxFailed) &&
+      (filter.minSuccessRate === undefined ||
+        entry.successRate * 100 >= filter.minSuccessRate) &&
+      (filter.maxSuccessRate === undefined ||
+        entry.successRate * 100 <= filter.maxSuccessRate) &&
+      (filter.minAverageDurationMs === undefined ||
+        entry.averageDurationMs >= filter.minAverageDurationMs) &&
+      (filter.maxAverageDurationMs === undefined ||
+        entry.averageDurationMs <= filter.maxAverageDurationMs);
     const memberEntries = [...members.entries()]
       .map(([userId, entry]) => ({
         userId,
@@ -1031,6 +1112,14 @@ export const runs = {
         errorCodes: historyCounts.errorCodes,
         recipes: historyCounts.recipes,
         modules: historyCounts.modules,
+        roles: [...new Set(inPeriod.map((r) => actorOf(r).role).filter(Boolean) as string[])]
+          .sort()
+          .map((role) => ({
+            role,
+            count: inPeriod.filter((r) => actorOf(r).role === role).length,
+          })),
+        errorPresence: historyCounts.errorPresence,
+        versionPresence: historyCounts.versionPresence,
       },
     };
   },

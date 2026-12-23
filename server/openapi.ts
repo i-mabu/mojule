@@ -167,7 +167,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.72.0",
+    version: "1.73.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1782,6 +1782,91 @@ export const openapiDocument = {
               "Maximum aggregated run count for member and API key entries",
           },
           {
+            name: "excludeStatus",
+            in: "query",
+            schema: { type: "string", enum: ["success", "failed"] },
+          },
+          {
+            name: "excludeMode",
+            in: "query",
+            schema: { type: "string", enum: ["demo", "llm"] },
+          },
+          {
+            name: "excludeRecipeId",
+            in: "query",
+            schema: { type: "string", minLength: 1, maxLength: 200 },
+          },
+          {
+            name: "excludeSource",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["direct", "webhook", "schedule"],
+            },
+          },
+          {
+            name: "excludeModuleId",
+            in: "query",
+            schema: { type: "string", minLength: 1, maxLength: 200 },
+          },
+          {
+            name: "role",
+            in: "query",
+            schema: { type: "string", minLength: 1, maxLength: 100 },
+          },
+          {
+            name: "excludeRole",
+            in: "query",
+            schema: { type: "string", minLength: 1, maxLength: 100 },
+          },
+          {
+            name: "hasError",
+            in: "query",
+            schema: { type: "boolean" },
+          },
+          {
+            name: "hasRecipeVersion",
+            in: "query",
+            schema: { type: "boolean" },
+          },
+          {
+            name: "recipeVersion",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 1000000 },
+          },
+          {
+            name: "minFailed",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "maxFailed",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "minSuccessRate",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 100 },
+            description: "Minimum aggregated success rate in percent",
+          },
+          {
+            name: "maxSuccessRate",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 100 },
+            description: "Maximum aggregated success rate in percent",
+          },
+          {
+            name: "minAverageDurationMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 86400000 },
+          },
+          {
+            name: "maxAverageDurationMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 86400000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -1800,6 +1885,12 @@ export const openapiDocument = {
                 "last-run-asc",
                 "failed-desc",
                 "failed-asc",
+                "success-desc",
+                "success-asc",
+                "llm-desc",
+                "llm-asc",
+                "demo-desc",
+                "demo-asc",
               ],
             },
             description:
@@ -1835,7 +1926,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind, excluded actor kind, status, mode, recipe, source, error kind, module used, aggregated run-count range, and period and sorted (default is most runs first; relevance and failure-count orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, and period and sorted (default is most runs first; relevance, failure/success-count, and mode-count orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
             content: {
               "application/json": {
                 schema: {
@@ -4686,6 +4777,9 @@ export const openapiDocument = {
               "errorCodes",
               "recipes",
               "modules",
+              "roles",
+              "errorPresence",
+              "versionPresence",
             ],
             properties: {
               members: {
@@ -4796,6 +4890,39 @@ export const openapiDocument = {
                   required: ["moduleId", "count"],
                   properties: {
                     moduleId: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              roles: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["role", "count"],
+                  properties: {
+                    role: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              errorPresence: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["hasError", "count"],
+                  properties: {
+                    hasError: { type: "boolean" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              versionPresence: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["hasRecipeVersion", "count"],
+                  properties: {
+                    hasRecipeVersion: { type: "boolean" },
                     count: { type: "integer", minimum: 0 },
                   },
                 },

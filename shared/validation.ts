@@ -1947,14 +1947,31 @@ export const usageQuerySchema = z
       .enum(["member", "api_key", "webhook", "schedule", "anonymous", "unknown"])
       .optional(),
     status: z.enum(["success", "failed"]).optional(),
+    excludeStatus: z.enum(["success", "failed"]).optional(),
     mode: z.enum(["demo", "llm"]).optional(),
+    excludeMode: z.enum(["demo", "llm"]).optional(),
     recipeId: z.string().trim().min(1).max(200).optional(),
+    excludeRecipeId: z.string().trim().min(1).max(200).optional(),
     source: z.enum(["direct", "webhook", "schedule"]).optional(),
+    excludeSource: z.enum(["direct", "webhook", "schedule"]).optional(),
     errorCode: z.enum(["TIMEOUT", "CONCURRENCY_LIMIT"]).optional(),
     moduleId: z.string().trim().min(1).max(200).optional(),
+    excludeModuleId: z.string().trim().min(1).max(200).optional(),
+    role: z.string().trim().min(1).max(100).optional(),
+    excludeRole: z.string().trim().min(1).max(100).optional(),
+    hasError: booleanQuery.optional(),
+    hasRecipeVersion: booleanQuery.optional(),
+    recipeVersion: z.coerce.number().int().min(1).max(1000000).optional(),
     // 📊 集計後の各一覧への回数範囲。
     minTotal: z.coerce.number().int().min(0).max(100000).optional(),
     maxTotal: z.coerce.number().int().min(0).max(100000).optional(),
+    minFailed: z.coerce.number().int().min(0).max(100000).optional(),
+    maxFailed: z.coerce.number().int().min(0).max(100000).optional(),
+    // 📊 成功率は百分率（0〜100）で受ける。
+    minSuccessRate: z.coerce.number().min(0).max(100).optional(),
+    maxSuccessRate: z.coerce.number().min(0).max(100).optional(),
+    minAverageDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
+    maxAverageDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     sort: z
       .enum([
         "relevance",
@@ -1970,6 +1987,12 @@ export const usageQuerySchema = z
         "last-run-asc",
         "failed-desc",
         "failed-asc",
+        "success-desc",
+        "success-asc",
+        "llm-desc",
+        "llm-asc",
+        "demo-desc",
+        "demo-asc",
       ])
       .optional(),
     from: isoDateTime.optional(),
@@ -1980,13 +2003,31 @@ export const usageQuerySchema = z
   .strict()
   .refine(fromBeforeTo, { message: "from must be before to" })
   .refine(
-    (query) => !query.actorKind || query.actorKind !== query.excludeActorKind,
-    { message: "actorKind and excludeActorKind must differ" },
+    (query) =>
+      (!query.actorKind || query.actorKind !== query.excludeActorKind) &&
+      (!query.status || query.status !== query.excludeStatus) &&
+      (!query.mode || query.mode !== query.excludeMode) &&
+      (!query.source || query.source !== query.excludeSource) &&
+      (!query.recipeId || query.recipeId !== query.excludeRecipeId) &&
+      (!query.moduleId || query.moduleId !== query.excludeModuleId) &&
+      (!query.role || query.role !== query.excludeRole) &&
+      !(query.hasError === false && query.errorCode) &&
+      !(query.hasRecipeVersion === false && query.recipeVersion !== undefined),
+    { message: "conflicting usage filters" },
   )
   .refine(
     (query) =>
-      query.minTotal === undefined ||
-      query.maxTotal === undefined ||
-      query.minTotal <= query.maxTotal,
-    { message: "minTotal must be at most maxTotal" },
+      (query.minTotal === undefined ||
+        query.maxTotal === undefined ||
+        query.minTotal <= query.maxTotal) &&
+      (query.minFailed === undefined ||
+        query.maxFailed === undefined ||
+        query.minFailed <= query.maxFailed) &&
+      (query.minSuccessRate === undefined ||
+        query.maxSuccessRate === undefined ||
+        query.minSuccessRate <= query.maxSuccessRate) &&
+      (query.minAverageDurationMs === undefined ||
+        query.maxAverageDurationMs === undefined ||
+        query.minAverageDurationMs <= query.maxAverageDurationMs),
+    { message: "usage range minimum must be at most maximum" },
   );
