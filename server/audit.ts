@@ -103,9 +103,13 @@ export type AuditFilter = {
   action?: AuditAction;
   actionGroup?: string;
   target?: string;
+  detail?: string;
+  hasTarget?: "yes" | "no";
+  hasDetail?: "yes" | "no";
   from?: string;
   to?: string;
   order?: "newest" | "oldest";
+  sort?: "action-asc" | "action-desc" | "actor-asc" | "actor-desc";
   limit?: number;
   offset?: number;
 };
@@ -124,11 +128,48 @@ export const audit = {
   // 検索は保持済み記録の範囲だけを対象にし、保持上限は変えない。
   list: async (workspaceId: string, filter: AuditFilter = {}) => {
     const direction = filter.order === "oldest" ? 1 : -1;
-    const entries = (await store.read())
-      .filter(
-        (entry) =>
-          entry.workspaceId === workspaceId || entry.workspaceId === null,
+    // 👀 見える範囲の全件。選択肢の件数と全件数はここから数え、
+    // 絞り込みで選択肢が消えないようにする。
+    const visible = (await store.read()).filter(
+      (entry) =>
+        entry.workspaceId === workspaceId || entry.workspaceId === null,
+    );
+    const tally = <T extends string>(keys: T[]) =>
+      [...new Set(keys)].map((key) => ({
+        key,
+        count: keys.filter((item) => item === key).length,
+      }));
+    const counts = {
+      actionGroups: tally(
+        visible.map((entry) => entry.action.split(".")[0]),
+      ).map(({ key, count }) => ({ group: key, count })),
+      actions: tally(visible.map((entry) => entry.action)).map(
+        ({ key, count }) => ({ action: key, count }),
+      ),
+      actorRoles: tally(
+        visible.map((entry) => entry.actor?.role ?? "local"),
+      ).map(({ key, count }) => ({ role: key, count })),
+      actors: tally(
+        visible.flatMap((entry) =>
+          entry.actor ? [entry.actor.name, entry.actor.id] : [],
+        ),
       )
+        .map(({ key, count }) => ({ actor: key, count }))
+        .sort((a, b) => b.count - a.count || a.actor.localeCompare(b.actor)),
+      hasTarget: (["yes", "no"] as const).map((value) => ({
+        value,
+        count: visible.filter((entry) =>
+          value === "yes" ? Boolean(entry.target) : !entry.target,
+        ).length,
+      })),
+      hasDetail: (["yes", "no"] as const).map((value) => ({
+        value,
+        count: visible.filter((entry) =>
+          value === "yes" ? Boolean(entry.detail) : !entry.detail,
+        ).length,
+      })),
+    };
+    const entries = visible
       .filter((entry) => !filter.action || entry.action === filter.action)
       .filter(
         (entry) =>
@@ -162,6 +203,24 @@ export const audit = {
         (entry) =>
           !filter.target || includesKeyword([entry.target], filter.target),
       )
+      .filter(
+        (entry) =>
+          !filter.detail || includesKeyword([entry.detail], filter.detail),
+      )
+      .filter(
+        (entry) =>
+          !filter.hasTarget ||
+          (filter.hasTarget === "yes"
+            ? Boolean(entry.target)
+            : !entry.target),
+      )
+      .filter(
+        (entry) =>
+          !filter.hasDetail ||
+          (filter.hasDetail === "yes"
+            ? Boolean(entry.detail)
+            : !entry.detail),
+      )
       .filter((entry) => !filter.from || entry.createdAt >= filter.from)
       .filter((entry) => !filter.to || entry.createdAt <= filter.to)
       .filter(
@@ -181,16 +240,35 @@ export const audit = {
             filter.q,
           ),
       )
-      .sort(
-        (a, b) =>
+      .sort((a, b) => {
+        // 🔀 操作・操作者順は同点なら新しい順で安定させる。
+        const newest =
+          b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+        if (filter.sort === "action-asc")
+          return a.action.localeCompare(b.action) || newest;
+        if (filter.sort === "action-desc")
+          return b.action.localeCompare(a.action) || newest;
+        if (filter.sort === "actor-asc" || filter.sort === "actor-desc") {
+          // 👤 ローカル操作（操作者なし）は並びによらず後ろへ置く。
+          if (!a.actor || !b.actor)
+            return a.actor ? -1 : b.actor ? 1 : newest;
+          const byActor =
+            a.actor.name.localeCompare(b.actor.name) ||
+            a.actor.id.localeCompare(b.actor.id);
+          return (filter.sort === "actor-asc" ? byActor : -byActor) || newest;
+        }
+        return (
           direction *
-          (a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
-      );
+          (a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+        );
+      });
     const offset = filter.offset ?? 0;
     const limit = filter.limit ?? 100;
     return {
       entries: entries.slice(offset, offset + limit),
       total: entries.length,
+      totalAll: visible.length,
+      counts,
       limit,
       offset,
     };

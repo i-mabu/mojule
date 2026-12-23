@@ -881,9 +881,17 @@ export const auditQuerySchema = z
       ])
       .optional(),
     target: z.string().trim().min(1).max(200).optional(),
+    // 📝 補足だけへのキーワードと、対象・補足の有無。
+    detail: z.string().trim().min(1).max(200).optional(),
+    hasTarget: z.enum(["yes", "no"]).optional(),
+    hasDetail: z.enum(["yes", "no"]).optional(),
     from: isoDateTime.optional(),
     to: isoDateTime.optional(),
     order: z.enum(["newest", "oldest"]).optional(),
+    // 🔀 操作種別・操作者名順。指定時は order より優先する。
+    sort: z
+      .enum(["action-asc", "action-desc", "actor-asc", "actor-desc"])
+      .optional(),
     action: z
       .enum([
         "member.invited",

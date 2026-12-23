@@ -1,6 +1,6 @@
 // 📋 監査ログの絞り込み条件
 // 画面の入力を既存の監査ログ API のクエリへ変換するだけにし、
-// 絞り込み・認可・検証の正本はサーバー側に置く。API 契約は変えない。
+// 絞り込み・認可・検証の正本はサーバー側に置く。
 
 export interface AuditLogFilters {
   query: string;
@@ -9,6 +9,10 @@ export interface AuditLogFilters {
   actor: string;
   actorRole: string;
   target: string;
+  detail: string;
+  hasTarget: string;
+  hasDetail: string;
+  // 🔀 新しい順・古い順・操作種別順・操作者名順をまとめて持つ。
   order: string;
   from: string;
   to: string;
@@ -55,6 +59,9 @@ export const emptyAuditLogFilters: AuditLogFilters = {
   actor: "",
   actorRole: "",
   target: "",
+  detail: "",
+  hasTarget: "",
+  hasDetail: "",
   order: "newest",
   from: "",
   to: "",
@@ -88,6 +95,9 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
     filters.actor.trim(),
     filters.actorRole,
     filters.target.trim(),
+    filters.detail.trim(),
+    filters.hasTarget,
+    filters.hasDetail,
     filters.order === "newest" ? "" : filters.order,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -115,7 +125,12 @@ export function auditLogParams(
   if (filters.actor.trim()) params.set("actor", filters.actor.trim());
   if (filters.actorRole) params.set("actorRole", filters.actorRole);
   if (filters.target.trim()) params.set("target", filters.target.trim());
-  if (filters.order !== "newest") params.set("order", filters.order);
+  if (filters.detail.trim()) params.set("detail", filters.detail.trim());
+  if (filters.hasTarget) params.set("hasTarget", filters.hasTarget);
+  if (filters.hasDetail) params.set("hasDetail", filters.hasDetail);
+  // 🔀 操作・操作者順は sort、新旧順は従来の order へ振り分ける。
+  if (filters.order === "oldest") params.set("order", filters.order);
+  else if (filters.order !== "newest") params.set("sort", filters.order);
   if (filters.from)
     params.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
   if (filters.to)

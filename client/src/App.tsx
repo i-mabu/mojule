@@ -1061,6 +1061,16 @@ export default function App() {
   const [auditLoaded, setAuditLoaded] = useState(false);
   const [auditLoadFailed, setAuditLoadFailed] = useState(false);
   const [auditTotal, setAuditTotal] = useState(0);
+  const [auditTotalAll, setAuditTotalAll] = useState(0);
+  // 🔢 選択肢の件数。絞り込み前の全件からサーバーが数える。
+  const [auditCounts, setAuditCounts] = useState<{
+    actionGroups: Array<{ group: string; count: number }>;
+    actions: Array<{ action: string; count: number }>;
+    actorRoles: Array<{ role: string; count: number }>;
+    actors: Array<{ actor: string; count: number }>;
+    hasTarget: Array<{ value: string; count: number }>;
+    hasDetail: Array<{ value: string; count: number }>;
+  } | null>(null);
   const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
   const auditRequestRef = useRef(0);
@@ -2662,20 +2672,25 @@ export default function App() {
         throw new Error(data.error?.message || t("監査ログを取得できませんでした"));
       setAuditEntries(data.entries || []);
       setAuditTotal(data.total ?? data.entries?.length ?? 0);
+      setAuditTotalAll(data.totalAll ?? data.total ?? 0);
+      setAuditCounts(data.counts ?? null);
       setAuditVisible(auditLogPageSize);
       if (!auditLoaded) auditSkipNextAutoRef.current = true;
       setAuditLoaded(true);
       setAuditLoadFailed(false);
       setAuditStatus(
-        t("{shown} 件を表示（条件一致 {total} 件）", {
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
           shown: Math.min(auditLogPageSize, data.entries?.length || 0),
           total: data.total,
+          totalAll: data.totalAll ?? data.total,
         }),
       );
     } catch (cause) {
       if (requestId !== auditRequestRef.current) return;
       setAuditEntries([]);
       setAuditTotal(0);
+      setAuditTotalAll(0);
+      setAuditCounts(null);
       setAuditLoadFailed(true);
       setAuditStatus(
         cause instanceof Error ? cause.message : t("監査ログの取得に失敗しました"),
@@ -2688,9 +2703,10 @@ export default function App() {
     if (nextVisible <= auditEntries.length || auditEntries.length >= auditTotal) {
       setAuditVisible(nextVisible);
       setAuditStatus(
-        t("{shown} 件を表示（条件一致 {total} 件）", {
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
           shown: Math.min(nextVisible, auditTotal),
           total: auditTotal,
+          totalAll: auditTotalAll,
         }),
       );
       return;
@@ -2707,11 +2723,14 @@ export default function App() {
         throw new Error(data.error?.message || t("監査ログを取得できませんでした"));
       setAuditEntries((current) => [...current, ...(data.entries || [])]);
       setAuditTotal(data.total ?? auditTotal);
+      setAuditTotalAll(data.totalAll ?? auditTotalAll);
+      if (data.counts) setAuditCounts(data.counts);
       setAuditVisible(nextVisible);
       setAuditStatus(
-        t("{shown} 件を表示（条件一致 {total} 件）", {
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
           shown: Math.min(nextVisible, data.total ?? auditTotal),
           total: data.total ?? auditTotal,
+          totalAll: data.totalAll ?? auditTotalAll,
         }),
       );
     } catch (cause) {
@@ -6695,14 +6714,27 @@ export default function App() {
             }
           >
             <option value="">{t("分類すべて")}</option>
-            <option value="member">{t("メンバー")}</option>
-            <option value="api_key">{t("APIキー")}</option>
-            <option value="trigger">{t("トリガー")}</option>
-            <option value="schedule">{t("スケジュール")}</option>
-            <option value="backup">{t("バックアップ")}</option>
-            <option value="recipe">{t("レシピ")}</option>
-            <option value="session">{t("セッション")}</option>
-            <option value="auth">{t("認証")}</option>
+            {(
+              [
+                ["member", t("メンバー")],
+                ["api_key", t("APIキー")],
+                ["trigger", t("トリガー")],
+                ["schedule", t("スケジュール")],
+                ["backup", t("バックアップ")],
+                ["recipe", t("レシピ")],
+                ["session", t("セッション")],
+                ["auth", t("認証")],
+              ] as const
+            ).map(([group, label]) => {
+              const count = auditCounts?.actionGroups.find(
+                (entry) => entry.group === group,
+              )?.count;
+              return (
+                <option key={group} value={group}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
           </select>
           <select
             aria-label={t("監査ログの操作種別")}
@@ -6718,11 +6750,16 @@ export default function App() {
                   !auditFilters.actionGroup ||
                   action.startsWith(`${auditFilters.actionGroup}.`),
               )
-              .map((action) => (
-                <option key={action} value={action}>
-                  {action}
-                </option>
-              ))}
+              .map((action) => {
+                const count = auditCounts?.actions.find(
+                  (entry) => entry.action === action,
+                )?.count;
+                return (
+                  <option key={action} value={action}>
+                    {count === undefined ? action : `${action} (${count})`}
+                  </option>
+                );
+              })}
           </select>
           <input
             type="search"
@@ -6736,9 +6773,14 @@ export default function App() {
             }
           />
           <datalist id="audit-actor-suggestions">
-            {[...new Set(auditEntries.flatMap((entry) =>
-              entry.actor ? [entry.actor.name, entry.actor.id] : [],
-            ))].map((actor) => (
+            {[
+              ...new Set([
+                ...(auditCounts?.actors.map((entry) => entry.actor) || []),
+                ...auditEntries.flatMap((entry) =>
+                  entry.actor ? [entry.actor.name, entry.actor.id] : [],
+                ),
+              ]),
+            ].map((actor) => (
               <option key={actor} value={actor} />
             ))}
           </datalist>
@@ -6750,10 +6792,24 @@ export default function App() {
             }
           >
             <option value="">{t("ロールすべて")}</option>
-            <option value="owner">owner</option>
-            <option value="editor">editor</option>
-            <option value="viewer">viewer</option>
-            <option value="local">{t("ローカル操作")}</option>
+            {(
+              [
+                ["owner", "owner"],
+                ["editor", "editor"],
+                ["viewer", "viewer"],
+                ["local", t("ローカル操作")],
+              ] as const
+            ).map(([role, label]) => {
+              const count = auditCounts?.actorRoles.find(
+                (entry) => entry.role === role,
+              )?.count;
+              const text = label;
+              return (
+                <option key={role} value={role}>
+                  {count === undefined ? text : `${text} (${count})`}
+                </option>
+              );
+            })}
           </select>
           <input
             type="search"
@@ -6765,6 +6821,56 @@ export default function App() {
               updateAuditFilters({ target: event.target.value })
             }
           />
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("監査ログの補足検索")}
+            placeholder={t("補足で検索…")}
+            value={auditFilters.detail}
+            onChange={(event) =>
+              updateAuditFilters({ detail: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("監査ログの対象の有無")}
+            value={auditFilters.hasTarget}
+            onChange={(event) =>
+              updateAuditFilters({ hasTarget: event.target.value })
+            }
+          >
+            <option value="">{t("対象の有無すべて")}</option>
+            {(["yes", "no"] as const).map((value) => {
+              const count = auditCounts?.hasTarget.find(
+                (entry) => entry.value === value,
+              )?.count;
+              const label = value === "yes" ? t("対象あり") : t("対象なし");
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの補足の有無")}
+            value={auditFilters.hasDetail}
+            onChange={(event) =>
+              updateAuditFilters({ hasDetail: event.target.value })
+            }
+          >
+            <option value="">{t("補足の有無すべて")}</option>
+            {(["yes", "no"] as const).map((value) => {
+              const count = auditCounts?.hasDetail.find(
+                (entry) => entry.value === value,
+              )?.count;
+              const label = value === "yes" ? t("補足あり") : t("補足なし");
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
           <select
             aria-label={t("監査ログの並び順")}
             value={auditFilters.order}
@@ -6774,6 +6880,10 @@ export default function App() {
           >
             <option value="newest">{t("新しい順")}</option>
             <option value="oldest">{t("古い順")}</option>
+            <option value="action-asc">{t("操作種別の昇順")}</option>
+            <option value="action-desc">{t("操作種別の降順")}</option>
+            <option value="actor-asc">{t("操作者名の昇順")}</option>
+            <option value="actor-desc">{t("操作者名の降順")}</option>
           </select>
           <select
             aria-label={t("監査ログの期間プリセット")}

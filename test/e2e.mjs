@@ -822,6 +822,9 @@ describe("e2e", () => {
     for (const label of [
       "監査ログの操作種別",
       "監査ログの対象検索",
+      "監査ログの補足検索",
+      "監査ログの対象の有無",
+      "監査ログの補足の有無",
       "監査ログの期間プリセット",
     ])
       assert.ok(state.labels.includes(label), label);

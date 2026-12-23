@@ -132,6 +132,7 @@ try {
       "test/usage-list-filters.mjs",
       "test/version-list-filters.mjs",
       "test/run-history-search.mjs",
+      "test/audit-log-search.mjs",
     ],
     {
       cwd: root,

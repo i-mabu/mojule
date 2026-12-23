@@ -112,7 +112,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.51.0",
+    version: "1.52.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -940,6 +940,24 @@ export const openapiDocument = {
             description: "Keyword matched against the target identifier",
           },
           {
+            name: "detail",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description: "Keyword matched against the detail text only",
+          },
+          {
+            name: "hasTarget",
+            in: "query",
+            schema: { type: "string", enum: ["yes", "no"] },
+            description: "Whether the entry has a target identifier",
+          },
+          {
+            name: "hasDetail",
+            in: "query",
+            schema: { type: "string", enum: ["yes", "no"] },
+            description: "Whether the entry has detail text",
+          },
+          {
             name: "from",
             in: "query",
             schema: { type: "string", format: "date-time" },
@@ -957,6 +975,21 @@ export const openapiDocument = {
               enum: ["newest", "oldest"],
               default: "newest",
             },
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "action-asc",
+                "action-desc",
+                "actor-asc",
+                "actor-desc",
+              ],
+            },
+            description:
+              "Sort by action or actor name (local operations last); takes precedence over order, ties fall back to newest first",
           },
           {
             name: "action",
@@ -1009,7 +1042,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Audit log of management actions (owner only), searchable by keyword, operator, action or action group, target, and period; newest first by default. Only the latest 1000 entries are kept, and search covers retained entries only. Secrets such as tokens and passwords are never recorded.",
+              "Audit log of management actions (owner only), searchable by keyword, operator, action or action group, target, detail, target/detail presence, and period; newest first by default, or sorted by action or actor name. The response also carries totalAll and per-option counts counted before filtering. Only the latest 1000 entries are kept, and search covers retained entries only. Secrets such as tokens and passwords are never recorded.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/AuditLog" },
@@ -2990,9 +3023,77 @@ export const openapiDocument = {
       },
       AuditLog: {
         type: "object",
-        required: ["entries", "total", "limit", "offset"],
+        required: ["entries", "total", "totalAll", "counts", "limit", "offset"],
         properties: {
           total: { type: "integer", minimum: 0 },
+          totalAll: { type: "integer", minimum: 0 },
+          counts: {
+            type: "object",
+            description:
+              "Per-option counts over all visible entries, counted before filtering",
+            properties: {
+              actionGroups: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    group: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              actions: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    action: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              actorRoles: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    role: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              actors: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    actor: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              hasTarget: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    value: { type: "string", enum: ["yes", "no"] },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              hasDetail: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    value: { type: "string", enum: ["yes", "no"] },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+            },
+          },
           limit: { type: "integer", minimum: 1, maximum: 200 },
           offset: { type: "integer", minimum: 0 },
           entries: {
