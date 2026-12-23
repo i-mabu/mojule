@@ -160,6 +160,8 @@ const probes = {
   "get /api/workspace": async () => (await api("/api/workspace")).status,
   "get /api/workspace/members": async () =>
     (await api("/api/workspace/members")).status,
+  "get /api/workspace/invitations": async () =>
+    (await api("/api/workspace/invitations")).status,
   "post /api/workspace/invitations": async () =>
     (await api("/api/workspace/invitations", { method: "POST", body: "{}" }))
       .status,
@@ -381,6 +383,7 @@ const expectedStatuses = {
   "post /api/auth/totp/recovery-codes": 401,
   "get /api/workspace": 401,
   "get /api/workspace/members": 401,
+  "get /api/workspace/invitations": 401,
   "post /api/workspace/invitations": 401,
   "patch /api/workspace/members/{id}": 401,
   "delete /api/workspace/members/{id}": 401,

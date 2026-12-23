@@ -137,8 +137,18 @@ type Invitation = {
   email: string;
   name: string;
   role: Exclude<Role, "owner">;
-  createdAt: string;
+  // 🕒 一覧導入前の招待には発行日時が無い場合がある。
+  createdAt?: string;
   expiresAt: string;
+};
+// ✉️ 招待一覧の公開形。トークンとそのダイジェストは含めない。
+export type PublicInvitation = {
+  email: string;
+  name: string;
+  role: Exclude<Role, "owner">;
+  createdAt: string | null;
+  expiresAt: string;
+  status: "active" | "expired";
 };
 type ApiKey = {
   id: string;
@@ -319,6 +329,20 @@ function storedApiKeyRateLimit(key: ApiKey): number | null {
   )
     return null;
   return value;
+}
+function publicInvitation(
+  invitation: Invitation,
+  now = Date.now(),
+): PublicInvitation {
+  return {
+    email: invitation.email,
+    name: invitation.name,
+    role: invitation.role,
+    createdAt: invitation.createdAt || null,
+    expiresAt: invitation.expiresAt,
+    status:
+      new Date(invitation.expiresAt).getTime() > now ? "active" : "expired",
+  };
 }
 function publicApiKey(key: ApiKey) {
   const { keyHash: _hash, ...safe } = key;
@@ -802,6 +826,12 @@ export const auth = {
       await writeData(data);
       return true;
     }),
+  listInvitations: async (workspaceId: string) => {
+    const now = Date.now();
+    return ((await readData()).invitations || [])
+      .filter((item) => item.workspaceId === workspaceId)
+      .map((item) => publicInvitation(item, now));
+  },
   invite: (
     workspaceId: string,
     email: string,

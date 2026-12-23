@@ -125,6 +125,7 @@ try {
       "test/module-list-filters.mjs",
       "test/member-list-filters.mjs",
       "test/api-key-list-filters.mjs",
+      "test/invitation-list-filters.mjs",
     ],
     {
       cwd: root,

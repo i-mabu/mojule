@@ -172,6 +172,20 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("招待一覧の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "招待検索",
+      "招待のロールで絞り込み",
+      "招待の状態で絞り込み",
+      "招待の並び順",
+      "招待の発行期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

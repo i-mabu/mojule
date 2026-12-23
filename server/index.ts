@@ -32,6 +32,7 @@ import {
   apiKeyListQuerySchema,
   apiKeySchema,
   backupRestoreQuerySchema,
+  invitationListQuerySchema,
   invitationSchema,
   jobListQuerySchema,
   loginSchema,
@@ -81,6 +82,7 @@ import {
 import { openapiDocument } from "./openapi";
 import { searchMembers } from "./members";
 import { searchApiKeys } from "./api-keys";
+import { searchInvitations } from "./invitations";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
@@ -108,7 +110,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.44.0";
+const version = process.env.npm_package_version || "1.45.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1141,6 +1143,32 @@ app.get("/api/workspace/members", requireUser, async (req, res, next) => {
     next(error);
   }
 });
+app.get(
+  "/api/workspace/invitations",
+  requireRole("owner"),
+  requireUser,
+  async (req, res, next) => {
+    const query = invitationListQuerySchema.safeParse(req.query);
+    if (!query.success)
+      return res.status(400).json({
+        error: { code: "INVALID_QUERY", message: "絞り込み条件を確認してください。" },
+        requestId: res.locals.requestId,
+      });
+    try {
+      const user = res.locals.user as User;
+      // ✉️ 認可とワークスペース境界は招待発行と同じ owner 限定で、
+      // 一覧にはトークン等の秘密値を含めない。
+      res.json(
+        searchInvitations(
+          await auth.listInvitations(user.workspaceId),
+          query.data,
+        ),
+      );
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 app.post(
   "/api/workspace/invitations",
   requireRole("owner"),

@@ -115,6 +115,8 @@ data/              実行時データ（Git / Docker イメージには含めな
 
 46. APIキー一覧の絞り込みは `client/src/api-key-list.ts` の条件変換と `client/src/App.tsx` の API KEYS パネル、`server/api-keys.ts` の `searchApiKeys` が担う。API は `GET /api/workspace/api-keys` への任意クエリ追加（`q` / `scope` / `status` / `rateLimit` / `sort` / `createdFrom` / `createdTo` / `limit` / `offset`）と応答項目追加（`total` / `totalAll` / `scopes` / `statuses` 集計）だけの互換拡張とし、既定は従来どおり発行の古い順、キーワード対象は名前・公開接頭辞・ID・スコープとする。集計と全件数は絞り込み前の全件から数え、選択肢が絞り込みで消えないようにする。画面では初回取得を手動にして owner 以外へ取得失敗を先回りして出さず、一度取得した後は条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可・ワークスペース境界の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。秘密値は一覧応答へ含めず、保存データは不変。条件変換・画面接続と API は `test/api-key-list-filters.mjs`、実際の操作部品は E2E で固定する。
 
+47. 招待一覧の絞り込みは `client/src/invitation-list.ts` の条件変換と `client/src/App.tsx` の INVITATIONS パネル、`server/invitations.ts` の `searchInvitations` が担う。API は招待発行と同じ owner 限定の `GET /api/workspace/invitations` を追加し（任意クエリ `q` / `role` / `status` / `sort` / `createdFrom` / `createdTo` / `expiresFrom` / `expiresTo` / `limit` / `offset`、応答は `invitations` / `total` / `totalAll` / `roles` / `statuses` 集計）、既定は発行の古い順、キーワード対象は名前・メール・ロール・状態とする。状態は期限から判定し、発行日時が記録されていない招待は `createdAt` を null として並びの後ろへ置く。集計と全件数は絞り込み前の全件から数え、選択肢が絞り込みで消えないようにする。画面では初回取得を手動にして owner 以外へ取得失敗を先回りして出さず、一度取得した後は条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可・ワークスペース境界の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。招待トークンとそのダイジェストは一覧応答へ含めず、保存データは不変。条件変換・画面接続と API は `test/invitation-list-filters.mjs`、実際の操作部品は E2E で固定する。
+
 ## レシピ実行エンジン
 
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。

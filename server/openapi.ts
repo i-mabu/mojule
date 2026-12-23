@@ -86,7 +86,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.44.0",
+    version: "1.45.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -542,6 +542,130 @@ export const openapiDocument = {
       },
     },
     "/api/workspace/invitations": {
+      get: {
+        tags: ["workspace"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          { name: "q", in: "query", schema: { type: "string" } },
+          {
+            name: "role",
+            in: "query",
+            schema: { type: "string", enum: ["editor", "viewer"] },
+          },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["active", "expired"] },
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "created-asc",
+                "created-desc",
+                "expires-asc",
+                "expires-desc",
+                "name-asc",
+                "name-desc",
+                "email-asc",
+                "role",
+              ],
+            },
+          },
+          {
+            name: "createdFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "createdTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "expiresFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "expiresTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "limit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 1000 },
+          },
+          {
+            name: "offset",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword, role, status, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last), with total, totalAll, and per-role and per-status counts computed before filtering. Invitation tokens and their digests are never included.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: [
+                    "invitations",
+                    "total",
+                    "totalAll",
+                    "roles",
+                    "statuses",
+                  ],
+                  properties: {
+                    invitations: {
+                      type: "array",
+                      items: {
+                        $ref: "#/components/schemas/PendingInvitation",
+                      },
+                    },
+                    total: { type: "integer", minimum: 0 },
+                    totalAll: { type: "integer", minimum: 0 },
+                    roles: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["role", "count"],
+                        properties: {
+                          role: {
+                            type: "string",
+                            enum: ["editor", "viewer"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    statuses: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["status", "count"],
+                        properties: {
+                          status: {
+                            type: "string",
+                            enum: ["active", "expired"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Invalid filter query" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
       post: {
         tags: ["workspace"],
         security: [{ cookieSession: [] }, { bearerApiKey: [] }],
@@ -1900,6 +2024,23 @@ export const openapiDocument = {
           email: { type: "string", format: "email" },
           name: { type: "string" },
           role: { type: "string", enum: ["editor", "viewer"] },
+        },
+      },
+      PendingInvitation: {
+        type: "object",
+        required: ["email", "name", "role", "createdAt", "expiresAt", "status"],
+        properties: {
+          email: { type: "string", format: "email" },
+          name: { type: "string" },
+          role: { type: "string", enum: ["editor", "viewer"] },
+          createdAt: {
+            type: ["string", "null"],
+            format: "date-time",
+            description:
+              "Null for invitations issued before invitation listing",
+          },
+          expiresAt: { type: "string", format: "date-time" },
+          status: { type: "string", enum: ["active", "expired"] },
         },
       },
       InvitationCreated: {

@@ -110,6 +110,18 @@ import {
   emptyApiKeyListFilters,
 } from "./api-key-list";
 import type { ApiKeyListFilters, ApiKeyListPeriod } from "./api-key-list";
+import {
+  activeInvitationListFilterCount,
+  emptyInvitationListFilters,
+  invitationListFilterError,
+  invitationListPageSize,
+  invitationListParams,
+  invitationListPeriodRange,
+} from "./invitation-list";
+import type {
+  InvitationListFilters,
+  InvitationListPeriod,
+} from "./invitation-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -276,6 +288,15 @@ type TotpStatus = {
   enabledAt: string | null;
   recoveryCodesRemaining: number;
   setupPending: boolean;
+};
+// ✉️ 招待一覧の公開形。トークン等の秘密値は含まれない。
+type WorkspaceInvitation = {
+  email: string;
+  name: string;
+  role: "editor" | "viewer";
+  createdAt: string | null;
+  expiresAt: string;
+  status: "active" | "expired";
 };
 type WorkspaceMember = {
   id: string;
@@ -898,6 +919,28 @@ export default function App() {
   const [memberStatus, setMemberStatus] = useState("");
   const memberRequestRef = useRef(0);
   const memberSkipNextAutoRef = useRef(false);
+  // ✉️ 招待一覧（owner のみ）。初回は手動取得にし、owner 以外へ
+  // 取得失敗を先回りして出さない。
+  const [invitations, setInvitations] = useState<WorkspaceInvitation[]>([]);
+  const [invitationFilters, setInvitationFilters] =
+    useState<InvitationListFilters>(emptyInvitationListFilters);
+  const debouncedInvitationFilters = useDebouncedValue(invitationFilters, 300);
+  const [invitationsLoaded, setInvitationsLoaded] = useState(false);
+  const [invitationsLoadFailed, setInvitationsLoadFailed] = useState(false);
+  const [invitationTotal, setInvitationTotal] = useState(0);
+  const [invitationTotalAll, setInvitationTotalAll] = useState(0);
+  const [invitationRoleCounts, setInvitationRoleCounts] = useState<
+    Array<{ role: string; count: number }>
+  >([]);
+  const [invitationStatusCounts, setInvitationStatusCounts] = useState<
+    Array<{ status: string; count: number }>
+  >([]);
+  const [invitationVisible, setInvitationVisible] =
+    useState(invitationListPageSize);
+  const [invitationLoadingMore, setInvitationLoadingMore] = useState(false);
+  const [invitationStatus, setInvitationStatus] = useState("");
+  const invitationRequestRef = useRef(0);
+  const invitationSkipNextAutoRef = useRef(false);
   // 🪪 セッション管理とパスワード変更（本人・Cookie セッションのみ）。
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [sessionStatus, setSessionStatus] = useState("");
@@ -1030,6 +1073,16 @@ export default function App() {
     void refreshMembers(debouncedMemberFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [membersLoaded, connectionRefresh, debouncedMemberFilters]);
+  useEffect(() => {
+    // 📌 招待一覧は初回取得後だけ自動反映する。
+    if (!invitationsLoaded) return;
+    if (invitationSkipNextAutoRef.current) {
+      invitationSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshInvitations(debouncedInvitationFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invitationsLoaded, connectionRefresh, debouncedInvitationFilters]);
 
   function addModule(moduleId: string) {
     // 🔑 採番は現在の編集状態に対して行う。外側の古い一覧で数えると、
@@ -2224,6 +2277,92 @@ export default function App() {
       );
     } finally {
       setMemberLoadingMore(false);
+    }
+  }
+  // ✉️ 招待一覧の取得。認可と絞り込みはサーバー側で判定する。
+  function updateInvitationFilters(patch: Partial<InvitationListFilters>) {
+    setInvitationFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshInvitations(filters = invitationFilters) {
+    if (invitationListFilterError(filters)) return;
+    const requestId = ++invitationRequestRef.current;
+    setInvitationStatus("");
+    try {
+      const params = invitationListParams(filters, { limit: 100, offset: 0 });
+      const response = await fetch(`/api/workspace/invitations?${params}`);
+      const data = await response.json();
+      if (requestId !== invitationRequestRef.current) return;
+      if (!response.ok)
+        throw new Error(data.error?.message || t("招待一覧を取得できませんでした"));
+      setInvitations(data.invitations || []);
+      setInvitationTotal(data.total ?? data.invitations?.length ?? 0);
+      setInvitationTotalAll(data.totalAll ?? data.total ?? 0);
+      setInvitationRoleCounts(data.roles || []);
+      setInvitationStatusCounts(data.statuses || []);
+      setInvitationVisible(invitationListPageSize);
+      if (!invitationsLoaded) invitationSkipNextAutoRef.current = true;
+      setInvitationsLoaded(true);
+      setInvitationsLoadFailed(false);
+      setInvitationStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(invitationListPageSize, data.invitations?.length || 0),
+          total: data.total,
+          totalAll: data.totalAll,
+        }),
+      );
+    } catch (cause) {
+      if (requestId !== invitationRequestRef.current) return;
+      setInvitations([]);
+      setInvitationTotal(0);
+      setInvitationsLoadFailed(true);
+      setInvitationStatus(
+        cause instanceof Error ? cause.message : t("招待一覧の取得に失敗しました"),
+      );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  async function showMoreInvitations() {
+    const nextVisible = invitationVisible + invitationListPageSize;
+    if (nextVisible <= invitations.length || invitations.length >= invitationTotal) {
+      setInvitationVisible(nextVisible);
+      setInvitationStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, invitationTotal),
+          total: invitationTotal,
+          totalAll: invitationTotalAll,
+        }),
+      );
+      return;
+    }
+    setInvitationLoadingMore(true);
+    try {
+      const params = invitationListParams(invitationFilters, {
+        limit: 100,
+        offset: invitations.length,
+      });
+      const response = await fetch(`/api/workspace/invitations?${params}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || t("招待一覧を取得できませんでした"));
+      setInvitations((current) => [...current, ...(data.invitations || [])]);
+      setInvitationTotal(data.total ?? invitationTotal);
+      setInvitationTotalAll(data.totalAll ?? invitationTotalAll);
+      setInvitationRoleCounts(data.roles || invitationRoleCounts);
+      setInvitationStatusCounts(data.statuses || invitationStatusCounts);
+      setInvitationVisible(nextVisible);
+      setInvitationStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, data.total ?? invitationTotal),
+          total: data.total ?? invitationTotal,
+          totalAll: data.totalAll ?? invitationTotalAll,
+        }),
+      );
+    } catch (cause) {
+      setInvitationStatus(
+        cause instanceof Error ? cause.message : t("招待一覧の取得に失敗しました"),
+      );
+    } finally {
+      setInvitationLoadingMore(false);
     }
   }
   // 📊 利用状況の集計取得。owner 以外はサーバーが 403 を返す。
@@ -4483,6 +4622,192 @@ export default function App() {
                   onClick={() => void showMoreMembers()}
                 >
                   {memberLoadingMore ? t("読み込み中…") : t("さらに表示")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : null}
+      </section>
+      <section className="saved-panel" aria-labelledby="invitations-title">
+        <div className="section-title">
+          <h2 id="invitations-title">INVITATIONS</h2>
+          <b>{invitationTotalAll} invitations</b>
+        </div>
+        <p className="empty-state">
+          {t("未受諾と期限切れの招待を名前・メール・ロール・状態・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
+        </p>
+        <div className="history-tools">
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("招待検索")}
+            placeholder={t("名前・メール・ロール・状態…")}
+            value={invitationFilters.query}
+            onChange={(event) =>
+              updateInvitationFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("招待のロールで絞り込み")}
+            value={invitationFilters.role}
+            onChange={(event) =>
+              updateInvitationFilters({ role: event.target.value })
+            }
+          >
+            <option value="">{t("ロールすべて")}</option>
+            {(["editor", "viewer"] as const).map((role) => {
+              const count = invitationRoleCounts.find(
+                (entry) => entry.role === role,
+              )?.count;
+              return (
+                <option key={role} value={role}>
+                  {count === undefined ? role : `${role} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の状態で絞り込み")}
+            value={invitationFilters.status}
+            onChange={(event) =>
+              updateInvitationFilters({ status: event.target.value })
+            }
+          >
+            <option value="">{t("状態すべて")}</option>
+            {(["active", "expired"] as const).map((status) => {
+              const count = invitationStatusCounts.find(
+                (entry) => entry.status === status,
+              )?.count;
+              const label = status === "active" ? t("有効") : t("期限切れ");
+              return (
+                <option key={status} value={status}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の並び順")}
+            value={invitationFilters.sort}
+            onChange={(event) =>
+              updateInvitationFilters({ sort: event.target.value })
+            }
+          >
+            <option value="created-asc">{t("発行の古い順")}</option>
+            <option value="created-desc">{t("発行の新しい順")}</option>
+            <option value="expires-asc">{t("期限の近い順")}</option>
+            <option value="expires-desc">{t("期限の遠い順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="email-asc">{t("メールの昇順")}</option>
+            <option value="role">{t("ロール順")}</option>
+          </select>
+          <select
+            aria-label={t("招待の発行期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateInvitationFilters(
+                invitationListPeriodRange(
+                  event.target.value as InvitationListPeriod,
+                ),
+              );
+            }}
+          >
+            <option value="">{t("発行期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="last7">{t("過去7日")}</option>
+            <option value="last30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("招待発行開始日")}
+            type="date"
+            value={invitationFilters.from}
+            onChange={(event) =>
+              updateInvitationFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待発行終了日")}
+            type="date"
+            value={invitationFilters.to}
+            onChange={(event) =>
+              updateInvitationFilters({ to: event.target.value })
+            }
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void refreshInvitations()}
+          >
+            {t("招待を検索")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeInvitationListFilterCount(invitationFilters) === 0}
+            onClick={() => setInvitationFilters(emptyInvitationListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeInvitationListFilterCount(invitationFilters) > 0
+              ? ` (${activeInvitationListFilterCount(invitationFilters)})`
+              : ""}
+          </button>
+        </div>
+        {invitationListFilterError(invitationFilters) && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
+          </p>
+        )}
+        {invitationStatus && (
+          <p className="marketplace-status" role="status">{invitationStatus}</p>
+        )}
+        {invitationsLoaded && !invitationsLoadFailed && invitations.length === 0 ? (
+          <p className="empty-state">
+            {activeInvitationListFilterCount(invitationFilters) > 0
+              ? t("条件に合う招待はありません。")
+              : t("招待はまだありません。")}
+          </p>
+        ) : invitations.length > 0 ? (
+          <>
+            <div className="saved-grid">
+              {invitations.slice(0, invitationVisible).map((invitation, index) => (
+                <article
+                  key={`${invitation.email}-${invitation.expiresAt}-${index}`}
+                  className="trigger-card"
+                >
+                  <b>
+                    {invitation.name}（{invitation.role}）
+                    {invitation.status === "expired" ? t(" · 期限切れ") : ""}
+                  </b>
+                  <span>{invitation.email}</span>
+                  <small>
+                    {invitation.createdAt
+                      ? t("発行 {date} · ", {
+                          date: new Date(invitation.createdAt).toLocaleString(
+                            dateLocale,
+                          ),
+                        })
+                      : ""}
+                    {t("有効期限 {date}", {
+                      date: new Date(invitation.expiresAt).toLocaleString(
+                        dateLocale,
+                      ),
+                    })}
+                  </small>
+                </article>
+              ))}
+            </div>
+            {invitationVisible < invitationTotal && (
+              <div className="history-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={invitationLoadingMore}
+                  onClick={() => void showMoreInvitations()}
+                >
+                  {invitationLoadingMore ? t("読み込み中…") : t("さらに表示")}
                 </button>
               </div>
             )}

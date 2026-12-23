@@ -343,6 +343,47 @@ export const invitationSchema = z.object({
   name: z.string().min(1).max(80),
   role: z.enum(["editor", "viewer"]),
 });
+// ✉️ 招待一覧の絞り込み。q は名前・メール・ロール・状態への
+// 部分一致、role / status は完全一致、発行・期限は範囲で絞る。
+export const invitationListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    role: z.enum(["editor", "viewer"]).optional(),
+    status: z.enum(["active", "expired"]).optional(),
+    sort: z
+      .enum([
+        "created-asc",
+        "created-desc",
+        "expires-asc",
+        "expires-desc",
+        "name-asc",
+        "name-desc",
+        "email-asc",
+        "role",
+      ])
+      .optional(),
+    createdFrom: isoDateTime.optional(),
+    createdTo: isoDateTime.optional(),
+    expiresFrom: isoDateTime.optional(),
+    expiresTo: isoDateTime.optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
+  })
+  .strict()
+  .refine(
+    (query) =>
+      !query.createdFrom ||
+      !query.createdTo ||
+      query.createdFrom <= query.createdTo,
+    { message: "createdFrom must be before createdTo" },
+  )
+  .refine(
+    (query) =>
+      !query.expiresFrom ||
+      !query.expiresTo ||
+      query.expiresFrom <= query.expiresTo,
+    { message: "expiresFrom must be before expiresTo" },
+  );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),
   password: z.string().min(8).max(200),
