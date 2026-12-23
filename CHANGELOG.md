@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v1.26.0（2026-12-23）
+
+- 履歴・監査ログの検索を拡充した（#38）。実行履歴（`GET /api/runs`）は従来のキーワード・レシピ・成否・モード・期間に加え、実行者の種別（`actorKind`: メンバー／API キー／Webhook／定期実行／未ログイン／不明）・実行者 ID（`actorId`）・実行者キーワード（`actor`、名前・公開接頭辞・ロール・種別への部分一致）・起動経路（`source`: 通常／Webhook／定期実行）・エラー種別（`errorCode`: `TIMEOUT` / `CONCURRENCY_LIMIT`）・レシピ版（`recipeVersion`）・所要時間の範囲（`minDurationMs` / `maxDurationMs`）で絞り込め、`order=oldest` で古い順にもできる。キーワード（`q`）の対象も実行者・起動経路・エラー種別・各種 ID まで広げた。同じ条件が集計（`GET /api/runs/stats`）と JSON / CSV エクスポートにも効く。旧履歴は起動経路から分かる範囲だけ実行者を補い、それ以外は `actorKind=unknown`・通常実行として扱う。監査ログ（`GET /api/workspace/audit-log`、owner のみ）はキーワード（`q`、操作・操作者・対象・補足）・操作分類（`actionGroup`）・操作者 ID／キーワード／ロール（`actorId` / `actor` / `actorRole`、ローカル操作含む）・対象（`target`）・期間（`from` / `to`）で絞り込め、並び替えもできる。応答に `limit` / `offset` を追加した（従来の `entries` / `total` は互換維持）。画面の RUN HISTORY / AUDIT LOG パネルにも検索条件を追加した。検索は保持上限で整理された後の記録だけが対象で、保持上限・監査ログの権限・ワークスペース境界は変えていない。不正な条件・逆転した期間や所要時間範囲・未知パラメータは 400。
+
 ## v1.25.0（2026-12-23）
 
 - 同時実行数の上限を追加した（#37）。同期実行・保存済みレシピ実行・非同期ジョブ・Webhook トリガー・定期実行の全経路を実行の共通経路で数え、既定で同時に 4 件まで実行する（`MOJULE_RUN_CONCURRENCY`、0–100、0 で無制限、不正な値は起動時にエラー）。超過分は FIFO で待機し（`MOJULE_RUN_QUEUE_MAX`、既定 20 件、0–1000、0 では待たずに即拒否）、待機枠も埋まっていたら拒否する。拒否は同期実行で `429 RUN_CONCURRENCY_LIMITED`（上限 `limit` と待機枠 `queueMax` つき）、ジョブで `failed`（エラーコード `CONCURRENCY_LIMIT`、進捗メッセージ「同時実行数の上限に達しました」）になり、失敗として実行履歴（`errorCode: "CONCURRENCY_LIMIT"`、CSV の `errorCode` 列にも出る）と失敗通知に残る。待機中は実行タイムアウトを数え始めず（枠を取ってから数える）、待機中のジョブの手動キャンセルは従来どおり `cancelled` で実行履歴には残らない。ジョブの待機中は進捗に「同時実行数の上限のため待機しています」と出る。`GET /api/health` に `runConcurrency`（`limit` / `queueMax` / `active` / `queued`）を追加し、画面の実行履歴では拒否分に「同時実行上限」と表示する。

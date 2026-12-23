@@ -2,11 +2,91 @@
 // API の公開契約。契約テスト（test/contract.mjs）が、この文書に載る
 // 全操作の実在と、参照（$ref）の解決可能性を検証する。
 
+// 🔎 実行履歴の検索条件。一覧・集計・エクスポートで共有する。
+const runSearchParameters = [
+  {
+    name: "q",
+    in: "query",
+    schema: { type: "string", maxLength: 200 },
+    description:
+      "Keyword matched against message, recipe, output, error, actor, source, and identifiers",
+  },
+  { name: "recipeId", in: "query", schema: { type: "string" } },
+  {
+    name: "status",
+    in: "query",
+    schema: { type: "string", enum: ["success", "failed"] },
+  },
+  {
+    name: "mode",
+    in: "query",
+    schema: { type: "string", enum: ["demo", "llm"] },
+  },
+  {
+    name: "actorKind",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: ["member", "api_key", "webhook", "schedule", "anonymous", "unknown"],
+    },
+    description: "Filter by actor kind; unknown covers legacy unattributed runs",
+  },
+  {
+    name: "actorId",
+    in: "query",
+    schema: { type: "string", maxLength: 200 },
+    description: "Exact actor identifier (member, API key, trigger, or schedule id)",
+  },
+  {
+    name: "actor",
+    in: "query",
+    schema: { type: "string", maxLength: 200 },
+    description: "Keyword matched against actor id, name, prefix, role, and kind",
+  },
+  {
+    name: "source",
+    in: "query",
+    schema: { type: "string", enum: ["direct", "webhook", "schedule"] },
+    description: "Entry point; direct means neither webhook nor schedule",
+  },
+  {
+    name: "errorCode",
+    in: "query",
+    schema: { type: "string", enum: ["TIMEOUT", "CONCURRENCY_LIMIT"] },
+  },
+  {
+    name: "recipeVersion",
+    in: "query",
+    schema: { type: "integer", minimum: 1, maximum: 1000000 },
+  },
+  {
+    name: "minDurationMs",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 86400000 },
+  },
+  {
+    name: "maxDurationMs",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 86400000 },
+  },
+  {
+    name: "order",
+    in: "query",
+    schema: { type: "string", enum: ["newest", "oldest"], default: "newest" },
+  },
+  {
+    name: "from",
+    in: "query",
+    schema: { type: "string", format: "date-time" },
+  },
+  { name: "to", in: "query", schema: { type: "string", format: "date-time" } },
+] as const;
+
 export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.25.0",
+    version: "1.26.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -456,6 +536,77 @@ export const openapiDocument = {
         security: [{ cookieSession: [] }, { bearerApiKey: [] }],
         parameters: [
           {
+            name: "q",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description:
+              "Keyword matched against action, actor, target, and detail",
+          },
+          {
+            name: "actorId",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description: "Exact operator user id",
+          },
+          {
+            name: "actor",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description: "Keyword matched against operator id, name, and role",
+          },
+          {
+            name: "actorRole",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["owner", "editor", "viewer", "local"],
+            },
+            description: "Operator role; local means no signed-in operator",
+          },
+          {
+            name: "actionGroup",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member",
+                "api_key",
+                "trigger",
+                "schedule",
+                "backup",
+                "recipe",
+                "session",
+                "auth",
+              ],
+            },
+            description: "Action category (prefix before the dot)",
+          },
+          {
+            name: "target",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description: "Keyword matched against the target identifier",
+          },
+          {
+            name: "from",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "to",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "order",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["newest", "oldest"],
+              default: "newest",
+            },
+          },
+          {
             name: "action",
             in: "query",
             schema: {
@@ -506,7 +657,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Audit log of management actions, newest first (owner only). Only the latest 1000 entries are kept. Secrets such as tokens and passwords are never recorded.",
+              "Audit log of management actions (owner only), searchable by keyword, operator, action or action group, target, and period; newest first by default. Only the latest 1000 entries are kept, and search covers retained entries only. Secrets such as tokens and passwords are never recorded.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/AuditLog" },
@@ -1075,27 +1226,22 @@ export const openapiDocument = {
       get: {
         tags: ["execution"],
         parameters: [
-          { name: "q", in: "query", schema: { type: "string" } },
-          { name: "recipeId", in: "query", schema: { type: "string" } },
+          ...runSearchParameters,
           {
-            name: "status",
+            name: "limit",
             in: "query",
-            schema: { type: "string", enum: ["success", "failed"] },
+            schema: { type: "integer", minimum: 1, maximum: 1000 },
           },
           {
-            name: "mode",
+            name: "offset",
             in: "query",
-            schema: { type: "string", enum: ["demo", "llm"] },
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
-          { name: "from", in: "query", schema: { type: "string" } },
-          { name: "to", in: "query", schema: { type: "string" } },
-          { name: "limit", in: "query", schema: { type: "integer" } },
-          { name: "offset", in: "query", schema: { type: "integer" } },
         ],
         responses: {
           "200": {
             description:
-              "Execution history with total count and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune)",
+              "Execution history searchable by keyword, recipe, status, mode, actor, entry point, error code, recipe version, duration, and period, with total count and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only.",
             content: {
               "application/json": {
                 schema: {
@@ -1119,23 +1265,11 @@ export const openapiDocument = {
     "/api/runs/stats": {
       get: {
         tags: ["execution"],
-        parameters: [
-          { name: "q", in: "query", schema: { type: "string" } },
-          { name: "recipeId", in: "query", schema: { type: "string" } },
-          {
-            name: "status",
-            in: "query",
-            schema: { type: "string", enum: ["success", "failed"] },
-          },
-          {
-            name: "mode",
-            in: "query",
-            schema: { type: "string", enum: ["demo", "llm"] },
-          },
-          { name: "from", in: "query", schema: { type: "string" } },
-          { name: "to", in: "query", schema: { type: "string" } },
-        ],
-        responses: { "200": { description: "Per-recipe run statistics" } },
+        parameters: [...runSearchParameters],
+        responses: {
+          "200": { description: "Per-recipe run statistics for matching runs" },
+          "400": { description: "Invalid search query" },
+        },
       },
     },
     "/api/runs/export": {
@@ -1147,20 +1281,7 @@ export const openapiDocument = {
             in: "query",
             schema: { type: "string", enum: ["json", "csv"] },
           },
-          { name: "q", in: "query", schema: { type: "string" } },
-          { name: "recipeId", in: "query", schema: { type: "string" } },
-          {
-            name: "status",
-            in: "query",
-            schema: { type: "string", enum: ["success", "failed"] },
-          },
-          {
-            name: "mode",
-            in: "query",
-            schema: { type: "string", enum: ["demo", "llm"] },
-          },
-          { name: "from", in: "query", schema: { type: "string" } },
-          { name: "to", in: "query", schema: { type: "string" } },
+          ...runSearchParameters,
         ],
         responses: {
           "200": {
@@ -1920,9 +2041,11 @@ export const openapiDocument = {
       },
       AuditLog: {
         type: "object",
-        required: ["entries", "total"],
+        required: ["entries", "total", "limit", "offset"],
         properties: {
           total: { type: "integer", minimum: 0 },
+          limit: { type: "integer", minimum: 1, maximum: 200 },
+          offset: { type: "integer", minimum: 0 },
           entries: {
             type: "array",
             items: {

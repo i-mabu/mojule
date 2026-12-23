@@ -73,6 +73,14 @@ type RunSummary = {
   // ⏱️ タイムアウト失敗の識別。
   errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
   source?: "webhook" | "schedule";
+  // 👤 実行者の識別情報（秘密情報は含まない）。
+  actor?: {
+    kind: string;
+    id?: string;
+    name?: string;
+    prefix?: string;
+    role?: string;
+  };
   // 🕘 保存済みレシピの実行では実行時点の版が残る。
   recipeVersion?: number;
   result: RunResult;
@@ -277,6 +285,12 @@ export default function App() {
   const [runMode, setRunMode] = useState("");
   const [runFrom, setRunFrom] = useState("");
   const [runTo, setRunTo] = useState("");
+  // 👤 実行者・起動経路・エラー種別での絞り込み。
+  const [runActorKind, setRunActorKind] = useState("");
+  const [runActor, setRunActor] = useState("");
+  const [runSource, setRunSource] = useState("");
+  const [runErrorCode, setRunErrorCode] = useState("");
+  const [runOrder, setRunOrder] = useState("newest");
   const [runStats, setRunStats] = useState<RecipeStats[]>([]);
   // 🧹 保持ポリシーはサーバー側の設定をそのまま表示する。
   const [runRetention, setRunRetention] = useState<RunRetention | null>(null);
@@ -323,6 +337,14 @@ export default function App() {
   const [issuedApiKey, setIssuedApiKey] = useState<string | null>(null);
   const [apiKeyStatus, setApiKeyStatus] = useState("");
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
+  // 🔎 監査ログの検索条件（判定・絞り込みはサーバー側）。
+  const [auditQuery, setAuditQuery] = useState("");
+  const [auditActionGroup, setAuditActionGroup] = useState("");
+  const [auditActor, setAuditActor] = useState("");
+  const [auditActorRole, setAuditActorRole] = useState("");
+  const [auditFrom, setAuditFrom] = useState("");
+  const [auditTo, setAuditTo] = useState("");
+  const [auditOrder, setAuditOrder] = useState("newest");
   // 🪪 セッション管理とパスワード変更（本人・Cookie セッションのみ）。
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [sessionStatus, setSessionStatus] = useState("");
@@ -742,6 +764,11 @@ export default function App() {
     if (runQuery.trim()) params.set("q", runQuery.trim());
     if (runStatus) params.set("status", runStatus);
     if (runMode) params.set("mode", runMode);
+    if (runActorKind) params.set("actorKind", runActorKind);
+    if (runActor.trim()) params.set("actor", runActor.trim());
+    if (runSource) params.set("source", runSource);
+    if (runErrorCode) params.set("errorCode", runErrorCode);
+    if (runOrder !== "newest") params.set("order", runOrder);
     if (runFrom) params.set("from", new Date(runFrom).toISOString());
     if (runTo)
       params.set("to", new Date(`${runTo}T23:59:59`).toISOString());
@@ -1248,12 +1275,23 @@ export default function App() {
   async function refreshAuditLog() {
     setAuditStatus("");
     try {
-      const response = await fetch("/api/workspace/audit-log?limit=100");
+      const params = new URLSearchParams({ limit: "100" });
+      if (auditQuery.trim()) params.set("q", auditQuery.trim());
+      if (auditActionGroup) params.set("actionGroup", auditActionGroup);
+      if (auditActor.trim()) params.set("actor", auditActor.trim());
+      if (auditActorRole) params.set("actorRole", auditActorRole);
+      if (auditFrom) params.set("from", new Date(auditFrom).toISOString());
+      if (auditTo)
+        params.set("to", new Date(`${auditTo}T23:59:59`).toISOString());
+      if (auditOrder !== "newest") params.set("order", auditOrder);
+      const response = await fetch(`/api/workspace/audit-log?${params}`);
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.error?.message || "監査ログを取得できませんでした");
       setAuditEntries(data.entries || []);
-      setAuditStatus(`最新 ${data.entries?.length || 0} 件（全 ${data.total} 件）`);
+      setAuditStatus(
+        `${data.entries?.length || 0} 件を表示（条件一致 ${data.total} 件）`,
+      );
     } catch (cause) {
       setAuditEntries([]);
       setAuditStatus(
@@ -1671,6 +1709,52 @@ export default function App() {
             <option value="demo">デモ</option>
             <option value="llm">LLM</option>
           </select>
+          <select
+            aria-label="実行者の種別"
+            value={runActorKind}
+            onChange={(event) => setRunActorKind(event.target.value)}
+          >
+            <option value="">実行者すべて</option>
+            <option value="member">メンバー</option>
+            <option value="api_key">APIキー</option>
+            <option value="webhook">Webhook</option>
+            <option value="schedule">定期実行</option>
+            <option value="anonymous">未ログイン</option>
+            <option value="unknown">不明（旧履歴）</option>
+          </select>
+          <input
+            aria-label="実行者検索"
+            placeholder="実行者名・接頭辞…"
+            value={runActor}
+            onChange={(event) => setRunActor(event.target.value)}
+          />
+          <select
+            aria-label="起動経路"
+            value={runSource}
+            onChange={(event) => setRunSource(event.target.value)}
+          >
+            <option value="">経路すべて</option>
+            <option value="direct">通常実行</option>
+            <option value="webhook">Webhook</option>
+            <option value="schedule">定期実行</option>
+          </select>
+          <select
+            aria-label="エラー種別"
+            value={runErrorCode}
+            onChange={(event) => setRunErrorCode(event.target.value)}
+          >
+            <option value="">エラー種別すべて</option>
+            <option value="TIMEOUT">タイムアウト</option>
+            <option value="CONCURRENCY_LIMIT">同時実行上限</option>
+          </select>
+          <select
+            aria-label="履歴の並び順"
+            value={runOrder}
+            onChange={(event) => setRunOrder(event.target.value)}
+          >
+            <option value="newest">新しい順</option>
+            <option value="oldest">古い順</option>
+          </select>
           <input
             aria-label="開始日"
             type="date"
@@ -1751,6 +1835,9 @@ export default function App() {
                 <small>
                   {new Date(run.createdAt).toLocaleString("ja-JP")} ·{" "}
                   {run.result.steps?.length || 0} steps
+                  {run.actor
+                    ? ` · ${run.actor.name || run.actor.kind}`
+                    : ""}
                 </small>
                 <span>{run.error || run.message}</span>
               </button>
@@ -2548,8 +2635,66 @@ export default function App() {
           件まで）。トークンやパスワードは記録しません。
         </p>
         <div className="history-tools">
+          <input
+            aria-label="監査ログ検索"
+            placeholder="操作・対象・補足で検索…"
+            value={auditQuery}
+            onChange={(event) => setAuditQuery(event.target.value)}
+          />
+          <select
+            aria-label="監査ログの操作分類"
+            value={auditActionGroup}
+            onChange={(event) => setAuditActionGroup(event.target.value)}
+          >
+            <option value="">分類すべて</option>
+            <option value="member">メンバー</option>
+            <option value="api_key">APIキー</option>
+            <option value="trigger">トリガー</option>
+            <option value="schedule">スケジュール</option>
+            <option value="backup">バックアップ</option>
+            <option value="recipe">レシピ</option>
+            <option value="session">セッション</option>
+            <option value="auth">認証</option>
+          </select>
+          <input
+            aria-label="監査ログの操作者検索"
+            placeholder="操作者名・ID…"
+            value={auditActor}
+            onChange={(event) => setAuditActor(event.target.value)}
+          />
+          <select
+            aria-label="監査ログの操作者ロール"
+            value={auditActorRole}
+            onChange={(event) => setAuditActorRole(event.target.value)}
+          >
+            <option value="">ロールすべて</option>
+            <option value="owner">owner</option>
+            <option value="editor">editor</option>
+            <option value="viewer">viewer</option>
+            <option value="local">ローカル操作</option>
+          </select>
+          <input
+            aria-label="監査ログ開始日"
+            type="date"
+            value={auditFrom}
+            onChange={(event) => setAuditFrom(event.target.value)}
+          />
+          <input
+            aria-label="監査ログ終了日"
+            type="date"
+            value={auditTo}
+            onChange={(event) => setAuditTo(event.target.value)}
+          />
+          <select
+            aria-label="監査ログの並び順"
+            value={auditOrder}
+            onChange={(event) => setAuditOrder(event.target.value)}
+          >
+            <option value="newest">新しい順</option>
+            <option value="oldest">古い順</option>
+          </select>
           <button type="button" className="secondary" onClick={refreshAuditLog}>
-            監査ログを表示
+            監査ログを検索
           </button>
         </div>
         {auditStatus && <p className="marketplace-status">{auditStatus}</p>}

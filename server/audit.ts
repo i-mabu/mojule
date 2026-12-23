@@ -94,26 +94,105 @@ async function record(
   }
 }
 
+// 🔎 監査ログの検索条件。検証は shared/validation.ts 側で行う。
+export type AuditFilter = {
+  q?: string;
+  actorId?: string;
+  actor?: string;
+  actorRole?: User["role"] | "local";
+  action?: AuditAction;
+  actionGroup?: string;
+  target?: string;
+  from?: string;
+  to?: string;
+  order?: "newest" | "oldest";
+  limit?: number;
+  offset?: number;
+};
+function includesKeyword(values: Array<string | undefined>, q: string) {
+  return values
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase()
+    .includes(q.toLowerCase());
+}
+
 export const audit = {
   record,
-  // 📋 新しい順に返す。自分のワークスペースの記録と、
+  // 📋 既定は新しい順に返す。自分のワークスペースの記録と、
   // ワークスペース不明のローカル操作の記録だけが見える。
-  list: async (
-    workspaceId: string,
-    filter: { action?: AuditAction; limit?: number; offset?: number } = {},
-  ) => {
+  // 検索は保持済み記録の範囲だけを対象にし、保持上限は変えない。
+  list: async (workspaceId: string, filter: AuditFilter = {}) => {
+    const direction = filter.order === "oldest" ? 1 : -1;
     const entries = (await store.read())
       .filter(
         (entry) =>
           entry.workspaceId === workspaceId || entry.workspaceId === null,
       )
       .filter((entry) => !filter.action || entry.action === filter.action)
-      .reverse();
+      .filter(
+        (entry) =>
+          !filter.actionGroup ||
+          entry.action.split(".")[0] === filter.actionGroup,
+      )
+      .filter(
+        (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
+      )
+      .filter(
+        (entry) =>
+          !filter.actorRole ||
+          (filter.actorRole === "local"
+            ? entry.actor === null
+            : entry.actor?.role === filter.actorRole),
+      )
+      .filter(
+        (entry) =>
+          !filter.actor ||
+          includesKeyword(
+            [
+              entry.actor?.id,
+              entry.actor?.name,
+              entry.actor?.role,
+              entry.actor ? undefined : "local",
+            ],
+            filter.actor,
+          ),
+      )
+      .filter(
+        (entry) =>
+          !filter.target || includesKeyword([entry.target], filter.target),
+      )
+      .filter((entry) => !filter.from || entry.createdAt >= filter.from)
+      .filter((entry) => !filter.to || entry.createdAt <= filter.to)
+      .filter(
+        (entry) =>
+          !filter.q ||
+          includesKeyword(
+            [
+              entry.id,
+              entry.action,
+              entry.actor?.id,
+              entry.actor?.name,
+              entry.actor?.role,
+              entry.actor ? undefined : "local",
+              entry.target,
+              entry.detail,
+            ],
+            filter.q,
+          ),
+      )
+      .sort(
+        (a, b) =>
+          direction *
+          (a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+      );
     const offset = filter.offset ?? 0;
     const limit = filter.limit ?? 100;
     return {
       entries: entries.slice(offset, offset + limit),
       total: entries.length,
+      limit,
+      offset,
     };
   },
 };

@@ -104,6 +104,19 @@ const runFilterShape = {
   recipeId: recipeIdSchema.optional(),
   status: z.enum(["success", "failed"]).optional(),
   mode: z.enum(["demo", "llm"]).optional(),
+  // 👤 実行者の種別・ID・キーワード（名前・接頭辞・ロールへの部分一致）。
+  actorKind: z
+    .enum(["member", "api_key", "webhook", "schedule", "anonymous", "unknown"])
+    .optional(),
+  actorId: z.string().trim().min(1).max(200).optional(),
+  actor: z.string().trim().min(1).max(200).optional(),
+  // 🪝 起動経路。direct は Webhook・定期実行以外（旧履歴含む）。
+  source: z.enum(["direct", "webhook", "schedule"]).optional(),
+  errorCode: z.enum(["TIMEOUT", "CONCURRENCY_LIMIT"]).optional(),
+  recipeVersion: z.coerce.number().int().min(1).max(1000000).optional(),
+  minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
+  maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
+  order: z.enum(["newest", "oldest"]).optional(),
   from: isoDateTime.optional(),
   to: isoDateTime.optional(),
   // 📄 保持上限（最大 1000 件）に合わせて 1 ページも 1000 件まで許す。
@@ -112,17 +125,30 @@ const runFilterShape = {
 };
 const fromBeforeTo = (query: { from?: string; to?: string }) =>
   !query.from || !query.to || query.from <= query.to;
+const durationRange = (query: {
+  minDurationMs?: number;
+  maxDurationMs?: number;
+}) =>
+  query.minDurationMs === undefined ||
+  query.maxDurationMs === undefined ||
+  query.minDurationMs <= query.maxDurationMs;
 export const runQuerySchema = z
   .object(runFilterShape)
   .strict()
-  .refine(fromBeforeTo, { message: "from must be before to" });
+  .refine(fromBeforeTo, { message: "from must be before to" })
+  .refine(durationRange, {
+    message: "minDurationMs must not exceed maxDurationMs",
+  });
 export const runExportQuerySchema = z
   .object({
     ...runFilterShape,
     format: z.enum(["json", "csv"]).default("json"),
   })
   .strict()
-  .refine(fromBeforeTo, { message: "from must be before to" });
+  .refine(fromBeforeTo, { message: "from must be before to" })
+  .refine(durationRange, {
+    message: "minDurationMs must not exceed maxDurationMs",
+  });
 export const recipeSaveSchema = recipeSchema;
 
 // 📋 ジョブ一覧の絞り込み。キャンセル・失敗だけを後から確認できるよう
@@ -440,6 +466,27 @@ export const workspaceBackupSchema = z
 // 📋 監査ログの閲覧条件。操作種別は server/audit.ts の一覧と一致させる。
 export const auditQuerySchema = z
   .object({
+    // 🔎 操作・操作者・対象・補足へのキーワード部分一致。
+    q: z.string().trim().min(1).max(200).optional(),
+    actorId: z.string().trim().min(1).max(200).optional(),
+    actor: z.string().trim().min(1).max(200).optional(),
+    actorRole: z.enum(["owner", "editor", "viewer", "local"]).optional(),
+    actionGroup: z
+      .enum([
+        "member",
+        "api_key",
+        "trigger",
+        "schedule",
+        "backup",
+        "recipe",
+        "session",
+        "auth",
+      ])
+      .optional(),
+    target: z.string().trim().min(1).max(200).optional(),
+    from: isoDateTime.optional(),
+    to: isoDateTime.optional(),
+    order: z.enum(["newest", "oldest"]).optional(),
     action: z
       .enum([
         "member.invited",
@@ -474,7 +521,8 @@ export const auditQuerySchema = z
     limit: z.coerce.number().int().min(1).max(200).optional(),
     offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
-  .strict();
+  .strict()
+  .refine(fromBeforeTo, { message: "from must be before to" });
 
 // 📊 利用状況の集計条件。期間だけを指定でき、未知パラメータは拒否する。
 export const usageQuerySchema = z

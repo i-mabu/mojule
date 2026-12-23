@@ -91,6 +91,15 @@ export type RunFilter = {
   recipeId?: string;
   status?: RunStatus;
   mode?: "demo" | "llm";
+  actorKind?: RunActorKind;
+  actorId?: string;
+  actor?: string;
+  source?: "direct" | "webhook" | "schedule";
+  errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
+  recipeVersion?: number;
+  minDurationMs?: number;
+  maxDurationMs?: number;
+  order?: "newest" | "oldest";
   from?: string;
   to?: string;
   limit?: number;
@@ -225,26 +234,97 @@ function durationMsOf(record: RunRecord) {
     0,
   );
 }
-// 🔎 キーワードは入力・レシピ ID・出力・エラー文を対象にする。
+// 🔎 キーワードは入力・レシピ ID・出力・エラー文に加え、実行者・
+// 起動経路・エラー種別などの識別情報も対象にする。
 function matchesQuery(record: RunRecord, q: string) {
   const needle = q.toLowerCase();
+  const actor = actorOf(record);
   const output = Object.values(record.result?.output || {})
     .map((value) => (typeof value === "string" ? value : JSON.stringify(value)))
     .join(" ");
-  return [record.message, record.recipeId, record.error || "", output]
+  return [
+    record.id,
+    record.message,
+    record.recipeId,
+    record.error || "",
+    record.errorCode || "",
+    record.source || "",
+    record.triggerId || "",
+    record.scheduleId || "",
+    actor.kind,
+    actor.id || "",
+    actor.name || "",
+    actor.prefix || "",
+    actor.role || "",
+    output,
+  ]
     .join(" ")
     .toLowerCase()
     .includes(needle);
 }
+// 👤 実行者キーワードは ID・名前・公開接頭辞・ロール・種別への
+// 部分一致。旧履歴は起動経路から補った実行者で判定する。
+function matchesActor(record: RunRecord, q: string) {
+  const actor = actorOf(record);
+  return [
+    actor.kind,
+    actor.id || "",
+    actor.name || "",
+    actor.prefix || "",
+    actor.role || "",
+  ]
+    .join(" ")
+    .toLowerCase()
+    .includes(q.toLowerCase());
+}
+// 🪝 起動経路。direct は Webhook・定期実行以外で、actor の無い
+// 旧履歴も direct として扱う。
+function sourceOf(record: RunRecord): "direct" | "webhook" | "schedule" {
+  const kind = actorOf(record).kind;
+  if (record.source === "webhook" || kind === "webhook") return "webhook";
+  if (record.source === "schedule" || kind === "schedule") return "schedule";
+  return "direct";
+}
 function applyFilter(records: RunRecord[], filter: RunFilter) {
+  const direction = filter.order === "oldest" ? 1 : -1;
   return records
     .filter((record) => !filter.recipeId || record.recipeId === filter.recipeId)
     .filter((record) => !filter.status || statusOf(record) === filter.status)
     .filter((record) => !filter.mode || record.result?.mode === filter.mode)
+    .filter(
+      (record) => !filter.actorKind || actorOf(record).kind === filter.actorKind,
+    )
+    .filter(
+      (record) => !filter.actorId || actorOf(record).id === filter.actorId,
+    )
+    .filter((record) => !filter.actor || matchesActor(record, filter.actor))
+    .filter((record) => !filter.source || sourceOf(record) === filter.source)
+    .filter(
+      (record) => !filter.errorCode || record.errorCode === filter.errorCode,
+    )
+    .filter(
+      (record) =>
+        filter.recipeVersion === undefined ||
+        record.recipeVersion === filter.recipeVersion,
+    )
+    .filter(
+      (record) =>
+        filter.minDurationMs === undefined ||
+        durationMsOf(record) >= filter.minDurationMs,
+    )
+    .filter(
+      (record) =>
+        filter.maxDurationMs === undefined ||
+        durationMsOf(record) <= filter.maxDurationMs,
+    )
     .filter((record) => !filter.from || record.createdAt >= filter.from)
     .filter((record) => !filter.to || record.createdAt <= filter.to)
     .filter((record) => !filter.q || matchesQuery(record, filter.q))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .sort(
+      (a, b) =>
+        direction *
+        (a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
+    )
     .map((record) => ({ ...record, status: statusOf(record) }));
 }
 
