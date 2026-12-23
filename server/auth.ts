@@ -200,6 +200,19 @@ export const auth = {
   workspace: async (workspaceId: string) =>
     (await readData()).workspaces.find((item) => item.id === workspaceId) ||
     null,
+  // 💾 バックアップ復元でワークスペース名だけを反映する。
+  // メンバー・パスワード・セッション・API キーは復元対象にしない。
+  renameWorkspace: (workspaceId: string, name: string) =>
+    serialized(async () => {
+      const data = await readData();
+      const workspace = data.workspaces.find(
+        (item) => item.id === workspaceId,
+      );
+      if (!workspace || workspace.name === name) return false;
+      workspace.name = name;
+      await writeData(data);
+      return true;
+    }),
   invite: (
     workspaceId: string,
     email: string,

@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.9.0",
+    version: "1.10.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -220,6 +220,63 @@ export const openapiDocument = {
         security: [{ cookieSession: [] }],
         parameters: [{ $ref: "#/components/parameters/Id" }],
         responses: { "200": { description: "API key revoked" } },
+      },
+    },
+    "/api/workspace/backup": {
+      get: {
+        tags: ["workspace"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        responses: {
+          "200": {
+            description:
+              "Workspace backup JSON download (owner only). Contains recipes with version history, schedules, run history, and member metadata; secrets (passwords, sessions, invitations, API keys, webhook trigger tokens) are never included.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/WorkspaceBackup" },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+    "/api/workspace/restore": {
+      post: {
+        tags: ["workspace"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          {
+            name: "mode",
+            in: "query",
+            schema: { type: "string", enum: ["skip", "overwrite"] },
+            description:
+              "Conflict handling for existing IDs. skip (default) keeps existing records; overwrite replaces them. Imported schedules are always disabled.",
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/WorkspaceBackup" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Restore report with imported/overwritten/skipped counts per kind and rejected items (owner only). Members are not restored because backups carry no passwords.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/WorkspaceRestore" },
+              },
+            },
+          },
+          "400": { description: "Invalid backup format or mode" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "413": { description: "Backup exceeds the 5MB limit" },
+        },
       },
     },
     "/api/recipes": {
@@ -992,6 +1049,151 @@ export const openapiDocument = {
           lastError: { type: "string" },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      WorkspaceBackup: {
+        type: "object",
+        required: [
+          "schemaVersion",
+          "exportedAt",
+          "workspace",
+          "recipes",
+          "schedules",
+          "runs",
+          "members",
+        ],
+        additionalProperties: false,
+        properties: {
+          schemaVersion: { type: "integer", enum: [1] },
+          exportedAt: { type: "string", format: "date-time" },
+          appVersion: { type: "string" },
+          workspace: {
+            type: "object",
+            required: ["name"],
+            additionalProperties: false,
+            properties: { name: { type: "string" } },
+          },
+          recipes: {
+            type: "array",
+            maxItems: 500,
+            items: { $ref: "#/components/schemas/BackupRecipe" },
+          },
+          schedules: {
+            type: "array",
+            maxItems: 1000,
+            items: { $ref: "#/components/schemas/RecipeSchedule" },
+          },
+          runs: { type: "array", maxItems: 100, items: { type: "object" } },
+          members: {
+            type: "array",
+            maxItems: 500,
+            description: "Reference metadata only; never restored as accounts",
+            items: {
+              type: "object",
+              required: ["name", "email", "role"],
+              additionalProperties: false,
+              properties: {
+                name: { type: "string" },
+                email: { type: "string", format: "email" },
+                role: { type: "string", enum: ["owner", "editor", "viewer"] },
+              },
+            },
+          },
+          excluded: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Categories deliberately left out of the backup (secrets)",
+          },
+        },
+      },
+      BackupRecipe: {
+        type: "object",
+        required: [
+          "id",
+          "name",
+          "description",
+          "nodes",
+          "createdAt",
+          "updatedAt",
+          "version",
+        ],
+        properties: {
+          id: { type: "string" },
+          name: { type: "string" },
+          description: { type: "string" },
+          nodes: {
+            type: "array",
+            items: { $ref: "#/components/schemas/RecipeNode" },
+          },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+          version: { type: "integer", minimum: 1 },
+          history: {
+            type: "array",
+            maxItems: 20,
+            items: { $ref: "#/components/schemas/RecipeVersion" },
+          },
+        },
+      },
+      WorkspaceRestore: {
+        type: "object",
+        required: ["restore"],
+        properties: {
+          restore: {
+            type: "object",
+            required: [
+              "mode",
+              "workspace",
+              "recipes",
+              "schedules",
+              "runs",
+              "members",
+              "rejectedCount",
+              "rejected",
+            ],
+            properties: {
+              mode: { type: "string", enum: ["skip", "overwrite"] },
+              workspace: {
+                type: "object",
+                properties: {
+                  name: { type: "string" },
+                  nameUpdated: { type: "boolean" },
+                },
+              },
+              recipes: { $ref: "#/components/schemas/RestoreCounts" },
+              schedules: {
+                allOf: [{ $ref: "#/components/schemas/RestoreCounts" }],
+                properties: { disabledOnImport: { type: "boolean" } },
+              },
+              runs: { $ref: "#/components/schemas/RestoreCounts" },
+              members: {
+                type: "object",
+                properties: { skipped: { type: "integer", minimum: 0 } },
+              },
+              rejectedCount: { type: "integer", minimum: 0 },
+              rejected: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    kind: { type: "string" },
+                    index: { type: "integer", minimum: 0 },
+                    reason: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      RestoreCounts: {
+        type: "object",
+        required: ["imported", "overwritten", "skipped"],
+        properties: {
+          imported: { type: "integer", minimum: 0 },
+          overwritten: { type: "integer", minimum: 0 },
+          skipped: { type: "integer", minimum: 0 },
         },
       },
       RunRequest: {

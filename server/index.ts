@@ -28,6 +28,7 @@ import {
 import {
   acceptInvitationSchema,
   apiKeySchema,
+  backupRestoreQuerySchema,
   invitationSchema,
   loginSchema,
   recipeIdSchema,
@@ -57,11 +58,16 @@ import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 import { notifyEnabled, notifyEvents, notifyRun } from "./notify";
+import {
+  BACKUP_MAX_BYTES,
+  createWorkspaceBackup,
+  restoreWorkspaceBackup,
+} from "./backup";
 
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.9.0";
+const version = process.env.npm_package_version || "1.10.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -131,7 +137,18 @@ app.use((_req, res, next) => {
   res.locals.requestId = requestId;
   next();
 });
-app.use(express.json({ limit: "1mb", strict: true }));
+// 📦 バックアップ復元だけ上限を広げる（版履歴・履歴込みで 1MB を超えうる）。
+// それ以外の API は従来どおり 1MB に抑える。
+const jsonBody = express.json({ limit: "1mb", strict: true });
+const backupJsonBody = express.json({
+  limit: BACKUP_MAX_BYTES,
+  strict: true,
+});
+app.use((req, res, next) =>
+  req.path === "/api/workspace/restore"
+    ? backupJsonBody(req, res, next)
+    : jsonBody(req, res, next),
+);
 
 // 🍪 セッション Cookie と Bearer API キーの両方からユーザーを解決する。
 function sessionCookieValue(req: Request) {
@@ -194,6 +211,27 @@ function requireRole(...roles: User["role"][]) {
       });
     next();
   };
+}
+
+// 💾 バックアップ／復元は AUTH_REQUIRED の有無によらず owner のみ。
+// 全データの書き出しと一括上書きのため、通常の管理操作より厳しくする。
+function requireOwner(_req: Request, res: Response, next: NextFunction) {
+  const user = res.locals.user as User | null;
+  if (!user)
+    return res.status(401).json({
+      error: { code: "AUTH_REQUIRED", message: "ログインが必要です。" },
+      requestId: res.locals.requestId,
+    });
+  if (user.role !== "owner")
+    return res.status(403).json({
+      error: {
+        code: "FORBIDDEN",
+        message: "この操作を実行する権限がありません。",
+        requiredRoles: ["owner"],
+      },
+      requestId: res.locals.requestId,
+    });
+  next();
 }
 
 // ✅ 実行リクエストの検証と記録付き実行
@@ -653,6 +691,56 @@ app.delete(
     }
   },
 );
+
+// 💾 ワークスペースのバックアップ／復元（owner のみ）
+// 書き出しに秘密情報は含めず、復元は項目ごとに検証して取り込む。
+app.get("/api/workspace/backup", requireOwner, async (_req, res, next) => {
+  try {
+    const user = res.locals.user as User;
+    const backup = await createWorkspaceBackup(user.workspaceId, version);
+    const stamp = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+    res.setHeader(
+      "content-disposition",
+      `attachment; filename="mojule-workspace-backup-${stamp}.json"`,
+    );
+    res
+      .type("application/json; charset=utf-8")
+      .send(JSON.stringify(backup, null, 2));
+  } catch (error) {
+    next(error);
+  }
+});
+app.post("/api/workspace/restore", requireOwner, async (req, res, next) => {
+  const query = backupRestoreQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "復元モードを確認してください。",
+        issues: query.error.issues,
+      },
+      requestId: res.locals.requestId,
+    });
+  try {
+    const user = res.locals.user as User;
+    const result = await restoreWorkspaceBackup(
+      user.workspaceId,
+      req.body,
+      query.data.mode,
+    );
+    if (!result)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_BACKUP",
+          message: "バックアップ形式を確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    res.json({ restore: result });
+  } catch (error) {
+    next(error);
+  }
+});
 
 // 🧩 モジュールとマーケットプレイス
 app.get("/api/modules", (_req, res) =>

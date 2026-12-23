@@ -157,6 +157,11 @@ const probes = {
   "delete /api/workspace/api-keys/{id}": async () =>
     (await api("/api/workspace/api-keys/some-key", { method: "DELETE" }))
       .status,
+  "get /api/workspace/backup": async () =>
+    (await api("/api/workspace/backup")).status,
+  "post /api/workspace/restore": async () =>
+    (await api("/api/workspace/restore", { method: "POST", body: "{}" }))
+      .status,
   "get /api/modules": async () => (await api("/api/modules")).status,
   "get /api/marketplace": async () => (await api("/api/marketplace")).status,
   "post /api/recipes/validate": async () =>
@@ -320,6 +325,8 @@ const expectedStatuses = {
   "get /api/workspace/api-keys": 401,
   "post /api/workspace/api-keys": 401,
   "delete /api/workspace/api-keys/{id}": 401,
+  "get /api/workspace/backup": 401,
+  "post /api/workspace/restore": 401,
   "get /api/modules": 200,
   "get /api/marketplace": 200,
   "post /api/recipes/validate": 200,
@@ -561,6 +568,7 @@ describe("AUTH_REQUIRED モード", () => {
       "/api/runs/stats",
       "/api/runs/export",
       "/api/jobs",
+      "/api/workspace/backup",
     ]) {
       const result = await api(pathname, {}, authBase);
       assert.equal(result.status, 401, pathname);

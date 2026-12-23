@@ -79,6 +79,7 @@ try {
       "test/schedule.mjs",
       "test/versions.mjs",
       "test/notify.mjs",
+      "test/backup.mjs",
     ],
     {
       cwd: root,

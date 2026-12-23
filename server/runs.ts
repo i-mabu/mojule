@@ -187,6 +187,34 @@ export const runs = {
       await store.write([record, ...records].slice(0, MAX_RUNS));
       return record;
     }),
+  // 💾 バックアップ復元用の一括取り込み。検証済みレコードだけを受け取り、
+  // 保持上限（最新 100 件）は通常の記録と同じく守る。
+  importMany: (
+    records: RunRecord[],
+    mode: "skip" | "overwrite",
+  ): Promise<{ imported: number; overwritten: number; skipped: number }> =>
+    store.serialized(async () => {
+      const all = await store.read();
+      const byId = new Map(all.map((item) => [item.id, item]));
+      let imported = 0;
+      let overwritten = 0;
+      let skipped = 0;
+      for (const record of records) {
+        if (byId.has(record.id)) {
+          if (mode === "skip") {
+            skipped += 1;
+            continue;
+          }
+          overwritten += 1;
+        } else imported += 1;
+        byId.set(record.id, { ...record, status: statusOf(record) });
+      }
+      const next = [...byId.values()]
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, MAX_RUNS);
+      await store.write(next);
+      return { imported, overwritten, skipped };
+    }),
 };
 
 // 📤 CSV 変換。表計算ソフトの数式として解釈されないよう、

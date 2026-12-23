@@ -179,4 +179,34 @@ export const recipes = {
       await store.write(next);
       return true;
     }),
+  // 💾 バックアップ用に版履歴ごと全件を返す（通常の一覧とは別経路）。
+  exportAll: async (): Promise<StoredRecord[]> =>
+    (await store.read()).map(normalize),
+  // 💾 バックアップ復元用の一括取り込み。検証済みレコードだけを受け取り、
+  // 既存 ID との衝突は mode で決める（skip: 既存を残す / overwrite: 置き換える）。
+  importMany: (
+    records: StoredRecord[],
+    mode: "skip" | "overwrite",
+  ): Promise<{ imported: number; overwritten: number; skipped: number }> =>
+    store.serialized(async () => {
+      const all = (await store.read()).map(normalize);
+      const byId = new Map(all.map((item) => [item.id, item]));
+      let imported = 0;
+      let overwritten = 0;
+      let skipped = 0;
+      for (const record of records) {
+        if (byId.has(record.id)) {
+          if (mode === "skip") {
+            skipped += 1;
+            continue;
+          }
+          overwritten += 1;
+        } else imported += 1;
+        byId.set(record.id, record);
+      }
+      await store.write([...byId.values()]);
+      return { imported, overwritten, skipped };
+    }),
 };
+
+export type BackupRecipeRecord = StoredRecord;

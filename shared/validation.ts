@@ -142,3 +142,112 @@ export const scheduleUpdateSchema = z
   .refine((patch) => Object.keys(patch).length > 0, {
     message: "at least one field is required",
   });
+
+// 💾 ワークスペースのバックアップ／復元。
+// 書き出し形式は schemaVersion で版管理し、復元時は項目ごとに検証する。
+// 秘密情報（パスワードハッシュ・トークンハッシュ・API キー等）は
+// 形式自体に含めず、未知フィールドを持つ項目は取り込まない。
+export const backupRestoreQuerySchema = z
+  .object({ mode: z.enum(["skip", "overwrite"]).default("skip") })
+  .strict();
+
+const backupId = z.string().min(1).max(120);
+export const backupRecipeVersionSchema = z
+  .object({
+    version: z.number().int().min(1).max(1_000_000),
+    savedAt: isoDateTime,
+    source: z.enum(["save", "restore"]),
+    restoredFromVersion: z.number().int().min(1).max(1_000_000).optional(),
+    recipe: recipeSchema,
+  })
+  .strict();
+export const backupRecipeSchema = z
+  .object({
+    id: recipeIdSchema,
+    name: z.string().min(1).max(160),
+    description: z.string().max(500),
+    nodes: recipeSchema.shape.nodes,
+    createdAt: isoDateTime,
+    updatedAt: isoDateTime,
+    version: z.number().int().min(1).max(1_000_000),
+    history: z.array(backupRecipeVersionSchema).max(20).optional(),
+  })
+  .strict();
+export const backupScheduleSchema = z
+  .object({
+    id: backupId,
+    recipeId: recipeIdSchema,
+    name: z.string().trim().min(1).max(80),
+    message: z.string().trim().min(1).max(12000),
+    intervalMinutes: z.number().int().min(1).max(10080),
+    enabled: z.boolean(),
+    nextRunAt: isoDateTime,
+    lastRunAt: isoDateTime.optional(),
+    lastStatus: z.enum(["success", "failed", "skipped"]).optional(),
+    lastError: z.string().max(2000).optional(),
+    createdAt: isoDateTime,
+    updatedAt: isoDateTime,
+  })
+  .strict();
+const backupModuleValue = z.union([
+  z.string().max(100_000),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.record(z.string(), z.unknown()),
+]);
+export const backupRunSchema = z
+  .object({
+    id: backupId,
+    recipeId: recipeIdSchema,
+    message: z.string().max(12000),
+    createdAt: isoDateTime,
+    status: z.enum(["success", "failed"]).optional(),
+    error: z.string().max(10000).optional(),
+    source: z.enum(["webhook", "schedule"]).optional(),
+    triggerId: backupId.optional(),
+    scheduleId: backupId.optional(),
+    recipeVersion: z.number().int().min(1).max(1_000_000).optional(),
+    result: z
+      .object({
+        output: z.record(z.string(), backupModuleValue),
+        steps: z
+          .array(
+            z
+              .object({
+                nodeId: z.string().min(1).max(120),
+                moduleId,
+                input: z.record(z.string(), backupModuleValue),
+                output: z.record(z.string(), backupModuleValue),
+                durationMs: z.number().min(0).max(3_600_000),
+              })
+              .strict(),
+          )
+          .max(24),
+        mode: z.enum(["demo", "llm"]),
+      })
+      .strict(),
+  })
+  .strict();
+// 👥 メンバーは参照情報としてだけ書き出す。パスワードを持たないため
+// 復元ではアカウントを作成せず、件数だけを報告する。
+export const backupMemberSchema = z
+  .object({
+    name: z.string().min(1).max(80),
+    email: z.string().email().max(240),
+    role: z.enum(["owner", "editor", "viewer"]),
+  })
+  .strict();
+export const workspaceBackupSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    exportedAt: isoDateTime,
+    appVersion: z.string().min(1).max(40).optional(),
+    workspace: z.object({ name: z.string().trim().min(1).max(120) }).strict(),
+    recipes: z.array(z.unknown()).max(500),
+    schedules: z.array(z.unknown()).max(1000),
+    runs: z.array(z.unknown()).max(100),
+    members: z.array(z.unknown()).max(500),
+    excluded: z.array(z.string().max(80)).max(20).optional(),
+  })
+  .strict();

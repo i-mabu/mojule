@@ -161,6 +161,33 @@ export const schedules = {
       schedule.updatedAt = new Date().toISOString();
       await store.write(all);
     }),
+  // 💾 バックアップ用に全件を返す。
+  listAll: async (): Promise<RecipeSchedule[]> => store.read(),
+  // 💾 バックアップ復元用の一括取り込み。検証済みレコードだけを受け取る。
+  // 復元直後に勝手に実行されないよう、有効・無効によらず無効化して取り込む。
+  importMany: (
+    records: RecipeSchedule[],
+    mode: "skip" | "overwrite",
+  ): Promise<{ imported: number; overwritten: number; skipped: number }> =>
+    store.serialized(async () => {
+      const all = await store.read();
+      const byId = new Map(all.map((item) => [item.id, item]));
+      let imported = 0;
+      let overwritten = 0;
+      let skipped = 0;
+      for (const record of records) {
+        if (byId.has(record.id)) {
+          if (mode === "skip") {
+            skipped += 1;
+            continue;
+          }
+          overwritten += 1;
+        } else imported += 1;
+        byId.set(record.id, { ...record, enabled: false });
+      }
+      await store.write([...byId.values()]);
+      return { imported, overwritten, skipped };
+    }),
   // 🚫 レシピが見つからないスケジュールは無効化して止める。
   // 有効なまま残すと、間隔のたびに失敗を繰り返してしまう。
   disable: (id: string, error: string) =>

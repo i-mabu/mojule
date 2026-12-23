@@ -187,6 +187,10 @@ export default function App() {
     token: string;
     path: string;
   } | null>(null);
+  // 💾 ワークスペースのバックアップ／復元（owner のみ、サーバー側で判定）。
+  const [backupMode, setBackupMode] = useState("skip");
+  const [backupFile, setBackupFile] = useState<File | null>(null);
+  const [backupStatus, setBackupStatus] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -642,6 +646,43 @@ export default function App() {
           ? cause.message
           : "スケジュール削除に失敗しました",
       );
+    }
+  }
+  // 💾 バックアップ復元。ファイルはブラウザで読み、JSON として送る。
+  // 検証・認可・衝突の扱いはすべてサーバー側で行う。
+  async function restoreBackup() {
+    if (!backupFile) return;
+    setError("");
+    setBackupStatus("");
+    try {
+      const text = await backupFile.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new Error("バックアップファイルが JSON ではありません");
+      }
+      const response = await fetch(
+        `/api/workspace/restore?mode=${backupMode}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(parsed),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "復元できませんでした");
+      const report = data.restore;
+      setBackupStatus(
+        `復元しました（レシピ: 追加 ${report.recipes.imported} / 上書き ${report.recipes.overwritten} / 見送り ${report.recipes.skipped}、スケジュール: 追加 ${report.schedules.imported} / 上書き ${report.schedules.overwritten} / 見送り ${report.schedules.skipped}（すべて無効化済み）、履歴: 追加 ${report.runs.imported} / 上書き ${report.runs.overwritten} / 見送り ${report.runs.skipped}、不正項目 ${report.rejectedCount} 件は取り込んでいません）。メンバー・API キー・トリガーは復元されません。`,
+      );
+      const recipesResponse = await fetch("/api/recipes");
+      const recipesData = await recipesResponse.json();
+      setSavedRecipes(recipesData.recipes || []);
+      await refreshHistory();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "復元に失敗しました");
     }
   }
   async function pollJob(id: string) {
@@ -1316,6 +1357,48 @@ export default function App() {
             ))}
           </div>
         )}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>WORKSPACE BACKUP</span>
+          <b>owner only</b>
+        </div>
+        <p className="empty-state">
+          レシピ（版履歴含む）・スケジュール・実行履歴・メンバー情報を JSON
+          で書き出します。パスワード・セッション・招待・API
+          キー・Webhook トリガーは含まれず、復元後も再発行が必要です。
+          復元したスケジュールは無効化された状態で取り込まれます。
+        </p>
+        <div className="history-tools">
+          <a className="export-link" href="/api/workspace/backup">
+            バックアップをダウンロード
+          </a>
+          <input
+            aria-label="バックアップファイル"
+            type="file"
+            accept="application/json,.json"
+            onChange={(event) =>
+              setBackupFile(event.target.files?.[0] || null)
+            }
+          />
+          <select
+            aria-label="復元モード"
+            value={backupMode}
+            onChange={(event) => setBackupMode(event.target.value)}
+          >
+            <option value="skip">既存を残す（skip）</option>
+            <option value="overwrite">既存を上書き（overwrite）</option>
+          </select>
+          <button
+            type="button"
+            className="secondary"
+            onClick={restoreBackup}
+            disabled={!backupFile}
+          >
+            復元
+          </button>
+        </div>
+        {backupStatus && <p className="marketplace-status">{backupStatus}</p>}
       </section>
       <section className="marketplace-panel">
         <div className="section-title">

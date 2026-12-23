@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.9.0 |
+| バージョン | 1.10.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -25,6 +25,7 @@
 - **定期実行スケジュール**: 保存済みレシピごとに間隔（1 分〜1 週間）と入力メッセージを登録すると、サーバーが期限に実行します（管理は owner のみ、1 レシピ 20 件まで）。既定では何も登録されておらず、勝手には実行されません。同じスケジュールの同時実行はせず、サーバー停止中の取りこぼしは再開後に 1 回だけ実行します。実行履歴には定期実行経由であることが残ります。
 - **実行結果の Webhook 通知**: 既定は無効（外部接続なし）。`MOJULE_NOTIFY_WEBHOOK_URL` を明示すると、実行の失敗（`MOJULE_NOTIFY_EVENTS=all` で成功も）を JSON で POST します。本文は実行 ID・レシピ・成否・起動経路・エラー文（先頭 500 文字）だけで、入力・出力・秘密情報は含めません。`MOJULE_NOTIFY_WEBHOOK_SECRET` 設定時は HMAC-SHA256 署名（`x-mojule-signature`）を付けます。送信はベストエフォートで、失敗しても実行結果は壊れません。
 - **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
+- **ワークスペースのバックアップ／復元**: owner がレシピ（版履歴含む）・スケジュール・実行履歴・メンバー情報を JSON で書き出せます。パスワード・セッション・招待・API キー・Webhook トリガーは含めず、復元後も再発行が必要です。復元は項目ごとに検証し不正項目は取り込まず、既存 ID との衝突は `mode=skip`（既定、既存を残す）か `mode=overwrite`（置き換える）で選べます。取り込んだスケジュールは無効化された状態になり、メンバーは参照情報のためアカウントは復元されません。復元リクエストの上限は 5MB です。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
 
 ## クイックスタート
@@ -104,7 +105,7 @@ docker run -p 3000:3000 mojuleagent
 - `/api/recipes/:id/triggers` — Webhook トリガーの発行・一覧・失効（owner のみ）
 - `POST /api/webhooks/:id/run` — トリガートークン（Bearer か `x-mojule-trigger-token` ヘッダー）でレシピを起動
 - `/api/recipes/:id/schedules` — 定期実行スケジュールの登録・一覧・変更・削除（owner のみ）
-- `/api/auth/*` / `/api/workspace/*` — 認証とワークスペース管理
+- `/api/auth/*` / `/api/workspace/*` — 認証とワークスペース管理（`GET /api/workspace/backup` と `POST /api/workspace/restore?mode=skip|overwrite` は owner のみ）
 
 エラーは `{ error: { code, message }, requestId }` の形式で統一されています。
 
