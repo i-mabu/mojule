@@ -82,6 +82,7 @@ try {
       "test/notify.mjs",
       "test/backup.mjs",
       "test/audit.mjs",
+      "test/tags.mjs",
     ],
     {
       cwd: root,

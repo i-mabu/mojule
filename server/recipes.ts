@@ -48,6 +48,8 @@ function snapshotOf(record: LegacyRecord): Recipe {
     id: record.id,
     name: record.name,
     description: record.description,
+    // 🏷️ タグを持たない旧レコードは空タグとして扱う。
+    tags: record.tags || [],
     nodes: record.nodes,
   };
 }
@@ -86,6 +88,39 @@ export const recipes = {
       .map(normalize)
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map(publicRecipe),
+  // 🏷️ キーワード・タグで絞り込む。タグ集計は絞り込み前の全件から数え、
+  // 画面のタグ一覧が絞り込みで消えないようにする。
+  search: async (filter: { q?: string; tags?: string[] } = {}) => {
+    const all = (await store.read())
+      .map(normalize)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const counts = new Map<string, { tag: string; count: number }>();
+    for (const recipe of all)
+      for (const tag of recipe.tags || []) {
+        const key = tag.toLowerCase();
+        const entry = counts.get(key) || { tag, count: 0 };
+        entry.count += 1;
+        counts.set(key, entry);
+      }
+    const keyword = filter.q?.toLowerCase();
+    const wanted = (filter.tags || []).map((tag) => tag.toLowerCase());
+    const matched = all.filter((recipe) => {
+      const tags = (recipe.tags || []).map((tag) => tag.toLowerCase());
+      if (!wanted.every((tag) => tags.includes(tag))) return false;
+      if (!keyword) return true;
+      return [recipe.id, recipe.name, recipe.description, ...(recipe.tags || [])]
+        .join("\n")
+        .toLowerCase()
+        .includes(keyword);
+    });
+    return {
+      recipes: matched.map(publicRecipe),
+      total: matched.length,
+      tags: [...counts.values()].sort(
+        (a, b) => b.count - a.count || a.tag.localeCompare(b.tag),
+      ),
+    };
+  },
   get: async (id: string) => {
     const record = (await store.read()).find((recipe) => recipe.id === id);
     return record ? publicRecipe(normalize(record)) : null;

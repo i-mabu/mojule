@@ -15,11 +15,30 @@ const moduleId = z
 // 作成できたのに GET / PUT / DELETE / run で到達できないレシピが生まれる。
 const recipeIdPattern = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/;
 
+// 🏷️ タグは前後の空白を落とし、大文字小文字を区別せず重複を取り除く。
+// 件数・文字数の上限は API の公開仕様として固定する。
+export const MAX_RECIPE_TAGS = 10;
+export const MAX_RECIPE_TAG_LENGTH = 40;
+const recipeTagsSchema = z
+  .array(z.string().trim().min(1).max(MAX_RECIPE_TAG_LENGTH))
+  .max(MAX_RECIPE_TAGS)
+  .transform((tags) => {
+    const seen = new Set<string>();
+    return tags.filter((tag) => {
+      const key = tag.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  })
+  .default([]);
+
 export const recipeSchema = z
   .object({
     id: z.string().min(1).max(120).regex(recipeIdPattern),
     name: z.string().min(1).max(160),
     description: z.string().max(500),
+    tags: recipeTagsSchema,
     nodes: z
       .array(
         z.object({
@@ -89,6 +108,37 @@ export const runExportQuerySchema = z
   .strict()
   .refine(fromBeforeTo, { message: "from must be before to" });
 export const recipeSaveSchema = recipeSchema;
+
+// 🏷️ レシピ一覧の絞り込み。q は名前・説明・ID・タグへの部分一致、
+// tag は完全一致（カンマ区切り・繰り返し指定の両方を受け付け、
+// 複数指定はすべて含むものだけを返す）。
+const recipeTagQuery = z
+  .union([
+    z.string().max(500),
+    z.array(z.string().max(500)).max(MAX_RECIPE_TAGS),
+  ])
+  .transform((value) => {
+    const parts = (Array.isArray(value) ? value : [value]).flatMap((item) =>
+      item.split(","),
+    );
+    const seen = new Set<string>();
+    return parts
+      .map((part) => part.trim())
+      .filter((part) => {
+        if (!part || part.length > MAX_RECIPE_TAG_LENGTH) return false;
+        const key = part.toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, MAX_RECIPE_TAGS);
+  });
+export const recipeListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    tag: recipeTagQuery.optional(),
+  })
+  .strict();
 
 // 🔐 認証まわりのスキーマ
 export const registerSchema = z.object({
@@ -166,6 +216,7 @@ export const backupRecipeSchema = z
     id: recipeIdSchema,
     name: z.string().min(1).max(160),
     description: z.string().max(500),
+    tags: recipeTagsSchema,
     nodes: recipeSchema.shape.nodes,
     createdAt: isoDateTime,
     updatedAt: isoDateTime,

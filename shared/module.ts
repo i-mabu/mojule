@@ -73,6 +73,8 @@ export type Recipe = {
   id: string;
   name: string;
   description: string;
+  // 🏷️ 整理・検索用のタグ。省略時は空として扱う（旧形式との互換）。
+  tags?: string[];
   nodes: RecipeNode[];
 };
 

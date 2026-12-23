@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.11.0",
+    version: "1.12.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -339,7 +339,29 @@ export const openapiDocument = {
     "/api/recipes": {
       get: {
         tags: ["recipes"],
-        responses: { "200": { description: "Saved recipes" } },
+        parameters: [
+          {
+            name: "q",
+            in: "query",
+            schema: { type: "string", maxLength: 200 },
+            description:
+              "Keyword matched against id, name, description, and tags",
+          },
+          {
+            name: "tag",
+            in: "query",
+            schema: { type: "string", maxLength: 500 },
+            description:
+              "Tag exact match; comma-separated or repeated, all must match",
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Saved recipes with total count and tag counts (tags counted before filtering)",
+          },
+          "400": { description: "Invalid search query" },
+        },
       },
       post: {
         tags: ["recipes"],
@@ -979,6 +1001,12 @@ export const openapiDocument = {
           id: { type: "string" },
           name: { type: "string" },
           description: { type: "string" },
+          tags: {
+            type: "array",
+            maxItems: 10,
+            items: { type: "string", maxLength: 40 },
+            description: "Organization tags; trimmed and de-duplicated on save",
+          },
           nodes: {
             type: "array",
             items: { $ref: "#/components/schemas/RecipeNode" },
@@ -1179,6 +1207,11 @@ export const openapiDocument = {
           id: { type: "string" },
           name: { type: "string" },
           description: { type: "string" },
+          tags: {
+            type: "array",
+            maxItems: 10,
+            items: { type: "string", maxLength: 40 },
+          },
           nodes: {
             type: "array",
             items: { $ref: "#/components/schemas/RecipeNode" },

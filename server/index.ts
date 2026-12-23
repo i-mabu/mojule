@@ -33,6 +33,7 @@ import {
   invitationSchema,
   loginSchema,
   recipeIdSchema,
+  recipeListQuerySchema,
   recipeSaveSchema,
   recipeVersionSchema,
   registerSchema,
@@ -44,6 +45,7 @@ import {
   scheduleUpdateSchema,
   triggerCreateSchema,
 } from "../shared/validation";
+import type { Recipe } from "../shared/module";
 import { recipes } from "./recipes";
 import { triggers } from "./triggers";
 import {
@@ -69,7 +71,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.11.0";
+const version = process.env.npm_package_version || "1.12.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -275,7 +277,7 @@ function validateRun(
 async function executeAndRecord(
   // 🕘 保存済みレシピには現在の版が付き、実行履歴へそのまま残す。
   // 未保存レシピ（/api/run 等のインライン指定）には版が無い。
-  recipe: z.infer<typeof recipeSaveSchema> & { version?: number },
+  recipe: Recipe & { version?: number },
   message: string,
   progress?: (value: JobProgress) => void,
   signal?: AbortSignal,
@@ -1002,9 +1004,23 @@ app.post("/api/jobs/:id/retry", rateLimit, (req, res) => {
   res.status(202).json({ job });
 });
 
-app.get("/api/recipes", async (_req, res, next) => {
+app.get("/api/recipes", async (req, res, next) => {
+  // 🏷️ 絞り込み条件は検証してから使う。条件なしは従来どおり全件で、
+  // 応答には recipes に加えて total とタグ集計を足す（互換維持）。
+  const query = recipeListQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "検索条件を確認してください。",
+        issues: query.error.issues,
+      },
+      requestId: res.locals.requestId,
+    });
   try {
-    res.json({ recipes: await recipes.list() });
+    res.json(
+      await recipes.search({ q: query.data.q, tags: query.data.tag }),
+    );
   } catch (error) {
     next(error);
   }

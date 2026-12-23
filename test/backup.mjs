@@ -33,6 +33,7 @@ const recipe = {
   id: "backup-recipe",
   name: "Backup recipe",
   description: "バックアップテスト用",
+  tags: ["backup", "重要"],
   nodes: [
     { id: "in", moduleId: "input.message" },
     { id: "respond", moduleId: "ai.respond" },
@@ -117,6 +118,11 @@ describe("ワークスペースのバックアップ／復元", () => {
     assert.equal(backup.body.schemaVersion, 1);
     assert.ok(
       backup.body.recipes.some((item) => item.id === "backup-recipe"),
+    );
+    // 🏷️ タグも版履歴と一緒に書き出される。
+    assert.deepEqual(
+      backup.body.recipes.find((item) => item.id === "backup-recipe").tags,
+      ["backup", "重要"],
     );
     assert.ok(
       backup.body.schedules.some((item) => item.id === ctx.scheduleId),
@@ -234,6 +240,7 @@ describe("ワークスペースのバックアップ／復元", () => {
       headers: { cookie: ctx.ownerCookie },
     });
     assert.equal(current.body.recipe.name, "Restored recipe");
+    assert.deepEqual(current.body.recipe.tags, ["backup", "重要"]);
     const schedules = await api("/api/recipes/backup-recipe/schedules", {
       headers: { cookie: ctx.ownerCookie },
     });

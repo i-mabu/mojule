@@ -32,6 +32,8 @@ type SavedRecipe = {
   id: string;
   name: string;
   description: string;
+  // 🏷️ 整理・検索用のタグ。
+  tags?: string[];
   nodes: RecipeNode[];
   updatedAt?: string;
   // 🕘 保存済みレシピの現在の版。
@@ -167,7 +169,16 @@ export default function App() {
   // 🌐 外部データ取得モジュールの取得先 URL。
   const [fetchUrl, setFetchUrl] = useState("https://example.com/data.txt");
   const [recipeName, setRecipeName] = useState("My first recipe");
+  // 🏷️ 保存時に付けるタグ（カンマ区切り）と、一覧の絞り込み条件。
+  const [recipeTags, setRecipeTags] = useState("");
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
+  // 📌 版履歴・トリガー等の選択肢は絞り込みの影響を受けない全件を持つ。
+  const [allRecipes, setAllRecipes] = useState<SavedRecipe[]>([]);
+  const [recipeQuery, setRecipeQuery] = useState("");
+  const [recipeTagFilter, setRecipeTagFilter] = useState("");
+  const [recipeTagCounts, setRecipeTagCounts] = useState<
+    { tag: string; count: number }[]
+  >([]);
   const [runHistory, setRunHistory] = useState<RunSummary[]>([]);
   // 📜 履歴の検索条件とレシピ単位の集計。
   const [runQuery, setRunQuery] = useState("");
@@ -236,12 +247,27 @@ export default function App() {
     return () => controller.abort();
   }, [marketQuery]);
 
+  // 🏷️ 一覧はキーワード・タグで絞り込める。タグ集計は絞り込み前の
+  // 全件分が返るため、選択肢は絞り込み中も消えない。
   useEffect(() => {
-    fetch("/api/recipes")
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (recipeQuery.trim()) params.set("q", recipeQuery.trim());
+    if (recipeTagFilter) params.set("tag", recipeTagFilter);
+    const query = params.toString() ? `?${params.toString()}` : "";
+    fetch(`/api/recipes${query}`, { signal: controller.signal })
       .then((response) => response.json())
-      .then((data) => setSavedRecipes(data.recipes || []))
-      .catch(() => setSavedRecipes([]));
-  }, []);
+      .then((data) => {
+        setSavedRecipes(data.recipes || []);
+        if (!recipeQuery.trim() && !recipeTagFilter)
+          setAllRecipes(data.recipes || []);
+        setRecipeTagCounts(data.tags || []);
+      })
+      .catch((cause) => {
+        if ((cause as Error).name !== "AbortError") setSavedRecipes([]);
+      });
+    return () => controller.abort();
+  }, [recipeQuery, recipeTagFilter]);
   useEffect(() => {
     refreshHistory();
   }, []);
@@ -318,6 +344,10 @@ export default function App() {
       id,
       name,
       description: "ブラウザで作成したレシピ",
+      tags: recipeTags
+        .split(",")
+        .map((tag) => tag.trim())
+        .filter(Boolean),
       nodes: nodes.map((node) =>
         node.moduleId === "text.context"
           ? { ...node, config: { context } }
@@ -352,6 +382,10 @@ export default function App() {
         data.recipe,
         ...current.filter((item) => item.id !== data.recipe.id),
       ]);
+      setAllRecipes((current) => [
+        data.recipe,
+        ...current.filter((item) => item.id !== data.recipe.id),
+      ]);
       if (versionRecipeId === data.recipe.id)
         await refreshVersions(data.recipe.id);
     } catch (cause) {
@@ -367,6 +401,7 @@ export default function App() {
       if (!response.ok)
         throw new Error(data.error?.message || "レシピを読み込めませんでした");
       setRecipeName(data.recipe.name);
+      setRecipeTags((data.recipe.tags || []).join(", "));
       setNodes(data.recipe.nodes);
       // 💾 text.context の内容も復元する。復元しないと、読み込んだレシピを
       // 保存・実行し直したときに初期値のコンテキストで上書きしてしまう。
@@ -691,6 +726,7 @@ export default function App() {
       const recipesResponse = await fetch("/api/recipes");
       const recipesData = await recipesResponse.json();
       setSavedRecipes(recipesData.recipes || []);
+      setAllRecipes(recipesData.recipes || []);
       await refreshHistory();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "復元に失敗しました");
@@ -876,6 +912,12 @@ export default function App() {
               aria-label="レシピ名"
               value={recipeName}
               onChange={(event) => setRecipeName(event.target.value)}
+            />
+            <input
+              aria-label="レシピタグ"
+              placeholder="タグ（カンマ区切り）"
+              value={recipeTags}
+              onChange={(event) => setRecipeTags(event.target.value)}
             />
             <button type="button" className="secondary" onClick={saveRecipe}>
               保存
@@ -1138,8 +1180,32 @@ export default function App() {
           <span>SAVED RECIPES</span>
           <b>{savedRecipes.length} recipes</b>
         </div>
+        <div className="history-tools">
+          <input
+            aria-label="レシピ検索"
+            placeholder="キーワードで検索"
+            value={recipeQuery}
+            onChange={(event) => setRecipeQuery(event.target.value)}
+          />
+          <select
+            aria-label="タグで絞り込み"
+            value={recipeTagFilter}
+            onChange={(event) => setRecipeTagFilter(event.target.value)}
+          >
+            <option value="">すべてのタグ</option>
+            {recipeTagCounts.map((entry) => (
+              <option key={entry.tag} value={entry.tag}>
+                {entry.tag}（{entry.count}）
+              </option>
+            ))}
+          </select>
+        </div>
         {savedRecipes.length === 0 ? (
-          <p className="empty-state">保存したレシピはここに表示されます。</p>
+          <p className="empty-state">
+            {recipeQuery || recipeTagFilter
+              ? "条件に合うレシピはありません。"
+              : "保存したレシピはここに表示されます。"}
+          </p>
         ) : (
           <div className="saved-grid">
             {savedRecipes.map((recipe) => (
@@ -1152,6 +1218,9 @@ export default function App() {
                 <small>
                   {recipe.nodes.length} steps · {recipe.id}
                   {recipe.version ? ` · v${recipe.version}` : ""}
+                  {recipe.tags?.length
+                    ? ` · ${recipe.tags.map((tag) => `#${tag}`).join(" ")}`
+                    : ""}
                 </small>
               </button>
             ))}
@@ -1173,7 +1242,7 @@ export default function App() {
             }}
           >
             <option value="">保存済みレシピを選択…</option>
-            {savedRecipes.map((recipe) => (
+            {allRecipes.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
                 {recipe.name}（{recipe.id}）
               </option>
@@ -1227,7 +1296,7 @@ export default function App() {
             }}
           >
             <option value="">保存済みレシピを選択…</option>
-            {savedRecipes.map((recipe) => (
+            {allRecipes.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
                 {recipe.name}（{recipe.id}）
               </option>
@@ -1305,7 +1374,7 @@ export default function App() {
             }}
           >
             <option value="">保存済みレシピを選択…</option>
-            {savedRecipes.map((recipe) => (
+            {allRecipes.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
                 {recipe.name}（{recipe.id}）
               </option>
