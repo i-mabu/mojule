@@ -24,6 +24,18 @@ export interface ApiKeyListFilters {
   // 🕒 最終利用期間の開始・終了日。
   lastUsedFrom: string;
   lastUsedTo: string;
+  // 🗓️ 発行年と除外発行年（空欄は指定なし）。
+  createdYear: string;
+  excludeCreatedYear: string;
+  // 🔑 スコープ数の範囲（空欄は指定なし）。
+  minScopes: string;
+  maxScopes: string;
+  // 🔤 名前の文字数の範囲（空欄は指定なし）。
+  minNameLength: string;
+  maxNameLength: string;
+  // 🚫 失効期間の開始・終了日。
+  revokedFrom: string;
+  revokedTo: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -44,6 +56,14 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   to: "",
   lastUsedFrom: "",
   lastUsedTo: "",
+  createdYear: "",
+  excludeCreatedYear: "",
+  minScopes: "",
+  maxScopes: "",
+  minNameLength: "",
+  maxNameLength: "",
+  revokedFrom: "",
+  revokedTo: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -81,13 +101,18 @@ export function activeApiKeyListFilterCount(
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastUsedFrom || filters.lastUsedTo,
+    filters.createdYear,
+    filters.excludeCreatedYear,
+    filters.minScopes || filters.maxScopes,
+    filters.minNameLength || filters.maxNameLength,
+    filters.revokedFrom || filters.revokedTo,
   ].filter(Boolean).length;
 }
 
 // ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function apiKeyListFilterError(
   filters: ApiKeyListFilters,
-): "period" | "scope" | "rateLimit" | "lastUsedPeriod" | null {
+): "period" | "scope" | "rateLimit" | "lastUsedPeriod" | "createdYear" | "scopes" | "nameLength" | "revokedPeriod" | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (filters.scope && filters.scope === filters.excludeScope)
@@ -109,6 +134,49 @@ export function apiKeyListFilterError(
       (filters.lastUsedFrom || filters.lastUsedTo))
   )
     return "lastUsedPeriod";
+  if (
+    filters.createdYear &&
+    filters.createdYear === filters.excludeCreatedYear
+  )
+    return "createdYear";
+  const minScopes = filters.minScopes ? Number(filters.minScopes) : null;
+  const maxScopes = filters.maxScopes ? Number(filters.maxScopes) : null;
+  if (
+    (minScopes !== null &&
+      (!Number.isInteger(minScopes) || minScopes < 0 || minScopes > 4)) ||
+    (maxScopes !== null &&
+      (!Number.isInteger(maxScopes) || maxScopes < 0 || maxScopes > 4)) ||
+    (minScopes !== null && maxScopes !== null && minScopes > maxScopes)
+  )
+    return "scopes";
+  const minNameLength = filters.minNameLength
+    ? Number(filters.minNameLength)
+    : null;
+  const maxNameLength = filters.maxNameLength
+    ? Number(filters.maxNameLength)
+    : null;
+  if (
+    (minNameLength !== null &&
+      (!Number.isInteger(minNameLength) ||
+        minNameLength < 0 ||
+        minNameLength > 1000)) ||
+    (maxNameLength !== null &&
+      (!Number.isInteger(maxNameLength) ||
+        maxNameLength < 0 ||
+        maxNameLength > 1000)) ||
+    (minNameLength !== null &&
+      maxNameLength !== null &&
+      minNameLength > maxNameLength)
+  )
+    return "nameLength";
+  if (
+    (filters.revokedFrom &&
+      filters.revokedTo &&
+      filters.revokedFrom > filters.revokedTo) ||
+    (filters.status === "active" &&
+      (filters.revokedFrom || filters.revokedTo))
+  )
+    return "revokedPeriod";
   return null;
 }
 
@@ -146,6 +214,25 @@ export function apiKeyListParams(
     params.set(
       "lastUsedTo",
       new Date(`${filters.lastUsedTo}T23:59:59`).toISOString(),
+    );
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.minScopes) params.set("minScopes", filters.minScopes);
+  if (filters.maxScopes) params.set("maxScopes", filters.maxScopes);
+  if (filters.minNameLength)
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength)
+    params.set("maxNameLength", filters.maxNameLength);
+  if (filters.revokedFrom)
+    params.set(
+      "revokedFrom",
+      new Date(`${filters.revokedFrom}T00:00:00`).toISOString(),
+    );
+  if (filters.revokedTo)
+    params.set(
+      "revokedTo",
+      new Date(`${filters.revokedTo}T23:59:59`).toISOString(),
     );
   if (page) {
     params.set("limit", String(page.limit));

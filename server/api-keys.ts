@@ -40,6 +40,18 @@ export interface ApiKeyListQuery {
   hasLastUsed?: boolean;
   lastUsedFrom?: string;
   lastUsedTo?: string;
+  // 🗓️ 発行年（UTC）の完全一致と除外。
+  createdYear?: number;
+  excludeCreatedYear?: number;
+  // 🔑 スコープ数の範囲。
+  minScopes?: number;
+  maxScopes?: number;
+  // 🔤 名前の文字数（コードポイント数）の範囲。
+  minNameLength?: number;
+  maxNameLength?: number;
+  // 🚫 失効期間。未失効のキーは期間指定時に除く。
+  revokedFrom?: string;
+  revokedTo?: string;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -51,11 +63,28 @@ export interface ApiKeyListQuery {
     | "rate-limit-asc"
     | "rate-limit-desc"
     | "scopes-asc"
-    | "scopes-desc";
+    | "scopes-desc"
+    | "prefix-asc"
+    | "prefix-desc"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "revoked-first"
+    | "active-first";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
   offset?: number;
+}
+
+// 🗓️ 発行年（UTC）。読めない日時は undefined にする。
+function createdYear(key: ApiKeyListItem): number | undefined {
+  const date = new Date(key.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCFullYear();
+}
+
+// 🔤 名前の文字数。絵文字なども 1 文字として数える。
+function nameLength(key: ApiKeyListItem): number {
+  return [...key.name].length;
 }
 
 function compareText(left: string, right: string): number {
@@ -117,6 +146,37 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       query.lastUsedTo &&
       (!key.lastUsedAt || key.lastUsedAt > query.lastUsedTo)
     )
+      return false;
+    if (
+      query.createdYear !== undefined &&
+      createdYear(key) !== query.createdYear
+    )
+      return false;
+    if (
+      query.excludeCreatedYear !== undefined &&
+      createdYear(key) === query.excludeCreatedYear
+    )
+      return false;
+    if (query.minScopes !== undefined && key.scopes.length < query.minScopes)
+      return false;
+    if (query.maxScopes !== undefined && key.scopes.length > query.maxScopes)
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      nameLength(key) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      nameLength(key) > query.maxNameLength
+    )
+      return false;
+    if (
+      query.revokedFrom &&
+      (!key.revokedAt || key.revokedAt < query.revokedFrom)
+    )
+      return false;
+    if (query.revokedTo && (!key.revokedAt || key.revokedAt > query.revokedTo))
       return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
@@ -180,6 +240,27 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         return left.scopes.length - right.scopes.length || byCreated(left, right);
       case "scopes-desc":
         return right.scopes.length - left.scopes.length || byCreated(left, right);
+      case "prefix-asc":
+        return compareText(left.prefix, right.prefix) || byCreated(left, right);
+      case "prefix-desc":
+        return compareText(right.prefix, left.prefix) || byCreated(left, right);
+      case "name-length-asc":
+        return nameLength(left) - nameLength(right) || byCreated(left, right);
+      case "name-length-desc":
+        return nameLength(right) - nameLength(left) || byCreated(left, right);
+      case "revoked-first":
+      case "active-first": {
+        // 🚫 失効済み／有効の優先。同状態は発行の古い順で安定させる。
+        const rank = (key: ApiKeyListItem) =>
+          query.sort === "revoked-first"
+            ? key.revokedAt
+              ? 0
+              : 1
+            : key.revokedAt
+              ? 1
+              : 0;
+        return rank(left) - rank(right) || byCreated(left, right);
+      }
       default:
         return byCreated(left, right);
     }
@@ -189,6 +270,11 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
     query.limit === undefined
       ? sorted.slice(offset)
       : sorted.slice(offset, offset + query.limit);
+  const yearCounts = new Map<number, number>();
+  for (const key of keys) {
+    const year = createdYear(key);
+    if (year !== undefined) yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
+  }
   return {
     keys: page,
     total: filtered.length,
@@ -217,5 +303,8 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         usage === "used" ? Boolean(key.lastUsedAt) : !key.lastUsedAt,
       ).length,
     })),
+    years: [...yearCounts.entries()]
+      .map(([year, count]) => ({ year, count }))
+      .sort((left, right) => right.year - left.year),
   };
 }

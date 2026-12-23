@@ -167,7 +167,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.67.0",
+    version: "1.68.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1160,6 +1160,46 @@ export const openapiDocument = {
             schema: { type: "string", format: "date-time" },
           },
           {
+            name: "createdYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "excludeCreatedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "minScopes",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 4 },
+          },
+          {
+            name: "maxScopes",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 4 },
+          },
+          {
+            name: "minNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "revokedFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "revokedTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -1176,6 +1216,12 @@ export const openapiDocument = {
                 "rate-limit-desc",
                 "scopes-asc",
                 "scopes-desc",
+                "prefix-asc",
+                "prefix-desc",
+                "name-length-asc",
+                "name-length-desc",
+                "revoked-first",
+                "active-first",
               ],
             },
           },
@@ -1203,7 +1249,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, and created period and sorted (default is created ascending; relevance, rate-limit, and scope-count orders are also available, with unlimited and unused keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, and per-usage counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
+              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, created year and excluded created year (UTC), scope-count range, name-length range, revoked period, and created period and sorted (default is created ascending; relevance, rate-limit, scope-count, prefix, name-length, and revoked/active-first orders are also available, with unlimited and unused keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, per-usage, and per-created-year counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -1216,6 +1262,7 @@ export const openapiDocument = {
                     "statuses",
                     "rateLimits",
                     "usages",
+                    "years",
                   ],
                   properties: {
                     keys: {
@@ -1275,6 +1322,17 @@ export const openapiDocument = {
                             type: "string",
                             enum: ["used", "unused"],
                           },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    years: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["year", "count"],
+                        properties: {
+                          year: { type: "integer" },
                           count: { type: "integer", minimum: 0 },
                         },
                       },

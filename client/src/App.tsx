@@ -1115,6 +1115,9 @@ export default function App() {
   const [apiKeyUsageCounts, setApiKeyUsageCounts] = useState<
     Array<{ usage: string; count: number }>
   >([]);
+  const [apiKeyYearCounts, setApiKeyYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -2441,6 +2444,7 @@ export default function App() {
       setApiKeyStatusCounts(data.statuses || []);
       setApiKeyRateLimitCounts(data.rateLimits || []);
       setApiKeyUsageCounts(data.usages || []);
+      setApiKeyYearCounts(data.years || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -2493,6 +2497,7 @@ export default function App() {
       setApiKeyStatusCounts(data.statuses || apiKeyStatusCounts);
       setApiKeyRateLimitCounts(data.rateLimits || apiKeyRateLimitCounts);
       setApiKeyUsageCounts(data.usages || apiKeyUsageCounts);
+      setApiKeyYearCounts(data.years || apiKeyYearCounts);
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -7011,6 +7016,12 @@ export default function App() {
             <option value="rate-limit-desc">{t("レート制限の大きい順")}</option>
             <option value="scopes-asc">{t("スコープの少ない順")}</option>
             <option value="scopes-desc">{t("スコープの多い順")}</option>
+            <option value="prefix-asc">{t("接頭辞の昇順")}</option>
+            <option value="prefix-desc">{t("接頭辞の降順")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="revoked-first">{t("失効済みを優先")}</option>
+            <option value="active-first">{t("有効を優先")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -7060,6 +7071,86 @@ export default function App() {
               updateApiKeyFilters({ lastUsedTo: event.target.value })
             }
           />
+          <select
+            aria-label={t("APIキーの発行年で絞り込み")}
+            value={apiKeyFilters.createdYear}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdYear: event.target.value })
+            }
+          >
+            <option value="">{t("発行年すべて")}</option>
+            {apiKeyYearCounts.map(({ year, count }) => (
+              <option key={year} value={year}>
+                {`${year} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外発行年で絞り込み")}
+            value={apiKeyFilters.excludeCreatedYear}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行年なし")}</option>
+            {apiKeyYearCounts.map(({ year, count }) => (
+              <option key={year} value={year}>
+                {`${year} (${count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("APIキーのスコープ数の下限")}
+            placeholder={t("スコープ数下限")}
+            inputMode="numeric"
+            value={apiKeyFilters.minScopes}
+            onChange={(event) =>
+              updateApiKeyFilters({ minScopes: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーのスコープ数の上限")}
+            placeholder={t("スコープ数上限")}
+            inputMode="numeric"
+            value={apiKeyFilters.maxScopes}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxScopes: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前の最小文字数")}
+            placeholder={t("名前の最小文字数")}
+            inputMode="numeric"
+            value={apiKeyFilters.minNameLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前の最大文字数")}
+            placeholder={t("名前の最大文字数")}
+            inputMode="numeric"
+            value={apiKeyFilters.maxNameLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキー失効開始日")}
+            type="date"
+            value={apiKeyFilters.revokedFrom}
+            onChange={(event) =>
+              updateApiKeyFilters({ revokedFrom: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキー失効終了日")}
+            type="date"
+            value={apiKeyFilters.revokedTo}
+            onChange={(event) =>
+              updateApiKeyFilters({ revokedTo: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -7085,7 +7176,13 @@ export default function App() {
               ? t("スコープと除外スコープは違うものにしてください。")
               : apiKeyListFilterError(apiKeyFilters) === "rateLimit"
                 ? t("レート制限の範囲を確認してください。")
-                : t("開始日は終了日以前にしてください。")}
+                : apiKeyListFilterError(apiKeyFilters) === "createdYear"
+                  ? t("発行年と除外発行年は違うものにしてください。")
+                  : apiKeyListFilterError(apiKeyFilters) === "scopes"
+                    ? t("スコープ数の範囲を確認してください。")
+                    : apiKeyListFilterError(apiKeyFilters) === "nameLength"
+                      ? t("名前の最小文字数は最大文字数以下にしてください。")
+                      : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {issuedApiKey && (

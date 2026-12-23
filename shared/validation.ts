@@ -1258,6 +1258,18 @@ export const apiKeyListQuerySchema = z
     hasLastUsed: booleanQuery.optional(),
     lastUsedFrom: isoDateTime.optional(),
     lastUsedTo: isoDateTime.optional(),
+    // 🗓️ 発行年（UTC）と除外発行年。
+    createdYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeCreatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // 🔑 スコープ数の範囲。
+    minScopes: z.coerce.number().int().min(0).max(4).optional(),
+    maxScopes: z.coerce.number().int().min(0).max(4).optional(),
+    // 🔤 名前の文字数の範囲。
+    minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🚫 失効期間。
+    revokedFrom: isoDateTime.optional(),
+    revokedTo: isoDateTime.optional(),
     sort: z
       .enum([
         "created-asc",
@@ -1271,6 +1283,12 @@ export const apiKeyListQuerySchema = z
         "rate-limit-desc",
         "scopes-asc",
         "scopes-desc",
+        "prefix-asc",
+        "prefix-desc",
+        "name-length-asc",
+        "name-length-desc",
+        "revoked-first",
+        "active-first",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -1314,6 +1332,38 @@ export const apiKeyListQuerySchema = z
       query.hasLastUsed !== false ||
       (!query.lastUsedFrom && !query.lastUsedTo),
     { message: "last used period requires used keys" },
+  )
+  .refine(
+    (query) =>
+      query.createdYear === undefined ||
+      query.createdYear !== query.excludeCreatedYear,
+    { message: "createdYear and excludeCreatedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minScopes === undefined ||
+      query.maxScopes === undefined ||
+      query.minScopes <= query.maxScopes,
+    { message: "minScopes must not exceed maxScopes" },
+  )
+  .refine(
+    (query) =>
+      query.minNameLength === undefined ||
+      query.maxNameLength === undefined ||
+      query.minNameLength <= query.maxNameLength,
+    { message: "minNameLength must not exceed maxNameLength" },
+  )
+  .refine(
+    (query) =>
+      !query.revokedFrom ||
+      !query.revokedTo ||
+      query.revokedFrom <= query.revokedTo,
+    { message: "revokedFrom must be before revokedTo" },
+  )
+  .refine(
+    (query) =>
+      query.status !== "active" || (!query.revokedFrom && !query.revokedTo),
+    { message: "revoked period requires revoked keys" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、
