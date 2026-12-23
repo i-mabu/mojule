@@ -1,0 +1,131 @@
+// 📜 実行履歴の絞り込み条件
+// 画面の入力を既存の履歴 API のクエリへ変換するだけにし、
+// 絞り込みと検証の正本はサーバー側に置く。API 契約は変えない。
+
+export interface RunHistoryFilters {
+  query: string;
+  recipeId: string;
+  status: string;
+  mode: string;
+  actorKind: string;
+  actor: string;
+  source: string;
+  errorCode: string;
+  recipeVersion: string;
+  minDurationMs: string;
+  maxDurationMs: string;
+  order: string;
+  from: string;
+  to: string;
+}
+
+export type RunHistoryPeriod = "all" | "today" | "last7" | "last30";
+
+// 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
+export const emptyRunHistoryFilters: RunHistoryFilters = {
+  query: "",
+  recipeId: "",
+  status: "",
+  mode: "",
+  actorKind: "",
+  actor: "",
+  source: "",
+  errorCode: "",
+  recipeVersion: "",
+  minDurationMs: "",
+  maxDurationMs: "",
+  order: "newest",
+  from: "",
+  to: "",
+};
+
+// 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
+export const runHistoryPageSize = 8;
+
+function dateInputValue(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+// 🗓️ よく使う期間を日付欄へ入れる。終了日は常に今日にする。
+export function runHistoryPeriodRange(
+  period: RunHistoryPeriod,
+  now = new Date(),
+): { from: string; to: string } {
+  if (period === "all") return { from: "", to: "" };
+  const days = period === "today" ? 0 : period === "last7" ? 6 : 29;
+  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+  return { from: dateInputValue(from), to: dateInputValue(now) };
+}
+
+// 🔎 有効な条件の数。期間は開始・終了をまとめて 1 件と数える。
+export function activeRunHistoryFilterCount(
+  filters: RunHistoryFilters,
+): number {
+  return [
+    filters.query.trim(),
+    filters.recipeId,
+    filters.status,
+    filters.mode,
+    filters.actorKind,
+    filters.actor.trim(),
+    filters.source,
+    filters.errorCode,
+    filters.recipeVersion,
+    filters.minDurationMs,
+    filters.maxDurationMs,
+    filters.order === "newest" ? "" : filters.order,
+    filters.from || filters.to,
+  ].filter(Boolean).length;
+}
+
+// ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
+// 値そのものの正しさはサーバー側の検証が正本。
+export function runHistoryFilterError(
+  filters: RunHistoryFilters,
+): "period" | "duration" | null {
+  if (filters.from && filters.to && filters.from > filters.to) return "period";
+  const min = Number(filters.minDurationMs);
+  const max = Number(filters.maxDurationMs);
+  if (
+    filters.minDurationMs !== "" &&
+    filters.maxDurationMs !== "" &&
+    Number.isFinite(min) &&
+    Number.isFinite(max) &&
+    min > max
+  )
+    return "duration";
+  return null;
+}
+
+// 📤 既存 API のクエリへ変換する。空欄と既定の並び順は送らない。
+export function runHistoryParams(
+  filters: RunHistoryFilters,
+  page?: { limit: number; offset: number },
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.recipeId) params.set("recipeId", filters.recipeId);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.mode) params.set("mode", filters.mode);
+  if (filters.actorKind) params.set("actorKind", filters.actorKind);
+  if (filters.actor.trim()) params.set("actor", filters.actor.trim());
+  if (filters.source) params.set("source", filters.source);
+  if (filters.errorCode) params.set("errorCode", filters.errorCode);
+  if (filters.recipeVersion)
+    params.set("recipeVersion", filters.recipeVersion);
+  if (filters.minDurationMs)
+    params.set("minDurationMs", filters.minDurationMs);
+  if (filters.maxDurationMs)
+    params.set("maxDurationMs", filters.maxDurationMs);
+  if (filters.order !== "newest") params.set("order", filters.order);
+  if (filters.from)
+    params.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
+  if (filters.to)
+    params.set("to", new Date(`${filters.to}T23:59:59`).toISOString());
+  if (page) {
+    params.set("limit", String(page.limit));
+    if (page.offset > 0) params.set("offset", String(page.offset));
+  }
+  return params;
+}

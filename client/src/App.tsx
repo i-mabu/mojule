@@ -51,6 +51,15 @@ import type {
   BrowserNotificationPermission,
   RunNotificationOutcome,
 } from "./notifications";
+import {
+  activeRunHistoryFilterCount,
+  emptyRunHistoryFilters,
+  runHistoryFilterError,
+  runHistoryPageSize,
+  runHistoryParams,
+  runHistoryPeriodRange,
+} from "./run-history";
+import type { RunHistoryFilters, RunHistoryPeriod } from "./run-history";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -700,18 +709,15 @@ export default function App() {
     { tag: string; count: number }[]
   >([]);
   const [runHistory, setRunHistory] = useState<RunSummary[]>([]);
-  // 📜 履歴の検索条件とレシピ単位の集計。
-  const [runQuery, setRunQuery] = useState("");
-  const [runStatus, setRunStatus] = useState("");
-  const [runMode, setRunMode] = useState("");
-  const [runFrom, setRunFrom] = useState("");
-  const [runTo, setRunTo] = useState("");
-  // 👤 実行者・起動経路・エラー種別での絞り込み。
-  const [runActorKind, setRunActorKind] = useState("");
-  const [runActor, setRunActor] = useState("");
-  const [runSource, setRunSource] = useState("");
-  const [runErrorCode, setRunErrorCode] = useState("");
-  const [runOrder, setRunOrder] = useState("newest");
+  // 📜 履歴の検索条件とレシピ単位の集計。条件変更は自動で反映する。
+  const [runFilters, setRunFilters] =
+    useState<RunHistoryFilters>(emptyRunHistoryFilters);
+  const debouncedRunFilters = useDebouncedValue(runFilters, 300);
+  const [runHistoryTotal, setRunHistoryTotal] = useState(0);
+  const [runHistoryVisible, setRunHistoryVisible] =
+    useState(runHistoryPageSize);
+  const [runHistoryLoadingMore, setRunHistoryLoadingMore] = useState(false);
+  const runHistoryRequestRef = useRef(0);
   const [runStats, setRunStats] = useState<RecipeStats[]>([]);
   // 🧹 保持ポリシーはサーバー側の設定をそのまま表示する。
   const [runRetention, setRunRetention] = useState<RunRetention | null>(null);
@@ -857,10 +863,10 @@ export default function App() {
     connectionRefresh,
   ]);
   useEffect(() => {
-    refreshHistory();
-    // 📌 復帰時は履歴も読み直す。検索条件の変更は既存の操作で反映する。
+    // 📌 条件変更と接続復帰のどちらでも読み直す。入力はデバウンス済み。
+    void refreshHistory(debouncedRunFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [connectionRefresh]);
+  }, [connectionRefresh, debouncedRunFilters]);
 
   function addModule(moduleId: string) {
     // 🔑 採番は現在の編集状態に対して行う。外側の古い一覧で数えると、
@@ -1232,35 +1238,65 @@ export default function App() {
     }
   }
   // 📜 検索条件はサーバー側で検証・絞り込みする（UI は条件を渡すだけ）。
-  function historyParams() {
-    const params = new URLSearchParams();
-    if (runQuery.trim()) params.set("q", runQuery.trim());
-    if (runStatus) params.set("status", runStatus);
-    if (runMode) params.set("mode", runMode);
-    if (runActorKind) params.set("actorKind", runActorKind);
-    if (runActor.trim()) params.set("actor", runActor.trim());
-    if (runSource) params.set("source", runSource);
-    if (runErrorCode) params.set("errorCode", runErrorCode);
-    if (runOrder !== "newest") params.set("order", runOrder);
-    if (runFrom) params.set("from", new Date(runFrom).toISOString());
-    if (runTo)
-      params.set("to", new Date(`${runTo}T23:59:59`).toISOString());
-    return params;
+  function historyParams(filters = runFilters) {
+    return runHistoryParams(filters);
   }
-  async function refreshHistory() {
+  function updateRunFilters(patch: Partial<RunHistoryFilters>) {
+    setRunFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshHistory(filters = runFilters) {
+    if (runHistoryFilterError(filters)) return;
+    const requestId = ++runHistoryRequestRef.current;
     try {
-      const params = historyParams();
-      const suffix = params.size ? `?${params}` : "";
+      const params = runHistoryParams(filters, {
+        limit: 100,
+        offset: 0,
+      });
+      const suffix = `?${params}`;
+      const statsParams = historyParams(filters);
+      const statsSuffix = statsParams.size ? `?${statsParams}` : "";
       const [history, stats] = await Promise.all([
         fetch(`/api/runs${suffix}`).then((response) => response.json()),
-        fetch(`/api/runs/stats${suffix}`).then((response) => response.json()),
+        fetch(`/api/runs/stats${statsSuffix}`).then((response) =>
+          response.json(),
+        ),
       ]);
+      if (requestId !== runHistoryRequestRef.current) return;
       setRunHistory(history.runs || []);
+      setRunHistoryTotal(history.total ?? history.runs?.length ?? 0);
+      setRunHistoryVisible(runHistoryPageSize);
       setRunRetention(history.retention || null);
       setRunStats(stats.stats || []);
     } catch {
+      if (requestId !== runHistoryRequestRef.current) return;
       setRunHistory([]);
+      setRunHistoryTotal(0);
       setRunStats([]);
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ既存 API の offset で次を読む。
+  async function showMoreRunHistory() {
+    const nextVisible = runHistoryVisible + runHistoryPageSize;
+    if (nextVisible <= runHistory.length || runHistory.length >= runHistoryTotal) {
+      setRunHistoryVisible(nextVisible);
+      return;
+    }
+    setRunHistoryLoadingMore(true);
+    try {
+      const params = runHistoryParams(runFilters, {
+        limit: 100,
+        offset: runHistory.length,
+      });
+      const history = await fetch(`/api/runs?${params}`).then((response) =>
+        response.json(),
+      );
+      setRunHistory((current) => [...current, ...(history.runs || [])]);
+      setRunHistoryTotal(history.total ?? runHistoryTotal);
+      setRunHistoryVisible(nextVisible);
+    } catch {
+      // 📌 追加取得に失敗しても、表示中の履歴はそのまま残す。
+    } finally {
+      setRunHistoryLoadingMore(false);
     }
   }
   async function loadRun(id: string) {
@@ -2540,7 +2576,10 @@ export default function App() {
       <section className="history-panel" aria-labelledby="run-history-title">
         <div className="section-title">
           <h2 id="run-history-title">RUN HISTORY</h2>
-          <b>{runHistory.length} recent runs</b>
+          <b>
+            {Math.min(runHistoryVisible, runHistory.length)} / {runHistoryTotal}{" "}
+            recent runs
+          </b>
         </div>
         <div className="history-tools">
           <input
@@ -2549,13 +2588,31 @@ export default function App() {
             autoComplete="off"
             aria-label={t("履歴検索")}
             placeholder={t("キーワードで検索…")}
-            value={runQuery}
-            onChange={(event) => setRunQuery(event.target.value)}
+            value={runFilters.query}
+            onChange={(event) => updateRunFilters({ query: event.target.value })}
           />
           <select
+            aria-label={t("レシピで絞り込み")}
+            value={runFilters.recipeId}
+            onChange={(event) =>
+              updateRunFilters({ recipeId: event.target.value })
+            }
+          >
+            <option value="">{t("レシピすべて")}</option>
+            {runFilters.recipeId &&
+              !allRecipes.some((recipe) => recipe.id === runFilters.recipeId) && (
+                <option value={runFilters.recipeId}>{runFilters.recipeId}</option>
+              )}
+            {allRecipes.map((recipe) => (
+              <option key={recipe.id} value={recipe.id}>
+                {recipe.name} ({recipe.id})
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("成否")}
-            value={runStatus}
-            onChange={(event) => setRunStatus(event.target.value)}
+            value={runFilters.status}
+            onChange={(event) => updateRunFilters({ status: event.target.value })}
           >
             <option value="">{t("成否すべて")}</option>
             <option value="success">{t("成功")}</option>
@@ -2563,8 +2620,8 @@ export default function App() {
           </select>
           <select
             aria-label={t("モード")}
-            value={runMode}
-            onChange={(event) => setRunMode(event.target.value)}
+            value={runFilters.mode}
+            onChange={(event) => updateRunFilters({ mode: event.target.value })}
           >
             <option value="">{t("モードすべて")}</option>
             <option value="demo">{t("デモ")}</option>
@@ -2572,8 +2629,10 @@ export default function App() {
           </select>
           <select
             aria-label={t("実行者の種別")}
-            value={runActorKind}
-            onChange={(event) => setRunActorKind(event.target.value)}
+            value={runFilters.actorKind}
+            onChange={(event) =>
+              updateRunFilters({ actorKind: event.target.value })
+            }
           >
             <option value="">{t("実行者すべて")}</option>
             <option value="member">{t("メンバー")}</option>
@@ -2586,13 +2645,13 @@ export default function App() {
           <input
             aria-label={t("実行者検索")}
             placeholder={t("実行者名・接頭辞…")}
-            value={runActor}
-            onChange={(event) => setRunActor(event.target.value)}
+            value={runFilters.actor}
+            onChange={(event) => updateRunFilters({ actor: event.target.value })}
           />
           <select
             aria-label={t("起動経路")}
-            value={runSource}
-            onChange={(event) => setRunSource(event.target.value)}
+            value={runFilters.source}
+            onChange={(event) => updateRunFilters({ source: event.target.value })}
           >
             <option value="">{t("経路すべて")}</option>
             <option value="direct">{t("通常実行")}</option>
@@ -2601,35 +2660,96 @@ export default function App() {
           </select>
           <select
             aria-label={t("エラー種別")}
-            value={runErrorCode}
-            onChange={(event) => setRunErrorCode(event.target.value)}
+            value={runFilters.errorCode}
+            onChange={(event) =>
+              updateRunFilters({ errorCode: event.target.value })
+            }
           >
             <option value="">{t("エラー種別すべて")}</option>
             <option value="TIMEOUT">{t("タイムアウト")}</option>
             <option value="CONCURRENCY_LIMIT">{t("同時実行上限")}</option>
           </select>
+          <input
+            aria-label={t("レシピ版")}
+            placeholder={t("版")}
+            type="number"
+            min="1"
+            step="1"
+            value={runFilters.recipeVersion}
+            onChange={(event) =>
+              updateRunFilters({ recipeVersion: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("所要時間の下限（ミリ秒）")}
+            placeholder={t("所要時間 ≥ ms")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minDurationMs}
+            onChange={(event) =>
+              updateRunFilters({ minDurationMs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("所要時間の上限（ミリ秒）")}
+            placeholder={t("所要時間 ≤ ms")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxDurationMs}
+            onChange={(event) =>
+              updateRunFilters({ maxDurationMs: event.target.value })
+            }
+          />
           <select
             aria-label={t("履歴の並び順")}
-            value={runOrder}
-            onChange={(event) => setRunOrder(event.target.value)}
+            value={runFilters.order}
+            onChange={(event) => updateRunFilters({ order: event.target.value })}
           >
             <option value="newest">{t("新しい順")}</option>
             <option value="oldest">{t("古い順")}</option>
           </select>
+          <select
+            aria-label={t("期間のプリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateRunFilters(
+                runHistoryPeriodRange(
+                  event.target.value as RunHistoryPeriod,
+                ),
+              );
+            }}
+          >
+            <option value="">{t("期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="last7">{t("過去7日")}</option>
+            <option value="last30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
           <input
             aria-label={t("開始日")}
             type="date"
-            value={runFrom}
-            onChange={(event) => setRunFrom(event.target.value)}
+            value={runFilters.from}
+            onChange={(event) => updateRunFilters({ from: event.target.value })}
           />
           <input
             aria-label={t("終了日")}
             type="date"
-            value={runTo}
-            onChange={(event) => setRunTo(event.target.value)}
+            value={runFilters.to}
+            onChange={(event) => updateRunFilters({ to: event.target.value })}
           />
-          <button type="button" className="secondary" onClick={refreshHistory}>
-            {t("検索")}
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeRunHistoryFilterCount(runFilters) === 0}
+            onClick={() => setRunFilters(emptyRunHistoryFilters)}
+          >
+            {t("条件をクリア")}
+            {activeRunHistoryFilterCount(runFilters) > 0
+              ? ` (${activeRunHistoryFilterCount(runFilters)})`
+              : ""}
           </button>
           <a
             className="export-link"
@@ -2646,6 +2766,13 @@ export default function App() {
             CSV
           </a>
         </div>
+        {runHistoryFilterError(runFilters) && (
+          <p className="empty-state" role="alert">
+            {runHistoryFilterError(runFilters) === "period"
+              ? t("開始日は終了日以前にしてください。")
+              : t("所要時間の下限は上限以下にしてください。")}
+          </p>
+        )}
         {runRetention && (
           <p className="empty-state">
             {t("保持: {limit} / {days}{pruned}", {
@@ -2686,10 +2813,14 @@ export default function App() {
           </div>
         )}
         {runHistory.length === 0 ? (
-          <p className="empty-state">{t("実行履歴はここに表示されます。")}</p>
+          <p className="empty-state">
+            {activeRunHistoryFilterCount(runFilters) > 0
+              ? t("条件に合う実行履歴はありません。")
+              : t("実行履歴はここに表示されます。")}
+          </p>
         ) : (
           <div className="history-grid">
-            {runHistory.slice(0, 8).map((run) => (
+            {runHistory.slice(0, runHistoryVisible).map((run) => (
               <button
                 type="button"
                 key={run.id}
@@ -2718,6 +2849,18 @@ export default function App() {
                 <span>{run.error || run.message}</span>
               </button>
             ))}
+          </div>
+        )}
+        {runHistoryVisible < runHistoryTotal && (
+          <div className="history-tools">
+            <button
+              type="button"
+              className="secondary"
+              disabled={runHistoryLoadingMore}
+              onClick={() => void showMoreRunHistory()}
+            >
+              {runHistoryLoadingMore ? t("読み込み中…") : t("さらに表示")}
+            </button>
           </div>
         )}
       </section>

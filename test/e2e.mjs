@@ -610,7 +610,7 @@ describe("e2e", () => {
     assert.equal(swResponse.headers.get("cache-control"), "no-cache");
     assert.equal(swResponse.headers.get("service-worker-allowed"), "/");
     const swSource = await swResponse.text();
-    assert.match(swSource, /mojule-shell-1\.38\.0-/);
+    assert.match(swSource, /mojule-shell-1\.39\.0-/);
     assert.ok(!swSource.includes("__PRECACHE_URLS__"));
     const registration = await evaluate(`(async () => {
       const ready = await navigator.serviceWorker.ready;
@@ -639,6 +639,31 @@ describe("e2e", () => {
     assert.equal(state.pressed, "false");
     assert.equal(state.stored, "false");
     assert.match(state.text, /完了通知/);
+  });
+
+  it("実行履歴をレシピ・期間などで絞り込み、条件をクリアできる", async () => {
+    const state = await evaluate(`(() => {
+      const labels = [...document.querySelectorAll("[aria-label]")]
+        .map((item) => item.getAttribute("aria-label"));
+      const clear = [...document.querySelectorAll("button")]
+        .find((item) => item.textContent.includes("条件をクリア"));
+      return {
+        labels,
+        clearDisabled: clear?.disabled ?? null,
+        text: document.querySelector("#run-history-title")
+          ?.closest("section")?.textContent || "",
+      };
+    })()`);
+    for (const label of [
+      "レシピで絞り込み",
+      "レシピ版",
+      "所要時間の下限（ミリ秒）",
+      "所要時間の上限（ミリ秒）",
+      "期間のプリセット",
+    ])
+      assert.ok(state.labels.includes(label), label);
+    assert.equal(state.clearDisabled, true);
+    assert.match(state.text, /recent runs/);
   });
 
   it("コンソールエラーと失敗リクエストが無い", () => {

@@ -119,6 +119,7 @@ try {
       "test/offline.mjs",
       "test/pwa.mjs",
       "test/notifications.mjs",
+      "test/run-history-filters.mjs",
     ],
     {
       cwd: root,
