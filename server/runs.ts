@@ -12,6 +12,12 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { RecipeResult } from "../shared/module";
 import { createJsonStore } from "./store";
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+} from "./keyword-search";
+import type { KeywordField } from "./keyword-search";
 
 const filePath =
   process.env.RUN_HISTORY_FILE || path.resolve(process.cwd(), "data/runs.json");
@@ -145,6 +151,7 @@ export type ApiKeyUsage = UsageBucket & {
   prefix: string | null;
 };
 export type UsageSort =
+  | "relevance"
   | "total-desc"
   | "total-asc"
   | "name-asc"
@@ -154,12 +161,23 @@ export type UsageSort =
   | "duration-desc"
   | "duration-asc"
   | "last-run-desc"
-  | "last-run-asc";
+  | "last-run-asc"
+  | "failed-desc"
+  | "failed-asc";
 // 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
 // 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
 export type UsageQuery = {
   q?: string;
+  // 🔎 キーワードの対象。省略時はすべてを対象にする。
+  match?: "all" | "name" | "prefix" | "id" | "recipe" | "role";
   actorKind?: RunActorKind;
+  excludeActorKind?: RunActorKind;
+  source?: "direct" | "webhook" | "schedule";
+  errorCode?: "TIMEOUT" | "CONCURRENCY_LIMIT";
+  moduleId?: string;
+  // 📊 集計後のメンバー・API キー一覧への回数範囲。
+  minTotal?: number;
+  maxTotal?: number;
   status?: RunStatus;
   mode?: "demo" | "llm";
   recipeId?: string;
@@ -187,6 +205,16 @@ export type UsageSummary = {
     actorKinds: Array<{ kind: RunActorKind; count: number }>;
     statuses: Array<{ status: RunStatus; count: number }>;
     modes: Array<{ mode: "demo" | "llm"; count: number }>;
+    sources: Array<{
+      source: "direct" | "webhook" | "schedule";
+      count: number;
+    }>;
+    errorCodes: Array<{
+      errorCode: "TIMEOUT" | "CONCURRENCY_LIMIT";
+      count: number;
+    }>;
+    recipes: Array<{ recipeId: string; count: number }>;
+    modules: Array<{ moduleId: string; count: number }>;
   };
 };
 
@@ -616,28 +644,56 @@ export const runs = {
         return !actor.workspaceId || actor.workspaceId === workspaceId;
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    const keyword = filter.q?.trim().toLowerCase();
+    // 🔎 キーワードは複数語・引用句・除外語として解釈し、
+    // match で対象を絞れる。関連度は実行者ごとの最大値を残す。
+    const terms = parseKeywordTerms(filter.q);
+    const fieldsOf = (record: RunRecord): KeywordField[] => {
+      const actor = actorOf(record);
+      const fields: KeywordField[] = [
+        { kind: "name", value: (actor.name || "").toLowerCase() },
+        { kind: "prefix", value: (actor.prefix || "").toLowerCase() },
+        { kind: "id", value: (actor.id || "").toLowerCase() },
+        { kind: "recipe", value: record.recipeId.toLowerCase() },
+        { kind: "role", value: (actor.role || "").toLowerCase() },
+        { kind: "kind", value: actor.kind },
+        { kind: "status", value: statusOf(record) },
+        {
+          kind: "mode",
+          value: record.result?.mode === "llm" ? "llm" : "demo",
+        },
+      ];
+      return !filter.match || filter.match === "all"
+        ? fields
+        : fields.filter((field) => field.kind === filter.match);
+    };
+    const relevanceWeights = {
+      name: 40,
+      prefix: 30,
+      id: 25,
+      recipe: 20,
+      role: 15,
+      kind: 10,
+      status: 5,
+      mode: 5,
+    };
+    const relevanceOf = (record: RunRecord) =>
+      keywordRelevanceScore(fieldsOf(record), terms, relevanceWeights);
     const records = inPeriod.filter((record) => {
       const actor = actorOf(record);
       if (filter.actorKind && actor.kind !== filter.actorKind) return false;
+      if (filter.excludeActorKind && actor.kind === filter.excludeActorKind)
+        return false;
       if (filter.status && statusOf(record) !== filter.status) return false;
       if (filter.mode && (record.result?.mode === "llm" ? "llm" : "demo") !== filter.mode)
         return false;
       if (filter.recipeId && record.recipeId !== filter.recipeId)
         return false;
-      if (
-        keyword &&
-        ![
-          record.recipeId,
-          actor.kind,
-          actor.id || "",
-          actor.name || "",
-          actor.prefix || "",
-          actor.role || "",
-          statusOf(record),
-          record.result?.mode === "llm" ? "llm" : "demo",
-        ].some((value) => value.toLowerCase().includes(keyword))
-      )
+      if (filter.source && sourceOf(record) !== filter.source) return false;
+      if (filter.errorCode && record.errorCode !== filter.errorCode)
+        return false;
+      if (filter.moduleId && !moduleIdsOf(record).includes(filter.moduleId))
+        return false;
+      if (terms.length && !keywordTermsMatch(fieldsOf(record), terms))
         return false;
       return true;
     });
@@ -646,11 +702,15 @@ export const runs = {
     const byKind = new Map<RunActorKind, number>();
     const members = new Map<
       string,
-      UsageAccumulator & { name: string; role: string | null }
+      UsageAccumulator & { name: string; role: string | null; relevance: number }
     >();
     const apiKeys = new Map<
       string,
-      UsageAccumulator & { name: string; prefix: string | null }
+      UsageAccumulator & {
+        name: string;
+        prefix: string | null;
+        relevance: number;
+      }
     >();
     for (const record of records) {
       const actor = actorOf(record);
@@ -663,8 +723,10 @@ export const runs = {
           Object.assign(newUsageBucket(), {
             name: actor.name || actor.id,
             role: actor.role || null,
+            relevance: 0,
           });
         addToBucket(entry, record);
+        entry.relevance = Math.max(entry.relevance, relevanceOf(record));
         members.set(actor.id, entry);
       } else if (actor.kind === "api_key" && actor.id) {
         const entry =
@@ -672,8 +734,10 @@ export const runs = {
           Object.assign(newUsageBucket(), {
             name: actor.name || actor.id,
             prefix: actor.prefix || null,
+            relevance: 0,
           });
         addToBucket(entry, record);
+        entry.relevance = Math.max(entry.relevance, relevanceOf(record));
         apiKeys.set(actor.id, entry);
       } else {
         addToBucket(unattributed, record);
@@ -681,11 +745,31 @@ export const runs = {
       }
     }
     // 📌 既定は従来どおり回数の多い順。同点は名前順で安定させる。
-    const compareUsage = <T extends UsageBucket & { name: string }>(
+    const compareUsage = <
+      T extends UsageBucket & { name: string; relevance: number },
+    >(
       a: T,
       b: T,
     ) => {
       switch (filter.sort) {
+        case "relevance":
+          return (
+            b.relevance - a.relevance ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "failed-desc":
+          return (
+            b.failed - a.failed ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "failed-asc":
+          return (
+            a.failed - b.failed ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
         case "total-asc":
           return a.total - b.total || a.name.localeCompare(b.name, "ja");
         case "name-asc":
@@ -732,21 +816,29 @@ export const runs = {
           return b.total - a.total || a.name.localeCompare(b.name, "ja");
       }
     };
+    // 📊 回数範囲は集計後の各一覧へ適用する（全体の集計は変えない）。
+    const withinTotal = (entry: UsageBucket) =>
+      (filter.minTotal === undefined || entry.total >= filter.minTotal) &&
+      (filter.maxTotal === undefined || entry.total <= filter.maxTotal);
     const memberEntries = [...members.entries()]
       .map(([userId, entry]) => ({
         userId,
         name: entry.name,
         role: entry.role,
+        relevance: entry.relevance,
         ...finishBucket(entry),
       }))
+      .filter(withinTotal)
       .sort(compareUsage);
     const apiKeyEntries = [...apiKeys.entries()]
       .map(([apiKeyId, entry]) => ({
         apiKeyId,
         name: entry.name,
         prefix: entry.prefix,
+        relevance: entry.relevance,
         ...finishBucket(entry),
       }))
+      .filter(withinTotal)
       .sort(compareUsage);
     const offset = filter.offset || 0;
     const page = <T,>(entries: T[]) =>
@@ -761,6 +853,7 @@ export const runs = {
       if (actor.kind === "member" && actor.id) allMemberIds.add(actor.id);
       if (actor.kind === "api_key" && actor.id) allApiKeyIds.add(actor.id);
     }
+    const historyCounts = runHistoryCounts(inPeriod);
     const actorKinds: RunActorKind[] = [
       "member",
       "api_key",
@@ -772,8 +865,8 @@ export const runs = {
     return {
       period: { from: filter.from || null, to: filter.to || null },
       totals: finishBucket(totals),
-      members: page(memberEntries),
-      apiKeys: page(apiKeyEntries),
+      members: page(memberEntries).map(({ relevance, ...entry }) => entry),
+      apiKeys: page(apiKeyEntries).map(({ relevance, ...entry }) => entry),
       unattributed: {
         ...finishBucket(unattributed),
         byKind: [...byKind.entries()]
@@ -806,6 +899,10 @@ export const runs = {
               (record.result?.mode === "llm" ? "llm" : "demo") === mode,
           ).length,
         })),
+        sources: historyCounts.sources,
+        errorCodes: historyCounts.errorCodes,
+        recipes: historyCounts.recipes,
+        modules: historyCounts.modules,
       },
     };
   },

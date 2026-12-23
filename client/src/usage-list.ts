@@ -4,7 +4,14 @@
 
 export interface UsageListFilters {
   query: string;
+  match: string;
   actorKind: string;
+  excludeActorKind: string;
+  source: string;
+  errorCode: string;
+  moduleId: string;
+  minTotal: string;
+  maxTotal: string;
   status: string;
   mode: string;
   recipeId: string;
@@ -18,7 +25,14 @@ export type UsageListPeriod = "all" | "today" | "past7" | "past30";
 // 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyUsageListFilters: UsageListFilters = {
   query: "",
+  match: "all",
   actorKind: "",
+  excludeActorKind: "",
+  source: "",
+  errorCode: "",
+  moduleId: "",
+  minTotal: "",
+  maxTotal: "",
   status: "",
   mode: "",
   recipeId: "",
@@ -60,7 +74,13 @@ export function activeUsageListFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.actorKind,
+    filters.excludeActorKind,
+    filters.source,
+    filters.errorCode,
+    filters.moduleId.trim(),
+    filters.minTotal || filters.maxTotal,
     filters.status,
     filters.mode,
     filters.recipeId.trim(),
@@ -69,12 +89,23 @@ export function activeUsageListFilterCount(
   ].filter(Boolean).length;
 }
 
-// ⚠️ サーバーへ送る前に分かる期間の逆転だけを知らせる。
+// ⚠️ サーバーへ送る前に分かる逆転・重なりだけを知らせる。
 export function usageListFilterError(
   filters: UsageListFilters,
-): "period" | null {
+): "period" | "actorKind" | "total" | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
+  if (
+    filters.actorKind &&
+    filters.actorKind === filters.excludeActorKind
+  )
+    return "actorKind";
+  if (
+    filters.minTotal &&
+    filters.maxTotal &&
+    Number(filters.minTotal) > Number(filters.maxTotal)
+  )
+    return "total";
   return null;
 }
 
@@ -86,7 +117,16 @@ export function usageListParams(
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match !== "all") params.set("match", filters.match);
   if (filters.actorKind) params.set("actorKind", filters.actorKind);
+  if (filters.excludeActorKind)
+    params.set("excludeActorKind", filters.excludeActorKind);
+  if (filters.source) params.set("source", filters.source);
+  if (filters.errorCode) params.set("errorCode", filters.errorCode);
+  if (filters.moduleId.trim())
+    params.set("moduleId", filters.moduleId.trim());
+  if (filters.minTotal) params.set("minTotal", filters.minTotal);
+  if (filters.maxTotal) params.set("maxTotal", filters.maxTotal);
   if (filters.status) params.set("status", filters.status);
   if (filters.mode) params.set("mode", filters.mode);
   if (filters.recipeId.trim())

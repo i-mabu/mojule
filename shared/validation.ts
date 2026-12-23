@@ -1246,14 +1246,28 @@ export const auditQuerySchema = z
 export const usageQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    // 🔎 キーワードの対象。省略時はすべてを対象にする。
+    match: z
+      .enum(["all", "name", "prefix", "id", "recipe", "role"])
+      .optional(),
     actorKind: z
+      .enum(["member", "api_key", "webhook", "schedule", "anonymous", "unknown"])
+      .optional(),
+    excludeActorKind: z
       .enum(["member", "api_key", "webhook", "schedule", "anonymous", "unknown"])
       .optional(),
     status: z.enum(["success", "failed"]).optional(),
     mode: z.enum(["demo", "llm"]).optional(),
     recipeId: z.string().trim().min(1).max(200).optional(),
+    source: z.enum(["direct", "webhook", "schedule"]).optional(),
+    errorCode: z.enum(["TIMEOUT", "CONCURRENCY_LIMIT"]).optional(),
+    moduleId: z.string().trim().min(1).max(200).optional(),
+    // 📊 集計後の各一覧への回数範囲。
+    minTotal: z.coerce.number().int().min(0).max(100000).optional(),
+    maxTotal: z.coerce.number().int().min(0).max(100000).optional(),
     sort: z
       .enum([
+        "relevance",
         "total-desc",
         "total-asc",
         "name-asc",
@@ -1264,6 +1278,8 @@ export const usageQuerySchema = z
         "duration-asc",
         "last-run-desc",
         "last-run-asc",
+        "failed-desc",
+        "failed-asc",
       ])
       .optional(),
     from: isoDateTime.optional(),
@@ -1272,4 +1288,15 @@ export const usageQuerySchema = z
     offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
   .strict()
-  .refine(fromBeforeTo, { message: "from must be before to" });
+  .refine(fromBeforeTo, { message: "from must be before to" })
+  .refine(
+    (query) => !query.actorKind || query.actorKind !== query.excludeActorKind,
+    { message: "actorKind and excludeActorKind must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minTotal === undefined ||
+      query.maxTotal === undefined ||
+      query.minTotal <= query.maxTotal,
+    { message: "minTotal must be at most maxTotal" },
+  );

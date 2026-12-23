@@ -424,6 +424,10 @@ type UsageSummary = {
     actorKinds: Array<{ kind: string; count: number }>;
     statuses: Array<{ status: string; count: number }>;
     modes: Array<{ mode: string; count: number }>;
+    sources?: Array<{ source: string; count: number }>;
+    errorCodes?: Array<{ errorCode: string; count: number }>;
+    recipes?: Array<{ recipeId: string; count: number }>;
+    modules?: Array<{ moduleId: string; count: number }>;
   };
 };
 type JobView = {
@@ -7262,6 +7266,20 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("利用状況の検索対象")}
+            value={usageFilters.match}
+            onChange={(event) =>
+              updateUsageFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("すべて")}</option>
+            <option value="name">{t("名前")}</option>
+            <option value="prefix">{t("公開接頭辞")}</option>
+            <option value="id">ID</option>
+            <option value="recipe">{t("レシピ")}</option>
+            <option value="role">{t("ロール")}</option>
+          </select>
+          <select
             aria-label={t("利用状況の実行者で絞り込み")}
             value={usageFilters.actorKind}
             onChange={(event) =>
@@ -7269,6 +7287,46 @@ export default function App() {
             }
           >
             <option value="">{t("実行者すべて")}</option>
+            {(
+              [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ] as const
+            ).map((kind) => {
+              const count = usage?.counts.actorKinds.find(
+                (entry) => entry.kind === kind,
+              )?.count;
+              const label =
+                kind === "member"
+                  ? t("メンバー")
+                  : kind === "api_key"
+                    ? t("APIキー")
+                    : kind === "webhook"
+                      ? "Webhook"
+                      : kind === "schedule"
+                        ? t("定期実行")
+                        : kind === "anonymous"
+                          ? t("未ログイン")
+                          : t("不明");
+              return (
+                <option key={kind} value={kind}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("利用状況の除外実行者で絞り込み")}
+            value={usageFilters.excludeActorKind}
+            onChange={(event) =>
+              updateUsageFilters({ excludeActorKind: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行者なし")}</option>
             {(
               [
                 "member",
@@ -7351,12 +7409,95 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("利用状況の起動経路で絞り込み")}
+            value={usageFilters.source}
+            onChange={(event) =>
+              updateUsageFilters({ source: event.target.value })
+            }
+          >
+            <option value="">{t("経路すべて")}</option>
+            {(["direct", "webhook", "schedule"] as const).map((source) => {
+              const count = usage?.counts.sources?.find(
+                (entry) => entry.source === source,
+              )?.count;
+              const label =
+                source === "direct"
+                  ? t("通常実行")
+                  : source === "webhook"
+                    ? "Webhook"
+                    : t("定期実行");
+              return (
+                <option key={source} value={source}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("利用状況のエラー種別で絞り込み")}
+            value={usageFilters.errorCode}
+            onChange={(event) =>
+              updateUsageFilters({ errorCode: event.target.value })
+            }
+          >
+            <option value="">{t("エラー種別すべて")}</option>
+            {(["TIMEOUT", "CONCURRENCY_LIMIT"] as const).map((errorCode) => {
+              const count = usage?.counts.errorCodes?.find(
+                (entry) => entry.errorCode === errorCode,
+              )?.count;
+              const label =
+                errorCode === "TIMEOUT"
+                  ? t("タイムアウト")
+                  : t("同時実行上限");
+              return (
+                <option key={errorCode} value={errorCode}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("利用状況の使用モジュールで絞り込み")}
+            value={usageFilters.moduleId}
+            onChange={(event) =>
+              updateUsageFilters({ moduleId: event.target.value })
+            }
+          >
+            <option value="">{t("使用モジュールすべて")}</option>
+            {(usage?.counts.modules || []).map((entry) => (
+              <option key={entry.moduleId} value={entry.moduleId}>
+                {`${entry.moduleId} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("利用状況の回数の下限")}
+            type="number"
+            min="0"
+            placeholder={t("回数の下限")}
+            value={usageFilters.minTotal}
+            onChange={(event) =>
+              updateUsageFilters({ minTotal: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("利用状況の回数の上限")}
+            type="number"
+            min="0"
+            placeholder={t("回数の上限")}
+            value={usageFilters.maxTotal}
+            onChange={(event) =>
+              updateUsageFilters({ maxTotal: event.target.value })
+            }
+          />
+          <select
             aria-label={t("利用状況の並び順")}
             value={usageFilters.sort}
             onChange={(event) =>
               updateUsageFilters({ sort: event.target.value })
             }
           >
+            <option value="relevance">{t("関連度の高い順")}</option>
             <option value="total-desc">{t("回数の多い順")}</option>
             <option value="total-asc">{t("回数の少ない順")}</option>
             <option value="name-asc">{t("名前の昇順")}</option>
@@ -7367,6 +7508,8 @@ export default function App() {
             <option value="duration-asc">{t("平均所要時間の短い順")}</option>
             <option value="last-run-desc">{t("最終実行の新しい順")}</option>
             <option value="last-run-asc">{t("最終実行の古い順")}</option>
+            <option value="failed-desc">{t("失敗の多い順")}</option>
+            <option value="failed-asc">{t("失敗の少ない順")}</option>
           </select>
           <select
             aria-label={t("利用状況の期間プリセット")}
@@ -7421,7 +7564,11 @@ export default function App() {
         </div>
         {usageListFilterError(usageFilters) && (
           <p className="empty-state" role="alert">
-            {t("開始日は終了日以前にしてください。")}
+            {usageListFilterError(usageFilters) === "actorKind"
+              ? t("実行者と除外実行者は別の種別にしてください。")
+              : usageListFilterError(usageFilters) === "total"
+                ? t("回数の下限は上限以下にしてください。")
+                : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {usageStatus && <p className="marketplace-status" role="status">{usageStatus}</p>}

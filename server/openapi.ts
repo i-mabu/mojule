@@ -112,7 +112,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.60.0",
+    version: "1.61.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1333,10 +1333,34 @@ export const openapiDocument = {
             in: "query",
             schema: { type: "string", minLength: 1, maxLength: 200 },
             description:
-              "Keyword matched against recipe id, actor kind, id, name, public prefix, role, status, and mode",
+              "Keyword terms matched against recipe id, actor kind, id, name, public prefix, role, status, and mode. Space-separated terms must all match, \"quoted phrases\" match as-is, and -term excludes matches",
+          },
+          {
+            name: "match",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["all", "name", "prefix", "id", "recipe", "role"],
+            },
+            description: "Keyword match target (default all)",
           },
           {
             name: "actorKind",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ],
+            },
+          },
+          {
+            name: "excludeActorKind",
             in: "query",
             schema: {
               type: "string",
@@ -1366,11 +1390,48 @@ export const openapiDocument = {
             schema: { type: "string", minLength: 1, maxLength: 200 },
           },
           {
+            name: "source",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["direct", "webhook", "schedule"],
+            },
+          },
+          {
+            name: "errorCode",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["TIMEOUT", "CONCURRENCY_LIMIT"],
+            },
+          },
+          {
+            name: "moduleId",
+            in: "query",
+            schema: { type: "string", minLength: 1, maxLength: 200 },
+            description: "Only count runs that used this module",
+          },
+          {
+            name: "minTotal",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+            description:
+              "Minimum aggregated run count for member and API key entries",
+          },
+          {
+            name: "maxTotal",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+            description:
+              "Maximum aggregated run count for member and API key entries",
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
               type: "string",
               enum: [
+                "relevance",
                 "total-desc",
                 "total-asc",
                 "name-asc",
@@ -1381,6 +1442,8 @@ export const openapiDocument = {
                 "duration-asc",
                 "last-run-desc",
                 "last-run-asc",
+                "failed-desc",
+                "failed-asc",
               ],
             },
             description:
@@ -1416,7 +1479,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword, actor kind, status, mode, recipe, and period and sorted (default is most runs first). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind, excluded actor kind, status, mode, recipe, source, error kind, module used, aggregated run-count range, and period and sorted (default is most runs first; relevance and failure-count orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
             content: {
               "application/json": {
                 schema: {
@@ -3848,7 +3911,17 @@ export const openapiDocument = {
           },
           counts: {
             type: "object",
-            required: ["members", "apiKeys", "actorKinds", "statuses", "modes"],
+            required: [
+              "members",
+              "apiKeys",
+              "actorKinds",
+              "statuses",
+              "modes",
+              "sources",
+              "errorCodes",
+              "recipes",
+              "modules",
+            ],
             properties: {
               members: {
                 type: "object",
@@ -3908,6 +3981,56 @@ export const openapiDocument = {
                   required: ["mode", "count"],
                   properties: {
                     mode: { type: "string", enum: ["demo", "llm"] },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              sources: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["source", "count"],
+                  properties: {
+                    source: {
+                      type: "string",
+                      enum: ["direct", "webhook", "schedule"],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              errorCodes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["errorCode", "count"],
+                  properties: {
+                    errorCode: {
+                      type: "string",
+                      enum: ["TIMEOUT", "CONCURRENCY_LIMIT"],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              recipes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["recipeId", "count"],
+                  properties: {
+                    recipeId: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              modules: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["moduleId", "count"],
+                  properties: {
+                    moduleId: { type: "string" },
                     count: { type: "integer", minimum: 0 },
                   },
                 },
