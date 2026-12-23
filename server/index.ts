@@ -59,7 +59,14 @@ import {
 } from "./schedules";
 import { runRetention, runs, runsToCsv } from "./runs";
 import { jobs, type JobProgress, type JobRecord } from "./jobs";
-import { auth, sessionTtlDays, type ApiKeyScope, type User } from "./auth";
+import {
+  auth,
+  loginLockout,
+  LoginLockedError,
+  sessionTtlDays,
+  type ApiKeyScope,
+  type User,
+} from "./auth";
 import { openapiDocument } from "./openapi";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
@@ -77,7 +84,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.18.0";
+const version = process.env.npm_package_version || "1.19.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -433,6 +440,10 @@ app.get("/api/health", async (_req, res) =>
     runRetentionDays: runRetention.retentionDays,
     // 🪪 セッションの有効期限（日数）。
     sessionTtlDays,
+    // 🔐 ログイン試行の保護（失敗上限 0 は無効）。
+    loginMaxFailures: loginLockout.maxFailures,
+    loginLockoutMinutes: loginLockout.lockoutMinutes,
+    loginFailureWindowMinutes: loginLockout.failureWindowMinutes,
   }),
 );
 app.get("/api/openapi.json", (_req, res) => res.json(openapiDocument));
@@ -470,6 +481,7 @@ app.post("/api/auth/register", authRateLimit, async (req, res, next) => {
       parsed.data.password,
       parsed.data.name,
       req.headers["user-agent"],
+      req.ip || "unknown",
     );
     setSession(res, result.token);
     res.status(201).json({ user: result.user });
@@ -500,10 +512,34 @@ app.post("/api/auth/login", authRateLimit, async (req, res, next) => {
       parsed.data.email,
       parsed.data.password,
       req.headers["user-agent"],
+      req.ip || "unknown",
     );
     setSession(res, result.token);
     res.json({ user: result.user });
   } catch (error) {
+    if (error instanceof LoginLockedError) {
+      // 📋 ロック開始だけを監査ログへ残す（ロック中の再試行では
+      // 増やさない）。登録済みアカウントの場合だけ、その
+      // ワークスペース宛てに記録し、秘密情報は含めない。
+      if (error.newlyLocked && error.auditUser)
+        await audit.record(
+          null,
+          "auth.login_locked",
+          error.auditUser.id,
+          `ログイン失敗 ${error.failures} 回で ${loginLockout.lockoutMinutes} 分ロック`,
+          error.auditUser.workspaceId,
+        );
+      res.setHeader("retry-after", error.retryAfterSeconds);
+      return res.status(429).json({
+        error: {
+          code: "LOGIN_LOCKED",
+          message:
+            "ログイン失敗が続いたため、一時的にロックされています。しばらく待ってから試してください。",
+          retryAfterSeconds: error.retryAfterSeconds,
+        },
+        requestId: res.locals.requestId,
+      });
+    }
     if (error instanceof Error && error.message === "INVALID_CREDENTIALS")
       return res.status(401).json({
         error: {
@@ -539,6 +575,7 @@ app.post("/api/auth/accept-invite", authRateLimit, async (req, res, next) => {
       parsed.data.token,
       parsed.data.password,
       req.headers["user-agent"],
+      req.ip || "unknown",
     );
     setSession(res, result.token);
     await audit.record(result.user, "member.joined", result.user.id, result.user.email);

@@ -41,6 +41,9 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     MOJULE_RUN_RETENTION_MAX: "",
     MOJULE_RUN_RETENTION_DAYS: "",
     MOJULE_SESSION_TTL_DAYS: "",
+    MOJULE_LOGIN_MAX_FAILURES: "",
+    MOJULE_LOGIN_LOCKOUT_MINUTES: "",
+    MOJULE_LOGIN_FAILURE_WINDOW_MINUTES: "",
   },
 });
 
@@ -92,6 +95,7 @@ try {
       "test/retention.mjs",
       "test/api-key-scopes.mjs",
       "test/sessions.mjs",
+      "test/login-lockout.mjs",
     ],
     {
       cwd: root,

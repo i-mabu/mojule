@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v1.19.0（2026-12-23）
+
+- ログイン試行の保護（ロックアウト）を追加した（#31）。既存の IP 単位レート制限（認証系 20 回/分）に加え、メールアドレスと送信元 IP の組ごとにログイン失敗を数え（メールアドレスと IP は生で保存せず組のダイジェストだけを `auth.json` に保持し、再起動後も有効）、既定では 15 分以内に 5 回失敗すると 15 分ロックする。ロック中はパスワードが合っていても `429 LOGIN_LOCKED`（`retryAfterSeconds` と `Retry-After` ヘッダーつき）で拒否し、ロック中の試行で期限は延びないため、期限が来れば必ず自動で解除される。成功ログインでその組の失敗記録は消え、パスワード変更でもその利用者のロック・失敗記録は解除される。組で数えることで、攻撃者が別 IP から他人のアカウントを締め出せないようにし、未登録メールでも同じ組で数えて同じ応答にすることで登録有無を漏らさない。閾値と時間は `MOJULE_LOGIN_MAX_FAILURES`（0–100、0 で無効）・`MOJULE_LOGIN_LOCKOUT_MINUTES`（1–1440）・`MOJULE_LOGIN_FAILURE_WINDOW_MINUTES`（1–1440）で変更でき、不正な値は起動時にエラーで止める。ロック開始は登録済みアカウントの場合だけ、そのワークスペース宛てに監査ログ（`auth.login_locked`、操作者 null、秘密情報なし）へ記録し、ロック中の再試行では増やさない。`GET /api/health` に `loginMaxFailures` / `loginLockoutMinutes` / `loginFailureWindowMinutes` を追加した。
+
 ## v1.18.0（2026-12-23）
 
 - セッション管理（有効期限・失効）を追加した（#30）。有効期限は既定 7 日で、`MOJULE_SESSION_TTL_DAYS`（1–365 日）で変えられる（不正な値は起動時にエラーで止める。既存セッションの期限は遡って変えず、Cookie の Max-Age も同じ日数にそろえる）。ログイン中の自分のセッションを `GET /api/auth/sessions` で一覧でき（発行・最終利用・有効期限・User-Agent・現在のセッションの印つき、トークンやダイジェストは含めない）、`DELETE /api/auth/sessions/:id` で個別に、`POST /api/auth/sessions/revoke-others` で現在以外をまとめて失効できる（現在のセッションを失効すると Cookie も消える）。パスワード変更（`POST /api/auth/password`、現在のパスワード確認つき、新しいパスワードは 8 文字以上で現在と異なること）では現在のセッション以外がすべて失効し、失効件数が応答に残る。セッション管理とパスワード変更は Cookie セッションの本人だけが行え、API キーではできない。他人のセッション ID は存在しないものとして 404 で扱う。失効とパスワード変更は監査ログ（`session.revoked` / `member.password_changed`）にも記録する。`GET /api/health` に `sessionTtlDays` を追加し、画面に SESSIONS パネル（一覧・失効・パスワード変更）を追加した。

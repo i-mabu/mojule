@@ -40,6 +40,39 @@ function sessionTtlDaysEnv() {
 }
 export const sessionTtlDays = sessionTtlDaysEnv();
 const SESSION_TTL_MS = sessionTtlDays * 24 * 60 * 60 * 1000;
+// 🔐 ログイン試行の保護。既存の IP 単位レート制限（認証系 20 回/分）に
+// 加え、メールアドレスと送信元 IP の組ごとに失敗を数える。組で数える
+// ことで、攻撃者が他人のアカウントを別 IP から締め出せないようにする。
+// 閾値 0 で無効化でき、不正な値は起動時に止める。
+function loginLockoutEnv(
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max)
+    throw new Error(`${name} must be an integer between ${min} and ${max}`);
+  return value;
+}
+export const loginLockout = {
+  maxFailures: loginLockoutEnv("MOJULE_LOGIN_MAX_FAILURES", 5, 0, 100),
+  lockoutMinutes: loginLockoutEnv(
+    "MOJULE_LOGIN_LOCKOUT_MINUTES",
+    15,
+    1,
+    1440,
+  ),
+  failureWindowMinutes: loginLockoutEnv(
+    "MOJULE_LOGIN_FAILURE_WINDOW_MINUTES",
+    15,
+    1,
+    1440,
+  ),
+};
+const MAX_LOGIN_ATTEMPTS = 1000;
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Role = "owner" | "editor" | "viewer";
@@ -95,12 +128,45 @@ type ApiKey = {
   lastUsedAt?: string;
   revokedAt?: string;
 };
+// 🔐 ログイン失敗の記録。メールアドレスと IP は生で保存せず、
+// 組のダイジェストだけを持つ。登録済みの場合だけ userId を付け、
+// パスワード変更時の解除と監査ログの宛先に使う。
+type LoginAttempt = {
+  keyHash: string;
+  userId?: string;
+  failures: number;
+  windowStartedAt: string;
+  updatedAt: string;
+  lockedUntil?: string;
+};
+// 🔒 ロック中のログイン拒否。監査ログへ渡す情報は、登録済み
+// アカウントの場合だけ持つ（未登録の試行で監査ログを埋めない）。
+export class LoginLockedError extends Error {
+  readonly retryAfterSeconds: number;
+  readonly newlyLocked: boolean;
+  readonly failures: number;
+  readonly auditUser: User | null;
+  constructor(options: {
+    retryAfterSeconds: number;
+    newlyLocked: boolean;
+    failures: number;
+    auditUser: User | null;
+  }) {
+    super("LOGIN_LOCKED");
+    this.name = "LoginLockedError";
+    this.retryAfterSeconds = options.retryAfterSeconds;
+    this.newlyLocked = options.newlyLocked;
+    this.failures = options.failures;
+    this.auditUser = options.auditUser;
+  }
+}
 type AuthData = {
   users: StoredUser[];
   sessions: Session[];
   workspaces: Array<{ id: string; name: string; createdAt: string }>;
   invitations?: Invitation[];
   apiKeys?: ApiKey[];
+  loginAttempts?: LoginAttempt[];
 };
 
 const store = createJsonStore<AuthData>(filePath, () => ({
@@ -211,8 +277,43 @@ function buildUser(
   }));
 }
 
+// 🧹 期限切れの失敗記録を落とす。ロック期限を過ぎた記録は
+// 失敗回数ごと消え、それが自動解除になる。件数上限を超えたら
+// ロック中でない古い記録から捨てる（ファイルの肥大化防止）。
+function pruneLoginAttempts(data: AuthData, nowMs: number) {
+  const windowMs = loginLockout.failureWindowMinutes * 60_000;
+  let attempts = (data.loginAttempts || []).filter((attempt) => {
+    if (attempt.lockedUntil)
+      return new Date(attempt.lockedUntil).getTime() > nowMs;
+    return new Date(attempt.windowStartedAt).getTime() + windowMs > nowMs;
+  });
+  if (attempts.length > MAX_LOGIN_ATTEMPTS) {
+    const byAge = [...attempts].sort((a, b) =>
+      a.updatedAt.localeCompare(b.updatedAt),
+    );
+    const drop = new Set<string>();
+    for (const attempt of byAge) {
+      if (attempts.length - drop.size <= MAX_LOGIN_ATTEMPTS) break;
+      if (!attempt.lockedUntil) drop.add(attempt.keyHash);
+    }
+    for (const attempt of byAge) {
+      if (attempts.length - drop.size <= MAX_LOGIN_ATTEMPTS) break;
+      drop.add(attempt.keyHash);
+    }
+    attempts = attempts.filter((attempt) => !drop.has(attempt.keyHash));
+  }
+  data.loginAttempts = attempts;
+  return attempts;
+}
+
 export const auth = {
-  register: (email: string, password: string, name: string, userAgent?: string) =>
+  register: (
+    email: string,
+    password: string,
+    name: string,
+    userAgent?: string,
+    source = "unknown",
+  ) =>
     serialized(async () => {
       const data = await readData();
       const normalized = email.trim().toLowerCase();
@@ -226,6 +327,12 @@ export const auth = {
         password,
       );
       data.users.push(user);
+      // 🔓 未登録時の失敗でロックされていても、登録直後の
+      // ログインは妨げない。
+      const keyHash = hashOf(`${normalized}\0${source || "unknown"}`);
+      data.loginAttempts = (data.loginAttempts || []).filter(
+        (attempt) => attempt.keyHash !== keyHash,
+      );
       data.workspaces.push({
         id: user.workspaceId,
         name: `${user.name} workspace`,
@@ -235,15 +342,43 @@ export const auth = {
       await writeData(data);
       return { user: publicUser(user), token };
     }),
-  login: (email: string, password: string, userAgent?: string) =>
+  login: (
+    email: string,
+    password: string,
+    userAgent?: string,
+    source = "unknown",
+  ) =>
     serialized(async () => {
       const data = await readData();
+      const normalized = email.trim().toLowerCase();
+      const nowMs = Date.now();
+      const attempts = pruneLoginAttempts(data, nowMs);
+      const keyHash = hashOf(`${normalized}\0${source || "unknown"}`);
+      const attempt = attempts.find((item) => item.keyHash === keyHash);
+      const user = data.users.find((item) => item.email === normalized);
+      // 🔒 ロック中はパスワードが合っていても拒否し、試行で
+      // ロック期限を延ばさない（期限が来れば必ず解除される）。
+      // 未登録メールも同じ組で数えるため、ロック応答から
+      // 登録有無は分からない。
+      if (
+        loginLockout.maxFailures > 0 &&
+        attempt?.lockedUntil &&
+        new Date(attempt.lockedUntil).getTime() > nowMs
+      )
+        throw new LoginLockedError({
+          retryAfterSeconds: Math.max(
+            1,
+            Math.ceil(
+              (new Date(attempt.lockedUntil).getTime() - nowMs) / 1000,
+            ),
+          ),
+          newlyLocked: false,
+          failures: attempt.failures,
+          auditUser: user ? publicUser(user) : null,
+        });
       // 🔐 未登録のメールでもダミー salt でハッシュ計算し、応答時間から
       // 登録有無を推測させない。保存済みハッシュの長さが壊れていても
       // timingSafeEqual の例外で 500 にしないよう長さを確認する。
-      const user = data.users.find(
-        (item) => item.email === email.trim().toLowerCase(),
-      );
       const expected = user
         ? Buffer.from(user.passwordHash, "hex")
         : Buffer.alloc(64);
@@ -253,7 +388,41 @@ export const auth = {
       );
       const matches =
         expected.length === actual.length && timingSafeEqual(expected, actual);
-      if (!user || !matches) throw new Error("INVALID_CREDENTIALS");
+      if (!user || !matches) {
+        if (loginLockout.maxFailures === 0)
+          throw new Error("INVALID_CREDENTIALS");
+        const now = new Date(nowMs).toISOString();
+        const record: LoginAttempt = attempt || {
+          keyHash,
+          failures: 0,
+          windowStartedAt: now,
+          updatedAt: now,
+        };
+        record.failures += 1;
+        record.updatedAt = now;
+        if (user) record.userId = user.id;
+        else delete record.userId;
+        if (!attempt) attempts.push(record);
+        data.loginAttempts = attempts;
+        if (record.failures >= loginLockout.maxFailures) {
+          record.lockedUntil = new Date(
+            nowMs + loginLockout.lockoutMinutes * 60_000,
+          ).toISOString();
+          await writeData(data);
+          throw new LoginLockedError({
+            retryAfterSeconds: loginLockout.lockoutMinutes * 60,
+            newlyLocked: true,
+            failures: record.failures,
+            auditUser: user ? publicUser(user) : null,
+          });
+        }
+        await writeData(data);
+        throw new Error("INVALID_CREDENTIALS");
+      }
+      // ✅ 成功したらその組の失敗記録を消す。
+      data.loginAttempts = attempts.filter(
+        (item) => item.keyHash !== keyHash,
+      );
       const token = addSession(data, user, userAgent);
       await writeData(data);
       return { user: publicUser(user), token };
@@ -364,6 +533,11 @@ export const auth = {
         (session) =>
           session.userId !== userId || session.tokenHash === currentHash,
       );
+      // 🔓 パスワードを変えたら、その利用者のロック・失敗記録も
+      // 解除する（正規利用者が締め出されたままにならない）。
+      data.loginAttempts = (data.loginAttempts || []).filter(
+        (attempt) => attempt.userId !== userId,
+      );
       await writeData(data);
       return { revokedSessions: before - data.sessions.length };
     }),
@@ -433,7 +607,12 @@ export const auth = {
         token,
       };
     }),
-  acceptInvite: (token: string, password: string, userAgent?: string) =>
+  acceptInvite: (
+    token: string,
+    password: string,
+    userAgent?: string,
+    source = "unknown",
+  ) =>
     serialized(async () => {
       const data = await readData();
       const invitations = data.invitations || [];
@@ -454,6 +633,13 @@ export const auth = {
         password,
       );
       data.users.push(user);
+      // 🔓 招待受諾直後のログインも、未登録時のロックで妨げない。
+      const keyHash = hashOf(
+        `${invitation.email}\0${source || "unknown"}`,
+      );
+      data.loginAttempts = (data.loginAttempts || []).filter(
+        (attempt) => attempt.keyHash !== keyHash,
+      );
       data.invitations = invitations.filter(
         (_, itemIndex) => itemIndex !== index,
       );
@@ -489,6 +675,9 @@ export const auth = {
       data.users = data.users.filter((item) => item.id !== userId);
       data.sessions = data.sessions.filter(
         (session) => session.userId !== userId,
+      );
+      data.loginAttempts = (data.loginAttempts || []).filter(
+        (attempt) => attempt.userId !== userId,
       );
       await writeData(data);
       return true;

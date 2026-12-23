@@ -389,6 +389,7 @@ export const auditQuerySchema = z
         "recipe.imported",
         "session.revoked",
         "member.password_changed",
+        "auth.login_locked",
       ])
       .optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),

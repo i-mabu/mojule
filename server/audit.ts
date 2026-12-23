@@ -1,6 +1,6 @@
 // 📋 監査ログの保存ストア
 // 保存先は AUDIT_LOG_FILE（既定: data/audit.json）。保持は最新 1000 件まで。
-// 記録対象は管理操作だけに絞り、秘密情報（トークン・パスワード）は
+// 記録対象は管理操作とログインロックだけに絞り、秘密情報（トークン・パスワード）は
 // 呼び出し側でもここでも含めない。閲覧は owner のみ（認可は HTTP 層）。
 
 import { randomUUID } from "node:crypto";
@@ -37,6 +37,7 @@ export const AUDIT_ACTIONS = [
   "recipe.imported",
   "session.revoked",
   "member.password_changed",
+  "auth.login_locked",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -63,6 +64,9 @@ async function record(
   action: AuditAction,
   target?: string,
   detail?: string,
+  // 🏠 操作者がいない記録（ログインロック等）の宛先ワークスペース。
+  // 指定が無ければ操作者の所属、どちらも無ければ null。
+  workspaceId?: string | null,
 ) {
   try {
     await store.serialized(async () => {
@@ -74,7 +78,7 @@ async function record(
         actor: actor
           ? { id: actor.id, name: actor.name, role: actor.role }
           : null,
-        workspaceId: actor?.workspaceId ?? null,
+        workspaceId: workspaceId ?? actor?.workspaceId ?? null,
         ...(target ? { target: target.slice(0, 200) } : {}),
         ...(detail ? { detail: detail.slice(0, 500) } : {}),
       });

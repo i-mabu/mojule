@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.18.0",
+    version: "1.19.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
   },
@@ -28,7 +28,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, enabled schedule count, run history retention policy runRetentionMax/runRetentionDays where 0 disables that limit, and session lifetime sessionTtlDays)",
+              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, enabled schedule count, run history retention policy runRetentionMax/runRetentionDays where 0 disables that limit, session lifetime sessionTtlDays, and login lockout policy loginMaxFailures/loginLockoutMinutes/loginFailureWindowMinutes where loginMaxFailures 0 disables lockout)",
           },
         },
       },
@@ -92,6 +92,10 @@ export const openapiDocument = {
         responses: {
           "200": { description: "Session cookie issued" },
           "401": { $ref: "#/components/responses/Unauthorized" },
+          "429": {
+            description:
+              "Login temporarily locked after repeated failures for the same email and source IP (LOGIN_LOCKED, with retryAfterSeconds and Retry-After header). Attempts during the lock do not extend it; it expires automatically. The same response applies to unregistered emails.",
+          },
         },
       },
     },
@@ -364,6 +368,7 @@ export const openapiDocument = {
                 "recipe.imported",
                 "session.revoked",
                 "member.password_changed",
+                "auth.login_locked",
               ],
             },
             description: "Filter by management action kind",
