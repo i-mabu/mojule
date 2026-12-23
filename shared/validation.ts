@@ -91,7 +91,8 @@ const runFilterShape = {
   mode: z.enum(["demo", "llm"]).optional(),
   from: isoDateTime.optional(),
   to: isoDateTime.optional(),
-  limit: z.coerce.number().int().min(1).max(100).optional(),
+  // 📄 保持上限（最大 1000 件）に合わせて 1 ページも 1000 件まで許す。
+  limit: z.coerce.number().int().min(1).max(1000).optional(),
   offset: z.coerce.number().int().min(0).max(10000).optional(),
 };
 const fromBeforeTo = (query: { from?: string; to?: string }) =>
@@ -329,7 +330,7 @@ export const workspaceBackupSchema = z
     workspace: z.object({ name: z.string().trim().min(1).max(120) }).strict(),
     recipes: z.array(z.unknown()).max(500),
     schedules: z.array(z.unknown()).max(1000),
-    runs: z.array(z.unknown()).max(100),
+    runs: z.array(z.unknown()).max(1000),
     members: z.array(z.unknown()).max(500),
     excluded: z.array(z.string().max(80)).max(20).optional(),
   })

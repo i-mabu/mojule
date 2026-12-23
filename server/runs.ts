@@ -1,7 +1,11 @@
 // 📜 実行履歴の保存ストア
 // 保存先は RUN_HISTORY_FILE（既定: data/runs.json）。
-// 保持は最新 100 件まで。詳細には各ステップの入出力を含む。
-// 検索・集計・エクスポートは同じ絞り込み条件を共有する。
+// 保持は既定で最新 100 件まで・期間は無制限。件数上限
+// （MOJULE_RUN_RETENTION_MAX）と保持日数（MOJULE_RUN_RETENTION_DAYS）は
+// 環境変数で変えられ、どちらも 0 で無効化できる。整理は記録時・
+// 復元時・起動時に行い、消えた件数はメタファイルとログに残す。
+// 詳細には各ステップの入出力を含む。検索・集計・エクスポートは
+// 同じ絞り込み条件を共有する。
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -10,7 +14,25 @@ import { createJsonStore } from "./store";
 
 const filePath =
   process.env.RUN_HISTORY_FILE || path.resolve(process.cwd(), "data/runs.json");
-const MAX_RUNS = 100;
+
+// 🧹 保持ポリシー。不正な値は黙って既定へ戻さず起動時に止める
+// （設定ミスで履歴が消え続ける／増え続ける事態に気付けるように）。
+function retentionEnv(name: string, fallback: number, max: number) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0 || value > max)
+    throw new Error(`${name} must be an integer between 0 and ${max}`);
+  return value;
+}
+// 📌 件数上限の上限はバックアップ復元の履歴件数上限（1000 件）にそろえる。
+export const runRetention = {
+  maxRuns: retentionEnv("MOJULE_RUN_RETENTION_MAX", 100, 1000),
+  retentionDays: retentionEnv("MOJULE_RUN_RETENTION_DAYS", 0, 3650),
+};
+// 📄 一覧の既定ページ件数。保持上限を上げても応答が際限なく大きく
+// ならないよう固定し、limit 指定（最大 1000 件）で広げられる。
+const DEFAULT_LIST_LIMIT = 100;
 
 // 📌 成否はレコードに持つ。status の無い旧レコードは、
 // 成功した実行だけを保存していた頃のものなので success として扱う。
@@ -58,6 +80,79 @@ export type RecipeRunStats = {
 
 const store = createJsonStore<RunRecord[]>(filePath, () => []);
 
+// 🧾 整理の記録。履歴本体とは別ファイルに、最後の整理と累計の
+// 削除件数だけを残す（入力・出力などの中身は含めない）。
+export type RunPruneSummary = {
+  at: string;
+  removed: number;
+  removedByAge: number;
+  removedByCount: number;
+  kept: number;
+};
+type RunRetentionMeta = {
+  totalPruned: number;
+  lastPrune: RunPruneSummary | null;
+};
+const metaStore = createJsonStore<RunRetentionMeta>(
+  `${filePath}.meta.json`,
+  () => ({ totalPruned: 0, lastPrune: null }),
+);
+
+// 🧹 保持ポリシーの適用。期間切れを先に落とし、次に新しい順で
+// 件数上限に収める。日時として読めない旧レコードは消さない。
+function pruneRecords(records: RunRecord[], now = Date.now()) {
+  const sorted = [...records].sort((a, b) =>
+    b.createdAt.localeCompare(a.createdAt),
+  );
+  let removedByAge = 0;
+  let kept = sorted;
+  if (runRetention.retentionDays > 0) {
+    const cutoff = now - runRetention.retentionDays * 24 * 60 * 60 * 1000;
+    kept = sorted.filter((record) => {
+      const created = Date.parse(record.createdAt);
+      const expired = !Number.isNaN(created) && created < cutoff;
+      if (expired) removedByAge += 1;
+      return !expired;
+    });
+  }
+  let removedByCount = 0;
+  if (runRetention.maxRuns > 0 && kept.length > runRetention.maxRuns) {
+    removedByCount = kept.length - runRetention.maxRuns;
+    kept = kept.slice(0, runRetention.maxRuns);
+  }
+  return { kept, removedByAge, removedByCount };
+}
+
+// 🧾 整理で消えたことが分かるよう、メタファイルとサーバーログへ残す。
+// 記録の失敗で本来の実行・復元を失敗させない（ベストエフォート）。
+async function recordPrune(
+  removedByAge: number,
+  removedByCount: number,
+  kept: number,
+) {
+  const removed = removedByAge + removedByCount;
+  if (removed === 0) return;
+  const summary: RunPruneSummary = {
+    at: new Date().toISOString(),
+    removed,
+    removedByAge,
+    removedByCount,
+    kept,
+  };
+  console.info(
+    `run history pruned: removed ${removed} (age ${removedByAge}, limit ${removedByCount}), kept ${kept}`,
+  );
+  try {
+    const meta = await metaStore.read();
+    await metaStore.write({
+      totalPruned: (meta.totalPruned || 0) + removed,
+      lastPrune: summary,
+    });
+  } catch (error) {
+    console.error("run retention meta write failed:", error);
+  }
+}
+
 function statusOf(record: RunRecord): RunStatus {
   return record.status === "failed" ? "failed" : "success";
 }
@@ -90,16 +185,34 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     .map((record) => ({ ...record, status: statusOf(record) }));
 }
 
+// 🧹 現在の保持ポリシーと、整理の累計・最後の整理の記録。
+async function retentionInfo() {
+  let meta: RunRetentionMeta = { totalPruned: 0, lastPrune: null };
+  try {
+    meta = await metaStore.read();
+  } catch {
+    // 🧾 メタが読めなくても履歴の閲覧自体は止めない。
+  }
+  return {
+    maxRuns: runRetention.maxRuns,
+    retentionDays: runRetention.retentionDays,
+    totalPruned: meta.totalPruned || 0,
+    lastPrune: meta.lastPrune ?? null,
+  };
+}
+
 export const runs = {
   list: async (filter: RunFilter = {}) => {
     const filtered = applyFilter(await store.read(), filter);
     const offset = filter.offset || 0;
-    const limit = filter.limit || MAX_RUNS;
+    const limit = filter.limit || DEFAULT_LIST_LIMIT;
     return {
       runs: filtered.slice(offset, offset + limit),
       total: filtered.length,
       limit,
       offset,
+      // 🧹 現在の保持ポリシーと整理の記録。画面表示にも使う。
+      retention: await retentionInfo(),
     };
   },
   // 📤 エクスポートはページングせず、絞り込みに一致する全件を返す。
@@ -184,11 +297,17 @@ export const runs = {
           : {}),
         result,
       };
-      await store.write([record, ...records].slice(0, MAX_RUNS));
+      const pruned = pruneRecords([record, ...records]);
+      await store.write(pruned.kept);
+      await recordPrune(
+        pruned.removedByAge,
+        pruned.removedByCount,
+        pruned.kept.length,
+      );
       return record;
     }),
   // 💾 バックアップ復元用の一括取り込み。検証済みレコードだけを受け取り、
-  // 保持上限（最新 100 件）は通常の記録と同じく守る。
+  // 保持ポリシー（件数・期間）は通常の記録と同じく守る。
   importMany: (
     records: RunRecord[],
     mode: "skip" | "overwrite",
@@ -209,11 +328,32 @@ export const runs = {
         } else imported += 1;
         byId.set(record.id, { ...record, status: statusOf(record) });
       }
-      const next = [...byId.values()]
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .slice(0, MAX_RUNS);
-      await store.write(next);
+      const pruned = pruneRecords([...byId.values()]);
+      await store.write(pruned.kept);
+      await recordPrune(
+        pruned.removedByAge,
+        pruned.removedByCount,
+        pruned.kept.length,
+      );
       return { imported, overwritten, skipped };
+    }),
+  retention: retentionInfo,
+  // 🧹 起動時の整理。ポリシーを変えて再起動した場合や、停止中に
+  // 期間切れになった分を、次回の実行を待たずに片付ける。
+  prune: (): Promise<RunPruneSummary | null> =>
+    store.serialized(async () => {
+      const records = await store.read();
+      const pruned = pruneRecords(records);
+      const removed = pruned.removedByAge + pruned.removedByCount;
+      if (removed === 0) return null;
+      await store.write(pruned.kept);
+      await recordPrune(
+        pruned.removedByAge,
+        pruned.removedByCount,
+        pruned.kept.length,
+      );
+      const meta = await metaStore.read().catch(() => null);
+      return meta?.lastPrune ?? null;
     }),
 };
 

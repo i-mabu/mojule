@@ -73,6 +73,19 @@ type RunSummary = {
   recipeVersion?: number;
   result: RunResult;
 };
+// 🧹 実行履歴の保持ポリシーと整理の記録（0 はその上限の無効化）。
+type RunRetention = {
+  maxRuns: number;
+  retentionDays: number;
+  totalPruned: number;
+  lastPrune: {
+    at: string;
+    removed: number;
+    removedByAge: number;
+    removedByCount: number;
+    kept: number;
+  } | null;
+};
 type RecipeStats = {
   recipeId: string;
   total: number;
@@ -191,6 +204,8 @@ export default function App() {
   const [runFrom, setRunFrom] = useState("");
   const [runTo, setRunTo] = useState("");
   const [runStats, setRunStats] = useState<RecipeStats[]>([]);
+  // 🧹 保持ポリシーはサーバー側の設定をそのまま表示する。
+  const [runRetention, setRunRetention] = useState<RunRetention | null>(null);
   const [job, setJob] = useState<JobView | null>(null);
   // 🪝 Webhook トリガー管理（対象レシピ・一覧・発行直後のトークン）。
   const [triggerRecipeId, setTriggerRecipeId] = useState("");
@@ -618,6 +633,7 @@ export default function App() {
         fetch(`/api/runs/stats${suffix}`).then((response) => response.json()),
       ]);
       setRunHistory(history.runs || []);
+      setRunRetention(history.retention || null);
       setRunStats(stats.stats || []);
     } catch {
       setRunHistory([]);
@@ -1258,6 +1274,20 @@ export default function App() {
             CSV
           </a>
         </div>
+        {runRetention && (
+          <p className="empty-state">
+            保持:{" "}
+            {runRetention.maxRuns > 0
+              ? `最新 ${runRetention.maxRuns} 件まで`
+              : "件数無制限"}
+            {" / "}
+            {runRetention.retentionDays > 0
+              ? `${runRetention.retentionDays} 日間`
+              : "期間無制限"}
+            {runRetention.totalPruned > 0 &&
+              `（整理で累計 ${runRetention.totalPruned} 件を削除済み）`}
+          </p>
+        )}
         {runStats.length > 0 && (
           <div className="history-stats">
             {runStats.map((stats) => (

@@ -55,7 +55,7 @@ import {
   startScheduleRunner,
   stopScheduleRunner,
 } from "./schedules";
-import { runs, runsToCsv } from "./runs";
+import { runRetention, runs, runsToCsv } from "./runs";
 import { jobs, type JobProgress, type JobRecord } from "./jobs";
 import { auth, type User } from "./auth";
 import { openapiDocument } from "./openapi";
@@ -75,7 +75,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.15.0";
+const version = process.env.npm_package_version || "1.16.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -355,6 +355,9 @@ app.get("/api/health", async (_req, res) =>
     notify: notifyEnabled ? "enabled" : "disabled",
     notifyEvents,
     schedulesEnabled: await schedules.enabledCount().catch(() => 0),
+    // 🧹 実行履歴の保持ポリシー（0 はその上限の無効化）。
+    runRetentionMax: runRetention.maxRuns,
+    runRetentionDays: runRetention.retentionDays,
   }),
 );
 app.get("/api/openapi.json", (_req, res) => res.json(openapiDocument));
@@ -1806,6 +1809,12 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     },
     requestId: res.locals.requestId,
   });
+});
+
+// 🧹 起動時に実行履歴の保持ポリシーを適用する。整理の失敗で
+// サーバー自体は止めず、ログにだけ残す。
+void runs.prune().catch((error) => {
+  console.error("run history prune failed:", error);
 });
 
 server.requestTimeout = 35_000;

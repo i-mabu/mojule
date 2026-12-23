@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.15.0 |
+| バージョン | 1.16.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -28,6 +28,7 @@
 - **定期実行スケジュール**: 保存済みレシピごとに間隔（1 分〜1 週間）と入力メッセージを登録すると、サーバーが期限に実行します（管理は owner のみ、1 レシピ 20 件まで）。既定では何も登録されておらず、勝手には実行されません。同じスケジュールの同時実行はせず、サーバー停止中の取りこぼしは再開後に 1 回だけ実行します。実行履歴には定期実行経由であることが残ります。
 - **実行結果の Webhook 通知**: 既定は無効（外部接続なし）。`MOJULE_NOTIFY_WEBHOOK_URL` を明示すると、実行の失敗（`MOJULE_NOTIFY_EVENTS=all` で成功も）を JSON で POST します。本文は実行 ID・レシピ・成否・起動経路・エラー文（先頭 500 文字）だけで、入力・出力・秘密情報は含めません。`MOJULE_NOTIFY_WEBHOOK_SECRET` 設定時は HMAC-SHA256 署名（`x-mojule-signature`）を付けます。送信はベストエフォートで、失敗しても実行結果は壊れません。
 - **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
+- **実行履歴の保持上限**: 既定は最新 100 件まで・期間は無制限です。`MOJULE_RUN_RETENTION_MAX`（0–1000）と `MOJULE_RUN_RETENTION_DAYS`（0–3650 日）で変えられ、どちらも `0` でその上限を無効化できます（不正な値は起動時にエラー）。整理は記録時・バックアップ復元時・起動時に行い、消えた件数は履歴一覧の応答（`retention.totalPruned` / `lastPrune`）と画面、サーバーログ、履歴ファイル隣のメタファイル（`runs.json.meta.json`、中身は含みません）に残ります。
 - **ワークスペースのバックアップ／復元**: owner がレシピ（版履歴含む）・スケジュール・実行履歴・メンバー情報を JSON で書き出せます。パスワード・セッション・招待・API キー・Webhook トリガーは含めず、復元後も再発行が必要です。復元は項目ごとに検証し不正項目は取り込まず、既存 ID との衝突は `mode=skip`（既定、既存を残す）か `mode=overwrite`（置き換える）で選べます。取り込んだスケジュールは無効化された状態になり、メンバーは参照情報のためアカウントは復元されません。復元リクエストの上限は 5MB です。
 - **監査ログ**: メンバー変更・招待、API キーと Webhook トリガーの発行・失効、スケジュール変更、バックアップの書き出し・復元、レシピの削除・復元・複製・ピン留め・書き出し・取り込みを記録します（最新 1000 件まで、古い記録から捨てます）。閲覧は owner のみ（`GET /api/workspace/audit-log`、操作種別で絞り込み可）で、トークンやパスワードは記録しません。保存先は `AUDIT_LOG_FILE`（既定 `./data/audit.json`）です。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
@@ -66,6 +67,8 @@ docker run -p 3000:3000 mojuleagent
 | `SCHEDULES_FILE` | `./data/schedules.json` | 定期実行スケジュールの保存先 |
 | `AUDIT_LOG_FILE` | `./data/audit.json` | 監査ログの保存先（最新 1000 件） |
 | `MOJULE_SCHEDULE_TICK_MS` | `15000` | スケジュールの期限確認間隔（100–60000 ミリ秒） |
+| `MOJULE_RUN_RETENTION_MAX` | `100` | 実行履歴の件数上限（0–1000、0 で無制限） |
+| `MOJULE_RUN_RETENTION_DAYS` | `0` | 実行履歴の保持日数（0–3650、0 で期間無制限） |
 | `AUTH_REQUIRED` | `false` | `true` で実行系を含む API に認証を必須化 |
 | `MOJULE_LLM_ENABLED` | `false` | `true` かつ API キー設定時に LLM へ接続 |
 | `OPENAI_API_KEY` | - | OpenAI 互換 API のキー |
@@ -100,13 +103,13 @@ docker run -p 3000:3000 mojuleagent
 
 ## API の入口
 
-- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得／外部カタログ／実行通知の有効状態、有効なスケジュール数を含む）
+- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得／外部カタログ／実行通知の有効状態、有効なスケジュール数、実行履歴の保持ポリシー `runRetentionMax` / `runRetentionDays` を含む）
 - `GET /api/docs` — エンドポイント一覧（HTML）
 - `GET /api/openapi.json` — OpenAPI 3.1 契約
 - `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索（マーケットプレイス応答は `modules` と外部カタログ状態 `catalog` を含む）
 - `POST /api/run` / `POST /api/ask` — 同期実行
 - `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）
-- `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/recipes?q=&tag=&pinned=` でキーワード・タグ・お気に入り絞り込み、お気に入り優先の並び、応答に `total`・`pinnedCount` とタグ集計を含む。`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）
+- `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/recipes?q=&tag=&pinned=` でキーワード・タグ・お気に入り絞り込み、お気に入り優先の並び、応答に `total`・`pinnedCount` とタグ集計を含む。`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索（応答に保持ポリシーと整理の記録 `retention` を含む、`limit` は最大 1000）、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）
 - `PUT /api/recipes/:id/pin` — お気に入り（ピン留め）の付け外し（owner / editor のみ、ワークスペース共有、版・更新日時は進まない）
 - `GET /api/recipes/:id/export` / `POST /api/recipes/import` — レシピ単体の書き出し（viewer も可、版履歴・タグ・お気に入り含む、トリガー・スケジュールは含めない）と取り込み（owner / editor のみ、ID 衝突時は改名して取り込む）
 - `POST /api/recipes/:id/duplicate` — レシピの複製（owner / editor のみ、新しい ID・第 1 版、タグ継承、版履歴・トリガー・スケジュールは引き継がない）

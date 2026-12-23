@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.15.0",
+    version: "1.16.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -28,7 +28,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, and enabled schedule count)",
+              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, enabled schedule count, and run history retention policy runRetentionMax/runRetentionDays where 0 disables that limit)",
           },
         },
       },
@@ -804,7 +804,25 @@ export const openapiDocument = {
           { name: "offset", in: "query", schema: { type: "integer" } },
         ],
         responses: {
-          "200": { description: "Execution history with total count" },
+          "200": {
+            description:
+              "Execution history with total count and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune)",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["runs", "total", "limit", "offset", "retention"],
+                  properties: {
+                    runs: { type: "array", items: { type: "object" } },
+                    total: { type: "integer", minimum: 0 },
+                    limit: { type: "integer", minimum: 1, maximum: 1000 },
+                    offset: { type: "integer", minimum: 0 },
+                    retention: { $ref: "#/components/schemas/RunRetention" },
+                  },
+                },
+              },
+            },
+          },
           "400": { description: "Invalid search query" },
         },
       },
@@ -1297,7 +1315,7 @@ export const openapiDocument = {
             maxItems: 1000,
             items: { $ref: "#/components/schemas/RecipeSchedule" },
           },
-          runs: { type: "array", maxItems: 100, items: { type: "object" } },
+          runs: { type: "array", maxItems: 1000, items: { type: "object" } },
           members: {
             type: "array",
             maxItems: 500,
@@ -1466,6 +1484,42 @@ export const openapiDocument = {
                 target: { type: "string" },
                 detail: { type: "string" },
               },
+            },
+          },
+        },
+      },
+      RunRetention: {
+        type: "object",
+        required: ["maxRuns", "retentionDays", "totalPruned", "lastPrune"],
+        properties: {
+          maxRuns: {
+            type: "integer",
+            minimum: 0,
+            maximum: 1000,
+            description: "Count limit; 0 means unlimited",
+          },
+          retentionDays: {
+            type: "integer",
+            minimum: 0,
+            maximum: 3650,
+            description: "Age limit in days; 0 means no age limit",
+          },
+          totalPruned: { type: "integer", minimum: 0 },
+          lastPrune: {
+            type: ["object", "null"],
+            required: [
+              "at",
+              "removed",
+              "removedByAge",
+              "removedByCount",
+              "kept",
+            ],
+            properties: {
+              at: { type: "string", format: "date-time" },
+              removed: { type: "integer", minimum: 0 },
+              removedByAge: { type: "integer", minimum: 0 },
+              removedByCount: { type: "integer", minimum: 0 },
+              kept: { type: "integer", minimum: 0 },
             },
           },
         },

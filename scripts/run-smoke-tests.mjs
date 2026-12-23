@@ -38,6 +38,8 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     SCHEDULES_FILE: path.join(dataDir, "schedules.json"),
     AUDIT_LOG_FILE: path.join(dataDir, "audit.json"),
     MOJULE_SCHEDULE_TICK_MS: "250",
+    MOJULE_RUN_RETENTION_MAX: "",
+    MOJULE_RUN_RETENTION_DAYS: "",
   },
 });
 
@@ -86,6 +88,7 @@ try {
       "test/duplicate.mjs",
       "test/pin.mjs",
       "test/recipe-transfer.mjs",
+      "test/retention.mjs",
     ],
     {
       cwd: root,
