@@ -89,20 +89,26 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.21.0";
+const version = process.env.npm_package_version || "1.22.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
-// 📌 ⏱️ レート制限（IP 単位・1 分窓）
+// 📌 ⏱️ レート制限（IP 単位と API キー単位・どちらも 1 分窓）
+// IP 単位は従来どおり実行系 60 回/分・認証系 20 回/分。API キー単位は
+// 発行時に上限を指定したキーだけへ、IP 制限に加えて適用する
+// （送信元を分散させてもキー単位の上限は効く）。窓は固定 1 分で、
+// カウントはメモリ内だけに持つ（再起動でリセットされる）。
 const RATE_LIMIT = 60;
 const AUTH_RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 60_000;
 const requestCounts = new Map<string, { count: number; resetAt: number }>();
 const authCounts = new Map<string, { count: number; resetAt: number }>();
-// 🧹 期限切れバケットは定期的に掃除する（放置すると IP の種類だけマップが育つ）。
+const apiKeyCounts = new Map<string, { count: number; resetAt: number }>();
+// 🧹 期限切れバケットは定期的に掃除する（放置すると IP やキーの
+// 種類だけマップが育つ）。
 const rateLimitSweep = setInterval(() => {
   const now = Date.now();
-  for (const store of [requestCounts, authCounts])
+  for (const store of [requestCounts, authCounts, apiKeyCounts])
     for (const [key, bucket] of store)
       if (bucket.resetAt <= now) store.delete(key);
 }, RATE_WINDOW_MS);
@@ -117,36 +123,52 @@ function consumeLimit(
   if (!bucket || bucket.resetAt <= now)
     store.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
   else bucket.count += 1;
-  return store.get(key)!.count;
+  return store.get(key)!;
+}
+// ⏳ 窓が切り替わるまでの秒数（最低 1 秒）。429 の Retry-After と
+// retryAfterSeconds で共通に使う。
+function retryAfterSeconds(resetAt: number) {
+  return Math.max(1, Math.ceil((resetAt - Date.now()) / 1000));
 }
 
 function rateLimit(req: Request, res: Response, next: NextFunction) {
-  const count = consumeLimit(requestCounts, req.ip || "unknown");
+  const bucket = consumeLimit(requestCounts, req.ip || "unknown");
   res.setHeader("x-ratelimit-limit", RATE_LIMIT);
-  res.setHeader("x-ratelimit-remaining", Math.max(0, RATE_LIMIT - count));
-  if (count > RATE_LIMIT)
+  res.setHeader(
+    "x-ratelimit-remaining",
+    Math.max(0, RATE_LIMIT - bucket.count),
+  );
+  if (bucket.count > RATE_LIMIT) {
+    const retryAfter = retryAfterSeconds(bucket.resetAt);
+    res.setHeader("retry-after", retryAfter);
     return res.status(429).json({
       error: {
         code: "RATE_LIMITED",
         message: "リクエストが多すぎます。しばらく待ってください。",
+        retryAfterSeconds: retryAfter,
       },
       requestId: res.locals.requestId,
     });
+  }
   next();
 }
 
 // 🔐 認証の試行（登録・ログイン・招待受諾）は総当たり対策として、
 // 通常 API より厳しい専用枠で制限する。
 function authRateLimit(req: Request, res: Response, next: NextFunction) {
-  const count = consumeLimit(authCounts, req.ip || "unknown");
-  if (count > AUTH_RATE_LIMIT)
+  const bucket = consumeLimit(authCounts, req.ip || "unknown");
+  if (bucket.count > AUTH_RATE_LIMIT) {
+    const retryAfter = retryAfterSeconds(bucket.resetAt);
+    res.setHeader("retry-after", retryAfter);
     return res.status(429).json({
       error: {
         code: "RATE_LIMITED",
         message: "試行回数が多すぎます。しばらく待ってください。",
+        retryAfterSeconds: retryAfter,
       },
       requestId: res.locals.requestId,
     });
+  }
   next();
 }
 
@@ -263,6 +285,54 @@ app.use((req, res, next) => {
     },
     requestId: res.locals.requestId,
   });
+});
+
+// ⏱️ API キー単位のレート制限もここで一元化する。発行時に上限を
+// 指定したキーで認証したリクエストだけが対象で、スコープ判定を
+// 通ったものだけを数える（403 で枠を消費しない）。公開情報・認証
+// 経路・Webhook トリガー実行はスコープ判定と同じく対象外とし、
+// キーの確認（/api/auth/me）や health で枠を使い切らないようにする。
+// IP 単位制限とは独立で、両方を通る必要がある。
+app.use((req, res, next) => {
+  const apiKey = res.locals.apiKey as
+    | { id: string; rateLimitPerMinute: number | null }
+    | undefined;
+  const limit = apiKey?.rateLimitPerMinute;
+  if (!apiKey || !limit) return next();
+  if (
+    !req.path.startsWith("/api/") ||
+    req.path === "/api/health" ||
+    req.path === "/api/openapi.json" ||
+    req.path === "/api/docs" ||
+    req.path.startsWith("/api/auth/") ||
+    /^\/api\/webhooks\/[^/]+\/run$/.test(req.path)
+  )
+    return next();
+  const bucket = consumeLimit(apiKeyCounts, apiKey.id);
+  res.setHeader("x-apikey-ratelimit-limit", limit);
+  res.setHeader(
+    "x-apikey-ratelimit-remaining",
+    Math.max(0, limit - bucket.count),
+  );
+  res.setHeader(
+    "x-apikey-ratelimit-reset",
+    Math.ceil(bucket.resetAt / 1000),
+  );
+  if (bucket.count > limit) {
+    const retryAfter = retryAfterSeconds(bucket.resetAt);
+    res.setHeader("retry-after", retryAfter);
+    return res.status(429).json({
+      error: {
+        code: "API_KEY_RATE_LIMITED",
+        message:
+          "このAPIキーのレート制限を超えました。しばらく待ってください。",
+        retryAfterSeconds: retryAfter,
+        rateLimitPerMinute: limit,
+      },
+      requestId: res.locals.requestId,
+    });
+  }
+  next();
 });
 
 // 🔐 認証・権限のガード
@@ -1125,7 +1195,7 @@ app.post(
       return res.status(400).json({
         error: {
           code: "INVALID_API_KEY",
-          message: "APIキー名とスコープを確認してください。",
+          message: "APIキー名・スコープ・レート制限を確認してください。",
         },
         requestId: res.locals.requestId,
       });
@@ -1135,12 +1205,17 @@ app.post(
         user.workspaceId,
         parsed.data.name,
         parsed.data.scopes,
+        parsed.data.rateLimitPerMinute,
       );
       await recordAudit(
         res,
         "api_key.created",
         result.key.id,
-        `${result.key.name} (${result.key.scopes.join(",")})`,
+        `${result.key.name} (${result.key.scopes.join(",")}${
+          result.key.rateLimitPerMinute
+            ? `, ${result.key.rateLimitPerMinute}/min`
+            : ""
+        })`,
       );
       res.status(201).json(result);
     } catch (error) {

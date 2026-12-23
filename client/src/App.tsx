@@ -122,6 +122,8 @@ type ApiKeyView = {
   name: string;
   prefix: string;
   scopes: ApiKeyScope[];
+  // ⏱️ 1 分あたりの上限。null は制限なし。
+  rateLimitPerMinute: number | null;
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
@@ -287,6 +289,8 @@ export default function App() {
     "read",
     "run",
   ]);
+  // ⏱️ 発行時のレート制限（空欄は制限なし）。判定はサーバー側で行う。
+  const [apiKeyRateLimit, setApiKeyRateLimit] = useState("");
   const [issuedApiKey, setIssuedApiKey] = useState<string | null>(null);
   const [apiKeyStatus, setApiKeyStatus] = useState("");
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
@@ -959,18 +963,38 @@ export default function App() {
   }
   async function createApiKey() {
     if (!apiKeyName.trim() || apiKeyScopes.length === 0) return;
+    // ⏱️ 空欄は未指定（制限なし）。数値の検証はサーバー側でも行う。
+    const rateLimitPerMinute = apiKeyRateLimit.trim()
+      ? Number(apiKeyRateLimit.trim())
+      : undefined;
+    if (
+      rateLimitPerMinute !== undefined &&
+      (!Number.isInteger(rateLimitPerMinute) ||
+        rateLimitPerMinute < 1 ||
+        rateLimitPerMinute > 10000)
+    ) {
+      setError("レート制限は 1〜10000 の整数で指定してください。");
+      return;
+    }
     setError("");
     try {
       const response = await fetch("/api/workspace/api-keys", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name: apiKeyName.trim(), scopes: apiKeyScopes }),
+        body: JSON.stringify({
+          name: apiKeyName.trim(),
+          scopes: apiKeyScopes,
+          ...(rateLimitPerMinute === undefined
+            ? {}
+            : { rateLimitPerMinute }),
+        }),
       });
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.error?.message || "APIキーを発行できませんでした");
       setIssuedApiKey(data.token);
       setApiKeyName("");
+      setApiKeyRateLimit("");
       await refreshApiKeys();
     } catch (cause) {
       setError(
@@ -2048,6 +2072,8 @@ export default function App() {
           読み取り（read）・実行（run）・書き込み（write）・管理（admin）の
           4 種で、run / write は read を含み、admin は全権です。
           スコープ未指定で発行した従来のキーは全権のままです。
+          レート制限（1 分あたりの回数、1〜10000）を指定したキーだけに
+          キー単位の上限が付き、空欄と従来のキーは制限なしです。
           生のキーは発行直後だけ表示されます。
         </p>
         <div className="history-tools">
@@ -2073,6 +2099,13 @@ export default function App() {
               {label}
             </label>
           ))}
+          <input
+            aria-label="APIキーのレート制限（1分あたり、空欄は制限なし）"
+            placeholder="上限/分（空欄は制限なし）"
+            inputMode="numeric"
+            value={apiKeyRateLimit}
+            onChange={(event) => setApiKeyRateLimit(event.target.value)}
+          />
           <button
             type="button"
             className="secondary"
@@ -2097,7 +2130,10 @@ export default function App() {
               <article key={key.id} className="trigger-card">
                 <b>{key.name}</b>
                 <small>
-                  {key.prefix}… · スコープ: {key.scopes.join(", ")}
+                  {key.prefix}… · スコープ: {key.scopes.join(", ")} ·{" "}
+                  {key.rateLimitPerMinute
+                    ? `上限 ${key.rateLimitPerMinute} 回/分`
+                    : "レート制限なし"}
                   {key.revokedAt ? " · 失効済み" : ""}
                 </small>
                 <span>

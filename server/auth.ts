@@ -16,6 +16,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { createJsonStore } from "./store";
 import {
+  API_KEY_RATE_LIMIT_MAX,
   API_KEY_SCOPES,
   type ApiKeyScope,
 } from "../shared/validation";
@@ -147,6 +148,8 @@ type ApiKey = {
   keyHash: string;
   // 🔑 スコープ導入前の既存キーは未記録で、従来どおり全権として扱う。
   scopes?: ApiKeyScope[];
+  // ⏱️ 1 分あたりの上限。未記録（未指定の発行と既存キー）は制限なし。
+  rateLimitPerMinute?: number;
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
@@ -304,9 +307,26 @@ function storedApiKeyScopes(key: ApiKey): ApiKeyScope[] {
   );
   return normalizeApiKeyScopes(known);
 }
+// ⏱️ 保存値の上限を検証する。手編集等で範囲外の値が混ざっても
+// 意図しない制限（や無制限化）に変換せず、制限なしとして扱う。
+function storedApiKeyRateLimit(key: ApiKey): number | null {
+  const value = key.rateLimitPerMinute;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > API_KEY_RATE_LIMIT_MAX
+  )
+    return null;
+  return value;
+}
 function publicApiKey(key: ApiKey) {
   const { keyHash: _hash, ...safe } = key;
-  return { ...safe, scopes: storedApiKeyScopes(key) };
+  return {
+    ...safe,
+    scopes: storedApiKeyScopes(key),
+    rateLimitPerMinute: storedApiKeyRateLimit(key),
+  };
 }
 function sessionId(session: Session) {
   return session.id || session.tokenHash.slice(0, 16);
@@ -898,6 +918,7 @@ export const auth = {
     workspaceId: string,
     name: string,
     scopes?: readonly ApiKeyScope[],
+    rateLimitPerMinute?: number,
   ) =>
     serialized(async () => {
       const data = await readData();
@@ -909,6 +930,9 @@ export const auth = {
         prefix: raw.slice(0, 12),
         keyHash: hashOf(raw),
         scopes: normalizeApiKeyScopes(scopes),
+        ...(rateLimitPerMinute === undefined
+          ? {}
+          : { rateLimitPerMinute }),
         createdAt: new Date().toISOString(),
       };
       data.apiKeys = [...(data.apiKeys || []), key];
@@ -966,6 +990,7 @@ export const auth = {
         name: key.name,
         prefix: key.prefix,
         scopes: storedApiKeyScopes(key),
+        rateLimitPerMinute: storedApiKeyRateLimit(key),
       },
     };
   },

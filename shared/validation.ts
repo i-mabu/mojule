@@ -220,6 +220,9 @@ export const passwordChangeSchema = z
 // 既存キー（スコープ未記録）は従来どおり全権として扱う。
 export const API_KEY_SCOPES = ["read", "run", "write", "admin"] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+// ⏱️ API キー単位のレート制限。発行時に 1 分あたりの上限を指定した
+// キーだけに適用し、未指定と既存キーは従来どおり制限なしとする。
+export const API_KEY_RATE_LIMIT_MAX = 10000;
 export const apiKeySchema = z
   .object({
     name: z.string().trim().min(1).max(80),
@@ -227,6 +230,12 @@ export const apiKeySchema = z
       .array(z.enum(API_KEY_SCOPES))
       .min(1)
       .max(API_KEY_SCOPES.length)
+      .optional(),
+    rateLimitPerMinute: z
+      .number()
+      .int()
+      .min(1)
+      .max(API_KEY_RATE_LIMIT_MAX)
       .optional(),
   })
   .strict();

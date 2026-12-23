@@ -6,9 +6,9 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.21.0",
+    version: "1.22.0",
     description:
-      "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
+      "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
   servers: [{ url: "/", description: "Current mojuleagent server" }],
   tags: [
@@ -114,7 +114,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Current user or null; when authenticated with a Bearer API key, apiKey contains the key id, name, prefix, and scopes",
+              "Current user or null; when authenticated with a Bearer API key, apiKey contains the key id, name, prefix, scopes, and rateLimitPerMinute (null when unlimited)",
           },
         },
       },
@@ -400,7 +400,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "API key metadata including scopes (owner only; a Bearer key needs the admin scope). Keys issued before scopes existed report all scopes.",
+              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer key needs the admin scope). Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null.",
             content: {
               "application/json": {
                 schema: {
@@ -433,7 +433,7 @@ export const openapiDocument = {
         responses: {
           "201": {
             description:
-              "API key issued; raw token shown once. Omitting scopes issues a full-access key for compatibility; run/write imply read and admin implies all scopes.",
+              "API key issued; raw token shown once. Omitting scopes issues a full-access key for compatibility; run/write imply read and admin implies all scopes. Omitting rateLimitPerMinute issues a key without a per-key rate limit.",
           },
           "403": { $ref: "#/components/responses/Forbidden" },
         },
@@ -1215,7 +1215,7 @@ export const openapiDocument = {
         scheme: "bearer",
         bearerFormat: "mojuleagent API key",
         description:
-          "API key with scopes (read, run, write, admin). Out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
+          "API key with scopes (read, run, write, admin) and an optional per-key rate limit. Out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN; exceeding the key rate limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and Retry-After.",
       },
       bearerTriggerToken: {
         type: "http",
@@ -1487,11 +1487,25 @@ export const openapiDocument = {
             uniqueItems: true,
             items: { $ref: "#/components/schemas/ApiKeyScope" },
           },
+          rateLimitPerMinute: {
+            type: "integer",
+            minimum: 1,
+            maximum: 10000,
+            description:
+              "Optional per-key rate limit in requests per fixed one-minute window, counted for API requests authenticated with this key (public info, auth routes, and webhook trigger runs excluded). Omit for no per-key limit; the per-IP limits still apply.",
+          },
         },
       },
       ApiKey: {
         type: "object",
-        required: ["id", "name", "prefix", "scopes", "createdAt"],
+        required: [
+          "id",
+          "name",
+          "prefix",
+          "scopes",
+          "rateLimitPerMinute",
+          "createdAt",
+        ],
         properties: {
           id: { type: "string" },
           name: { type: "string" },
@@ -1499,6 +1513,13 @@ export const openapiDocument = {
           scopes: {
             type: "array",
             items: { $ref: "#/components/schemas/ApiKeyScope" },
+          },
+          rateLimitPerMinute: {
+            type: ["integer", "null"],
+            minimum: 1,
+            maximum: 10000,
+            description:
+              "Per-key rate limit in requests per minute, or null when the key has no per-key limit",
           },
           createdAt: { type: "string", format: "date-time" },
           lastUsedAt: { type: "string", format: "date-time" },

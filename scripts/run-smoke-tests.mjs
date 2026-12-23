@@ -98,6 +98,7 @@ try {
       "test/retention.mjs",
       "test/job-retention.mjs",
       "test/api-key-scopes.mjs",
+      "test/api-key-rate-limit.mjs",
       "test/sessions.mjs",
       "test/login-lockout.mjs",
       "test/totp.mjs",

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v1.22.0（2026-12-23）
+
+- API キー単位のレート制限を追加した（#34）。発行時（`POST /api/workspace/api-keys` の `rateLimitPerMinute`、画面の API KEYS パネル）に 1 分あたりの上限（1–10000 の整数）を指定したキーだけへ、固定 1 分窓のキー単位制限を適用する。未指定で発行したキーと導入前の既存キーは従来どおり制限なし（範囲外の保存値も制限なしとして扱う）。判定はスコープ判定直後の単一ミドルウェアで一元化し、そのキーで認証してスコープ判定を通った API リクエストだけを数える（公開情報・認証経路・Webhook トリガー実行は対象外で、403 は枠を消費しない）。既存の IP 単位制限（実行系 60 回/分・認証系 20 回/分）とは独立で両方を通る必要があり、送信元を分散させてもキー単位の上限は効く。応答に `x-apikey-ratelimit-limit` / `x-apikey-ratelimit-remaining` / `x-apikey-ratelimit-reset` ヘッダーを付け、超過時は 429（`API_KEY_RATE_LIMITED`、`retryAfterSeconds` と `Retry-After` つき）で返す。IP 単位制限の 429 にも同じ再試行時間（`retryAfterSeconds` と `Retry-After`）を付けた。カウントはメモリ内だけに持ち再起動でリセットされる。一覧応答と `GET /api/auth/me`（キー認証時）に上限を含め（制限なしは `null`）、発行は監査ログにも上限つきで記録する。範囲外・小数・文字列の上限は 400。
+
 ## v1.21.0（2026-12-23）
 
 - ジョブの保持・整理とキャンセル履歴を追加した（#33）。終了済みジョブ（完了・失敗・キャンセル）を `JOB_HISTORY_FILE`（既定 `./data/jobs.json`）へ保存し、起動時に読み戻すため、再起動後も一覧・個別取得・再実行で確認できる（形の違う保存レコードは取り込まない）。保持は既定で終了済み最新 100 件まで・期間は無制限で、`MOJULE_JOB_RETENTION_MAX`（0–1000）と `MOJULE_JOB_RETENTION_DAYS`（0–3650 日）で変更でき、どちらも `0` でその上限を無効化できる（不正な値は設定ミスに気付けるよう起動時にエラーで止める）。整理は投入時・終了時・起動時に行い（期間切れを先に落としてから件数上限に収める。日時として読めないレコードは期間では消さない）、実行中・待機中のジョブは上限超過でも消さない。消えた件数は `GET /api/jobs` 応答の `retention`（`maxJobs` / `retentionDays` / `totalPruned` / `lastPrune`）と画面の JOB HISTORY パネル、サーバーログ、履歴ファイル隣のメタファイル（`jobs.json.meta.json`、件数と時刻だけで中身は含めない）に残る。保存・記録の失敗でジョブ実行や応答は壊さない。`GET /api/jobs?status=queued|running|completed|failed|cancelled` の状態絞り込み（不正な条件は 400）と応答の `total` を追加し、従来の `jobs` は互換維持。`GET /api/health` に `jobRetentionMax` / `jobRetentionDays` を追加した。ジョブ履歴はワークスペースのバックアップには含めない。SSE 進捗・キャンセル・再実行の既存挙動はそのまま。
