@@ -307,6 +307,20 @@ export const backupMemberSchema = z
     role: z.enum(["owner", "editor", "viewer"]),
   })
   .strict();
+// 📤 レシピ単体の書き出し／取り込み。レシピ本体はワークスペース
+// バックアップ内の項目（backupRecipeSchema）と同一形式にし、
+// 版履歴・タグ・お気に入りまで含める。Webhook トリガーと
+// スケジュールは資格情報・自動実行に直結するため形式に含めない。
+export const recipeExportSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    kind: z.literal("mojule.recipe"),
+    exportedAt: isoDateTime,
+    appVersion: z.string().min(1).max(40).optional(),
+    recipe: backupRecipeSchema,
+    excluded: z.array(z.string().max(80)).max(20).optional(),
+  })
+  .strict();
 export const workspaceBackupSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -344,6 +358,8 @@ export const auditQuerySchema = z
         "recipe.duplicated",
         "recipe.pinned",
         "recipe.unpinned",
+        "recipe.exported",
+        "recipe.imported",
       ])
       .optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),

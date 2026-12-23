@@ -210,6 +210,9 @@ export default function App() {
     token: string;
     path: string;
   } | null>(null);
+  // 📤 レシピ単体の取り込み（認可はサーバー側で判定）。
+  const [recipeImportFile, setRecipeImportFile] = useState<File | null>(null);
+  const [recipeImportStatus, setRecipeImportStatus] = useState("");
   // 💾 ワークスペースのバックアップ／復元（owner のみ、サーバー側で判定）。
   const [backupMode, setBackupMode] = useState("skip");
   const [backupFile, setBackupFile] = useState<File | null>(null);
@@ -463,6 +466,53 @@ export default function App() {
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "ピン留めに失敗しました",
+      );
+    }
+  }
+  // 📥 レシピ単体の取り込み。ファイルはブラウザで読み、JSON として送る。
+  // 検証・認可・ID 衝突時の改名はすべてサーバー側で行う。
+  async function importRecipe() {
+    if (!recipeImportFile) return;
+    setError("");
+    setRecipeImportStatus("");
+    try {
+      const text = await recipeImportFile.text();
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new Error("レシピファイルが JSON ではありません");
+      }
+      const response = await fetch("/api/recipes/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(parsed),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "取り込めませんでした");
+      setSavedRecipes((current) => [data.recipe, ...current]);
+      setAllRecipes((current) => [data.recipe, ...current]);
+      if (data.recipe.tags?.length)
+        setRecipeTagCounts((current) => {
+          const counts = new Map(
+            current.map((entry) => [entry.tag, entry.count]),
+          );
+          for (const tag of data.recipe.tags)
+            counts.set(tag, (counts.get(tag) || 0) + 1);
+          return [...counts.entries()]
+            .map(([tag, count]) => ({ tag, count }))
+            .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+        });
+      setRecipeImportStatus(
+        data.renamed
+          ? `取り込みました。ID が既存と重なったため ${data.sourceId} から ${data.recipe.id} へ改名しています。トリガーとスケジュールは含まれていません。`
+          : `取り込みました（${data.recipe.id}）。トリガーとスケジュールは含まれていません。`,
+      );
+      setRecipeImportFile(null);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "取り込みに失敗しました",
       );
     }
   }
@@ -1281,6 +1331,27 @@ export default function App() {
             お気に入りだけ
           </label>
         </div>
+        <div className="history-tools">
+          <input
+            aria-label="レシピファイル"
+            type="file"
+            accept="application/json,.json"
+            onChange={(event) =>
+              setRecipeImportFile(event.target.files?.[0] || null)
+            }
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={importRecipe}
+            disabled={!recipeImportFile}
+          >
+            レシピを取り込む
+          </button>
+        </div>
+        {recipeImportStatus && (
+          <p className="marketplace-status">{recipeImportStatus}</p>
+        )}
         {savedRecipes.length === 0 ? (
           <p className="empty-state">
             {recipeQuery || recipeTagFilter || recipePinnedOnly
@@ -1317,6 +1388,12 @@ export default function App() {
                 >
                   複製
                 </button>
+                <a
+                  className="export-link"
+                  href={`/api/recipes/${encodeURIComponent(recipe.id)}/export`}
+                >
+                  書き出し
+                </a>
               </article>
             ))}
           </div>
@@ -1600,7 +1677,7 @@ export default function App() {
         <p className="empty-state">
           メンバー変更・招待、API キーと Webhook
           トリガーの発行・失効、スケジュール変更、バックアップの書き出し・復元、
-          レシピの削除・復元を記録します（最新 1000
+          レシピの削除・復元・複製・ピン留め・書き出し・取り込みを記録します（最新 1000
           件まで）。トークンやパスワードは記録しません。
         </p>
         <div className="history-tools">

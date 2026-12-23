@@ -95,11 +95,15 @@ function publicRecipe(record: StoredRecord): StoredRecipe {
   const { history: _history, ...rest } = record;
   return rest;
 }
-// 📄 複製先 ID は「元の ID-copy」から始め、衝突したら連番を足す。
+// 📄 派生先 ID は「元の ID-接尾辞」から始め、衝突したら連番を足す。
 // ID の上限（120 文字）に収まるよう元 ID 側を切り詰める。
-function uniqueCopyId(sourceId: string, taken: Set<string>): string {
+function uniqueSuffixedId(
+  sourceId: string,
+  taken: Set<string>,
+  baseSuffix: string,
+): string {
   for (let attempt = 1; ; attempt += 1) {
-    const suffix = attempt === 1 ? "-copy" : `-copy-${attempt}`;
+    const suffix = attempt === 1 ? baseSuffix : `${baseSuffix}-${attempt}`;
     const candidate = `${sourceId.slice(0, 120 - suffix.length)}${suffix}`;
     if (!taken.has(candidate)) return candidate;
   }
@@ -272,7 +276,7 @@ export const recipes = {
       if (!source) return null;
       const now = new Date().toISOString();
       const copy: Recipe = {
-        id: uniqueCopyId(source.id, new Set(all.map((item) => item.id))),
+        id: uniqueSuffixedId(source.id, new Set(all.map((item) => item.id)), "-copy"),
         name: uniqueCopyName(
           source.name,
           requestedName,
@@ -322,6 +326,35 @@ export const recipes = {
       if (next.length === all.length) return false;
       await store.write(next);
       return true;
+    }),
+  // 📤 単体書き出し用に版履歴ごと 1 件を返す。無ければ null。
+  exportOne: async (id: string): Promise<StoredRecord | null> => {
+    const record = (await store.read()).find((recipe) => recipe.id === id);
+    return record ? normalize(record) : null;
+  },
+  // 📥 単体取り込み。検証済みレコードだけを受け取り、ID が空いていれば
+  // そのまま、衝突したら上書きせず「元の ID-import」へ改名して取り込む
+  // （共有ファイルを同じワークスペースへ戻しても既存を壊さないため）。
+  // 版・版履歴・タグ・お気に入り・日時は書き出し時点のまま保ち、
+  // 改名時は版履歴内のレシピ ID も新しい ID へそろえる。
+  importOne: (record: StoredRecord) =>
+    store.serialized(async () => {
+      const all = (await store.read()).map(normalize);
+      const taken = new Set(all.map((item) => item.id));
+      const renamed = taken.has(record.id);
+      const id = renamed
+        ? uniqueSuffixedId(record.id, taken, "-import")
+        : record.id;
+      const stored: StoredRecord = {
+        ...structuredClone(record),
+        id,
+        history: record.history.map((entry) => ({
+          ...structuredClone(entry),
+          recipe: { ...structuredClone(entry.recipe), id },
+        })),
+      };
+      await store.write([...all, stored]);
+      return { recipe: publicRecipe(stored), sourceId: record.id, renamed };
     }),
   // 💾 バックアップ用に版履歴ごと全件を返す（通常の一覧とは別経路）。
   exportAll: async (): Promise<StoredRecord[]> =>

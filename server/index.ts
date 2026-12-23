@@ -66,14 +66,16 @@ import { notifyEnabled, notifyEvents, notifyRun } from "./notify";
 import { audit, type AuditAction } from "./audit";
 import {
   BACKUP_MAX_BYTES,
+  createRecipeExport,
   createWorkspaceBackup,
+  importRecipeExport,
   restoreWorkspaceBackup,
 } from "./backup";
 
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.14.0";
+const version = process.env.npm_package_version || "1.15.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -829,6 +831,43 @@ app.get("/api/marketplace", async (req, res, next) => {
 // 🔒 この配下は AUTH_REQUIRED=true のとき一括で認証対象にする。
 app.use(["/api/recipes", "/api/runs", "/api/jobs"], authRequired);
 
+// 📥 レシピ単体の取り込み。保存と同じく owner / editor のみ。
+// ID が衝突したら上書きせず新しい ID で取り込む。
+app.post(
+  "/api/recipes/import",
+  requireRole("owner", "editor"),
+  async (req, res, next) => {
+    try {
+      const result = await importRecipeExport(req.body);
+      if (result === "invalid-format")
+        return res.status(400).json({
+          error: {
+            code: "INVALID_RECIPE_EXPORT",
+            message: "レシピ書き出しファイルの形式を確認してください。",
+          },
+          requestId: res.locals.requestId,
+        });
+      if ("issues" in result)
+        return res.status(422).json({
+          error: {
+            code: "INVALID_RECIPE_CONNECTIONS",
+            message: "モジュールの接続を確認してください。",
+            issues: result.issues,
+          },
+          requestId: res.locals.requestId,
+        });
+      await recordAudit(
+        res,
+        "recipe.imported",
+        result.recipe.id,
+        result.renamed ? `${result.sourceId} から改名して取り込み` : undefined,
+      );
+      res.status(201).json(result);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 app.post("/api/recipes/validate", (req, res) => {
   const parsed = recipeSaveSchema.safeParse(req.body);
   if (!parsed.success)
@@ -1049,6 +1088,38 @@ app.get("/api/recipes/:id", async (req, res, next) => {
         requestId: res.locals.requestId,
       });
     res.json({ recipe });
+  } catch (error) {
+    next(error);
+  }
+});
+// 📤 レシピ単体の書き出し。閲覧はレシピ取得と同じ扱い
+// （AUTH_REQUIRED 時はログイン必須、viewer も可）。版履歴・タグ・
+// お気に入りを含み、Webhook トリガーとスケジュールは含めない。
+app.get("/api/recipes/:id/export", async (req, res, next) => {
+  const id = recipeIdSchema.safeParse(req.params.id);
+  if (!id.success)
+    return res.status(400).json({
+      error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+      requestId: res.locals.requestId,
+    });
+  try {
+    const exported = await createRecipeExport(id.data, version);
+    if (!exported)
+      return res.status(404).json({
+        error: {
+          code: "RECIPE_NOT_FOUND",
+          message: "レシピが見つかりません。",
+        },
+        requestId: res.locals.requestId,
+      });
+    await recordAudit(res, "recipe.exported", id.data);
+    res.setHeader(
+      "content-disposition",
+      `attachment; filename="mojule-recipe-${id.data}.json"`,
+    );
+    res
+      .type("application/json; charset=utf-8")
+      .send(JSON.stringify(exported, null, 2));
   } catch (error) {
     next(error);
   }

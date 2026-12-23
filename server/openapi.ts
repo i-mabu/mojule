@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.14.0",
+    version: "1.15.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -249,6 +249,10 @@ export const openapiDocument = {
                 "recipe.deleted",
                 "recipe.restored",
                 "recipe.duplicated",
+                "recipe.pinned",
+                "recipe.unpinned",
+                "recipe.exported",
+                "recipe.imported",
               ],
             },
             description: "Filter by management action kind",
@@ -387,6 +391,42 @@ export const openapiDocument = {
         },
       },
     },
+    "/api/recipes/import": {
+      post: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/RecipeExport" },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description:
+              "Recipe imported (owner/editor only). Version history, tags, and pin are kept; webhook triggers and schedules are never imported. On id collision the recipe is imported under a new '<id>-import' id instead of overwriting; the response reports sourceId and renamed",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["recipe", "sourceId", "renamed"],
+                  properties: {
+                    recipe: { $ref: "#/components/schemas/Recipe" },
+                    sourceId: { type: "string" },
+                    renamed: { type: "boolean" },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Invalid recipe export format" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "422": { description: "Invalid module connections" },
+        },
+      },
+    },
     "/api/recipes/validate": {
       post: {
         tags: ["recipes"],
@@ -427,6 +467,25 @@ export const openapiDocument = {
         tags: ["recipes"],
         parameters: [{ $ref: "#/components/parameters/Id" }],
         responses: { "204": { description: "Recipe deleted" } },
+      },
+    },
+    "/api/recipes/{id}/export": {
+      get: {
+        tags: ["recipes"],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        responses: {
+          "200": {
+            description:
+              "Single recipe JSON download for sharing or migration, including version history, tags, and pin (same recipe shape as in the workspace backup). Webhook triggers and schedules are never included. Readable by anyone who can read the recipe (viewer included)",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/RecipeExport" },
+              },
+            },
+          },
+          "400": { description: "Invalid recipe id" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
       },
     },
     "/api/recipes/{id}/versions": {
@@ -1289,10 +1348,30 @@ export const openapiDocument = {
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
           version: { type: "integer", minimum: 1 },
+          pinned: { type: "boolean" },
+          pinnedAt: { type: "string", format: "date-time" },
           history: {
             type: "array",
             maxItems: 20,
             items: { $ref: "#/components/schemas/RecipeVersion" },
+          },
+        },
+      },
+      RecipeExport: {
+        type: "object",
+        required: ["schemaVersion", "kind", "exportedAt", "recipe"],
+        additionalProperties: false,
+        properties: {
+          schemaVersion: { type: "integer", enum: [1] },
+          kind: { type: "string", enum: ["mojule.recipe"] },
+          exportedAt: { type: "string", format: "date-time" },
+          appVersion: { type: "string" },
+          recipe: { $ref: "#/components/schemas/BackupRecipe" },
+          excluded: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Categories deliberately left out of the export (webhook triggers and schedules)",
           },
         },
       },

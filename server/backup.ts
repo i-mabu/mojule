@@ -17,6 +17,7 @@ import {
   backupRecipeSchema,
   backupRunSchema,
   backupScheduleSchema,
+  recipeExportSchema,
   workspaceBackupSchema,
 } from "../shared/validation";
 
@@ -37,6 +38,28 @@ const EXCLUDED = [
   "webhookTriggers",
 ];
 
+// 📖 書き出し用のレシピ項目。明示的に組み立て、保存形式に将来
+// 秘密情報が増えても混入しないようにする（版履歴・タグ・
+// お気に入りは含める）。
+function exportRecipeRecord(record: BackupRecipeRecord) {
+  return {
+    id: record.id,
+    name: record.name,
+    description: record.description,
+    tags: record.tags || [],
+    nodes: record.nodes,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    version: record.version,
+    // 📌 お気に入り（ワークスペース共有）も書き出す。
+    pinned: record.pinned,
+    ...(record.pinned && record.pinnedAt
+      ? { pinnedAt: record.pinnedAt }
+      : {}),
+    history: record.history,
+  };
+}
+
 export async function createWorkspaceBackup(
   workspaceId: string,
   appVersion: string,
@@ -54,24 +77,8 @@ export async function createWorkspaceBackup(
     exportedAt: new Date().toISOString(),
     appVersion,
     workspace: { name: workspace?.name || "mojule workspace" },
-    // 📖 レシピは版履歴ごと書き出す。項目は明示的に組み立て、
-    // 保存形式に将来秘密情報が増えても混入しないようにする。
-    recipes: recipeRecords.map((record) => ({
-      id: record.id,
-      name: record.name,
-      description: record.description,
-      tags: record.tags || [],
-      nodes: record.nodes,
-      createdAt: record.createdAt,
-      updatedAt: record.updatedAt,
-      version: record.version,
-      // 📌 お気に入り（ワークスペース共有）も書き出す。
-      pinned: record.pinned,
-      ...(record.pinned && record.pinnedAt
-        ? { pinnedAt: record.pinnedAt }
-        : {}),
-      history: record.history,
-    })),
+    // 📖 レシピは版履歴ごと書き出す。
+    recipes: recipeRecords.map(exportRecipeRecord),
     schedules: scheduleRecords,
     runs: runRecords,
     // 👥 メンバーは名前・メール・ロールだけ（参照用）。
@@ -235,4 +242,64 @@ export async function restoreWorkspaceBackup(
     // 📋 理由の内訳は上限つきで返す（応答を膨らませない）。
     rejected: rejected.slice(0, 20),
   };
+}
+
+// 📤 レシピ単体の書き出し。共有・移行用に 1 件だけを JSON 化する。
+// レシピ本体はバックアップ内の項目と同一形式で、Webhook トリガーと
+// スケジュールは含めない（取り込み先で改めて発行・登録が必要）。
+// レシピが無ければ null。
+export async function createRecipeExport(id: string, appVersion: string) {
+  const record = await recipes.exportOne(id);
+  if (!record) return null;
+  return {
+    schemaVersion: 1 as const,
+    kind: "mojule.recipe" as const,
+    exportedAt: new Date().toISOString(),
+    appVersion,
+    recipe: exportRecipeRecord(record),
+    excluded: ["webhookTriggers", "schedules"],
+  };
+}
+
+// 📥 レシピ単体の取り込み。形式検証に加え、モジュール接続と
+// 版履歴の整合（対象 ID・版の重複）も通す。単体では項目を
+// 黙って落とさず、不正なら全体を拒否する。
+// 戻り値: 成功時は取り込み結果、形式不正は "invalid-format"、
+// 接続不正は issues 配列。
+export async function importRecipeExport(body: unknown) {
+  const parsed = recipeExportSchema.safeParse(body);
+  if (!parsed.success) return "invalid-format" as const;
+  const record = parsed.data.recipe;
+  const history = record.history || [];
+  const versions = new Set<number>();
+  for (const entry of history) {
+    if (entry.recipe.id !== record.id || versions.has(entry.version))
+      return "invalid-format" as const;
+    versions.add(entry.version);
+  }
+  const issues = [
+    ...validateRecipe(record),
+    ...history.flatMap((entry) => validateRecipe(entry.recipe)),
+  ];
+  if (issues.length > 0) return { issues };
+  return recipes.importOne({
+    ...record,
+    history:
+      history.length > 0
+        ? history
+        : [
+            {
+              version: record.version,
+              savedAt: record.updatedAt,
+              source: "save" as const,
+              recipe: {
+                id: record.id,
+                name: record.name,
+                description: record.description,
+                tags: record.tags || [],
+                nodes: record.nodes,
+              },
+            },
+          ],
+  });
 }

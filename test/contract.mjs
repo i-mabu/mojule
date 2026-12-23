@@ -268,6 +268,18 @@ const probes = {
         body: JSON.stringify({ pinned: true }),
       })
     ).status,
+  "get /api/recipes/{id}/export": async () => {
+    const result = await api(`/api/recipes/${ctx.recipeId}/export`);
+    ctx.recipeExport = result.body;
+    return result.status;
+  },
+  "post /api/recipes/import": async () =>
+    (
+      await api("/api/recipes/import", {
+        method: "POST",
+        body: JSON.stringify(ctx.recipeExport),
+      })
+    ).status,
   "post /api/recipes/{id}/run": async () =>
     (
       await api(`/api/recipes/${ctx.recipeId}/run`, {
@@ -363,6 +375,8 @@ const expectedStatuses = {
   "post /api/recipes/{id}/versions/{version}/restore": 200,
   "post /api/recipes/{id}/duplicate": 201,
   "put /api/recipes/{id}/pin": 200,
+  "get /api/recipes/{id}/export": 200,
+  "post /api/recipes/import": 201,
   "post /api/recipes/{id}/run": 200,
   "delete /api/recipes/{id}": 204,
   "get /api/runs": 200,
@@ -589,6 +603,7 @@ describe("AUTH_REQUIRED モード", () => {
       "/api/jobs",
       "/api/workspace/backup",
       "/api/workspace/audit-log",
+      "/api/recipes/rbac-recipe/export",
     ]) {
       const result = await api(pathname, {}, authBase);
       assert.equal(result.status, 401, pathname);
@@ -752,6 +767,25 @@ describe("AUTH_REQUIRED モード", () => {
       authBase,
     );
     assert.equal(viewerRuns.status, 200);
+    // 📤 書き出しは閲覧と同じく viewer も可、取り込みは保存と同じく不可。
+    const viewerExport = await api(
+      "/api/recipes/rbac-recipe/export",
+      { headers: { cookie: viewerCookie } },
+      authBase,
+    );
+    assert.equal(viewerExport.status, 200);
+    assert.equal(viewerExport.body.kind, "mojule.recipe");
+    const viewerImport = await api(
+      "/api/recipes/import",
+      {
+        method: "POST",
+        headers: { cookie: viewerCookie },
+        body: JSON.stringify(viewerExport.body),
+      },
+      authBase,
+    );
+    assert.equal(viewerImport.status, 403);
+    assert.equal(viewerImport.body.error.code, "FORBIDDEN");
   });
 
   it("オーナー自身のロール変更は拒否され、ロールは変わらない", async () => {
