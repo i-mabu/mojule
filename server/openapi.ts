@@ -167,7 +167,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.65.0",
+    version: "1.66.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -247,6 +247,13 @@ export const openapiDocument = {
             schema: { type: "string", enum: ["text", "json"] },
           },
           {
+            name: "excludePortType",
+            in: "query",
+            description:
+              "Exclude modules with an input or output port of this type",
+            schema: { type: "string", enum: ["text", "json"] },
+          },
+          {
             name: "hasRequiredInput",
             in: "query",
             schema: { type: "string", enum: ["true", "false"] },
@@ -264,6 +271,30 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 100 },
           },
           {
+            name: "minInputs",
+            in: "query",
+            description: "Minimum input ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxInputs",
+            in: "query",
+            description: "Maximum input ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "minOutputs",
+            in: "query",
+            description: "Minimum output ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxOutputs",
+            in: "query",
+            description: "Maximum output ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -278,6 +309,13 @@ export const openapiDocument = {
                 "id-desc",
                 "ports-asc",
                 "ports-desc",
+                "inputs-asc",
+                "inputs-desc",
+                "outputs-asc",
+                "outputs-desc",
+                "category-desc",
+                "version-asc",
+                "version-desc",
               ],
             },
           },
@@ -285,7 +323,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, required-input presence, and port-count range, and sorted; default is registry order) with total, totalAll, per-category counts and option counts (portTypes, requiredInput) computed before filtering, and the default recipe",
+              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, excluded port type, required-input presence, and total/input/output port-count ranges, and sorted; default is registry order) with total, totalAll, per-category counts and option counts (portTypes, requiredInput) computed before filtering, and the default recipe",
           },
           "400": { description: "Invalid filter query" },
         },
@@ -376,9 +414,51 @@ export const openapiDocument = {
             schema: { type: "string" },
           },
           {
+            name: "excludeAuthor",
+            in: "query",
+            description: "Exclude entries by this author",
+            schema: { type: "string" },
+          },
+          {
+            name: "license",
+            in: "query",
+            description: "Exact license match",
+            schema: { type: "string" },
+          },
+          {
+            name: "excludeLicense",
+            in: "query",
+            description: "Exclude entries with this license",
+            schema: { type: "string" },
+          },
+          {
             name: "hasTags",
             in: "query",
             schema: { type: "string", enum: ["true", "false"] },
+          },
+          {
+            name: "minTags",
+            in: "query",
+            description: "Minimum tag count",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxTags",
+            in: "query",
+            description: "Maximum tag count",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "minPorts",
+            in: "query",
+            description: "Minimum total ports (inputs plus outputs)",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxPorts",
+            in: "query",
+            description: "Maximum total ports (inputs plus outputs)",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
           },
           {
             name: "sort",
@@ -397,6 +477,13 @@ export const openapiDocument = {
                 "author-desc",
                 "tags-asc",
                 "tags-desc",
+                "ports-asc",
+                "ports-desc",
+                "category-desc",
+                "license-asc",
+                "license-desc",
+                "version-asc",
+                "version-desc",
               ],
             },
           },
@@ -404,7 +491,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, and tag presence and sorted (default is catalog order), with total, totalAll, per-category/tag/author counts and option counts (source, available, tags) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
+              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, excluded author, license, excluded license, tag presence, and tag/port-count ranges and sorted (default is catalog order), with total, totalAll, per-category/tag/author/license counts and option counts (source, available, tags) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/MarketplaceResponse" },
@@ -3198,6 +3285,7 @@ export const openapiDocument = {
           "categories",
           "tags",
           "authors",
+          "licenses",
           "counts",
         ],
         properties: {
@@ -3253,6 +3341,17 @@ export const openapiDocument = {
               required: ["author", "count"],
               properties: {
                 author: { type: "string" },
+                count: { type: "integer", minimum: 0 },
+              },
+            },
+          },
+          licenses: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["license", "count"],
+              properties: {
+                license: { type: "string" },
                 count: { type: "integer", minimum: 0 },
               },
             },

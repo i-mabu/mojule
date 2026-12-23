@@ -428,8 +428,18 @@ export type MarketplaceListQuery = {
   match?: MarketplaceListMatch;
   // ✍️ 作者の完全一致。
   author?: string;
+  // 🚫 除外作者（この作者の項目を除く）。
+  excludeAuthor?: string;
+  // 📜 ライセンスの完全一致と除外ライセンス。
+  license?: string;
+  excludeLicense?: string;
   // 🏷️ タグの有無。
   hasTags?: boolean;
+  // 🔢 タグ数とポート総数（入力＋出力）の範囲。
+  minTags?: number;
+  maxTags?: number;
+  minPorts?: number;
+  maxPorts?: number;
   sort?:
     | "catalog"
     | "relevance"
@@ -441,7 +451,14 @@ export type MarketplaceListQuery = {
     | "author-asc"
     | "author-desc"
     | "tags-asc"
-    | "tags-desc";
+    | "tags-desc"
+    | "ports-asc"
+    | "ports-desc"
+    | "category-desc"
+    | "license-asc"
+    | "license-desc"
+    | "version-asc"
+    | "version-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。
@@ -493,6 +510,18 @@ export async function searchMarketplace(
     if (query.available !== undefined && item.available !== query.available)
       return false;
     if (query.author && item.author !== query.author) return false;
+    if (query.excludeAuthor && item.author === query.excludeAuthor)
+      return false;
+    if (query.license && item.license !== query.license) return false;
+    if (query.excludeLicense && item.license === query.excludeLicense)
+      return false;
+    if (query.minTags !== undefined && item.tags.length < query.minTags)
+      return false;
+    if (query.maxTags !== undefined && item.tags.length > query.maxTags)
+      return false;
+    const ports = item.inputs.length + item.outputs.length;
+    if (query.minPorts !== undefined && ports < query.minPorts) return false;
+    if (query.maxPorts !== undefined && ports > query.maxPorts) return false;
     if (
       query.hasTags !== undefined &&
       item.tags.length > 0 !== query.hasTags
@@ -562,10 +591,33 @@ export async function searchMarketplace(
     modules.sort(
       (a, b) => direction * (a.tags.length - b.tags.length) || tie(a, b),
     );
+  } else if (query.sort === "ports-asc" || query.sort === "ports-desc") {
+    const direction = query.sort === "ports-asc" ? 1 : -1;
+    const ports = (item: MarketplaceModule) =>
+      item.inputs.length + item.outputs.length;
+    modules.sort((a, b) => direction * (ports(a) - ports(b)) || tie(a, b));
+  } else if (query.sort === "category-desc") {
+    modules.sort(
+      (a, b) => b.category.localeCompare(a.category) || tie(a, b),
+    );
+  } else if (query.sort === "license-asc" || query.sort === "license-desc") {
+    const direction = query.sort === "license-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) => direction * a.license.localeCompare(b.license) || tie(a, b),
+    );
+  } else if (query.sort === "version-asc" || query.sort === "version-desc") {
+    const direction = query.sort === "version-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction *
+          a.version.localeCompare(b.version, undefined, { numeric: true }) ||
+        tie(a, b),
+    );
   }
   const categoryCounts = new Map<string, number>();
   const tagCounts = new Map<string, number>();
   const authorCounts = new Map<string, number>();
+  const licenseCounts = new Map<string, number>();
   for (const item of all) {
     categoryCounts.set(
       item.category,
@@ -574,6 +626,10 @@ export async function searchMarketplace(
     for (const tag of item.tags)
       tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
     authorCounts.set(item.author, (authorCounts.get(item.author) || 0) + 1);
+    licenseCounts.set(
+      item.license,
+      (licenseCounts.get(item.license) || 0) + 1,
+    );
   }
   return {
     modules,
@@ -592,6 +648,9 @@ export async function searchMarketplace(
     authors: [...authorCounts.entries()]
       .map(([author, count]) => ({ author, count }))
       .sort((a, b) => b.count - a.count || a.author.localeCompare(b.author)),
+    licenses: [...licenseCounts.entries()]
+      .map(([license, count]) => ({ license, count }))
+      .sort((a, b) => b.count - a.count || a.license.localeCompare(b.license)),
     // 🔢 選択肢の件数は絞り込み前の全件から数える。
     counts: {
       source: {

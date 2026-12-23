@@ -843,11 +843,18 @@ export const moduleListQuerySchema = z
       .optional(),
     // 🔌 入力か出力にこの型のポートを持つものだけ。
     portType: z.enum(["text", "json"]).optional(),
+    // 🚫 除外ポート型（この型のポートを持つものを除く）。
+    excludePortType: z.enum(["text", "json"]).optional(),
     // 📌 必須入力ポートの有無。
     hasRequiredInput: booleanQuery.optional(),
     // 🔢 ポート総数（入力＋出力）の範囲。
     minPorts: z.coerce.number().int().min(0).max(100).optional(),
     maxPorts: z.coerce.number().int().min(0).max(100).optional(),
+    // 🔢 入力・出力ポート数の範囲。
+    minInputs: z.coerce.number().int().min(0).max(100).optional(),
+    maxInputs: z.coerce.number().int().min(0).max(100).optional(),
+    minOutputs: z.coerce.number().int().min(0).max(100).optional(),
+    maxOutputs: z.coerce.number().int().min(0).max(100).optional(),
     // ↕️ 並び順。省略時はレジストリ登録順。
     sort: z
       .enum([
@@ -860,16 +867,42 @@ export const moduleListQuerySchema = z
         "id-desc",
         "ports-asc",
         "ports-desc",
+        "inputs-asc",
+        "inputs-desc",
+        "outputs-asc",
+        "outputs-desc",
+        "category-desc",
+        "version-asc",
+        "version-desc",
       ])
       .optional(),
   })
   .strict()
+  // ⚠️ 逆転した範囲と、条件と除外の重なりは矛盾として弾く。
   .refine(
     (query) =>
-      query.minPorts === undefined ||
-      query.maxPorts === undefined ||
-      query.minPorts <= query.maxPorts,
-    { message: "minPorts must not exceed maxPorts" },
+      (query.minPorts === undefined ||
+        query.maxPorts === undefined ||
+        query.minPorts <= query.maxPorts) &&
+      (query.minInputs === undefined ||
+        query.maxInputs === undefined ||
+        query.minInputs <= query.maxInputs) &&
+      (query.minOutputs === undefined ||
+        query.maxOutputs === undefined ||
+        query.minOutputs <= query.maxOutputs),
+    { message: "port count ranges must not be reversed" },
+  )
+  .refine(
+    (query) =>
+      !(
+        (query.category &&
+          query.excludeCategory &&
+          query.category === query.excludeCategory) ||
+        (query.portType &&
+          query.excludePortType &&
+          query.portType === query.excludePortType)
+      ),
+    { message: "filter and exclusion overlap" },
   );
 
 // 🏪 マーケットプレイス一覧の絞り込み。q は空白区切りの複数語・
@@ -894,8 +927,18 @@ export const marketplaceListQuerySchema = z
       .optional(),
     // ✍️ 作者の完全一致。
     author: z.string().trim().min(1).max(120).optional(),
+    // 🚫 除外作者（この作者を除く）。
+    excludeAuthor: z.string().trim().min(1).max(120).optional(),
+    // 📜 ライセンスの完全一致と除外ライセンス。
+    license: z.string().trim().min(1).max(64).optional(),
+    excludeLicense: z.string().trim().min(1).max(64).optional(),
     // 🏷️ タグの有無。
     hasTags: booleanQuery.optional(),
+    // 🔢 タグ数とポート総数の範囲。
+    minTags: z.coerce.number().int().min(0).max(100).optional(),
+    maxTags: z.coerce.number().int().min(0).max(100).optional(),
+    minPorts: z.coerce.number().int().min(0).max(100).optional(),
+    maxPorts: z.coerce.number().int().min(0).max(100).optional(),
     sort: z
       .enum([
         "catalog",
@@ -909,10 +952,51 @@ export const marketplaceListQuerySchema = z
         "author-desc",
         "tags-asc",
         "tags-desc",
+        "ports-asc",
+        "ports-desc",
+        "category-desc",
+        "license-asc",
+        "license-desc",
+        "version-asc",
+        "version-desc",
       ])
       .optional(),
   })
-  .strict();
+  .strict()
+  // ⚠️ 逆転した範囲と、条件と除外の重なりは矛盾として弾く。
+  .refine(
+    (query) =>
+      (query.minTags === undefined ||
+        query.maxTags === undefined ||
+        query.minTags <= query.maxTags) &&
+      (query.minPorts === undefined ||
+        query.maxPorts === undefined ||
+        query.minPorts <= query.maxPorts),
+    { message: "count ranges must not be reversed" },
+  )
+  .refine(
+    (query) =>
+      !(
+        (query.category &&
+          query.excludeCategory &&
+          query.category === query.excludeCategory) ||
+        (query.author &&
+          query.excludeAuthor &&
+          query.author === query.excludeAuthor) ||
+        (query.license &&
+          query.excludeLicense &&
+          query.license === query.excludeLicense) ||
+        (query.tag || []).some((tag) =>
+          (query.excludeTag || []).some(
+            (excluded) => excluded.toLowerCase() === tag.toLowerCase(),
+          ),
+        ) ||
+        (query.hasTags === false &&
+          ((query.tag || []).length > 0 || (query.minTags || 0) > 0)) ||
+        (query.hasTags === true && query.maxTags === 0)
+      ),
+    { message: "filter and exclusion overlap" },
+  );
 
 // 👥 メンバー一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として解釈し、対象は match で選べる。role / excludeRole /

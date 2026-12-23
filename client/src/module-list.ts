@@ -14,10 +14,16 @@ export interface ModuleListFilters {
   excludeCategory: string;
   // 🔌 ポート型（"" / text / json）。
   portType: string;
+  // 🚫 除外ポート型（"" / text / json）。
+  excludePortType: string;
   // 📌 必須入力ポートの有無（"" / true / false）。
   hasRequiredInput: string;
   minPorts: string;
   maxPorts: string;
+  minInputs: string;
+  maxInputs: string;
+  minOutputs: string;
+  maxOutputs: string;
   sort: string;
   // 📌 レシピ編集中のモジュールだけに絞る（画面側だけで判定する）。
   inRecipeOnly: boolean;
@@ -34,8 +40,15 @@ export interface MarketplaceListFilters {
   source: string;
   available: string;
   author: string;
+  excludeAuthor: string;
+  license: string;
+  excludeLicense: string;
   // 🏷️ タグの有無（"" / true / false）。
   hasTags: string;
+  minTags: string;
+  maxTags: string;
+  minPorts: string;
+  maxPorts: string;
   sort: string;
 }
 
@@ -46,9 +59,14 @@ export const emptyModuleListFilters: ModuleListFilters = {
   category: "",
   excludeCategory: "",
   portType: "",
+  excludePortType: "",
   hasRequiredInput: "",
   minPorts: "",
   maxPorts: "",
+  minInputs: "",
+  maxInputs: "",
+  minOutputs: "",
+  maxOutputs: "",
   sort: "registry",
   inRecipeOnly: false,
 };
@@ -63,7 +81,14 @@ export const emptyMarketplaceListFilters: MarketplaceListFilters = {
   source: "",
   available: "",
   author: "",
+  excludeAuthor: "",
+  license: "",
+  excludeLicense: "",
   hasTags: "",
+  minTags: "",
+  maxTags: "",
+  minPorts: "",
+  maxPorts: "",
   sort: "catalog",
 };
 
@@ -77,9 +102,14 @@ export function activeModuleListFilterCount(
     filters.category,
     filters.excludeCategory,
     filters.portType,
+    filters.excludePortType,
     filters.hasRequiredInput,
     filters.minPorts,
     filters.maxPorts,
+    filters.minInputs,
+    filters.maxInputs,
+    filters.minOutputs,
+    filters.maxOutputs,
     filters.inRecipeOnly ? "in-recipe" : "",
     filters.sort === "registry" ? "" : filters.sort,
   ].filter(Boolean).length;
@@ -98,25 +128,72 @@ export function activeMarketplaceListFilterCount(
     filters.source,
     filters.available,
     filters.author,
+    filters.excludeAuthor,
+    filters.license,
+    filters.excludeLicense,
     filters.hasTags,
+    filters.minTags,
+    filters.maxTags,
+    filters.minPorts,
+    filters.maxPorts,
     filters.sort === "catalog" ? "" : filters.sort,
   ].filter(Boolean).length;
 }
 
-// ⚠️ 逆転したポート総数の範囲は送信前に画面で知らせる。
+// ⚠️ 逆転した範囲と条件・除外の重なりは送信前に画面で知らせる。
+function rangeReversed(min: string, max: string): boolean {
+  return (
+    min !== "" &&
+    max !== "" &&
+    Number.isFinite(Number(min)) &&
+    Number.isFinite(Number(max)) &&
+    Number(min) > Number(max)
+  );
+}
+
 export function moduleListFilterError(
   filters: ModuleListFilters,
-): "ports" | null {
-  const min = Number(filters.minPorts);
-  const max = Number(filters.maxPorts);
+): "ports" | "inputs" | "outputs" | "overlap" | null {
+  if (rangeReversed(filters.minPorts, filters.maxPorts)) return "ports";
+  if (rangeReversed(filters.minInputs, filters.maxInputs)) return "inputs";
+  if (rangeReversed(filters.minOutputs, filters.maxOutputs))
+    return "outputs";
   if (
-    filters.minPorts !== "" &&
-    filters.maxPorts !== "" &&
-    Number.isFinite(min) &&
-    Number.isFinite(max) &&
-    min > max
+    (filters.category &&
+      filters.excludeCategory &&
+      filters.category === filters.excludeCategory) ||
+    (filters.portType &&
+      filters.excludePortType &&
+      filters.portType === filters.excludePortType)
   )
-    return "ports";
+    return "overlap";
+  return null;
+}
+
+export function marketplaceListFilterError(
+  filters: MarketplaceListFilters,
+): "tags" | "ports" | "overlap" | null {
+  if (rangeReversed(filters.minTags, filters.maxTags)) return "tags";
+  if (rangeReversed(filters.minPorts, filters.maxPorts)) return "ports";
+  const excluded = new Set(
+    filters.excludeTags.map((tag) => tag.toLowerCase()),
+  );
+  if (
+    (filters.category &&
+      filters.excludeCategory &&
+      filters.category === filters.excludeCategory) ||
+    (filters.author &&
+      filters.excludeAuthor &&
+      filters.author === filters.excludeAuthor) ||
+    (filters.license &&
+      filters.excludeLicense &&
+      filters.license === filters.excludeLicense) ||
+    filters.tags.some((tag) => excluded.has(tag.toLowerCase())) ||
+    (filters.hasTags === "false" &&
+      (filters.tags.length > 0 || Number(filters.minTags || 0) > 0)) ||
+    (filters.hasTags === "true" && filters.maxTags === "0")
+  )
+    return "overlap";
   return null;
 }
 
@@ -132,10 +209,18 @@ export function moduleListParams(
   if (filters.excludeCategory)
     params.set("excludeCategory", filters.excludeCategory);
   if (filters.portType) params.set("portType", filters.portType);
+  if (filters.excludePortType)
+    params.set("excludePortType", filters.excludePortType);
   if (filters.hasRequiredInput)
     params.set("hasRequiredInput", filters.hasRequiredInput);
   if (filters.minPorts !== "") params.set("minPorts", filters.minPorts);
   if (filters.maxPorts !== "") params.set("maxPorts", filters.maxPorts);
+  if (filters.minInputs !== "") params.set("minInputs", filters.minInputs);
+  if (filters.maxInputs !== "") params.set("maxInputs", filters.maxInputs);
+  if (filters.minOutputs !== "")
+    params.set("minOutputs", filters.minOutputs);
+  if (filters.maxOutputs !== "")
+    params.set("maxOutputs", filters.maxOutputs);
   if (filters.sort !== "registry") params.set("sort", filters.sort);
   return params;
 }
@@ -155,7 +240,16 @@ export function marketplaceListParams(
   if (filters.source) params.set("source", filters.source);
   if (filters.available) params.set("available", filters.available);
   if (filters.author) params.set("author", filters.author);
+  if (filters.excludeAuthor)
+    params.set("excludeAuthor", filters.excludeAuthor);
+  if (filters.license) params.set("license", filters.license);
+  if (filters.excludeLicense)
+    params.set("excludeLicense", filters.excludeLicense);
   if (filters.hasTags) params.set("hasTags", filters.hasTags);
+  if (filters.minTags !== "") params.set("minTags", filters.minTags);
+  if (filters.maxTags !== "") params.set("maxTags", filters.maxTags);
+  if (filters.minPorts !== "") params.set("minPorts", filters.minPorts);
+  if (filters.maxPorts !== "") params.set("maxPorts", filters.maxPorts);
   if (filters.sort !== "catalog") params.set("sort", filters.sort);
   return params;
 }

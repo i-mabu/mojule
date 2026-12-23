@@ -335,11 +335,18 @@ export type ModuleListQuery = {
   match?: ModuleListMatch;
   // 🔌 入力か出力にこの型のポートを持つものだけ。
   portType?: "text" | "json";
+  // 🚫 除外ポート型（この型のポートを持つものを除く）。
+  excludePortType?: "text" | "json";
   // 📌 必須入力ポートの有無。
   hasRequiredInput?: boolean;
   // 🔢 ポート総数（入力＋出力）の範囲。
   minPorts?: number;
   maxPorts?: number;
+  // 🔢 入力・出力ポート数の範囲。
+  minInputs?: number;
+  maxInputs?: number;
+  minOutputs?: number;
+  maxOutputs?: number;
   sort?:
     | "registry"
     | "relevance"
@@ -349,7 +356,14 @@ export type ModuleListQuery = {
     | "id-asc"
     | "id-desc"
     | "ports-asc"
-    | "ports-desc";
+    | "ports-desc"
+    | "inputs-asc"
+    | "inputs-desc"
+    | "outputs-asc"
+    | "outputs-desc"
+    | "category-desc"
+    | "version-asc"
+    | "version-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
@@ -395,6 +409,13 @@ export function searchModules(query: ModuleListQuery = {}) {
     )
       return false;
     if (
+      query.excludePortType &&
+      [...item.inputs, ...item.outputs].some(
+        (port) => port.type === query.excludePortType,
+      )
+    )
+      return false;
+    if (
       query.hasRequiredInput !== undefined &&
       hasRequiredInput(item) !== query.hasRequiredInput
     )
@@ -402,6 +423,20 @@ export function searchModules(query: ModuleListQuery = {}) {
     if (query.minPorts !== undefined && portCount(item) < query.minPorts)
       return false;
     if (query.maxPorts !== undefined && portCount(item) > query.maxPorts)
+      return false;
+    if (query.minInputs !== undefined && item.inputs.length < query.minInputs)
+      return false;
+    if (query.maxInputs !== undefined && item.inputs.length > query.maxInputs)
+      return false;
+    if (
+      query.minOutputs !== undefined &&
+      item.outputs.length < query.minOutputs
+    )
+      return false;
+    if (
+      query.maxOutputs !== undefined &&
+      item.outputs.length > query.maxOutputs
+    )
       return false;
     if (terms.length === 0) return true;
     return keywordTermsMatch(moduleSearchFields(item, match), terms);
@@ -442,6 +477,38 @@ export function searchModules(query: ModuleListQuery = {}) {
     modules.sort(
       (a, b) =>
         direction * (portCount(a) - portCount(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (query.sort === "inputs-asc" || query.sort === "inputs-desc") {
+    const direction = query.sort === "inputs-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (a.inputs.length - b.inputs.length) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (query.sort === "outputs-asc" || query.sort === "outputs-desc") {
+    const direction = query.sort === "outputs-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (a.outputs.length - b.outputs.length) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (query.sort === "category-desc") {
+    modules.sort(
+      (a, b) =>
+        b.category.localeCompare(a.category) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (query.sort === "version-asc" || query.sort === "version-desc") {
+    const direction = query.sort === "version-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction *
+          a.version.localeCompare(b.version, undefined, { numeric: true }) ||
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
