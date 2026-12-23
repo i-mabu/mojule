@@ -99,6 +99,10 @@ const isoDateTime = z
   .max(40)
   .refine((value) => !Number.isNaN(Date.parse(value)), "invalid datetime")
   .transform((value) => new Date(value).toISOString());
+// ✅ 真偽クエリは "true" / "false" の文字列だけを受け付ける。
+const booleanQuery = z
+  .enum(["true", "false"])
+  .transform((value) => value === "true");
 const runFilterShape = {
   q: z.string().trim().min(1).max(200).optional(),
   recipeId: recipeIdSchema.optional(),
@@ -165,11 +169,16 @@ export const runExportQuerySchema = z
 export const recipeSaveSchema = recipeSchema;
 
 // 📋 ジョブ一覧の絞り込み。q は ID・入力・レシピ・状態・エラー・
-// 実行者・進捗への部分一致、status / errorCode / actorKind は
-// 完全一致、投入・終了は範囲で絞る。未知のパラメータは 400 で拒否する。
+// 実行者・進捗への複数語・引用句・除外語、status / errorCode /
+// actorKind / recipeId は完全一致、投入・終了・所要時間は範囲で絞る。
+// 未知のパラメータは 400 で拒否する。
 export const jobListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    // 🔎 キーワードの対象。省略時はすべて。
+    match: z
+      .enum(["all", "id", "message", "recipe", "status", "error", "actor", "progress"])
+      .optional(),
     status: z
       .enum(["queued", "running", "completed", "failed", "cancelled"])
       .optional(),
@@ -192,6 +201,17 @@ export const jobListQuerySchema = z
         "unknown",
       ])
       .optional(),
+    // 🚫 除外状態（この状態を除く）。
+    excludeStatus: z
+      .enum(["queued", "running", "completed", "failed", "cancelled"])
+      .optional(),
+    // ⚠️ エラーの有無。true / false の文字列だけを受け付ける。
+    hasError: booleanQuery.optional(),
+    // 📖 レシピ ID の完全一致。
+    recipeId: z.string().trim().min(1).max(200).optional(),
+    // ⏱️ 所要時間の範囲（ミリ秒）。
+    minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
+    maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     sort: z
       .enum([
         "created-desc",
@@ -201,6 +221,11 @@ export const jobListQuerySchema = z
         "status",
         "duration-desc",
         "duration-asc",
+        "relevance",
+        "recipe-asc",
+        "recipe-desc",
+        "progress-desc",
+        "progress-asc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -224,6 +249,21 @@ export const jobListQuerySchema = z
       !query.finishedTo ||
       query.finishedFrom <= query.finishedTo,
     { message: "finishedFrom must be before finishedTo" },
+  )
+  .refine((query) => !query.status || query.status !== query.excludeStatus, {
+    message: "status and excludeStatus must differ",
+  })
+  .refine(
+    (query) =>
+      query.hasError !== false || !query.errorCode,
+    { message: "errorCode requires jobs with errors" },
+  )
+  .refine(
+    (query) =>
+      query.minDurationMs === undefined ||
+      query.maxDurationMs === undefined ||
+      query.minDurationMs <= query.maxDurationMs,
+    { message: "minDurationMs must not exceed maxDurationMs" },
   );
 
 // 📋 スケジュール一覧の絞り込み。q は ID・名前・入力・レシピ ID・
@@ -409,9 +449,6 @@ const recipeTagQuery = z
       })
       .slice(0, MAX_RECIPE_TAGS);
   });
-const booleanQuery = z
-  .enum(["true", "false"])
-  .transform((value) => value === "true");
 export const recipeListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),

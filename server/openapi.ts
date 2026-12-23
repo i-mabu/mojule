@@ -112,7 +112,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.57.0",
+    version: "1.58.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2455,6 +2455,23 @@ export const openapiDocument = {
         parameters: [
           { name: "q", in: "query", schema: { type: "string" } },
           {
+            name: "match",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "all",
+                "id",
+                "message",
+                "recipe",
+                "status",
+                "error",
+                "actor",
+                "progress",
+              ],
+            },
+          },
+          {
             name: "status",
             in: "query",
             schema: {
@@ -2492,6 +2509,30 @@ export const openapiDocument = {
             },
           },
           {
+            name: "excludeStatus",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["queued", "running", "completed", "failed", "cancelled"],
+            },
+          },
+          {
+            name: "hasError",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"] },
+          },
+          { name: "recipeId", in: "query", schema: { type: "string" } },
+          {
+            name: "minDurationMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 86400000 },
+          },
+          {
+            name: "maxDurationMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 86400000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -2504,6 +2545,11 @@ export const openapiDocument = {
                 "status",
                 "duration-desc",
                 "duration-asc",
+                "relevance",
+                "recipe-asc",
+                "recipe-desc",
+                "progress-desc",
+                "progress-asc",
               ],
             },
           },
@@ -2541,7 +2587,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Job list optionally filtered by keyword (id, message, recipe id/name, status, error, actor, progress), status, error code, actor kind, created period, and finished period and sorted (default is created descending; unfinished jobs last for finished/duration sorts), with total, totalAll, per-status, per-error-code, and per-actor-kind counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
+              "Job list optionally filtered by keyword (space-separated terms, quoted phrases, -term exclusion; target selectable among id, message, recipe id/name, status, error, actor, progress), status, excluded status, error code, error presence, actor kind, recipe id, duration range, created period, and finished period and sorted (default is created descending; relevance weighs recipe, id, message, status, error, actor, progress; unfinished jobs last for finished/duration sorts), with total, totalAll, per-status, per-error-code, per-actor-kind, per-recipe, and error-presence counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
             content: {
               "application/json": {
                 schema: {
@@ -2553,6 +2599,8 @@ export const openapiDocument = {
                     "statuses",
                     "errorCodes",
                     "actorKinds",
+                    "recipes",
+                    "errorPresence",
                     "retention",
                   ],
                   properties: {
@@ -2568,6 +2616,14 @@ export const openapiDocument = {
                       items: { type: "object" },
                     },
                     actorKinds: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    recipes: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    errorPresence: {
                       type: "array",
                       items: { type: "object" },
                     },

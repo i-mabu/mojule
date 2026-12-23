@@ -2,6 +2,12 @@
 // 認可は呼び出し側で済ませ、ここでは公開形のジョブだけを
 // 検索・集計・並び替えする。レシピ本体は公開形に含めない。
 
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+  type KeywordField,
+} from "./keyword-search";
 import type { JobError, JobStatus } from "./jobs";
 import type { RunActor, RunActorKind } from "./runs";
 
@@ -21,7 +27,18 @@ export interface JobListItem {
 
 export interface JobListQuery {
   q?: string;
+  // 🔎 キーワードの対象。省略時はすべて。
+  match?: "all" | "id" | "message" | "recipe" | "status" | "error" | "actor" | "progress";
   status?: JobStatus;
+  // 🚫 除外状態（この状態を除く）。
+  excludeStatus?: JobStatus;
+  // ⚠️ エラーの有無。
+  hasError?: boolean;
+  // 📖 レシピ ID の完全一致。
+  recipeId?: string;
+  // ⏱️ 所要時間の範囲（ミリ秒）。不明なジョブは範囲指定時に除く。
+  minDurationMs?: number;
+  maxDurationMs?: number;
   errorCode?: JobError["code"];
   actorKind?: RunActorKind;
   sort?:
@@ -31,7 +48,12 @@ export interface JobListQuery {
     | "finished-asc"
     | "status"
     | "duration-desc"
-    | "duration-asc";
+    | "duration-asc"
+    | "relevance"
+    | "recipe-asc"
+    | "recipe-desc"
+    | "progress-desc"
+    | "progress-asc";
   createdFrom?: string;
   createdTo?: string;
   finishedFrom?: string;
@@ -109,35 +131,68 @@ function compareDuration(
     : leftDuration - rightDuration;
 }
 
-// 🔎 キーワードは ID・入力・レシピ・状態・エラー・実行者・進捗への
-// 部分一致。集計と全件数は絞り込み前の全件から数え、選択肢を消さない。
+// 🔎 キーワード対象の項目。match で種類を絞れるよう kind を付ける。
+function jobKeywordFields(job: JobListItem): KeywordField[] {
+  const fields: Array<[string, string]> = [
+    ["id", job.id],
+    ["message", job.message],
+    ["recipe", job.recipeId],
+    ["recipe", job.recipeName],
+    ["status", job.status],
+    ["error", job.error?.code || ""],
+    ["error", job.error?.message || ""],
+    ["actor", job.actor?.kind || ""],
+    ["actor", job.actor?.id || ""],
+    ["actor", job.actor?.name || ""],
+    ["actor", job.actor?.prefix || ""],
+    ["actor", job.actor?.role || ""],
+    ["progress", job.progress.stage],
+    ["progress", job.progress.message],
+  ];
+  return fields.map(([kind, value]) => ({ kind, value: value.toLowerCase() }));
+}
+
+// ⭐ 関連度はレシピ・ID・入力・状態・エラー・実行者・進捗の順に重く数える。
+const relevanceWeights: Record<string, number> = {
+  recipe: 40,
+  id: 35,
+  message: 30,
+  status: 25,
+  error: 20,
+  actor: 15,
+  progress: 10,
+};
+
+// 🔎 キーワードは空白区切りの複数語・"引用句"・-語の除外として
+// ID・入力・レシピ・状態・エラー・実行者・進捗へ照合する。
+// 集計と全件数は絞り込み前の全件から数え、選択肢を消さない。
 export function searchJobs<T extends JobListItem>(
   jobs: T[],
   query: JobListQuery,
 ) {
-  const keyword = query.q?.trim().toLowerCase();
+  const terms = parseKeywordTerms(query.q);
   const filtered = jobs.filter((job) => {
-    if (
-      keyword &&
-      ![
-        job.id,
-        job.message,
-        job.recipeId,
-        job.recipeName,
-        job.status,
-        job.error?.code || "",
-        job.error?.message || "",
-        job.actor?.kind || "",
-        job.actor?.id || "",
-        job.actor?.name || "",
-        job.actor?.prefix || "",
-        job.actor?.role || "",
-        job.progress.stage,
-        job.progress.message,
-      ].some((value) => value.toLowerCase().includes(keyword))
-    )
-      return false;
+    if (terms.length > 0) {
+      const fields = jobKeywordFields(job).filter(
+        (field) =>
+          !query.match || query.match === "all" || field.kind === query.match,
+      );
+      if (!keywordTermsMatch(fields, terms)) return false;
+    }
     if (query.status && job.status !== query.status) return false;
+    if (query.excludeStatus && job.status === query.excludeStatus)
+      return false;
+    if (query.hasError !== undefined && Boolean(job.error) !== query.hasError)
+      return false;
+    if (query.recipeId && job.recipeId !== query.recipeId) return false;
+    if (query.minDurationMs !== undefined || query.maxDurationMs !== undefined) {
+      const duration = durationMs(job);
+      if (duration === null) return false;
+      if (query.minDurationMs !== undefined && duration < query.minDurationMs)
+        return false;
+      if (query.maxDurationMs !== undefined && duration > query.maxDurationMs)
+        return false;
+    }
     if (query.errorCode && job.error?.code !== query.errorCode) return false;
     // 👥 実行者が記録されていない旧ジョブは unknown として扱う。
     if (query.actorKind && (job.actor?.kind || "unknown") !== query.actorKind)
@@ -173,6 +228,32 @@ export function searchJobs<T extends JobListItem>(
         return compareDuration(left, right, true);
       case "duration-asc":
         return compareDuration(left, right, false);
+      case "relevance":
+        return (
+          keywordRelevanceScore(jobKeywordFields(right), terms, relevanceWeights) -
+            keywordRelevanceScore(jobKeywordFields(left), terms, relevanceWeights) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "recipe-asc":
+        return (
+          left.recipeName.localeCompare(right.recipeName) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "recipe-desc":
+        return (
+          right.recipeName.localeCompare(left.recipeName) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "progress-desc":
+        return (
+          right.progress.percent - left.progress.percent ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "progress-asc":
+        return (
+          left.progress.percent - right.progress.percent ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
@@ -199,6 +280,22 @@ export function searchJobs<T extends JobListItem>(
       count: jobs.filter(
         (job) => (job.actor?.kind || "unknown") === actorKind,
       ).length,
+    })),
+    // 📖 レシピの選択肢は絞り込み前の全件から数える。
+    recipes: [...new Map(jobs.map((job) => [job.recipeId, job])).values()]
+      .map((job) => ({
+        recipeId: job.recipeId,
+        recipeName: job.recipeName,
+        count: jobs.filter((entry) => entry.recipeId === job.recipeId).length,
+      }))
+      .sort(
+        (left, right) =>
+          right.count - left.count ||
+          left.recipeName.localeCompare(right.recipeName),
+      ),
+    errorPresence: [true, false].map((hasError) => ({
+      hasError,
+      count: jobs.filter((job) => Boolean(job.error) === hasError).length,
     })),
   };
 }

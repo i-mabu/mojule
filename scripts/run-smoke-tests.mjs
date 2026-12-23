@@ -138,6 +138,7 @@ try {
       "test/member-list-search.mjs",
       "test/api-key-list-search.mjs",
       "test/invitation-list-search.mjs",
+      "test/job-list-search.mjs",
     ],
     {
       cwd: root,

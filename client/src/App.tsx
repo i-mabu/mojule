@@ -954,6 +954,12 @@ export default function App() {
   const [jobActorCounts, setJobActorCounts] = useState<
     Array<{ actorKind: string; count: number }>
   >([]);
+  const [jobRecipeCounts, setJobRecipeCounts] = useState<
+    Array<{ recipeId: string; recipeName: string; count: number }>
+  >([]);
+  const [jobErrorPresenceCounts, setJobErrorPresenceCounts] = useState<
+    Array<{ hasError: boolean; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -3110,6 +3116,8 @@ export default function App() {
       setJobStatusCounts(data.statuses || []);
       setJobErrorCounts(data.errorCodes || []);
       setJobActorCounts(data.actorKinds || []);
+      setJobRecipeCounts(data.recipes || []);
+      setJobErrorPresenceCounts(data.errorPresence || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -3162,6 +3170,8 @@ export default function App() {
       setJobStatusCounts(data.statuses || jobStatusCounts);
       setJobErrorCounts(data.errorCodes || jobErrorCounts);
       setJobActorCounts(data.actorKinds || jobActorCounts);
+      setJobRecipeCounts(data.recipes || jobRecipeCounts);
+      setJobErrorPresenceCounts(data.errorPresence || jobErrorPresenceCounts);
       setJobRetention(data.retention || jobRetention);
       setJobVisible(nextVisible);
       setJobListStatus(
@@ -4260,6 +4270,11 @@ export default function App() {
             <option value="oldest">{t("古い順")}</option>
             <option value="duration-desc">{t("所要時間の長い順")}</option>
             <option value="duration-asc">{t("所要時間の短い順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
+            <option value="recipe-asc">{t("レシピ名の昇順")}</option>
+            <option value="recipe-desc">{t("レシピ名の降順")}</option>
+            <option value="progress-desc">{t("進捗の高い順")}</option>
+            <option value="progress-asc">{t("進捗の低い順")}</option>
             <option value="steps-desc">{t("ステップの多い順")}</option>
             <option value="created-desc">{t("作成の新しい順")}</option>
             <option value="created-asc">{t("作成の古い順")}</option>
@@ -4433,12 +4448,28 @@ export default function App() {
             type="search"
             autoComplete="off"
             aria-label={t("ジョブ検索")}
-            placeholder={t("入力・レシピ・状態・エラー…")}
+            placeholder={t("キーワードで検索（空白で複数語、-語で除外）")}
             value={jobFilters.query}
             onChange={(event) =>
               updateJobFilters({ query: event.target.value })
             }
           />
+          <select
+            aria-label={t("ジョブ検索の対象")}
+            value={jobFilters.match}
+            onChange={(event) =>
+              updateJobFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="id">{t("IDだけ")}</option>
+            <option value="message">{t("入力だけ")}</option>
+            <option value="recipe">{t("レシピだけ")}</option>
+            <option value="status">{t("状態だけ")}</option>
+            <option value="error">{t("エラーだけ")}</option>
+            <option value="actor">{t("実行者だけ")}</option>
+            <option value="progress">{t("進捗だけ")}</option>
+          </select>
           <select
             aria-label={t("ジョブの状態で絞り込み")}
             value={jobFilters.status}
@@ -4540,6 +4571,95 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("ジョブの除外状態で絞り込み")}
+            value={jobFilters.excludeStatus}
+            onChange={(event) =>
+              updateJobFilters({ excludeStatus: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態なし")}</option>
+            {(
+              ["queued", "running", "completed", "failed", "cancelled"] as const
+            ).map((status) => {
+              const count = jobStatusCounts.find(
+                (entry) => entry.status === status,
+              )?.count;
+              const label =
+                status === "completed"
+                  ? t("完了")
+                  : status === "failed"
+                    ? t("失敗")
+                    : status === "cancelled"
+                      ? t("キャンセル")
+                      : status === "queued"
+                        ? t("実行待ち")
+                        : t("実行中");
+              return (
+                <option key={status} value={status}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブのエラーの有無で絞り込み")}
+            value={jobFilters.errorPresence}
+            onChange={(event) =>
+              updateJobFilters({ errorPresence: event.target.value })
+            }
+          >
+            <option value="">{t("エラーの有無すべて")}</option>
+            {(
+              [
+                ["with", true, t("エラーあり")],
+                ["without", false, t("エラーなし")],
+              ] as const
+            ).map(([value, hasError, label]) => {
+              const count = jobErrorPresenceCounts.find(
+                (entry) => entry.hasError === hasError,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブのレシピで絞り込み")}
+            value={jobFilters.recipeId}
+            onChange={(event) =>
+              updateJobFilters({ recipeId: event.target.value })
+            }
+          >
+            <option value="">{t("レシピすべて")}</option>
+            {jobRecipeCounts.map((entry) => (
+              <option key={entry.recipeId} value={entry.recipeId}>
+                {`${entry.recipeName} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("ジョブの最小所要時間（秒）")}
+            type="number"
+            min="0"
+            placeholder={t("所要時間（秒）≥")}
+            value={jobFilters.minDurationSeconds}
+            onChange={(event) =>
+              updateJobFilters({ minDurationSeconds: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大所要時間（秒）")}
+            type="number"
+            min="0"
+            placeholder={t("所要時間（秒）≤")}
+            value={jobFilters.maxDurationSeconds}
+            onChange={(event) =>
+              updateJobFilters({ maxDurationSeconds: event.target.value })
+            }
+          />
+          <select
             aria-label={t("ジョブの並び順")}
             value={jobFilters.sort}
             onChange={(event) =>
@@ -4553,6 +4673,11 @@ export default function App() {
             <option value="status">{t("状態順")}</option>
             <option value="duration-desc">{t("所要時間の長い順")}</option>
             <option value="duration-asc">{t("所要時間の短い順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
+            <option value="recipe-asc">{t("レシピ名の昇順")}</option>
+            <option value="recipe-desc">{t("レシピ名の降順")}</option>
+            <option value="progress-desc">{t("進捗の高い順")}</option>
+            <option value="progress-asc">{t("進捗の低い順")}</option>
           </select>
           <select
             aria-label={t("ジョブの投入期間プリセット")}
@@ -4605,7 +4730,11 @@ export default function App() {
         </div>
         {jobListFilterError(jobFilters) && (
           <p className="empty-state" role="alert">
-            {t("開始日は終了日以前にしてください。")}
+            {jobListFilterError(jobFilters) === "status"
+              ? t("状態と除外状態は違うものにしてください。")
+              : jobListFilterError(jobFilters) === "duration"
+                ? t("最小所要時間は最大所要時間以下にしてください。")
+                : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {jobListStatus && (
