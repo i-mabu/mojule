@@ -31,6 +31,18 @@ import {
 } from "./draft";
 import type { DraftRecipeNode, RecipeDraftState } from "./draft";
 
+// ⏳ 検索入力のデバウンス
+// 1 文字ごとの再取得を避け、入力が止まってから検索する。
+// 初期値はそのまま使うため、最初の表示は遅らせない。
+function useDebouncedValue<T>(value: T, delayMs: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [value, delayMs]);
+  return debounced;
+}
+
 type CatalogModule = {
   id: string;
   moduleId?: string;
@@ -617,6 +629,9 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const debouncedMarketQuery = useDebouncedValue(marketQuery, 200);
+  const debouncedRecipeQuery = useDebouncedValue(recipeQuery, 200);
+
   // 🧩 Registry は /api/modules から一度だけ取得する。
   // Marketplace の検索結果で上書きすると、検索のたびに Registry まで絞られる。
   useEffect(() => {
@@ -631,7 +646,9 @@ export default function App() {
   useEffect(() => {
     // 📌 連続入力時は前の検索を破棄し、古い結果が新しい結果を上書きしないようにする。
     const controller = new AbortController();
-    const query = marketQuery ? `?q=${encodeURIComponent(marketQuery)}` : "";
+    const query = debouncedMarketQuery
+      ? `?q=${encodeURIComponent(debouncedMarketQuery)}`
+      : "";
     fetch(`/api/marketplace${query}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((data) => {
@@ -645,14 +662,15 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [marketQuery]);
+  }, [debouncedMarketQuery]);
 
   // 🏷️ 一覧はキーワード・タグで絞り込める。タグ集計は絞り込み前の
   // 全件分が返るため、選択肢は絞り込み中も消えない。
   useEffect(() => {
     const controller = new AbortController();
     const params = new URLSearchParams();
-    if (recipeQuery.trim()) params.set("q", recipeQuery.trim());
+    if (debouncedRecipeQuery.trim())
+      params.set("q", debouncedRecipeQuery.trim());
     if (recipeTagFilter) params.set("tag", recipeTagFilter);
     if (recipePinnedOnly) params.set("pinned", "true");
     const query = params.toString() ? `?${params.toString()}` : "";
@@ -660,7 +678,7 @@ export default function App() {
       .then((response) => response.json())
       .then((data) => {
         setSavedRecipes(data.recipes || []);
-        if (!recipeQuery.trim() && !recipeTagFilter && !recipePinnedOnly)
+        if (!debouncedRecipeQuery.trim() && !recipeTagFilter && !recipePinnedOnly)
           setAllRecipes(data.recipes || []);
         setRecipeTagCounts(data.tags || []);
       })
@@ -668,7 +686,7 @@ export default function App() {
         if ((cause as Error).name !== "AbortError") setSavedRecipes([]);
       });
     return () => controller.abort();
-  }, [recipeQuery, recipeTagFilter, recipePinnedOnly]);
+  }, [debouncedRecipeQuery, recipeTagFilter, recipePinnedOnly]);
   useEffect(() => {
     refreshHistory();
   }, []);

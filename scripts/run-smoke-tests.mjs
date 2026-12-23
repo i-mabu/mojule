@@ -115,6 +115,7 @@ try {
       "test/draft.mjs",
       "test/print.mjs",
       "test/accessibility.mjs",
+      "test/performance.mjs",
     ],
     {
       cwd: root,

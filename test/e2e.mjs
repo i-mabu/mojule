@@ -545,6 +545,24 @@ describe("e2e", () => {
     assert.notEqual((await printState()).switches, "none");
   });
 
+  it("静的アセットは圧縮・長期キャッシュで配信される", async () => {
+    const index = await fetch(`${base}/`);
+    assert.equal(index.headers.get("cache-control"), "no-cache");
+    const html = await index.text();
+    const asset = html.match(/\/assets\/[^"']+\.js/)?.[0];
+    assert.ok(asset, "JS アセットの参照があること");
+    const response = await fetch(`${base}${asset}`, {
+      headers: { "accept-encoding": "br" },
+    });
+    assert.equal(response.headers.get("content-encoding"), "br");
+    assert.match(
+      response.headers.get("cache-control") || "",
+      /max-age=31536000, immutable/,
+    );
+    assert.match(response.headers.get("vary") || "", /Accept-Encoding/);
+    await response.arrayBuffer();
+  });
+
   it("コンソールエラーと失敗リクエストが無い", () => {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(failedResponses, []);

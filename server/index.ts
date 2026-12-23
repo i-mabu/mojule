@@ -14,6 +14,7 @@ import helmet from "helmet";
 import { z } from "zod";
 import { createServer } from "node:http";
 import path from "node:path";
+import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import {
   defaultRecipe,
@@ -101,7 +102,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.34.0";
+const version = process.env.npm_package_version || "1.35.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -2468,9 +2469,59 @@ if (process.env.NODE_ENV !== "production") {
   app.use(vite.middlewares);
 } else {
   const dist = path.resolve(process.cwd(), "dist/public");
-  app.use(express.static(dist, { maxAge: "1h", index: "index.html" }));
+  // 🗜️ 事前圧縮した静的アセット配信
+  // ハッシュ付きファイル名のアセットは内容が変わらないため長期
+  // キャッシュし、index.html は毎回確認させる。圧縮はビルド時に
+  // 用意した gzip / Brotli 版を返すだけで、API 応答には触れない
+  // （SSE や秘密情報を含む応答を圧縮しないため）。
+  const assetTypes: Record<string, string> = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".json": "application/json; charset=utf-8",
+  };
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    if (!req.path.startsWith("/assets/")) return next();
+    const extension = path.extname(req.path);
+    const type = assetTypes[extension];
+    if (!type) return next();
+    const accepted = String(req.headers["accept-encoding"] || "");
+    const encoding = /\bbr\b/.test(accepted)
+      ? "br"
+      : /\bgzip\b/.test(accepted)
+        ? "gz"
+        : null;
+    if (!encoding) return next();
+    const file = path.resolve(dist, `.${req.path}.${encoding}`);
+    if (!file.startsWith(`${dist}${path.sep}`) || !existsSync(file))
+      return next();
+    res.setHeader("Content-Type", type);
+    res.setHeader("Content-Encoding", encoding === "br" ? "br" : "gzip");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    res.setHeader("Vary", "Accept-Encoding");
+    return res.sendFile(file);
+  });
+  app.use(
+    express.static(dist, {
+      index: "index.html",
+      setHeaders(res, filePath) {
+        if (filePath.includes(`${path.sep}assets${path.sep}`))
+          res.setHeader(
+            "Cache-Control",
+            "public, max-age=31536000, immutable",
+          );
+        else res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Vary", "Accept-Encoding");
+      },
+    }),
+  );
   // 💡 Express 5 のワイルドカード記法（旧 "*" は path-to-regexp v8 で不可）。
-  app.get("/*splat", (_req, res) => res.sendFile(path.join(dist, "index.html")));
+  app.get("/*splat", (_req, res) => {
+    res.setHeader("Cache-Control", "no-cache");
+    return res.sendFile(path.join(dist, "index.html"));
+  });
 }
 
 // ⚠️ エラーハンドラ
