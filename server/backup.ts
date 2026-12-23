@@ -65,6 +65,11 @@ export async function createWorkspaceBackup(
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
       version: record.version,
+      // 📌 お気に入り（ワークスペース共有）も書き出す。
+      pinned: record.pinned,
+      ...(record.pinned && record.pinnedAt
+        ? { pinnedAt: record.pinnedAt }
+        : {}),
       history: record.history,
     })),
     schedules: scheduleRecords,

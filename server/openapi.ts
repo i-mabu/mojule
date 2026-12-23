@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.13.0",
+    version: "1.14.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -355,11 +355,18 @@ export const openapiDocument = {
             description:
               "Tag exact match; comma-separated or repeated, all must match",
           },
+          {
+            name: "pinned",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"] },
+            description:
+              "Filter by workspace-shared favorite (pin). Pinned recipes sort first",
+          },
         ],
         responses: {
           "200": {
             description:
-              "Saved recipes with total count and tag counts (tags counted before filtering)",
+              "Saved recipes (pinned first) with total count, pinned count, and tag counts (counts taken before filtering)",
           },
           "400": { description: "Invalid search query" },
         },
@@ -488,6 +495,35 @@ export const openapiDocument = {
               "Duplicated as a new recipe (owner/editor only): new id, version 1, tags kept; version history, webhook triggers, and schedules are not copied. Name defaults to '<name> のコピー' made unique",
           },
           "400": { description: "Invalid recipe id or duplicate name" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/recipes/{id}/pin": {
+      put: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                required: ["pinned"],
+                properties: { pinned: { type: "boolean" } },
+              },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Favorite (pin) updated (owner/editor only, workspace-shared); version and updatedAt are unchanged",
+          },
+          "400": { description: "Invalid recipe id or pinned value" },
           "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
@@ -1044,6 +1080,9 @@ export const openapiDocument = {
           },
           // 🕘 保存済みレシピの応答にだけ付く現在の版と日時。
           version: { type: "integer", minimum: 1 },
+          // 📌 ワークスペース共有のお気に入り（ピン留め）。
+          pinned: { type: "boolean" },
+          pinnedAt: { type: "string", format: "date-time" },
           createdAt: { type: "string", format: "date-time" },
           updatedAt: { type: "string", format: "date-time" },
         },

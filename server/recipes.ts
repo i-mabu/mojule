@@ -1,6 +1,8 @@
 // 📖 レシピの保存ストア
 // 保存先は RECIPES_FILE（既定: data/recipes.json）。
-// 一覧は更新日時の新しい順。保存は作成日時を引き継ぐ更新として扱う。
+// 一覧はお気に入り（ピン留め）を先に、その中では更新日時の新しい順。
+// お気に入りはワークスペース共有で、版履歴には含めない整理用の印。
+// 保存は作成日時を引き継ぐ更新として扱う。
 // 🕘 保存のたびに版（version）を 1 つ進め、その時点の内容を履歴へ残す。
 // 履歴はレシピ本体と同じファイルに埋め込み、書き込みを原子的に保つ。
 // 保持は直近 20 版までで、古い版から捨てる。復元は過去の版の内容を
@@ -31,6 +33,11 @@ export type StoredRecipe = Recipe & {
   createdAt: string;
   updatedAt: string;
   version: number;
+  // 📌 お気に入り（ピン留め）。ワークスペース共有で、個人ごとではない。
+  // レシピ自体がワークスペース共有で所有者が無いこと、認証なし運用でも
+  // 使えることから共有とし、変更は保存と同じ owner / editor のみ。
+  pinned: boolean;
+  pinnedAt?: string;
 };
 type StoredRecord = StoredRecipe & { history: RecipeVersion[] };
 // 🧓 版履歴を持たない旧レコード。version / history が無いものは
@@ -40,6 +47,9 @@ type LegacyRecord = Recipe & {
   updatedAt: string;
   version?: number;
   history?: RecipeVersion[];
+  // 📌 ピン留めを持たない旧レコードは未ピンとして扱う。
+  pinned?: boolean;
+  pinnedAt?: string;
 };
 const store = createJsonStore<LegacyRecord[]>(filePath, () => []);
 
@@ -74,6 +84,10 @@ function normalize(record: LegacyRecord): StoredRecord {
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     version,
+    pinned: record.pinned === true,
+    ...(record.pinned === true && record.pinnedAt
+      ? { pinnedAt: record.pinnedAt }
+      : {}),
     history,
   };
 }
@@ -105,18 +119,21 @@ function uniqueCopyName(
   }
 }
 
+// 📌 並び順はお気に入り優先、その中では更新日時の新しい順。
+function byPinnedThenUpdated(a: StoredRecord, b: StoredRecord): number {
+  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+  return b.updatedAt.localeCompare(a.updatedAt);
+}
+
 export const recipes = {
   list: async () =>
-    (await store.read())
-      .map(normalize)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-      .map(publicRecipe),
+    (await store.read()).map(normalize).sort(byPinnedThenUpdated).map(publicRecipe),
   // 🏷️ キーワード・タグで絞り込む。タグ集計は絞り込み前の全件から数え、
   // 画面のタグ一覧が絞り込みで消えないようにする。
-  search: async (filter: { q?: string; tags?: string[] } = {}) => {
-    const all = (await store.read())
-      .map(normalize)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  search: async (
+    filter: { q?: string; tags?: string[]; pinned?: boolean } = {},
+  ) => {
+    const all = (await store.read()).map(normalize).sort(byPinnedThenUpdated);
     const counts = new Map<string, { tag: string; count: number }>();
     for (const recipe of all)
       for (const tag of recipe.tags || []) {
@@ -128,6 +145,8 @@ export const recipes = {
     const keyword = filter.q?.toLowerCase();
     const wanted = (filter.tags || []).map((tag) => tag.toLowerCase());
     const matched = all.filter((recipe) => {
+      if (filter.pinned !== undefined && recipe.pinned !== filter.pinned)
+        return false;
       const tags = (recipe.tags || []).map((tag) => tag.toLowerCase());
       if (!wanted.every((tag) => tags.includes(tag))) return false;
       if (!keyword) return true;
@@ -139,6 +158,8 @@ export const recipes = {
     return {
       recipes: matched.map(publicRecipe),
       total: matched.length,
+      // 📌 お気に入り件数は絞り込み前の全件から数える（タグ集計と同じ扱い）。
+      pinnedCount: all.filter((recipe) => recipe.pinned).length,
       tags: [...counts.values()].sort(
         (a, b) => b.count - a.count || a.tag.localeCompare(b.tag),
       ),
@@ -185,6 +206,11 @@ export const recipes = {
         createdAt: existing?.createdAt || now,
         updatedAt: now,
         version,
+        // 📌 保存でピンは外れない（整理用の印で内容ではないため）。
+        pinned: existing?.pinned || false,
+        ...(existing?.pinned && existing.pinnedAt
+          ? { pinnedAt: existing.pinnedAt }
+          : {}),
         // 🧹 上限を超えた分は古い版から捨てる（現在の版は必ず残る）。
         history: [...(existing?.history || []), entry].slice(
           -MAX_RECIPE_VERSIONS,
@@ -215,6 +241,11 @@ export const recipes = {
         createdAt: existing.createdAt,
         updatedAt: now,
         version: nextVersion,
+        // 📌 復元でもピンは現在の状態を保つ（版履歴に含めないため）。
+        pinned: existing.pinned,
+        ...(existing.pinned && existing.pinnedAt
+          ? { pinnedAt: existing.pinnedAt }
+          : {}),
         history: [
           ...existing.history,
           {
@@ -257,11 +288,31 @@ export const recipes = {
         createdAt: now,
         updatedAt: now,
         version: 1,
+        // 📌 複製先は未ピンから始める（お気に入り一覧を増やさない）。
+        pinned: false,
         history: [
           { version: 1, savedAt: now, source: "save" as const, recipe: copy },
         ],
       };
       await store.write([...all, stored]);
+      return publicRecipe(stored);
+    }),
+  // 📌 お気に入りの付け外し。内容の変更ではないため版も更新日時も
+  // 進めない（並び順だけが変わる）。レシピが無ければ null。
+  setPinned: (id: string, pinned: boolean) =>
+    store.serialized(async () => {
+      const all = (await store.read()).map(normalize);
+      const existing = all.find((item) => item.id === id);
+      if (!existing) return null;
+      const { pinnedAt: _pinnedAt, ...rest } = existing;
+      const stored: StoredRecord = {
+        ...rest,
+        pinned,
+        ...(pinned
+          ? { pinnedAt: existing.pinnedAt || new Date().toISOString() }
+          : {}),
+      };
+      await store.write(all.map((item) => (item.id === id ? stored : item)));
       return publicRecipe(stored);
     }),
   delete: (id: string) =>

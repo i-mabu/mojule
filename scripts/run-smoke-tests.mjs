@@ -84,6 +84,7 @@ try {
       "test/audit.mjs",
       "test/tags.mjs",
       "test/duplicate.mjs",
+      "test/pin.mjs",
     ],
     {
       cwd: root,

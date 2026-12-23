@@ -143,8 +143,16 @@ export const recipeListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
     tag: recipeTagQuery.optional(),
+    // 📌 お気に入り絞り込み。true / false の文字列だけを受け付ける。
+    pinned: z
+      .enum(["true", "false"])
+      .transform((value) => value === "true")
+      .optional(),
   })
   .strict();
+
+// 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。
+export const recipePinSchema = z.object({ pinned: z.boolean() }).strict();
 
 // 🔐 認証まわりのスキーマ
 export const registerSchema = z.object({
@@ -227,6 +235,10 @@ export const backupRecipeSchema = z
     createdAt: isoDateTime,
     updatedAt: isoDateTime,
     version: z.number().int().min(1).max(1_000_000),
+    // 📌 お気に入りはワークスペース共有の整理情報として含める。
+    // 持たない旧バックアップは未ピンとして取り込む。
+    pinned: z.boolean().default(false),
+    pinnedAt: isoDateTime.optional(),
     history: z.array(backupRecipeVersionSchema).max(20).optional(),
   })
   .strict();
@@ -330,6 +342,8 @@ export const auditQuerySchema = z
         "recipe.deleted",
         "recipe.restored",
         "recipe.duplicated",
+        "recipe.pinned",
+        "recipe.unpinned",
       ])
       .optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),

@@ -31,6 +31,8 @@ export const AUDIT_ACTIONS = [
   "recipe.deleted",
   "recipe.restored",
   "recipe.duplicated",
+  "recipe.pinned",
+  "recipe.unpinned",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

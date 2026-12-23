@@ -72,6 +72,13 @@ describe("ワークスペースのバックアップ／復元", () => {
       body: JSON.stringify(recipe),
     });
     assert.equal(saved.status, 201);
+    // 📌 お気に入りも書き出しに含まれることを確認する。
+    const pinned = await api("/api/recipes/backup-recipe/pin", {
+      method: "PUT",
+      headers: { cookie: ctx.ownerCookie },
+      body: JSON.stringify({ pinned: true }),
+    });
+    assert.equal(pinned.status, 200);
     const schedule = await api("/api/recipes/backup-recipe/schedules", {
       method: "POST",
       headers: { cookie: ctx.ownerCookie },
@@ -123,6 +130,10 @@ describe("ワークスペースのバックアップ／復元", () => {
     assert.deepEqual(
       backup.body.recipes.find((item) => item.id === "backup-recipe").tags,
       ["backup", "重要"],
+    );
+    assert.equal(
+      backup.body.recipes.find((item) => item.id === "backup-recipe").pinned,
+      true,
     );
     assert.ok(
       backup.body.schedules.some((item) => item.id === ctx.scheduleId),

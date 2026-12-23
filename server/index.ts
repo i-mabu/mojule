@@ -35,6 +35,7 @@ import {
   recipeDuplicateSchema,
   recipeIdSchema,
   recipeListQuerySchema,
+  recipePinSchema,
   recipeSaveSchema,
   recipeVersionSchema,
   registerSchema,
@@ -72,7 +73,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.13.0";
+const version = process.env.npm_package_version || "1.14.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1020,7 +1021,11 @@ app.get("/api/recipes", async (req, res, next) => {
     });
   try {
     res.json(
-      await recipes.search({ q: query.data.q, tags: query.data.tag }),
+      await recipes.search({
+        q: query.data.q,
+        tags: query.data.tag,
+        pinned: query.data.pinned,
+      }),
     );
   } catch (error) {
     next(error);
@@ -1255,6 +1260,43 @@ app.post(
         `${id.data} から複製`,
       );
       res.status(201).json({ recipe: duplicated });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+// 📌 レシピのお気に入り（ピン留め）。ワークスペース共有の整理用の印で、
+// 変更は保存と同じく owner / editor のみ。版・更新日時は進めない。
+app.put(
+  "/api/recipes/:id/pin",
+  requireRole("owner", "editor"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    const parsed = recipePinSchema.safeParse(req.body);
+    if (!id.success || !parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_REQUEST",
+          message: "レシピIDまたは pinned（true / false）を確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    try {
+      const recipe = await recipes.setPinned(id.data, parsed.data.pinned);
+      if (!recipe)
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_NOT_FOUND",
+            message: "レシピが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      await recordAudit(
+        res,
+        parsed.data.pinned ? "recipe.pinned" : "recipe.unpinned",
+        id.data,
+      );
+      res.json({ recipe });
     } catch (error) {
       next(error);
     }

@@ -38,6 +38,8 @@ type SavedRecipe = {
   updatedAt?: string;
   // 🕘 保存済みレシピの現在の版。
   version?: number;
+  // 📌 ワークスペース共有のお気に入り（ピン留め）。
+  pinned?: boolean;
 };
 type RecipeVersion = {
   version: number;
@@ -176,6 +178,8 @@ export default function App() {
   const [allRecipes, setAllRecipes] = useState<SavedRecipe[]>([]);
   const [recipeQuery, setRecipeQuery] = useState("");
   const [recipeTagFilter, setRecipeTagFilter] = useState("");
+  // 📌 お気に入りだけ表示する絞り込み。
+  const [recipePinnedOnly, setRecipePinnedOnly] = useState(false);
   const [recipeTagCounts, setRecipeTagCounts] = useState<
     { tag: string; count: number }[]
   >([]);
@@ -254,12 +258,13 @@ export default function App() {
     const params = new URLSearchParams();
     if (recipeQuery.trim()) params.set("q", recipeQuery.trim());
     if (recipeTagFilter) params.set("tag", recipeTagFilter);
+    if (recipePinnedOnly) params.set("pinned", "true");
     const query = params.toString() ? `?${params.toString()}` : "";
     fetch(`/api/recipes${query}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((data) => {
         setSavedRecipes(data.recipes || []);
-        if (!recipeQuery.trim() && !recipeTagFilter)
+        if (!recipeQuery.trim() && !recipeTagFilter && !recipePinnedOnly)
           setAllRecipes(data.recipes || []);
         setRecipeTagCounts(data.tags || []);
       })
@@ -267,7 +272,7 @@ export default function App() {
         if ((cause as Error).name !== "AbortError") setSavedRecipes([]);
       });
     return () => controller.abort();
-  }, [recipeQuery, recipeTagFilter]);
+  }, [recipeQuery, recipeTagFilter, recipePinnedOnly]);
   useEffect(() => {
     refreshHistory();
   }, []);
@@ -423,6 +428,42 @@ export default function App() {
         });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "複製に失敗しました");
+    }
+  }
+  // 📌 お気に入り（ピン留め）の付け外し。ワークスペース共有で、認可
+  // （owner / editor）はサーバー側で判定する。結果はお気に入り優先・
+  // 更新日時の新しい順に並べ直して一覧へ反映する。
+  async function togglePin(recipe: SavedRecipe) {
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(recipe.id)}/pin`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ pinned: !recipe.pinned }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "ピン留めできませんでした");
+      const apply = (current: SavedRecipe[]) =>
+        current
+          .map((item) => (item.id === recipe.id ? data.recipe : item))
+          .sort(
+            (a, b) =>
+              Number(b.pinned || false) - Number(a.pinned || false) ||
+              (b.updatedAt || "").localeCompare(a.updatedAt || ""),
+          );
+      setSavedRecipes((current) =>
+        recipePinnedOnly && !data.recipe.pinned
+          ? current.filter((item) => item.id !== recipe.id)
+          : apply(current),
+      );
+      setAllRecipes(apply);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "ピン留めに失敗しました",
+      );
     }
   }
   async function loadRecipe(id: string) {
@@ -1230,10 +1271,19 @@ export default function App() {
               </option>
             ))}
           </select>
+          <label className="pinned-filter">
+            <input
+              type="checkbox"
+              aria-label="お気に入りだけ表示"
+              checked={recipePinnedOnly}
+              onChange={(event) => setRecipePinnedOnly(event.target.checked)}
+            />
+            お気に入りだけ
+          </label>
         </div>
         {savedRecipes.length === 0 ? (
           <p className="empty-state">
-            {recipeQuery || recipeTagFilter
+            {recipeQuery || recipeTagFilter || recipePinnedOnly
               ? "条件に合うレシピはありません。"
               : "保存したレシピはここに表示されます。"}
           </p>
@@ -1250,6 +1300,15 @@ export default function App() {
                       ? ` · ${recipe.tags.map((tag) => `#${tag}`).join(" ")}`
                       : ""}
                   </small>
+                </button>
+                <button
+                  type="button"
+                  className="secondary pin-button"
+                  aria-pressed={Boolean(recipe.pinned)}
+                  aria-label={`${recipe.name}をお気に入り${recipe.pinned ? "から外す" : "にする"}`}
+                  onClick={() => togglePin(recipe)}
+                >
+                  {recipe.pinned ? "★ お気に入り" : "☆ お気に入り"}
                 </button>
                 <button
                   type="button"

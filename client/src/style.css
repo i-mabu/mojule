@@ -404,14 +404,15 @@ button:disabled {
   color: #18211b;
   text-align: left;
 }
-/* 📄 保存済みレシピのカードと複製ボタン */
+/* 📄 保存済みレシピのカードと複製・お気に入りボタン */
 .saved-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 8px;
   align-items: stretch;
 }
-.saved-card .duplicate-button {
+.saved-card .duplicate-button,
+.saved-card .pin-button {
   align-self: center;
   padding: 8px 14px;
   border: 1px solid #dfe7dc;
@@ -445,6 +446,17 @@ button:disabled {
   border-radius: 12px;
   background: #fff;
   font: inherit;
+}
+/* 📌 お気に入りだけ表示する絞り込み */
+.pinned-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #dfe7dc;
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
 }
 .history-tools input[aria-label="履歴検索"] {
   flex: 1 1 200px;

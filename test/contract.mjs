@@ -261,6 +261,13 @@ const probes = {
         body: "{}",
       })
     ).status,
+  "put /api/recipes/{id}/pin": async () =>
+    (
+      await api(`/api/recipes/${ctx.recipeId}/pin`, {
+        method: "PUT",
+        body: JSON.stringify({ pinned: true }),
+      })
+    ).status,
   "post /api/recipes/{id}/run": async () =>
     (
       await api(`/api/recipes/${ctx.recipeId}/run`, {
@@ -355,6 +362,7 @@ const expectedStatuses = {
   "get /api/recipes/{id}/versions": 200,
   "post /api/recipes/{id}/versions/{version}/restore": 200,
   "post /api/recipes/{id}/duplicate": 201,
+  "put /api/recipes/{id}/pin": 200,
   "post /api/recipes/{id}/run": 200,
   "delete /api/recipes/{id}": 204,
   "get /api/runs": 200,
