@@ -41,7 +41,18 @@ type RunSummary = {
   recipeId: string;
   message: string;
   createdAt: string;
+  status?: "success" | "failed";
+  error?: string;
   result: RunResult;
+};
+type RecipeStats = {
+  recipeId: string;
+  total: number;
+  success: number;
+  failed: number;
+  successRate: number;
+  lastRunAt: string;
+  averageDurationMs: number;
 };
 type JobView = {
   id: string;
@@ -101,6 +112,13 @@ export default function App() {
   const [recipeName, setRecipeName] = useState("My first recipe");
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   const [runHistory, setRunHistory] = useState<RunSummary[]>([]);
+  // 📜 履歴の検索条件とレシピ単位の集計。
+  const [runQuery, setRunQuery] = useState("");
+  const [runStatus, setRunStatus] = useState("");
+  const [runMode, setRunMode] = useState("");
+  const [runFrom, setRunFrom] = useState("");
+  const [runTo, setRunTo] = useState("");
+  const [runStats, setRunStats] = useState<RecipeStats[]>([]);
   const [job, setJob] = useState<JobView | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -278,13 +296,30 @@ export default function App() {
       );
     }
   }
+  // 📜 検索条件はサーバー側で検証・絞り込みする（UI は条件を渡すだけ）。
+  function historyParams() {
+    const params = new URLSearchParams();
+    if (runQuery.trim()) params.set("q", runQuery.trim());
+    if (runStatus) params.set("status", runStatus);
+    if (runMode) params.set("mode", runMode);
+    if (runFrom) params.set("from", new Date(runFrom).toISOString());
+    if (runTo)
+      params.set("to", new Date(`${runTo}T23:59:59`).toISOString());
+    return params;
+  }
   async function refreshHistory() {
     try {
-      const response = await fetch("/api/runs");
-      const data = await response.json();
-      setRunHistory(data.runs || []);
+      const params = historyParams();
+      const suffix = params.size ? `?${params}` : "";
+      const [history, stats] = await Promise.all([
+        fetch(`/api/runs${suffix}`).then((response) => response.json()),
+        fetch(`/api/runs/stats${suffix}`).then((response) => response.json()),
+      ]);
+      setRunHistory(history.runs || []);
+      setRunStats(stats.stats || []);
     } catch {
       setRunHistory([]);
+      setRunStats([]);
     }
   }
   async function loadRun(id: string) {
@@ -619,6 +654,71 @@ export default function App() {
           <span>RUN HISTORY</span>
           <b>{runHistory.length} recent runs</b>
         </div>
+        <div className="history-tools">
+          <input
+            aria-label="履歴検索"
+            placeholder="キーワードで検索…"
+            value={runQuery}
+            onChange={(event) => setRunQuery(event.target.value)}
+          />
+          <select
+            aria-label="成否"
+            value={runStatus}
+            onChange={(event) => setRunStatus(event.target.value)}
+          >
+            <option value="">成否すべて</option>
+            <option value="success">成功</option>
+            <option value="failed">失敗</option>
+          </select>
+          <select
+            aria-label="モード"
+            value={runMode}
+            onChange={(event) => setRunMode(event.target.value)}
+          >
+            <option value="">モードすべて</option>
+            <option value="demo">デモ</option>
+            <option value="llm">LLM</option>
+          </select>
+          <input
+            aria-label="開始日"
+            type="date"
+            value={runFrom}
+            onChange={(event) => setRunFrom(event.target.value)}
+          />
+          <input
+            aria-label="終了日"
+            type="date"
+            value={runTo}
+            onChange={(event) => setRunTo(event.target.value)}
+          />
+          <button type="button" className="secondary" onClick={refreshHistory}>
+            検索
+          </button>
+          <a
+            className="export-link"
+            href={`/api/runs/export?format=json&${historyParams()}`}
+          >
+            JSON
+          </a>
+          <a
+            className="export-link"
+            href={`/api/runs/export?format=csv&${historyParams()}`}
+          >
+            CSV
+          </a>
+        </div>
+        {runStats.length > 0 && (
+          <div className="history-stats">
+            {runStats.map((stats) => (
+              <span key={stats.recipeId}>
+                <b>{stats.recipeId}</b> {stats.total} 回（成功{" "}
+                {stats.success} / 失敗 {stats.failed} · 成功率{" "}
+                {Math.round(stats.successRate * 100)}% · 平均{" "}
+                {stats.averageDurationMs}ms）
+              </span>
+            ))}
+          </div>
+        )}
         {runHistory.length === 0 ? (
           <p className="empty-state">実行履歴はここに表示されます。</p>
         ) : (
@@ -629,12 +729,15 @@ export default function App() {
                 key={run.id}
                 onClick={() => loadRun(run.id)}
               >
-                <b>{run.recipeId}</b>
+                <b>
+                  {run.recipeId}
+                  {run.status === "failed" ? "（失敗）" : ""}
+                </b>
                 <small>
                   {new Date(run.createdAt).toLocaleString("ja-JP")} ·{" "}
                   {run.result.steps?.length || 0} steps
                 </small>
-                <span>{run.message}</span>
+                <span>{run.error || run.message}</span>
               </button>
             ))}
           </div>

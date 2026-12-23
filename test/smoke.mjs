@@ -403,10 +403,90 @@ describe("smoke", () => {
     assert.equal(body.modules[0].category, "control");
   });
 
+  it("実行履歴をキーワード・成否・期間で検索できる", async () => {
+    await api("/api/run", {
+      method: "POST",
+      body: JSON.stringify({ message: "検索対象のユニークな文です" }),
+    });
+    const found = await api(
+      `/api/runs?q=${encodeURIComponent("ユニークな文")}`,
+    );
+    assert.equal(found.status, 200);
+    assert.ok(found.body.total >= 1);
+    assert.ok(
+      found.body.runs.every((run) => run.message.includes("ユニークな文")),
+    );
+    const failed = await api("/api/runs?status=failed");
+    assert.ok(failed.body.runs.every((run) => run.status === "failed"));
+    const future = await api(
+      `/api/runs?from=${encodeURIComponent("2999-01-01T00:00:00Z")}`,
+    );
+    assert.equal(future.body.total, 0);
+    const invalid = await api("/api/runs?status=nope");
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.error.code, "INVALID_QUERY");
+    const unknown = await api("/api/runs?bogus=1");
+    assert.equal(unknown.status, 400);
+  });
+
+  it("失敗した実行も履歴に残り、集計とエクスポートに反映される", async () => {
+    const bad = await api("/api/run", {
+      method: "POST",
+      body: JSON.stringify({
+        message: "=数式として解釈させない",
+        recipe: {
+          id: "failing-flow",
+          name: "Failing flow",
+          description: "失敗記録の確認用",
+          nodes: [{ id: "n1", moduleId: "nope.module" }],
+        },
+      }),
+    });
+    assert.equal(bad.status, 400);
+    const failed = await api("/api/runs?status=failed&recipeId=failing-flow");
+    assert.equal(failed.status, 200);
+    assert.ok(failed.body.total >= 1);
+    assert.match(failed.body.runs[0].error, /nope\.module/);
+
+    const stats = await api("/api/runs/stats?recipeId=failing-flow");
+    assert.equal(stats.status, 200);
+    assert.equal(stats.body.stats[0].recipeId, "failing-flow");
+    assert.ok(stats.body.stats[0].failed >= 1);
+    assert.equal(stats.body.stats[0].successRate, 0);
+    assert.ok(stats.body.totals.failed >= 1);
+
+    const json = await fetch(
+      `${base}/api/runs/export?format=json&recipeId=failing-flow`,
+    );
+    assert.equal(json.status, 200);
+    assert.match(
+      json.headers.get("content-disposition"),
+      /attachment; filename="mojule-runs-\d{8}\.json"/,
+    );
+    const exported = await json.json();
+    assert.ok(exported.total >= 1);
+    assert.ok(
+      exported.runs.every((run) => run.recipeId === "failing-flow"),
+    );
+
+    const csv = await fetch(
+      `${base}/api/runs/export?format=csv&recipeId=failing-flow`,
+    );
+    assert.equal(csv.status, 200);
+    assert.match(csv.headers.get("content-type"), /text\/csv/);
+    const text = await csv.text();
+    assert.ok(text.startsWith("id,createdAt,recipeId,status,mode,"));
+    // 📌 数式インジェクション対策で先頭の = にはクォートが付く。
+    assert.ok(text.includes(`"'=数式として解釈させない"`));
+  });
+
   it("OpenAPI 契約とドキュメントページが取得できる", async () => {
     const spec = await api("/api/openapi.json");
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.1.0");
+    assert.equal(spec.body.info.version, "1.1.0");
+    const health = await api("/api/health");
+    assert.equal(health.body.version, "1.1.0");
     assert.ok(spec.body.paths["/api/jobs/{id}/events"]);
     const docs = await fetch(`${base}/api/docs`);
     assert.equal(docs.status, 200);

@@ -31,10 +31,12 @@ import {
   recipeSaveSchema,
   registerSchema,
   roleUpdateSchema,
+  runExportQuerySchema,
+  runQuerySchema,
   runRequestSchema,
 } from "../shared/validation";
 import { recipes } from "./recipes";
-import { runs } from "./runs";
+import { runs, runsToCsv } from "./runs";
 import { jobs, type JobProgress, type JobRecord } from "./jobs";
 import { auth, type User } from "./auth";
 import { openapiDocument } from "./openapi";
@@ -43,7 +45,7 @@ import { llmEnabled } from "./llm";
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.0.0";
+const version = process.env.npm_package_version || "1.1.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -209,8 +211,25 @@ async function executeAndRecord(
     stage: "running",
     message: "モジュールを実行しています",
   });
-  const result = await executeRecipe(recipe, { text: message }, signal);
-  // 📜 中断された実行は履歴に残さない（通常の実行と混ざると履歴が汚染される）。
+  let result;
+  try {
+    result = await executeRecipe(recipe, { text: message }, signal);
+  } catch (error) {
+    // 📜 中断された実行は履歴に残さない（通常の実行と混ざると履歴が汚染される）。
+    // それ以外の失敗は成否で絞り込めるよう、失敗として履歴に残す。
+    if (!signal?.aborted)
+      await runs.create(
+        recipe.id,
+        message,
+        { output: {}, steps: [], mode: llmEnabled ? "llm" : "demo" },
+        {
+          status: "failed",
+          error:
+            error instanceof Error ? error.message : "実行に失敗しました",
+        },
+      );
+    throw error;
+  }
   if (signal?.aborted) throw new Error("Job cancelled");
   progress?.({
     percent: 90,
@@ -611,13 +630,67 @@ app.post("/api/recipes/validate", (req, res) => {
   });
 });
 
-app.get("/api/runs", async (req, res, next) => {
-  try {
-    res.json({
-      runs: await runs.list(
-        typeof req.query.recipeId === "string" ? req.query.recipeId : undefined,
-      ),
+// 📜 実行履歴の検索・集計・エクスポート
+// 認可は /api/runs 配下の authRequired に任せ、条件の検証だけここで行う。
+function parseRunQuery(
+  schema: typeof runQuerySchema | typeof runExportQuerySchema,
+  req: Request,
+  res: Response,
+) {
+  const parsed = schema.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "検索条件を確認してください。",
+        issues: parsed.error.issues,
+      },
+      requestId: res.locals.requestId,
     });
+    return null;
+  }
+  return parsed.data;
+}
+app.get("/api/runs", async (req, res, next) => {
+  const query = parseRunQuery(runQuerySchema, req, res);
+  if (!query) return;
+  try {
+    res.json(await runs.list(query));
+  } catch (error) {
+    next(error);
+  }
+});
+app.get("/api/runs/stats", async (req, res, next) => {
+  const query = parseRunQuery(runQuerySchema, req, res);
+  if (!query) return;
+  try {
+    res.json(await runs.stats(query));
+  } catch (error) {
+    next(error);
+  }
+});
+app.get("/api/runs/export", async (req, res, next) => {
+  const query = parseRunQuery(runExportQuerySchema, req, res) as
+    | (z.infer<typeof runExportQuerySchema> & { format: "json" | "csv" })
+    | null;
+  if (!query) return;
+  try {
+    const { format, ...filter } = query;
+    const records = await runs.export(filter);
+    const stamp = new Date().toISOString().slice(0, 10).replaceAll("-", "");
+    res.setHeader(
+      "content-disposition",
+      `attachment; filename="mojule-runs-${stamp}.${format}"`,
+    );
+    if (format === "csv")
+      return res.type("text/csv; charset=utf-8").send(runsToCsv(records));
+    res.type("application/json; charset=utf-8").send(
+      JSON.stringify(
+        { exportedAt: new Date().toISOString(), total: records.length, runs: records },
+        null,
+        2,
+      ),
+    );
   } catch (error) {
     next(error);
   }

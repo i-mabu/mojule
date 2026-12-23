@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.0.0 |
+| バージョン | 1.1.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -17,6 +17,7 @@
 - **実行方法**: 同期実行（`POST /api/run`）、質問形式（`POST /api/ask`）、SSE 進捗付きの非同期ジョブ（`POST /api/jobs`）の 3 系統。
 - **LLM 接続**: 既定は外部接続なしのデモモード。環境変数で OpenAI 互換 API に接続できます。
 - **認証とワークスペース**: メール+パスワード認証、招待、ロール（owner / editor / viewer）、API キーを備えます。`AUTH_REQUIRED=true` で API 全体に認証を必須化できます。
+- **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
 
 ## クイックスタート
@@ -65,7 +66,7 @@ docker run -p 3000:3000 mojuleagent
 - `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索
 - `POST /api/run` / `POST /api/ask` — 同期実行
 - `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）
-- `/api/recipes` / `/api/runs` — レシピと実行履歴
+- `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）
 - `/api/auth/*` / `/api/workspace/*` — 認証とワークスペース管理
 
 エラーは `{ error: { code, message }, requestId }` の形式で統一されています。

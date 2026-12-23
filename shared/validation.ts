@@ -51,6 +51,37 @@ export const runRequestSchema = z.object({
 });
 
 export const recipeIdSchema = z.string().min(1).max(120).regex(recipeIdPattern);
+
+// 📜 実行履歴の検索条件。クエリ文字列はすべて文字列で届くため、
+// 数値は coerce し、日時は ISO 形式として検証してから比較に使う。
+const isoDateTime = z
+  .string()
+  .max(40)
+  .refine((value) => !Number.isNaN(Date.parse(value)), "invalid datetime")
+  .transform((value) => new Date(value).toISOString());
+const runFilterShape = {
+  q: z.string().trim().min(1).max(200).optional(),
+  recipeId: recipeIdSchema.optional(),
+  status: z.enum(["success", "failed"]).optional(),
+  mode: z.enum(["demo", "llm"]).optional(),
+  from: isoDateTime.optional(),
+  to: isoDateTime.optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  offset: z.coerce.number().int().min(0).max(10000).optional(),
+};
+const fromBeforeTo = (query: { from?: string; to?: string }) =>
+  !query.from || !query.to || query.from <= query.to;
+export const runQuerySchema = z
+  .object(runFilterShape)
+  .strict()
+  .refine(fromBeforeTo, { message: "from must be before to" });
+export const runExportQuerySchema = z
+  .object({
+    ...runFilterShape,
+    format: z.enum(["json", "csv"]).default("json"),
+  })
+  .strict()
+  .refine(fromBeforeTo, { message: "from must be before to" });
 export const recipeSaveSchema = recipeSchema;
 
 // 🔐 認証まわりのスキーマ

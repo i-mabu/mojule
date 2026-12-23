@@ -414,6 +414,41 @@ button:disabled {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.history-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.history-tools input,
+.history-tools select {
+  padding: 10px 12px;
+  border: 1px solid #dfe7dc;
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+}
+.history-tools input[aria-label="履歴検索"] {
+  flex: 1 1 200px;
+}
+.export-link {
+  align-self: center;
+  padding: 10px 14px;
+  border: 1px solid #dfe7dc;
+  border-radius: 12px;
+  background: #f8faf7;
+  color: #18211b;
+  font-weight: 600;
+  text-decoration: none;
+}
+.history-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 14px;
+  color: #5f6d63;
+  font-size: 13px;
+}
 .empty-state {
   margin: 0;
   padding: 22px;

@@ -194,6 +194,9 @@ const probes = {
   "delete /api/recipes/{id}": async () =>
     (await api(`/api/recipes/${ctx.recipeId}`, { method: "DELETE" })).status,
   "get /api/runs": async () => (await api("/api/runs")).status,
+  "get /api/runs/stats": async () => (await api("/api/runs/stats")).status,
+  "get /api/runs/export": async () =>
+    (await api("/api/runs/export?format=csv")).status,
   "get /api/runs/{id}": async () => (await api("/api/runs/missing-run")).status,
   "post /api/run": async () =>
     (
@@ -264,6 +267,8 @@ const expectedStatuses = {
   "post /api/recipes/{id}/run": 200,
   "delete /api/recipes/{id}": 204,
   "get /api/runs": 200,
+  "get /api/runs/stats": 200,
+  "get /api/runs/export": 200,
   "get /api/runs/{id}": 404,
   "post /api/run": 200,
   "post /api/ask": 200,
@@ -469,7 +474,13 @@ describe("AUTH_REQUIRED モード", () => {
   }
 
   it("未認証ではレシピ・履歴・ジョブへアクセスできない", async () => {
-    for (const pathname of ["/api/recipes", "/api/runs", "/api/jobs"]) {
+    for (const pathname of [
+      "/api/recipes",
+      "/api/runs",
+      "/api/runs/stats",
+      "/api/runs/export",
+      "/api/jobs",
+    ]) {
       const result = await api(pathname, {}, authBase);
       assert.equal(result.status, 401, pathname);
       assert.equal(result.body.error.code, "AUTH_REQUIRED");

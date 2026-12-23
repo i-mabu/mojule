@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.0.0",
+    version: "1.1.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -309,9 +309,84 @@ export const openapiDocument = {
       get: {
         tags: ["execution"],
         parameters: [
+          { name: "q", in: "query", schema: { type: "string" } },
           { name: "recipeId", in: "query", schema: { type: "string" } },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["success", "failed"] },
+          },
+          {
+            name: "mode",
+            in: "query",
+            schema: { type: "string", enum: ["demo", "llm"] },
+          },
+          { name: "from", in: "query", schema: { type: "string" } },
+          { name: "to", in: "query", schema: { type: "string" } },
+          { name: "limit", in: "query", schema: { type: "integer" } },
+          { name: "offset", in: "query", schema: { type: "integer" } },
         ],
-        responses: { "200": { description: "Execution history" } },
+        responses: {
+          "200": { description: "Execution history with total count" },
+          "400": { description: "Invalid search query" },
+        },
+      },
+    },
+    "/api/runs/stats": {
+      get: {
+        tags: ["execution"],
+        parameters: [
+          { name: "q", in: "query", schema: { type: "string" } },
+          { name: "recipeId", in: "query", schema: { type: "string" } },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["success", "failed"] },
+          },
+          {
+            name: "mode",
+            in: "query",
+            schema: { type: "string", enum: ["demo", "llm"] },
+          },
+          { name: "from", in: "query", schema: { type: "string" } },
+          { name: "to", in: "query", schema: { type: "string" } },
+        ],
+        responses: { "200": { description: "Per-recipe run statistics" } },
+      },
+    },
+    "/api/runs/export": {
+      get: {
+        tags: ["execution"],
+        parameters: [
+          {
+            name: "format",
+            in: "query",
+            schema: { type: "string", enum: ["json", "csv"] },
+          },
+          { name: "q", in: "query", schema: { type: "string" } },
+          { name: "recipeId", in: "query", schema: { type: "string" } },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["success", "failed"] },
+          },
+          {
+            name: "mode",
+            in: "query",
+            schema: { type: "string", enum: ["demo", "llm"] },
+          },
+          { name: "from", in: "query", schema: { type: "string" } },
+          { name: "to", in: "query", schema: { type: "string" } },
+        ],
+        responses: {
+          "200": {
+            description: "Filtered execution history as a file download",
+            content: {
+              "application/json": {},
+              "text/csv": {},
+            },
+          },
+        },
       },
     },
     "/api/runs/{id}": {
