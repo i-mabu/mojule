@@ -29,6 +29,19 @@ export interface RecipeListFilters {
   maxModules: string;
   minTimeoutSec: string;
   maxTimeoutSec: string;
+  createdYear: string;
+  excludeCreatedYear: string;
+  updatedYear: string;
+  excludeUpdatedYear: string;
+  minNameLength: string;
+  maxNameLength: string;
+  minDescriptionLength: string;
+  maxDescriptionLength: string;
+  lastSource: string;
+  excludeLastSource: string;
+  reusesModule: string;
+  minHistory: string;
+  maxHistory: string;
 }
 
 export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
@@ -61,6 +74,19 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   maxModules: "",
   minTimeoutSec: "",
   maxTimeoutSec: "",
+  createdYear: "",
+  excludeCreatedYear: "",
+  updatedYear: "",
+  excludeUpdatedYear: "",
+  minNameLength: "",
+  maxNameLength: "",
+  minDescriptionLength: "",
+  maxDescriptionLength: "",
+  lastSource: "",
+  excludeLastSource: "",
+  reusesModule: "",
+  minHistory: "",
+  maxHistory: "",
 };
 
 // 📄 画面で一度に広げる件数。
@@ -111,6 +137,19 @@ export function activeRecipeListFilterCount(
     filters.maxModules,
     filters.minTimeoutSec,
     filters.maxTimeoutSec,
+    filters.createdYear,
+    filters.excludeCreatedYear,
+    filters.updatedYear,
+    filters.excludeUpdatedYear,
+    filters.minNameLength,
+    filters.maxNameLength,
+    filters.minDescriptionLength,
+    filters.maxDescriptionLength,
+    filters.lastSource,
+    filters.excludeLastSource,
+    filters.reusesModule,
+    filters.minHistory,
+    filters.maxHistory,
   ].filter(Boolean).length;
 }
 
@@ -135,6 +174,12 @@ export function recipeListFilterError(
   | "pinned"
   | "has-tags"
   | "timeout-setting"
+  | "name-length"
+  | "description-length"
+  | "history"
+  | "year"
+  | "last-source"
+  | "has-description"
   | null {
   if (
     filters.updatedFrom &&
@@ -205,6 +250,34 @@ export function recipeListFilterError(
     (filters.minTimeoutSec !== "" || filters.maxTimeoutSec !== "")
   )
     return "timeout-setting";
+  if (rangeError(filters.minNameLength, filters.maxNameLength))
+    return "name-length";
+  if (
+    rangeError(filters.minDescriptionLength, filters.maxDescriptionLength)
+  )
+    return "description-length";
+  if (rangeError(filters.minHistory, filters.maxHistory)) return "history";
+  // 🚫 年・最新版の由来とその除外の重なりは矛盾する。
+  if (
+    (filters.createdYear &&
+      filters.createdYear === filters.excludeCreatedYear) ||
+    (filters.updatedYear &&
+      filters.updatedYear === filters.excludeUpdatedYear)
+  )
+    return "year";
+  if (
+    filters.lastSource &&
+    filters.lastSource === filters.excludeLastSource
+  )
+    return "last-source";
+  // 📝 説明なしと説明文字数の下限、説明ありと上限 0 は矛盾する。
+  if (
+    (filters.hasDescription === "false" &&
+      Number(filters.minDescriptionLength) > 0) ||
+    (filters.hasDescription === "true" &&
+      filters.maxDescriptionLength === "0")
+  )
+    return "has-description";
   return null;
 }
 
@@ -266,5 +339,25 @@ export function recipeListParams(
       "maxTimeoutMs",
       String(Math.round(Number(filters.maxTimeoutSec) * 1000)),
     );
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.updatedYear) params.set("updatedYear", filters.updatedYear);
+  if (filters.excludeUpdatedYear)
+    params.set("excludeUpdatedYear", filters.excludeUpdatedYear);
+  if (filters.minNameLength)
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength)
+    params.set("maxNameLength", filters.maxNameLength);
+  if (filters.minDescriptionLength)
+    params.set("minDescriptionLength", filters.minDescriptionLength);
+  if (filters.maxDescriptionLength)
+    params.set("maxDescriptionLength", filters.maxDescriptionLength);
+  if (filters.lastSource) params.set("lastSource", filters.lastSource);
+  if (filters.excludeLastSource)
+    params.set("excludeLastSource", filters.excludeLastSource);
+  if (filters.reusesModule) params.set("reusesModule", filters.reusesModule);
+  if (filters.minHistory) params.set("minHistory", filters.minHistory);
+  if (filters.maxHistory) params.set("maxHistory", filters.maxHistory);
   return params;
 }

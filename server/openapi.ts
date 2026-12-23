@@ -224,7 +224,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.76.0",
+    version: "1.77.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2192,10 +2192,21 @@ export const openapiDocument = {
                 "modules-desc",
                 "timeout-asc",
                 "timeout-desc",
+                "name-length-asc",
+                "name-length-desc",
+                "description-length-asc",
+                "description-length-desc",
+                "id-asc",
+                "id-desc",
+                "history-asc",
+                "history-desc",
+                "pinned-at-desc",
+                "pinned-at-asc",
+                "unpinned-first",
               ],
             },
             description:
-              "Sort order (default pinned: favorites first, then newest update; relevance scores keyword matches)",
+              "Sort order (default pinned: favorites first, then newest update; relevance scores keyword matches; pinned-at orders put recipes without a pin date last)",
           },
           {
             name: "updatedFrom",
@@ -2326,11 +2337,92 @@ export const openapiDocument = {
             description:
               "Maximum timeout in milliseconds (recipes without a timeout setting are excluded)",
           },
+          {
+            name: "createdYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+            description: "Only recipes created in this UTC year",
+          },
+          {
+            name: "excludeCreatedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+            description: "Exclude recipes created in this UTC year",
+          },
+          {
+            name: "updatedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+            description: "Only recipes updated in this UTC year",
+          },
+          {
+            name: "excludeUpdatedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+            description: "Exclude recipes updated in this UTC year",
+          },
+          {
+            name: "minNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 160 },
+            description: "Minimum name length in code points",
+          },
+          {
+            name: "maxNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 160 },
+            description: "Maximum name length in code points",
+          },
+          {
+            name: "minDescriptionLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 500 },
+            description: "Minimum description length in code points",
+          },
+          {
+            name: "maxDescriptionLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 500 },
+            description: "Maximum description length in code points",
+          },
+          {
+            name: "lastSource",
+            in: "query",
+            schema: { type: "string", enum: ["save", "restore"] },
+            description:
+              "Only recipes whose latest version came from a normal save or a restore",
+          },
+          {
+            name: "excludeLastSource",
+            in: "query",
+            schema: { type: "string", enum: ["save", "restore"] },
+            description:
+              "Exclude recipes whose latest version came from this source",
+          },
+          {
+            name: "reusesModule",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"] },
+            description:
+              "Filter by whether any module is used by more than one node",
+          },
+          {
+            name: "minHistory",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 20 },
+            description: "Minimum number of retained history versions",
+          },
+          {
+            name: "maxHistory",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 20 },
+            description: "Maximum number of retained history versions",
+          },
         ],
         responses: {
           "200": {
             description:
-              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout, taken before filtering)",
+              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout/created and updated years/latest version source/module reuse, taken before filtering). Years are UTC years and lengths are code-point counts",
           },
           "400": { description: "Invalid search query" },
         },

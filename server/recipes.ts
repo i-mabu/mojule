@@ -152,7 +152,18 @@ export type RecipeListSort =
   | "modules-asc"
   | "modules-desc"
   | "timeout-asc"
-  | "timeout-desc";
+  | "timeout-desc"
+  | "name-length-asc"
+  | "name-length-desc"
+  | "description-length-asc"
+  | "description-length-desc"
+  | "id-asc"
+  | "id-desc"
+  | "history-asc"
+  | "history-desc"
+  | "pinned-at-desc"
+  | "pinned-at-asc"
+  | "unpinned-first";
 // 🔎 キーワードの対象。all はノード設定の文字列まで含む。
 export type RecipeListMatch =
   | "all"
@@ -165,6 +176,18 @@ export type RecipeListMatch =
 // 🧩 使用モジュールの種類数（同じモジュールの複数ノードは 1 種類）。
 function moduleKindCount(recipe: StoredRecord): number {
   return new Set(recipe.nodes.map((node) => node.moduleId)).size;
+}
+// 🔤 文字数はコードポイント数で数える（絵文字などを 1 文字とする）。
+function textLength(value: string): number {
+  return [...value].length;
+}
+// 🗓️ 作成・更新年は UTC の年で数える。
+function utcYear(value: string): number {
+  return new Date(value).getUTCFullYear();
+}
+// 🕘 最新版の由来。履歴の最後の版が現在の版に対応する。
+function lastSource(recipe: StoredRecord): "save" | "restore" {
+  return recipe.history[recipe.history.length - 1]?.source || "save";
 }
 function recipeComparator(
   sort: RecipeListSort = "pinned",
@@ -216,6 +239,41 @@ function recipeComparator(
             : b.timeoutMs - a.timeoutMs) || tie(a, b)
         );
       };
+    case "name-length-asc":
+      return (a, b) => textLength(a.name) - textLength(b.name) || tie(a, b);
+    case "name-length-desc":
+      return (a, b) => textLength(b.name) - textLength(a.name) || tie(a, b);
+    case "description-length-asc":
+      return (a, b) =>
+        textLength(a.description) - textLength(b.description) || tie(a, b);
+    case "description-length-desc":
+      return (a, b) =>
+        textLength(b.description) - textLength(a.description) || tie(a, b);
+    case "id-asc":
+      return (a, b) => a.id.localeCompare(b.id);
+    case "id-desc":
+      return (a, b) => b.id.localeCompare(a.id);
+    case "history-asc":
+      return (a, b) => a.history.length - b.history.length || tie(a, b);
+    case "history-desc":
+      return (a, b) => b.history.length - a.history.length || tie(a, b);
+    case "pinned-at-desc":
+    case "pinned-at-asc":
+      return (a, b) => {
+        // 📌 ピン留め日時が無いものは値の並びでは後ろへ置く。
+        if (!a.pinnedAt || !b.pinnedAt)
+          return Number(!a.pinnedAt) - Number(!b.pinnedAt) || tie(a, b);
+        return (
+          (sort === "pinned-at-desc"
+            ? b.pinnedAt.localeCompare(a.pinnedAt)
+            : a.pinnedAt.localeCompare(b.pinnedAt)) || tie(a, b)
+        );
+      };
+    case "unpinned-first":
+      return (a, b) =>
+        Number(a.pinned) - Number(b.pinned) ||
+        b.updatedAt.localeCompare(a.updatedAt) ||
+        tie(a, b);
     default:
       return byPinnedThenUpdated;
   }
@@ -350,6 +408,19 @@ export const recipes = {
       maxModules?: number;
       minTimeoutMs?: number;
       maxTimeoutMs?: number;
+      createdYear?: number;
+      excludeCreatedYear?: number;
+      updatedYear?: number;
+      excludeUpdatedYear?: number;
+      minNameLength?: number;
+      maxNameLength?: number;
+      minDescriptionLength?: number;
+      maxDescriptionLength?: number;
+      lastSource?: "save" | "restore";
+      excludeLastSource?: "save" | "restore";
+      reusesModule?: boolean;
+      minHistory?: number;
+      maxHistory?: number;
     } = {},
   ) => {
     const all = (await store.read()).map(normalize);
@@ -467,6 +538,73 @@ export const recipes = {
           return false;
         if (filter.timeout === "default" && recipe.timeoutMs !== undefined)
           return false;
+        if (
+          filter.createdYear !== undefined &&
+          utcYear(recipe.createdAt) !== filter.createdYear
+        )
+          return false;
+        if (
+          filter.excludeCreatedYear !== undefined &&
+          utcYear(recipe.createdAt) === filter.excludeCreatedYear
+        )
+          return false;
+        if (
+          filter.updatedYear !== undefined &&
+          utcYear(recipe.updatedAt) !== filter.updatedYear
+        )
+          return false;
+        if (
+          filter.excludeUpdatedYear !== undefined &&
+          utcYear(recipe.updatedAt) === filter.excludeUpdatedYear
+        )
+          return false;
+        if (
+          filter.minNameLength !== undefined &&
+          textLength(recipe.name) < filter.minNameLength
+        )
+          return false;
+        if (
+          filter.maxNameLength !== undefined &&
+          textLength(recipe.name) > filter.maxNameLength
+        )
+          return false;
+        if (
+          filter.minDescriptionLength !== undefined &&
+          textLength(recipe.description) < filter.minDescriptionLength
+        )
+          return false;
+        if (
+          filter.maxDescriptionLength !== undefined &&
+          textLength(recipe.description) > filter.maxDescriptionLength
+        )
+          return false;
+        if (
+          filter.lastSource !== undefined &&
+          lastSource(recipe) !== filter.lastSource
+        )
+          return false;
+        if (
+          filter.excludeLastSource !== undefined &&
+          lastSource(recipe) === filter.excludeLastSource
+        )
+          return false;
+        // 🧩 同じモジュールを複数ノードで使うレシピかどうか。
+        if (
+          filter.reusesModule !== undefined &&
+          recipe.nodes.length > moduleKindCount(recipe) !==
+            filter.reusesModule
+        )
+          return false;
+        if (
+          filter.minHistory !== undefined &&
+          recipe.history.length < filter.minHistory
+        )
+          return false;
+        if (
+          filter.maxHistory !== undefined &&
+          recipe.history.length > filter.maxHistory
+        )
+          return false;
         if (terms.length === 0) return true;
         const fields = searchFields(recipe, match);
         return terms.every((term) =>
@@ -484,6 +622,17 @@ export const recipes = {
               a.id.localeCompare(b.id)
           : recipeComparator(filter.sort),
       );
+    // 🗓️ 年集計は絞り込み前の全件から数え、新しい年から並べる。
+    const yearCounts = (pick: (recipe: StoredRecord) => string) => {
+      const byYear = new Map<number, number>();
+      for (const recipe of all) {
+        const year = utcYear(pick(recipe));
+        byYear.set(year, (byYear.get(year) || 0) + 1);
+      }
+      return [...byYear.entries()]
+        .map(([year, count]) => ({ year, count }))
+        .sort((a, b) => b.year - a.year);
+    };
     return {
       recipes: matched.map(publicRecipe),
       total: matched.length,
@@ -512,6 +661,23 @@ export const recipes = {
           unlimited: all.filter((recipe) => recipe.timeoutMs === 0).length,
           default: all.filter((recipe) => recipe.timeoutMs === undefined)
             .length,
+        },
+        years: {
+          created: yearCounts((recipe) => recipe.createdAt),
+          updated: yearCounts((recipe) => recipe.updatedAt),
+        },
+        lastSource: {
+          save: all.filter((recipe) => lastSource(recipe) === "save").length,
+          restore: all.filter((recipe) => lastSource(recipe) === "restore")
+            .length,
+        },
+        moduleReuse: {
+          reused: all.filter(
+            (recipe) => recipe.nodes.length > moduleKindCount(recipe),
+          ).length,
+          single: all.filter(
+            (recipe) => recipe.nodes.length <= moduleKindCount(recipe),
+          ).length,
         },
       },
       tags: [...counts.values()].sort(

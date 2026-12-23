@@ -232,6 +232,12 @@ type RecipeListCounts = {
   withDescription: number;
   withoutDescription: number;
   timeout: { set: number; unlimited: number; default: number };
+  years: {
+    created: { year: number; count: number }[];
+    updated: { year: number; count: number }[];
+  };
+  lastSource: { save: number; restore: number };
+  moduleReuse: { reused: number; single: number };
 };
 // 🔢 モジュール一覧の選択肢の件数（絞り込み前の全件から数える）。
 type ModuleListCounts = {
@@ -5742,19 +5748,10 @@ export default function App() {
             <option value="version-asc">{t("版の小さい順")}</option>
             <option value="tags-asc">{t("タグの少ない順")}</option>
             <option value="tags-desc">{t("タグの多い順")}</option>
-            <option value="ports-asc">{t("ポートの少ない順")}</option>
-            <option value="ports-desc">{t("ポートの多い順")}</option>
-            <option value="category-desc">{t("カテゴリ逆順")}</option>
-            <option value="license-asc">{t("ライセンスの昇順")}</option>
-            <option value="license-desc">{t("ライセンスの降順")}</option>
-            <option value="version-asc">{t("版の小さい順")}</option>
-            <option value="version-desc">{t("版の大きい順")}</option>
             <option value="modules-asc">{t("使用モジュールの少ない順")}</option>
             <option value="modules-desc">{t("使用モジュールの多い順")}</option>
             <option value="timeout-asc">{t("タイムアウトの短い順")}</option>
             <option value="timeout-desc">{t("タイムアウトの長い順")}</option>
-            <option value="modules-asc">{t("使用モジュールの少ない順")}</option>
-            <option value="modules-desc">{t("使用モジュールの多い順")}</option>
             <option value="name-length-asc">{t("名前の短い順")}</option>
             <option value="name-length-desc">{t("名前の長い順")}</option>
             <option value="description-length-asc">
@@ -5763,8 +5760,15 @@ export default function App() {
             <option value="description-length-desc">
               {t("説明の長い順")}
             </option>
-            <option value="restored-first">{t("復元した版を優先")}</option>
-            <option value="past-first">{t("過去の版を優先")}</option>
+            <option value="id-asc">{t("IDの昇順")}</option>
+            <option value="id-desc">{t("IDの降順")}</option>
+            <option value="history-asc">{t("履歴の少ない順")}</option>
+            <option value="history-desc">{t("履歴の多い順")}</option>
+            <option value="pinned-at-desc">{t("ピン留めの新しい順")}</option>
+            <option value="pinned-at-asc">{t("ピン留めの古い順")}</option>
+            <option value="unpinned-first">
+              {t("お気に入りでないものを優先")}
+            </option>
           </select>
           <select
             aria-label={t("更新期間のプリセット")}
@@ -6007,6 +6011,189 @@ export default function App() {
               updateRecipeFilters({ maxTimeoutSec: event.target.value })
             }
           />
+          <select
+            aria-label={t("レシピの作成年で絞り込み")}
+            value={recipeFilters.createdYear}
+            onChange={(event) =>
+              updateRecipeFilters({ createdYear: event.target.value })
+            }
+          >
+            <option value="">{t("作成年すべて")}</option>
+            {(recipeCounts?.years.created || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("レシピの除外作成年で絞り込み")}
+            value={recipeFilters.excludeCreatedYear}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeCreatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外作成年なし")}</option>
+            {(recipeCounts?.years.created || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("レシピの更新年で絞り込み")}
+            value={recipeFilters.updatedYear}
+            onChange={(event) =>
+              updateRecipeFilters({ updatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("更新年すべて")}</option>
+            {(recipeCounts?.years.updated || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("レシピの除外更新年で絞り込み")}
+            value={recipeFilters.excludeUpdatedYear}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeUpdatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新年なし")}</option>
+            {(recipeCounts?.years.updated || []).map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("レシピの最小名前文字数")}
+            placeholder={t("名前文字数 ≥")}
+            type="number"
+            min="0"
+            max="160"
+            step="1"
+            value={recipeFilters.minNameLength}
+            onChange={(event) =>
+              updateRecipeFilters({ minNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大名前文字数")}
+            placeholder={t("名前文字数 ≤")}
+            type="number"
+            min="0"
+            max="160"
+            step="1"
+            value={recipeFilters.maxNameLength}
+            onChange={(event) =>
+              updateRecipeFilters({ maxNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最小説明文字数")}
+            placeholder={t("説明文字数 ≥")}
+            type="number"
+            min="0"
+            max="500"
+            step="1"
+            value={recipeFilters.minDescriptionLength}
+            onChange={(event) =>
+              updateRecipeFilters({
+                minDescriptionLength: event.target.value,
+              })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大説明文字数")}
+            placeholder={t("説明文字数 ≤")}
+            type="number"
+            min="0"
+            max="500"
+            step="1"
+            value={recipeFilters.maxDescriptionLength}
+            onChange={(event) =>
+              updateRecipeFilters({
+                maxDescriptionLength: event.target.value,
+              })
+            }
+          />
+          <select
+            aria-label={t("レシピの最新版の由来で絞り込み")}
+            value={recipeFilters.lastSource}
+            onChange={(event) =>
+              updateRecipeFilters({ lastSource: event.target.value })
+            }
+          >
+            <option value="">{t("最新版の由来すべて")}</option>
+            <option value="save">
+              {t("通常保存")}
+              {recipeCounts ? `（${recipeCounts.lastSource.save}）` : ""}
+            </option>
+            <option value="restore">
+              {t("復元")}
+              {recipeCounts ? `（${recipeCounts.lastSource.restore}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("レシピの除外最新版の由来で絞り込み")}
+            value={recipeFilters.excludeLastSource}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeLastSource: event.target.value })
+            }
+          >
+            <option value="">{t("除外する由来なし")}</option>
+            <option value="save">
+              {t("通常保存")}
+              {recipeCounts ? `（${recipeCounts.lastSource.save}）` : ""}
+            </option>
+            <option value="restore">
+              {t("復元")}
+              {recipeCounts ? `（${recipeCounts.lastSource.restore}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("レシピのモジュール再利用で絞り込み")}
+            value={recipeFilters.reusesModule}
+            onChange={(event) =>
+              updateRecipeFilters({ reusesModule: event.target.value })
+            }
+          >
+            <option value="">{t("モジュール再利用すべて")}</option>
+            <option value="true">
+              {t("同じモジュールを複数回使う")}
+              {recipeCounts ? `（${recipeCounts.moduleReuse.reused}）` : ""}
+            </option>
+            <option value="false">
+              {t("各モジュール1回だけ")}
+              {recipeCounts ? `（${recipeCounts.moduleReuse.single}）` : ""}
+            </option>
+          </select>
+          <input
+            aria-label={t("レシピの最小履歴件数")}
+            placeholder={t("履歴件数 ≥")}
+            type="number"
+            min="0"
+            max="20"
+            step="1"
+            value={recipeFilters.minHistory}
+            onChange={(event) =>
+              updateRecipeFilters({ minHistory: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大履歴件数")}
+            placeholder={t("履歴件数 ≤")}
+            type="number"
+            min="0"
+            max="20"
+            step="1"
+            value={recipeFilters.maxHistory}
+            onChange={(event) =>
+              updateRecipeFilters({ maxHistory: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -6059,9 +6246,43 @@ export default function App() {
                                   ? t(
                                       "タイムアウト設定とタイムアウト秒の範囲が矛盾しています。",
                                     )
-                                  : t(
-                                      "ステップ数の下限は上限以下にしてください。",
-                                    )}
+                                  : recipeListFilterError(recipeFilters) ===
+                                      "name-length"
+                                    ? t(
+                                        "最小名前文字数は最大名前文字数以下にしてください。",
+                                      )
+                                    : recipeListFilterError(recipeFilters) ===
+                                        "description-length"
+                                      ? t(
+                                          "最小説明文字数は最大説明文字数以下にしてください。",
+                                        )
+                                      : recipeListFilterError(
+                                            recipeFilters,
+                                          ) === "history"
+                                        ? t(
+                                            "最小履歴件数は最大履歴件数以下にしてください。",
+                                          )
+                                        : recipeListFilterError(
+                                              recipeFilters,
+                                            ) === "year"
+                                          ? t(
+                                              "作成年・更新年とその除外は別の年にしてください。",
+                                            )
+                                          : recipeListFilterError(
+                                                recipeFilters,
+                                              ) === "last-source"
+                                            ? t(
+                                                "最新版の由来と除外する由来は別のものにしてください。",
+                                              )
+                                            : recipeListFilterError(
+                                                  recipeFilters,
+                                                ) === "has-description"
+                                              ? t(
+                                                  "説明の有無と説明文字数の範囲が矛盾しています。",
+                                                )
+                                              : t(
+                                                  "ステップ数の下限は上限以下にしてください。",
+                                                )}
           </p>
         )}
         <p className="history-stats" role="status">
@@ -6488,6 +6709,18 @@ export default function App() {
             <option value="tags-desc">{t("タグの多い順")}</option>
             <option value="timeout-asc">{t("タイムアウトの短い順")}</option>
             <option value="timeout-desc">{t("タイムアウトの長い順")}</option>
+            <option value="modules-asc">{t("使用モジュールの少ない順")}</option>
+            <option value="modules-desc">{t("使用モジュールの多い順")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="description-length-asc">
+              {t("説明の短い順")}
+            </option>
+            <option value="description-length-desc">
+              {t("説明の長い順")}
+            </option>
+            <option value="restored-first">{t("復元した版を優先")}</option>
+            <option value="past-first">{t("過去の版を優先")}</option>
           </select>
           <select
             aria-label={t("バージョン履歴の保存期間プリセット")}
@@ -10441,6 +10674,13 @@ export default function App() {
             <option value="author-desc">{t("作者の降順")}</option>
             <option value="tags-asc">{t("タグの少ない順")}</option>
             <option value="tags-desc">{t("タグの多い順")}</option>
+            <option value="ports-asc">{t("ポートの少ない順")}</option>
+            <option value="ports-desc">{t("ポートの多い順")}</option>
+            <option value="category-desc">{t("カテゴリ逆順")}</option>
+            <option value="license-asc">{t("ライセンスの昇順")}</option>
+            <option value="license-desc">{t("ライセンスの降順")}</option>
+            <option value="version-asc">{t("版の小さい順")}</option>
+            <option value="version-desc">{t("版の大きい順")}</option>
           </select>
           <button
             type="button"

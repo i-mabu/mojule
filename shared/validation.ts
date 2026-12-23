@@ -1066,6 +1066,17 @@ export const recipeListQuerySchema = z
         "modules-desc",
         "timeout-asc",
         "timeout-desc",
+        "name-length-asc",
+        "name-length-desc",
+        "description-length-asc",
+        "description-length-desc",
+        "id-asc",
+        "id-desc",
+        "history-asc",
+        "history-desc",
+        "pinned-at-desc",
+        "pinned-at-asc",
+        "unpinned-first",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -1101,6 +1112,24 @@ export const recipeListQuerySchema = z
     hasTags: booleanQuery.optional(),
     // ⏱️ タイムアウト指定の有無・無制限・サーバー既定。
     timeout: z.enum(["set", "unlimited", "default"]).optional(),
+    // 🗓️ 作成年・更新年とその除外（UTC の年）。
+    createdYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeCreatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    updatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeUpdatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // 🔤 名前・説明の文字数範囲（コードポイント数）。
+    minNameLength: z.coerce.number().int().min(0).max(160).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(160).optional(),
+    minDescriptionLength: z.coerce.number().int().min(0).max(500).optional(),
+    maxDescriptionLength: z.coerce.number().int().min(0).max(500).optional(),
+    // 🕘 最新版の由来とその除外（通常保存／復元）。
+    lastSource: z.enum(["save", "restore"]).optional(),
+    excludeLastSource: z.enum(["save", "restore"]).optional(),
+    // 🧩 同じモジュールを複数ノードで使うかどうか。
+    reusesModule: booleanQuery.optional(),
+    // 🕘 保持している版履歴の件数範囲（上限 20 版）。
+    minHistory: z.coerce.number().int().min(0).max(20).optional(),
+    maxHistory: z.coerce.number().int().min(0).max(20).optional(),
   })
   .strict()
   .refine(
@@ -1191,6 +1220,43 @@ export const recipeListQuerySchema = z
         (query.timeout === "set" && query.maxTimeoutMs === 0)
       ),
     { message: "timeout contradicts timeout range" },
+  )
+  // ⚠️ 逆転した文字数・履歴件数範囲は矛盾する。
+  .refine(
+    (query) =>
+      (query.minNameLength === undefined ||
+        query.maxNameLength === undefined ||
+        query.minNameLength <= query.maxNameLength) &&
+      (query.minDescriptionLength === undefined ||
+        query.maxDescriptionLength === undefined ||
+        query.minDescriptionLength <= query.maxDescriptionLength) &&
+      (query.minHistory === undefined ||
+        query.maxHistory === undefined ||
+        query.minHistory <= query.maxHistory),
+    { message: "length and history ranges must not be reversed" },
+  )
+  // 🚫 年・最新版の由来とその除外の重なりは矛盾する。
+  .refine(
+    (query) =>
+      !(
+        (query.createdYear !== undefined &&
+          query.createdYear === query.excludeCreatedYear) ||
+        (query.updatedYear !== undefined &&
+          query.updatedYear === query.excludeUpdatedYear) ||
+        (query.lastSource &&
+          query.lastSource === query.excludeLastSource)
+      ),
+    { message: "filter and exclusion overlap" },
+  )
+  // 📝 説明なしと説明文字数の下限、説明ありと上限 0 は矛盾する。
+  .refine(
+    (query) =>
+      !(
+        (query.hasDescription === false &&
+          (query.minDescriptionLength || 0) > 0) ||
+        (query.hasDescription === true && query.maxDescriptionLength === 0)
+      ),
+    { message: "hasDescription contradicts description length" },
   );
 
 // 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
