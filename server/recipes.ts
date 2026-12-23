@@ -136,12 +136,26 @@ function byPinnedThenUpdated(a: StoredRecord, b: StoredRecord): number {
 // ↕️ 一覧の並び順。既定以外はお気に入りを優先せず、その軸だけで並べる。
 export type RecipeListSort =
   | "pinned"
+  | "relevance"
   | "updated-desc"
   | "updated-asc"
+  | "created-desc"
+  | "created-asc"
   | "name-asc"
   | "name-desc"
   | "steps-asc"
-  | "steps-desc";
+  | "steps-desc"
+  | "version-desc"
+  | "version-asc";
+// 🔎 キーワードの対象。all はノード設定の文字列まで含む。
+export type RecipeListMatch =
+  | "all"
+  | "name"
+  | "description"
+  | "tag"
+  | "module"
+  | "id"
+  | "config";
 function recipeComparator(
   sort: RecipeListSort = "pinned",
 ): (a: StoredRecord, b: StoredRecord) => number {
@@ -161,9 +175,114 @@ function recipeComparator(
       return (a, b) => a.nodes.length - b.nodes.length || tie(a, b);
     case "steps-desc":
       return (a, b) => b.nodes.length - a.nodes.length || tie(a, b);
+    case "created-desc":
+      return (a, b) => b.createdAt.localeCompare(a.createdAt) || tie(a, b);
+    case "created-asc":
+      return (a, b) => a.createdAt.localeCompare(b.createdAt) || tie(a, b);
+    case "version-desc":
+      return (a, b) => b.version - a.version || tie(a, b);
+    case "version-asc":
+      return (a, b) => a.version - b.version || tie(a, b);
     default:
       return byPinnedThenUpdated;
   }
+}
+
+// 🔎 キーワードは空白区切りの複数語（すべて含むもの）として扱い、
+// "引用符" で囲んだ部分はそのままの並び、-語 は除外として扱う。
+type KeywordTerm = { text: string; negated: boolean };
+function parseKeywordTerms(q: string | undefined): KeywordTerm[] {
+  if (!q) return [];
+  const terms: KeywordTerm[] = [];
+  for (const match of q.matchAll(/-?"([^"]+)"|-?\S+/g)) {
+    const raw = match[0];
+    const negated = raw.startsWith("-");
+    const text = (match[1] ?? raw.slice(negated ? 1 : 0)).trim().toLowerCase();
+    if (text) terms.push({ text, negated });
+  }
+  return terms;
+}
+// ⚙️ ノード設定の中の文字列（キーと値）を検索対象に集める。
+// 深さと件数に上限を置き、巨大な設定でも検索が重くならないようにする。
+function configStrings(value: unknown, depth: number, out: string[]): void {
+  if (out.length >= 200 || depth > 4) return;
+  if (typeof value === "string") out.push(value);
+  else if (typeof value === "number" || typeof value === "boolean")
+    out.push(String(value));
+  else if (Array.isArray(value))
+    for (const item of value) configStrings(item, depth + 1, out);
+  else if (value && typeof value === "object")
+    for (const [key, item] of Object.entries(value)) {
+      out.push(key);
+      configStrings(item, depth + 1, out);
+    }
+}
+type SearchField = { kind: RecipeListMatch; value: string };
+function searchFields(
+  recipe: StoredRecord,
+  match: RecipeListMatch,
+): SearchField[] {
+  const config: string[] = [];
+  for (const node of recipe.nodes) {
+    config.push(node.id);
+    configStrings(node.config, 0, config);
+  }
+  const all: SearchField[] = [
+    { kind: "id", value: recipe.id.toLowerCase() },
+    { kind: "name", value: recipe.name.toLowerCase() },
+    { kind: "description", value: recipe.description.toLowerCase() },
+    ...(recipe.tags || []).map((tag) => ({
+      kind: "tag" as const,
+      value: tag.toLowerCase(),
+    })),
+    ...recipe.nodes.map((node) => ({
+      kind: "module" as const,
+      value: node.moduleId.toLowerCase(),
+    })),
+    ...config.map((value) => ({
+      kind: "config" as const,
+      value: value.toLowerCase(),
+    })),
+  ];
+  return match === "all" ? all : all.filter((field) => field.kind === match);
+}
+function termMatches(fields: SearchField[], term: string): boolean {
+  return fields.some((field) => field.value.includes(term));
+}
+// ⭐ 関連度は名前・タグなど目立つ場所の一致を重く数える。
+function relevanceScore(fields: SearchField[], terms: KeywordTerm[]): number {
+  let score = 0;
+  for (const term of terms) {
+    if (term.negated) continue;
+    for (const field of fields) {
+      if (!field.value.includes(term.text)) continue;
+      const exact = field.value === term.text;
+      const prefix = field.value.startsWith(term.text);
+      score +=
+        field.kind === "name"
+          ? exact
+            ? 100
+            : prefix
+              ? 60
+              : 40
+          : field.kind === "id"
+            ? exact
+              ? 50
+              : 25
+            : field.kind === "tag"
+              ? exact
+                ? 35
+                : 20
+              : field.kind === "module"
+                ? exact
+                  ? 20
+                  : 10
+                : field.kind === "description"
+                  ? 15
+                  : 5;
+    }
+  }
+  return score;
 }
 
 export const recipes = {
@@ -184,6 +303,13 @@ export const recipes = {
       maxSteps?: number;
       hasTags?: boolean;
       timeout?: "set" | "unlimited" | "default";
+      match?: RecipeListMatch;
+      excludeTags?: string[];
+      createdFrom?: string;
+      createdTo?: string;
+      minVersion?: number;
+      maxVersion?: number;
+      hasDescription?: boolean;
     } = {},
   ) => {
     const all = (await store.read()).map(normalize);
@@ -201,14 +327,38 @@ export const recipes = {
       for (const moduleId of new Set(recipe.nodes.map((node) => node.moduleId)))
         moduleCounts.set(moduleId, (moduleCounts.get(moduleId) || 0) + 1);
     }
-    const keyword = filter.q?.toLowerCase();
+    const terms = parseKeywordTerms(filter.q);
+    const match = filter.match || "all";
     const wanted = (filter.tags || []).map((tag) => tag.toLowerCase());
+    const excluded = (filter.excludeTags || []).map((tag) =>
+      tag.toLowerCase(),
+    );
     const matched = all
       .filter((recipe) => {
         if (filter.pinned !== undefined && recipe.pinned !== filter.pinned)
           return false;
         const tags = (recipe.tags || []).map((tag) => tag.toLowerCase());
         if (!wanted.every((tag) => tags.includes(tag))) return false;
+        if (excluded.some((tag) => tags.includes(tag))) return false;
+        if (filter.createdFrom && recipe.createdAt < filter.createdFrom)
+          return false;
+        if (filter.createdTo && recipe.createdAt > filter.createdTo)
+          return false;
+        if (
+          filter.minVersion !== undefined &&
+          recipe.version < filter.minVersion
+        )
+          return false;
+        if (
+          filter.maxVersion !== undefined &&
+          recipe.version > filter.maxVersion
+        )
+          return false;
+        if (
+          filter.hasDescription !== undefined &&
+          recipe.description.trim().length > 0 !== filter.hasDescription
+        )
+          return false;
         if (
           filter.moduleId &&
           !recipe.nodes.some((node) => node.moduleId === filter.moduleId)
@@ -239,19 +389,23 @@ export const recipes = {
           return false;
         if (filter.timeout === "default" && recipe.timeoutMs !== undefined)
           return false;
-        if (!keyword) return true;
-        return [
-          recipe.id,
-          recipe.name,
-          recipe.description,
-          ...(recipe.tags || []),
-          ...recipe.nodes.map((node) => node.moduleId),
-        ]
-          .join("\n")
-          .toLowerCase()
-          .includes(keyword);
+        if (terms.length === 0) return true;
+        const fields = searchFields(recipe, match);
+        return terms.every((term) =>
+          term.negated
+            ? !termMatches(fields, term.text)
+            : termMatches(fields, term.text),
+        );
       })
-      .sort(recipeComparator(filter.sort));
+      .sort(
+        filter.sort === "relevance"
+          ? (a, b) =>
+              relevanceScore(searchFields(b, match), terms) -
+                relevanceScore(searchFields(a, match), terms) ||
+              byPinnedThenUpdated(a, b) ||
+              a.id.localeCompare(b.id)
+          : recipeComparator(filter.sort),
+      );
     return {
       recipes: matched.map(publicRecipe),
       total: matched.length,
@@ -259,6 +413,29 @@ export const recipes = {
       totalAll: all.length,
       // 📌 お気に入り件数は絞り込み前の全件から数える（タグ集計と同じ扱い）。
       pinnedCount: all.filter((recipe) => recipe.pinned).length,
+      // 🔢 選択肢の件数は絞り込み前の全件から数える。
+      counts: {
+        pinned: all.filter((recipe) => recipe.pinned).length,
+        unpinned: all.filter((recipe) => !recipe.pinned).length,
+        withTags: all.filter((recipe) => (recipe.tags || []).length > 0)
+          .length,
+        withoutTags: all.filter((recipe) => (recipe.tags || []).length === 0)
+          .length,
+        withDescription: all.filter(
+          (recipe) => recipe.description.trim().length > 0,
+        ).length,
+        withoutDescription: all.filter(
+          (recipe) => recipe.description.trim().length === 0,
+        ).length,
+        timeout: {
+          set: all.filter(
+            (recipe) => recipe.timeoutMs !== undefined && recipe.timeoutMs > 0,
+          ).length,
+          unlimited: all.filter((recipe) => recipe.timeoutMs === 0).length,
+          default: all.filter((recipe) => recipe.timeoutMs === undefined)
+            .length,
+        },
+      },
       tags: [...counts.values()].sort(
         (a, b) => b.count - a.count || a.tag.localeCompare(b.tag),
       ),

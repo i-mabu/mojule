@@ -424,14 +424,33 @@ export const recipeListQuerySchema = z
     sort: z
       .enum([
         "pinned",
+        "relevance",
         "updated-desc",
         "updated-asc",
+        "created-desc",
+        "created-asc",
         "name-asc",
         "name-desc",
         "steps-asc",
         "steps-desc",
+        "version-desc",
+        "version-asc",
       ])
       .optional(),
+    // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
+    match: z
+      .enum(["all", "name", "description", "tag", "module", "id", "config"])
+      .optional(),
+    // 🚫 除外タグ（いずれかを含むレシピを除く）。
+    excludeTag: recipeTagQuery.optional(),
+    // 🗓️ 作成日時の範囲。
+    createdFrom: isoDateTime.optional(),
+    createdTo: isoDateTime.optional(),
+    // 🕘 現在の版の範囲。
+    minVersion: z.coerce.number().int().min(1).max(1000000).optional(),
+    maxVersion: z.coerce.number().int().min(1).max(1000000).optional(),
+    // 📝 説明の有無。
+    hasDescription: booleanQuery.optional(),
     // 🗓️ 更新日時の範囲。
     updatedFrom: isoDateTime.optional(),
     updatedTo: isoDateTime.optional(),
@@ -457,6 +476,20 @@ export const recipeListQuerySchema = z
       query.maxSteps === undefined ||
       query.minSteps <= query.maxSteps,
     { message: "minSteps must not exceed maxSteps" },
+  )
+  .refine(
+    (query) =>
+      !query.createdFrom ||
+      !query.createdTo ||
+      query.createdFrom <= query.createdTo,
+    { message: "createdFrom must be before createdTo" },
+  )
+  .refine(
+    (query) =>
+      query.minVersion === undefined ||
+      query.maxVersion === undefined ||
+      query.minVersion <= query.maxVersion,
+    { message: "minVersion must not exceed maxVersion" },
   );
 
 // 🧩 モジュール一覧の絞り込み。q は ID・名前・説明・カテゴリ・

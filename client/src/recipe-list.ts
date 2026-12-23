@@ -4,7 +4,9 @@
 
 export interface RecipeListFilters {
   query: string;
+  match: string;
   tags: string[];
+  excludeTags: string[];
   pinnedOnly: boolean;
   moduleId: string;
   sort: string;
@@ -14,6 +16,11 @@ export interface RecipeListFilters {
   maxSteps: string;
   hasTags: string;
   timeout: string;
+  createdFrom: string;
+  createdTo: string;
+  minVersion: string;
+  maxVersion: string;
+  hasDescription: string;
 }
 
 export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
@@ -21,7 +28,9 @@ export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
 // 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyRecipeListFilters: RecipeListFilters = {
   query: "",
+  match: "all",
   tags: [],
+  excludeTags: [],
   pinnedOnly: false,
   moduleId: "",
   sort: "pinned",
@@ -31,6 +40,11 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   maxSteps: "",
   hasTags: "",
   timeout: "",
+  createdFrom: "",
+  createdTo: "",
+  minVersion: "",
+  maxVersion: "",
+  hasDescription: "",
 };
 
 // 📄 画面で一度に広げる件数。
@@ -58,7 +72,9 @@ export function activeRecipeListFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.tags.length > 0 ? "tags" : "",
+    filters.excludeTags.length > 0 ? "excludeTags" : "",
     filters.pinnedOnly ? "pinned" : "",
     filters.moduleId,
     filters.sort === "pinned" ? "" : filters.sort,
@@ -67,6 +83,10 @@ export function activeRecipeListFilterCount(
     filters.maxSteps,
     filters.hasTags,
     filters.timeout,
+    filters.createdFrom || filters.createdTo,
+    filters.minVersion,
+    filters.maxVersion,
+    filters.hasDescription,
   ].filter(Boolean).length;
 }
 
@@ -78,7 +98,7 @@ export function hasRecipeListFilters(filters: RecipeListFilters): boolean {
 // ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
 export function recipeListFilterError(
   filters: RecipeListFilters,
-): "period" | "steps" | null {
+): "period" | "steps" | "created-period" | "version" | null {
   if (
     filters.updatedFrom &&
     filters.updatedTo &&
@@ -95,6 +115,22 @@ export function recipeListFilterError(
     min > max
   )
     return "steps";
+  if (
+    filters.createdFrom &&
+    filters.createdTo &&
+    filters.createdFrom > filters.createdTo
+  )
+    return "created-period";
+  const minVersion = Number(filters.minVersion);
+  const maxVersion = Number(filters.maxVersion);
+  if (
+    filters.minVersion !== "" &&
+    filters.maxVersion !== "" &&
+    Number.isFinite(minVersion) &&
+    Number.isFinite(maxVersion) &&
+    minVersion > maxVersion
+  )
+    return "version";
   return null;
 }
 
@@ -104,7 +140,9 @@ export function recipeListParams(
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match !== "all") params.set("match", filters.match);
   for (const tag of filters.tags) params.append("tag", tag);
+  for (const tag of filters.excludeTags) params.append("excludeTag", tag);
   if (filters.pinnedOnly) params.set("pinned", "true");
   if (filters.moduleId) params.set("moduleId", filters.moduleId);
   if (filters.sort !== "pinned") params.set("sort", filters.sort);
@@ -122,5 +160,19 @@ export function recipeListParams(
   if (filters.maxSteps) params.set("maxSteps", filters.maxSteps);
   if (filters.hasTags) params.set("hasTags", filters.hasTags);
   if (filters.timeout) params.set("timeout", filters.timeout);
+  if (filters.createdFrom)
+    params.set(
+      "createdFrom",
+      new Date(`${filters.createdFrom}T00:00:00`).toISOString(),
+    );
+  if (filters.createdTo)
+    params.set(
+      "createdTo",
+      new Date(`${filters.createdTo}T23:59:59`).toISOString(),
+    );
+  if (filters.minVersion) params.set("minVersion", filters.minVersion);
+  if (filters.maxVersion) params.set("maxVersion", filters.maxVersion);
+  if (filters.hasDescription)
+    params.set("hasDescription", filters.hasDescription);
   return params;
 }
