@@ -127,6 +127,67 @@ describe("e2e", () => {
     assert.ok(message.includes("mojuleagent"));
   });
 
+  it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
+    // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
+    await evaluate("document.activeElement?.blur()");
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Tab",
+      code: "Tab",
+      windowsVirtualKeyCode: 9,
+    });
+    assert.equal(
+      await evaluate("document.activeElement?.className"),
+      "skip-link",
+    );
+    assert.equal(
+      await evaluate(
+        "getComputedStyle(document.activeElement).transform !== 'none'",
+      ),
+      false,
+      "フォーカスしたスキップリンクが見えること",
+    );
+    await send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+    });
+    await send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+    });
+    assert.equal(await evaluate("document.activeElement?.id"), "main-content");
+    const structure = await evaluate(`({
+      h1: document.querySelectorAll("h1").length,
+      h2: document.querySelectorAll("h2").length,
+      main: document.querySelectorAll("main").length,
+      footerInMain: Boolean(document.querySelector("main footer")),
+      labelledSections: document.querySelectorAll("section[aria-labelledby]").length,
+      addLabels: [...document.querySelectorAll(".module-actions button")]
+        .map((button) => button.getAttribute("aria-label")),
+      moveLabels: [...document.querySelectorAll(".editor-node button")]
+        .map((button) => button.getAttribute("aria-label")),
+    })`);
+    assert.equal(structure.h1, 1);
+    assert.ok(structure.h2 >= 16);
+    assert.equal(structure.main, 1);
+    assert.equal(structure.footerInMain, false);
+    assert.ok(structure.labelledSections >= 10);
+    assert.ok(structure.addLabels.every((label) => label?.endsWith("を追加")));
+    assert.ok(
+      structure.moveLabels.some((label) => label?.includes("を上へ移動")),
+    );
+  });
+
   it("標準レシピを画面から実行すると結果と履歴が表示される", async () => {
     await evaluate(`(() => {
       const button = [...document.querySelectorAll("form.runner button")]

@@ -13,17 +13,17 @@
   --surface-accent: #eef3e8;
   --text: #18211b;
   --muted: #5f6d63;
-  --muted-soft: #718077;
-  --muted-brand: #6c7a70;
-  --section-count: #7a897d;
+  --muted-soft: #5c6a60;
+  --muted-brand: #5c6a60;
+  --section-count: #5c6a60;
   --border: #dfe7dc;
   --border-soft: #e8eee6;
   --border-dashed: #cbd8cb;
   --accent: #d9f36a;
   --accent-ink: #18211b;
-  --accent-text: #687e00;
-  --accent-heading: #739000;
-  --eyebrow: #789600;
+  --accent-text: #5d7a00;
+  --accent-heading: #587200;
+  --eyebrow: #587200;
   --panel-dark: #18211b;
   --panel-dark-text: #fff;
   --panel-dark-muted: #b9c4bb;
@@ -40,11 +40,11 @@
   --error: #ff9a8a;
   --answer-bg: #f5f7f3;
   --answer-text: #18211b;
-  --answer-muted: #718077;
+  --answer-muted: #5c6a60;
   --answer-step-bg: #fff;
   --disabled-bg: #e5ebe4;
   --shadow: rgba(24, 33, 27, 0.16);
-  --focus: #687e00;
+  --focus: #587200;
   /* 📏 表示密度（標準＝従来の余白） */
   --shell-padding-top: 28px;
   --shell-padding-bottom: 60px;
@@ -173,12 +173,65 @@ textarea {
 }
 /* 🎯 キーボード操作時のフォーカスを見失わないようにする */
 :focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
+#main-content:focus {
+  outline: none;
+}
+/* ♿ 本文へスキップするリンクは、フォーカス時だけ画面上部に出す */
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 30;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 800;
+  transform: translateY(-200%);
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+::placeholder {
+  color: var(--muted-soft);
+  opacity: 1;
+}
 @media (prefers-reduced-motion: reduce) {
-  body {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
+/* ♿ 強制カラーモードでは境界とフォーカスをシステム色へ委ねる */
+@media (forced-colors: active) {
+  button,
+  input,
+  select,
+  textarea,
+  .export-link,
+  .skip-link,
+  aside,
+  .runner,
+  .history-panel,
+  .saved-panel,
+  .marketplace-panel,
+  .recipe,
+  .trigger-card {
+    border: 1px solid ButtonText;
+  }
+  :focus-visible {
+    outline-color: Highlight;
+  }
+  .mark,
+  .node b {
+    forced-color-adjust: none;
   }
 }
 button {
@@ -298,7 +351,8 @@ h1 em {
   color: var(--panel-dark-text);
   box-shadow: 0 24px 50px var(--shadow);
 }
-.recipe > span {
+.recipe > h2 {
+  margin: 0;
   color: var(--accent);
   font: 700 11px "DM Mono", monospace;
   letter-spacing: 0.16em;
@@ -309,6 +363,8 @@ h1 em {
 }
 .flow {
   display: flex;
+  padding: 0;
+  list-style: none;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
@@ -357,6 +413,11 @@ aside,
   font: 700 12px "DM Mono", monospace;
   letter-spacing: 0.1em;
 }
+.section-title h2 {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+}
 .section-title b {
   color: var(--section-count);
 }
@@ -392,6 +453,9 @@ aside,
   white-space: nowrap;
 }
 .module-actions button {
+  min-width: 44px;
+  min-height: 36px;
+  padding: 6px 8px;
   border: 0;
   background: none;
   color: var(--accent-text);
@@ -460,6 +524,7 @@ button:disabled {
 }
 .recipe-tools input {
   flex: 1;
+  min-width: 0;
 }
 /* 💾 下書きの自動保存・復元の状態表示 */
 .draft-status {
@@ -482,6 +547,9 @@ button:disabled {
 .recipe-editor {
   display: grid;
   gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .editor-node {
   display: flex;
@@ -502,8 +570,9 @@ button:disabled {
   font-size: 13px;
 }
 .editor-node button {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
   border: 1px solid var(--panel-dark-border);
   border-radius: 8px;
   background: var(--panel-dark-surface-2);
@@ -557,6 +626,7 @@ button:disabled {
 }
 .answer p {
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   line-height: 1.75;
 }
 .run-id {
@@ -653,6 +723,7 @@ button:disabled {
 }
 .history-tools input,
 .history-tools select {
+  max-width: 100%;
   padding: var(--input-padding);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -755,6 +826,7 @@ button:disabled {
   font-size: 13px;
 }
 .marketplace-id {
+  overflow-wrap: anywhere;
   color: var(--muted-soft);
   font-family: "DM Mono", monospace;
   font-size: 12px;
@@ -1002,6 +1074,7 @@ footer {
     width: auto;
   }
   /* 🚫 操作のための部品は紙に出さない（入力内容は残す） */
+  .skip-link,
   .display-switches,
   .status,
   .shortcut-backdrop,

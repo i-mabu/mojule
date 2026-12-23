@@ -114,6 +114,7 @@ try {
       "test/editor-history.mjs",
       "test/draft.mjs",
       "test/print.mjs",
+      "test/accessibility.mjs",
     ],
     {
       cwd: root,

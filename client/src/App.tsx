@@ -1851,17 +1851,27 @@ export default function App() {
   ];
 
   return (
-    <main className="shell">
+    <div className="shell">
+      {/* ♿ キーボード操作でヘッダーの切替を飛ばして本文へ移れるようにする */}
+      <a className="skip-link" href="#main-content">
+        {t("本文へスキップ")}
+      </a>
       <header className="topbar">
         <div className="brand">
-          <span className="mark">m</span>
+          <span className="mark" aria-hidden="true">
+            m
+          </span>
           <div>
             <strong>mojuleagent</strong>
             <small>compose intelligence from modules</small>
           </div>
         </div>
         <span className="status">standalone MVP</span>
-        <div className="display-switches">
+        <div
+          className="display-switches"
+          role="group"
+          aria-label={t("表示設定")}
+        >
           <button
             type="button"
             className="shortcut-button"
@@ -1923,6 +1933,7 @@ export default function App() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="shortcut-title"
+            aria-describedby="shortcut-description"
             onKeyDown={(event) => {
               if (event.key !== "Tab") return;
               event.preventDefault();
@@ -1937,7 +1948,7 @@ export default function App() {
                 {t("閉じる")}
               </button>
             </div>
-            <p>
+            <p id="shortcut-description">
               {t("入力中は通常のキー入力を優先し、Ctrl / Cmd 付きの実行・保存と、レシピ編集欄での取り消し・やり直しだけが効きます。")}
             </p>
             <dl className="shortcut-list">
@@ -1953,10 +1964,11 @@ export default function App() {
           </div>
         </div>
       )}
-      <section className="hero">
+      <main id="main-content" tabIndex={-1}>
+        <section className="hero" aria-labelledby="page-title">
         <div>
           <p className="eyebrow">MODULE AGENT</p>
-          <h1>
+          <h1 id="page-title">
             {t("AIを、")}
             <em>{t("組み合わせる")}</em>
             <br />
@@ -1966,29 +1978,29 @@ export default function App() {
             {t("知識・機能・推論を小さなモジュールとして扱い、目的に合わせてレシピを組み替える独立型エージェントです。")}
           </p>
         </div>
-        <div className="recipe">
-          <span>LIVE RECIPE</span>
-          <div className="flow">
+        <div className="recipe" aria-labelledby="live-recipe-title">
+          <h2 id="live-recipe-title">LIVE RECIPE</h2>
+          <ol className="flow">
             {nodes.length === 0 ? (
-              <p>{t("モジュールを追加してください")}</p>
+              <li className="flow-empty">{t("モジュールを追加してください")}</li>
             ) : (
               nodes.map((node, index) => (
-                <div className="node" key={node.id}>
+                <li className="node" key={node.id}>
                   <b>{node.moduleId}</b>
-                  {index < nodes.length - 1 && <i>→</i>}
-                </div>
+                  {index < nodes.length - 1 && <i aria-hidden="true">→</i>}
+                </li>
               ))
             )}
-          </div>
+          </ol>
           <p>
             {t("レジストリの「追加」ボタンから、実行順にモジュールを組み合わせられます。")}
           </p>
         </div>
-      </section>
-      <section className="workspace">
-        <aside>
+        </section>
+        <section className="workspace" aria-label={t("レシピ作成")}>
+          <aside aria-labelledby="module-registry-title">
           <div className="section-title">
-            <span>MODULE REGISTRY</span>
+            <h2 id="module-registry-title">MODULE REGISTRY</h2>
             <b>{catalog.length} modules</b>
           </div>
           {catalog.map((module) => (
@@ -1999,16 +2011,25 @@ export default function App() {
               </div>
               <div className="module-actions">
                 <span>{t(module.category)}</span>
-                <button type="button" onClick={() => addModule(module.id)}>
+                <button
+                  type="button"
+                  aria-label={t("{moduleId}を追加", { moduleId: module.id })}
+                  onClick={() => addModule(module.id)}
+                >
                   {t("追加")}
                 </button>
               </div>
             </div>
           ))}
         </aside>
-        <form className="runner" onSubmit={submit}>
+        <form
+            className="runner"
+            aria-labelledby="recipe-builder-title"
+            aria-busy={loading}
+            onSubmit={submit}
+          >
           <div className="section-title">
-            <span>RECIPE BUILDER</span>
+            <h2 id="recipe-builder-title">RECIPE BUILDER</h2>
             <b>{nodes.length} steps</b>
           </div>
           <div className="recipe-tools" data-recipe-editor="true">
@@ -2031,6 +2052,7 @@ export default function App() {
               aria-label={t("実行タイムアウト（秒）")}
               placeholder={t("タイムアウト秒（空欄=既定、0=無制限）")}
               type="number"
+              inputMode="decimal"
               min="0"
               max="3600"
               step="0.1"
@@ -2083,37 +2105,41 @@ export default function App() {
               </button>
             )}
           </div>
-          <div className="recipe-editor" data-recipe-editor="true">
+          <ol className="recipe-editor" data-recipe-editor="true">
             {nodes.map((node, index) => (
-              <div className="editor-node" key={node.id}>
+              <li className="editor-node" key={node.id}>
                 <small>{String(index + 1).padStart(2, "0")}</small>
                 <b>{node.moduleId}</b>
                 <button
                   type="button"
                   onClick={() => moveNode(index, -1)}
                   disabled={index === 0}
-                  aria-label={t("上へ")}
+                  aria-label={t("{moduleId}を上へ移動", {
+                    moduleId: node.moduleId,
+                  })}
                 >
-                  ↑
+                  <span aria-hidden="true">↑</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => moveNode(index, 1)}
                   disabled={index === nodes.length - 1}
-                  aria-label={t("下へ")}
+                  aria-label={t("{moduleId}を下へ移動", {
+                    moduleId: node.moduleId,
+                  })}
                 >
-                  ↓
+                  <span aria-hidden="true">↓</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => removeNode(node.id)}
                   aria-label={t("{moduleId}を削除", { moduleId: node.moduleId })}
                 >
-                  ×
+                  <span aria-hidden="true">×</span>
                 </button>
-              </div>
+              </li>
             ))}
-          </div>
+          </ol>
           {nodes.some((node) => node.moduleId === "control.branch") && (
             <>
               <label htmlFor="branch-value">
@@ -2210,7 +2236,11 @@ export default function App() {
           </div>
           {job && (
             <>
-              <p className={`job-status ${job.status}`}>
+              <p
+                className={`job-status ${job.status}`}
+                role="status"
+                aria-live="polite"
+              >
                 JOB {job.status}
                 {job.status === "failed" && job.error
                   ? ` · ${job.error.message}`
@@ -2219,6 +2249,8 @@ export default function App() {
               {job.progress && (
                 <progress
                   className="job-progress"
+                  aria-label={t("ジョブの進捗")}
+                  aria-valuetext={`${job.progress.percent}%`}
                   max="100"
                   value={job.progress.percent}
                 >
@@ -2227,9 +2259,13 @@ export default function App() {
               )}
             </>
           )}
-          {error && <p className="error">{error}</p>}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
           {result && (
-            <div className="answer">
+            <div className="answer" aria-live="polite">
               <div className="answer-head">
                 <span>{t("実行結果")}</span>
                 <small>
@@ -2258,14 +2294,16 @@ export default function App() {
           )}
         </form>
       </section>
-      <section className="history-panel">
+      <section className="history-panel" aria-labelledby="run-history-title">
         <div className="section-title">
-          <span>RUN HISTORY</span>
+          <h2 id="run-history-title">RUN HISTORY</h2>
           <b>{runHistory.length} recent runs</b>
         </div>
         <div className="history-tools">
           <input
             id="history-search"
+            type="search"
+            autoComplete="off"
             aria-label={t("履歴検索")}
             placeholder={t("キーワードで検索…")}
             value={runQuery}
@@ -2352,12 +2390,14 @@ export default function App() {
           </button>
           <a
             className="export-link"
+            aria-label={t("実行履歴をJSONで書き出し")}
             href={`/api/runs/export?format=json&${historyParams()}`}
           >
             JSON
           </a>
           <a
             className="export-link"
+            aria-label={t("実行履歴をCSVで書き出し")}
             href={`/api/runs/export?format=csv&${historyParams()}`}
           >
             CSV
@@ -2438,9 +2478,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="history-panel">
+      <section className="history-panel" aria-labelledby="job-history-title">
         <div className="section-title">
-          <span>JOB HISTORY</span>
+          <h2 id="job-history-title">JOB HISTORY</h2>
           <b>{jobHistory.length} jobs</b>
         </div>
         <div className="history-tools">
@@ -2508,14 +2548,16 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="saved-recipes-title">
         <div className="section-title">
-          <span>SAVED RECIPES</span>
+          <h2 id="saved-recipes-title">SAVED RECIPES</h2>
           <b>{savedRecipes.length} recipes</b>
         </div>
         <div className="history-tools">
           <input
             id="recipe-search"
+            type="search"
+            autoComplete="off"
             aria-label={t("レシピ検索")}
             placeholder={t("キーワードで検索")}
             value={recipeQuery}
@@ -2562,7 +2604,7 @@ export default function App() {
           </button>
         </div>
         {recipeImportStatus && (
-          <p className="marketplace-status">{recipeImportStatus}</p>
+          <p className="marketplace-status" role="status">{recipeImportStatus}</p>
         )}
         {savedRecipes.length === 0 ? (
           <p className="empty-state">
@@ -2623,9 +2665,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="version-history-title">
         <div className="section-title">
-          <span>VERSION HISTORY</span>
+          <h2 id="version-history-title">VERSION HISTORY</h2>
           <b>{recipeVersions.length} versions</b>
         </div>
         <div className="history-tools">
@@ -2678,9 +2720,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="webhook-triggers-title">
         <div className="section-title">
-          <span>WEBHOOK TRIGGERS</span>
+          <h2 id="webhook-triggers-title">WEBHOOK TRIGGERS</h2>
           <b>{triggers.length} triggers</b>
         </div>
         <div className="history-tools">
@@ -2716,7 +2758,7 @@ export default function App() {
           </button>
         </div>
         {issuedTrigger && (
-          <p className="marketplace-status">
+          <p className="marketplace-status" role="status">
             {t("発行しました。トークンはこの画面でしか表示されません: ")}
             <code>{issuedTrigger.token}</code>
             <br />
@@ -2762,9 +2804,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="schedules-title">
         <div className="section-title">
-          <span>SCHEDULES</span>
+          <h2 id="schedules-title">SCHEDULES</h2>
           <b>{schedules.length} schedules</b>
         </div>
         <div className="history-tools">
@@ -2866,9 +2908,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="api-keys-title">
         <div className="section-title">
-          <span>API KEYS</span>
+          <h2 id="api-keys-title">API KEYS</h2>
           <b>owner only</b>
         </div>
         <p className="empty-state">
@@ -2917,12 +2959,12 @@ export default function App() {
           </button>
         </div>
         {issuedApiKey && (
-          <p className="marketplace-status">
+          <p className="marketplace-status" role="status">
             {t("発行しました（この表示だけです）: ")}{" "}
             <code>{issuedApiKey}</code>
           </p>
         )}
-        {apiKeyStatus && <p className="marketplace-status">{apiKeyStatus}</p>}
+        {apiKeyStatus && <p className="marketplace-status" role="status">{apiKeyStatus}</p>}
         {apiKeys.length > 0 && (
           <div className="saved-grid">
             {apiKeys.map((key) => (
@@ -2967,9 +3009,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="sessions-title">
         <div className="section-title">
-          <span>SESSIONS</span>
+          <h2 id="sessions-title">SESSIONS</h2>
           <b>login session only</b>
         </div>
         <p className="empty-state">
@@ -2989,6 +3031,7 @@ export default function App() {
           <input
             aria-label={t("現在のパスワード")}
             type="password"
+            autoComplete="current-password"
             placeholder={t("現在のパスワード")}
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
@@ -2996,6 +3039,7 @@ export default function App() {
           <input
             aria-label={t("新しいパスワード")}
             type="password"
+            autoComplete="new-password"
             placeholder={t("新しいパスワード（8 文字以上）")}
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
@@ -3009,7 +3053,7 @@ export default function App() {
             {t("パスワードを変更")}
           </button>
         </div>
-        {sessionStatus && <p className="marketplace-status">{sessionStatus}</p>}
+        {sessionStatus && <p className="marketplace-status" role="status">{sessionStatus}</p>}
         {sessions.length > 0 && (
           <div className="saved-grid">
             {sessions.map((session) => (
@@ -3053,9 +3097,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="two-factor-auth-title">
         <div className="section-title">
-          <span>TWO-FACTOR AUTH</span>
+          <h2 id="two-factor-auth-title">TWO-FACTOR AUTH</h2>
           <b>login session only</b>
         </div>
         <p className="empty-state">
@@ -3068,12 +3112,15 @@ export default function App() {
           <input
             aria-label={t("二要素認証用の現在のパスワード")}
             type="password"
+            autoComplete="current-password"
             placeholder={t("現在のパスワード")}
             value={totpPassword}
             onChange={(event) => setTotpPassword(event.target.value)}
           />
           <input
             aria-label={t("二要素認証コード")}
+            autoComplete="one-time-code"
+            inputMode="numeric"
             placeholder={t("6 桁コード／リカバリーコード")}
             value={totpCode}
             onChange={(event) => setTotpCode(event.target.value)}
@@ -3119,7 +3166,7 @@ export default function App() {
             </>
           )}
         </div>
-        {totpMessage && <p className="marketplace-status">{totpMessage}</p>}
+        {totpMessage && <p className="marketplace-status" role="status">{totpMessage}</p>}
         {totpSecret && (
           <p className="empty-state">
             {t("秘密鍵: ")} <code>{totpSecret}</code>
@@ -3136,9 +3183,9 @@ export default function App() {
           </p>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="workspace-backup-title">
         <div className="section-title">
-          <span>WORKSPACE BACKUP</span>
+          <h2 id="workspace-backup-title">WORKSPACE BACKUP</h2>
           <b>owner only</b>
         </div>
         <p className="empty-state">
@@ -3173,11 +3220,11 @@ export default function App() {
             {t("復元")}
           </button>
         </div>
-        {backupStatus && <p className="marketplace-status">{backupStatus}</p>}
+        {backupStatus && <p className="marketplace-status" role="status">{backupStatus}</p>}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="usage-title">
         <div className="section-title">
-          <span>USAGE</span>
+          <h2 id="usage-title">USAGE</h2>
           <b>owner only</b>
         </div>
         <p className="empty-state">
@@ -3200,7 +3247,7 @@ export default function App() {
             {t("利用状況を表示")}
           </button>
         </div>
-        {usageStatus && <p className="marketplace-status">{usageStatus}</p>}
+        {usageStatus && <p className="marketplace-status" role="status">{usageStatus}</p>}
         {usage && (
           <div className="saved-grid">
             <article className="trigger-card">
@@ -3274,9 +3321,9 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="saved-panel">
+      <section className="saved-panel" aria-labelledby="audit-log-title">
         <div className="section-title">
-          <span>AUDIT LOG</span>
+          <h2 id="audit-log-title">AUDIT LOG</h2>
           <b>owner only</b>
         </div>
         <p className="empty-state">
@@ -3345,7 +3392,7 @@ export default function App() {
             {t("監査ログを検索")}
           </button>
         </div>
-        {auditStatus && <p className="marketplace-status">{auditStatus}</p>}
+        {auditStatus && <p className="marketplace-status" role="status">{auditStatus}</p>}
         {auditEntries.length > 0 && (
           <div className="saved-grid">
             {auditEntries.map((entry) => (
@@ -3367,19 +3414,21 @@ export default function App() {
           </div>
         )}
       </section>
-      <section className="marketplace-panel">
+      <section className="marketplace-panel" aria-labelledby="marketplace-title">
         <div className="section-title">
-          <span>MARKETPLACE</span>
+          <h2 id="marketplace-title">MARKETPLACE</h2>
           <b>{marketplace.length} available modules</b>
         </div>
         <input
+          type="search"
+          autoComplete="off"
           aria-label={t("マーケットプレイス検索")}
           placeholder={t("モジュールを検索…")}
           value={marketQuery}
           onChange={(event) => setMarketQuery(event.target.value)}
         />
         {marketStatus?.external === "ok" && (
-          <p className="marketplace-status">
+          <p className="marketplace-status" role="status">
             {t(
               t("外部カタログから {count} 件を表示中{rejected}。外部項目はメタデータ表示のみで、コードは実行しません。"),
               {
@@ -3395,7 +3444,7 @@ export default function App() {
           </p>
         )}
         {marketStatus?.external === "failed" && (
-          <p className="marketplace-status">
+          <p className="marketplace-status" role="status">
             {t("外部カタログを取得できなかったため、同梱カタログのみ表示しています。")}
           </p>
         )}
@@ -3419,6 +3468,9 @@ export default function App() {
                 {available ? (
                   <button
                     type="button"
+                    aria-label={t("{moduleId}をレシピに追加", {
+                      moduleId: module.moduleId || module.id,
+                    })}
                     onClick={() => addModule(module.moduleId || module.id)}
                   >
                     {t("レシピに追加")}
@@ -3432,10 +3484,11 @@ export default function App() {
             );
           })}
         </div>
-      </section>
+        </section>
+      </main>
       <footer>
         {t("独立動作：Node.js + Express + Vite React ／ モジュールを追加してレシピを組み替えられます")}
       </footer>
-    </main>
+    </div>
   );
 }
