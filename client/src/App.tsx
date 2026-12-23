@@ -5570,6 +5570,20 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("Webhookの検索対象")}
+            value={webhookFilters.match}
+            onChange={(event) =>
+              updateWebhookFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="name">{t("名前")}</option>
+            <option value="prefix">{t("公開接頭辞")}</option>
+            <option value="id">ID</option>
+            <option value="status">{t("状態")}</option>
+            <option value="usage">{t("利用有無")}</option>
+          </select>
+          <select
             aria-label={t("Webhookの状態で絞り込み")}
             value={webhookFilters.status}
             onChange={(event) =>
@@ -5577,6 +5591,26 @@ export default function App() {
             }
           >
             <option value="">{t("状態すべて")}</option>
+            {(["active", "revoked"] as const).map((status) => {
+              const count = triggerStatusCounts.find(
+                (entry) => entry.status === status,
+              )?.count;
+              const label = status === "active" ? t("有効") : t("失効済み");
+              return (
+                <option key={status} value={status}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外状態で絞り込み")}
+            value={webhookFilters.excludeStatus}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeStatus: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態なし")}</option>
             {(["active", "revoked"] as const).map((status) => {
               const count = triggerStatusCounts.find(
                 (entry) => entry.status === status,
@@ -5610,6 +5644,26 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("Webhookの除外利用有無で絞り込み")}
+            value={webhookFilters.excludeUsage}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeUsage: event.target.value })
+            }
+          >
+            <option value="">{t("除外利用有無なし")}</option>
+            {(["used", "unused"] as const).map((usage) => {
+              const count = triggerUsageCounts.find(
+                (entry) => entry.usage === usage,
+              )?.count;
+              const label = usage === "used" ? t("利用あり") : t("未利用");
+              return (
+                <option key={usage} value={usage}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
             aria-label={t("Webhookの並び順")}
             value={webhookFilters.sort}
             onChange={(event) =>
@@ -5624,6 +5678,12 @@ export default function App() {
             <option value="last-used-desc">{t("最終利用の新しい順")}</option>
             <option value="last-used-asc">{t("最終利用の古い順")}</option>
             <option value="status">{t("有効なもの優先")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
+            <option value="prefix-asc">{t("公開接頭辞の昇順")}</option>
+            <option value="prefix-desc">{t("公開接頭辞の降順")}</option>
+            <option value="revoked-first">{t("失効済み優先")}</option>
+            <option value="used-first">{t("利用あり優先")}</option>
+            <option value="unused-first">{t("未利用優先")}</option>
           </select>
           <select
             aria-label={t("Webhookの発行期間プリセット")}
@@ -5659,6 +5719,22 @@ export default function App() {
               updateWebhookFilters({ to: event.target.value })
             }
           />
+          <input
+            aria-label={t("Webhook最終利用開始日")}
+            type="date"
+            value={webhookFilters.lastFrom}
+            onChange={(event) =>
+              updateWebhookFilters({ lastFrom: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhook最終利用終了日")}
+            type="date"
+            value={webhookFilters.lastTo}
+            onChange={(event) =>
+              updateWebhookFilters({ lastTo: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -5681,7 +5757,11 @@ export default function App() {
         </div>
         {webhookListFilterError(webhookFilters) && (
           <p className="empty-state" role="alert">
-            {t("開始日は終了日以前にしてください。")}
+            {webhookListFilterError(webhookFilters) === "status"
+              ? t("状態と除外状態は別のものにしてください。")
+              : webhookListFilterError(webhookFilters) === "usage"
+                ? t("利用有無と除外利用有無は別のものにしてください。")
+                : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {webhookListStatus && (

@@ -367,14 +367,20 @@ export const scheduleListQuerySchema = z
     { message: "updatedFrom must be before updatedTo" },
   );
 
-// 🪝 Webhook トリガー一覧の絞り込み。q は ID・名前・公開接頭辞・
-// レシピ ID・状態・利用有無への部分一致、status / usage は完全一致、
-// 発行・最終利用は範囲で絞る。未知のパラメータは 400 で拒否する。
+// 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・
+// -語の除外として ID・名前・公開接頭辞・レシピ ID・状態・利用有無へ
+// 照合し、match で対象を絞れる。status / usage とその除外は完全一致、
+// 発行・最終利用・失効は範囲で絞る。未知のパラメータは 400 で拒否する。
 export const webhookListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    match: z
+      .enum(["all", "name", "prefix", "id", "status", "usage"])
+      .optional(),
     status: z.enum(["active", "revoked"]).optional(),
+    excludeStatus: z.enum(["active", "revoked"]).optional(),
     usage: z.enum(["used", "unused"]).optional(),
+    excludeUsage: z.enum(["used", "unused"]).optional(),
     sort: z
       .enum([
         "registered",
@@ -385,12 +391,20 @@ export const webhookListQuerySchema = z
         "last-used-desc",
         "last-used-asc",
         "status",
+        "relevance",
+        "prefix-asc",
+        "prefix-desc",
+        "revoked-first",
+        "used-first",
+        "unused-first",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
     createdTo: isoDateTime.optional(),
     lastUsedFrom: isoDateTime.optional(),
     lastUsedTo: isoDateTime.optional(),
+    revokedFrom: isoDateTime.optional(),
+    revokedTo: isoDateTime.optional(),
     limit: z.coerce.number().int().min(1).max(1000).optional(),
     offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
@@ -408,6 +422,33 @@ export const webhookListQuerySchema = z
       !query.lastUsedTo ||
       query.lastUsedFrom <= query.lastUsedTo,
     { message: "lastUsedFrom must be before lastUsedTo" },
+  )
+  .refine(
+    (query) =>
+      !query.revokedFrom ||
+      !query.revokedTo ||
+      query.revokedFrom <= query.revokedTo,
+    { message: "revokedFrom must be before revokedTo" },
+  )
+  .refine((query) => !query.status || query.status !== query.excludeStatus, {
+    message: "status and excludeStatus must differ",
+  })
+  .refine((query) => !query.usage || query.usage !== query.excludeUsage, {
+    message: "usage and excludeUsage must differ",
+  })
+  .refine(
+    (query) =>
+      query.usage !== "unused" && query.excludeUsage !== "used"
+        ? true
+        : !query.lastUsedFrom && !query.lastUsedTo,
+    { message: "unused triggers have no last-used period" },
+  )
+  .refine(
+    (query) =>
+      query.status !== "active" && query.excludeStatus !== "revoked"
+        ? true
+        : !query.revokedFrom && !query.revokedTo,
+    { message: "active triggers have no revoked period" },
   );
 
 // 🕘 レシピのバージョン履歴の絞り込み。q は版番号・名前・説明・タグ・

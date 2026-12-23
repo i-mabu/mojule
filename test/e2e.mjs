@@ -252,10 +252,14 @@ describe("e2e", () => {
     );
     for (const label of [
       "Webhook検索",
+      "Webhookの検索対象",
       "Webhookの状態で絞り込み",
+      "Webhookの除外状態で絞り込み",
       "Webhookの利用有無で絞り込み",
+      "Webhookの除外利用有無で絞り込み",
       "Webhookの並び順",
       "Webhookの発行期間プリセット",
+      "Webhook最終利用開始日",
     ])
       assert.ok(labels.includes(label), label);
   });

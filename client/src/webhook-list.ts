@@ -1,26 +1,42 @@
 // 🪝 Webhook トリガー一覧の絞り込み条件
 // 画面の入力をトリガー一覧 API のクエリへ変換するだけにし、
 // 絞り込み・認可・検証の正本はサーバー側に置く。
+// キーワードは空白区切りの複数語・"引用句"・-語の除外として
+// サーバー側で解釈する。
 
 export interface WebhookListFilters {
   query: string;
+  // 🔎 キーワードの対象（all / name / prefix / id / status / usage）。
+  match: string;
   status: string;
+  // 🚫 除外する状態（この状態を除く）。
+  excludeStatus: string;
   usage: string;
+  // 🚫 除外する利用有無（この利用有無を除く）。
+  excludeUsage: string;
   sort: string;
   from: string;
   to: string;
+  // 🕒 最終利用期間の開始・終了日。
+  lastFrom: string;
+  lastTo: string;
 }
 
 export type WebhookListPeriod = "all" | "today" | "past7" | "past30";
 
-// 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
+// 📌 初期条件。並び順と検索対象だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyWebhookListFilters: WebhookListFilters = {
   query: "",
+  match: "all",
   status: "",
+  excludeStatus: "",
   usage: "",
+  excludeUsage: "",
   sort: "registered",
   from: "",
   to: "",
+  lastFrom: "",
+  lastTo: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -52,32 +68,46 @@ export function activeWebhookListFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.status,
+    filters.excludeStatus,
     filters.usage,
+    filters.excludeUsage,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
+    filters.lastFrom || filters.lastTo,
   ].filter(Boolean).length;
 }
 
-// ⚠️ サーバーへ送る前に分かる期間の逆転だけを知らせる。
+// ⚠️ サーバーへ送る前に分かる逆転と重なりだけを知らせる。
 export function webhookListFilterError(
   filters: WebhookListFilters,
-): "period" | null {
+): "period" | "lastUsed" | "status" | "usage" | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
+  if (filters.lastFrom && filters.lastTo && filters.lastFrom > filters.lastTo)
+    return "lastUsed";
+  if (filters.status && filters.status === filters.excludeStatus)
+    return "status";
+  if (filters.usage && filters.usage === filters.excludeUsage)
+    return "usage";
   return null;
 }
 
 // 📤 トリガー一覧 API のクエリへ変換する。
-// 空欄と既定の並び順は送らない。
+// 空欄と既定の並び順・検索対象は送らない。
 export function webhookListParams(
   filters: WebhookListFilters,
   page?: { limit: number; offset: number },
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match !== "all") params.set("match", filters.match);
   if (filters.status) params.set("status", filters.status);
+  if (filters.excludeStatus)
+    params.set("excludeStatus", filters.excludeStatus);
   if (filters.usage) params.set("usage", filters.usage);
+  if (filters.excludeUsage) params.set("excludeUsage", filters.excludeUsage);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(
@@ -86,6 +116,16 @@ export function webhookListParams(
     );
   if (filters.to)
     params.set("createdTo", new Date(`${filters.to}T23:59:59`).toISOString());
+  if (filters.lastFrom)
+    params.set(
+      "lastUsedFrom",
+      new Date(`${filters.lastFrom}T00:00:00`).toISOString(),
+    );
+  if (filters.lastTo)
+    params.set(
+      "lastUsedTo",
+      new Date(`${filters.lastTo}T23:59:59`).toISOString(),
+    );
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

@@ -140,6 +140,7 @@ try {
       "test/invitation-list-search.mjs",
       "test/job-list-search.mjs",
       "test/schedule-list-search.mjs",
+      "test/webhook-list-search.mjs",
     ],
     {
       cwd: root,
