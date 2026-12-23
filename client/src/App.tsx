@@ -60,6 +60,16 @@ import {
   runHistoryPeriodRange,
 } from "./run-history";
 import type { RunHistoryFilters, RunHistoryPeriod } from "./run-history";
+import {
+  activeAuditLogFilterCount,
+  auditLogActions,
+  auditLogFilterError,
+  auditLogPageSize,
+  auditLogParams,
+  auditLogPeriodRange,
+  emptyAuditLogFilters,
+} from "./audit-log";
+import type { AuditLogFilters, AuditLogPeriod } from "./audit-log";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -765,13 +775,18 @@ export default function App() {
   const [apiKeyStatus, setApiKeyStatus] = useState("");
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   // 🔎 監査ログの検索条件（判定・絞り込みはサーバー側）。
-  const [auditQuery, setAuditQuery] = useState("");
-  const [auditActionGroup, setAuditActionGroup] = useState("");
-  const [auditActor, setAuditActor] = useState("");
-  const [auditActorRole, setAuditActorRole] = useState("");
-  const [auditFrom, setAuditFrom] = useState("");
-  const [auditTo, setAuditTo] = useState("");
-  const [auditOrder, setAuditOrder] = useState("newest");
+  // 📌 初回は手動取得にし、owner 以外へ取得失敗を先回りして出さない。
+  // 一度取得したら、条件変更はデバウンス後に自動で反映する。
+  const [auditFilters, setAuditFilters] =
+    useState<AuditLogFilters>(emptyAuditLogFilters);
+  const debouncedAuditFilters = useDebouncedValue(auditFilters, 300);
+  const [auditLoaded, setAuditLoaded] = useState(false);
+  const [auditLoadFailed, setAuditLoadFailed] = useState(false);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
+  const [auditLoadingMore, setAuditLoadingMore] = useState(false);
+  const auditRequestRef = useRef(0);
+  const auditSkipNextAutoRef = useRef(false);
   // 🪪 セッション管理とパスワード変更（本人・Cookie セッションのみ）。
   const [sessions, setSessions] = useState<SessionView[]>([]);
   const [sessionStatus, setSessionStatus] = useState("");
@@ -867,6 +882,16 @@ export default function App() {
     void refreshHistory(debouncedRunFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectionRefresh, debouncedRunFilters]);
+  useEffect(() => {
+    // 📌 監査ログは初回取得後だけ自動反映し、未取得時の 403 表示を避ける。
+    if (!auditLoaded) return;
+    if (auditSkipNextAutoRef.current) {
+      auditSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshAuditLog(debouncedAuditFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auditLoaded, connectionRefresh, debouncedAuditFilters]);
 
   function addModule(moduleId: string) {
     // 🔑 採番は現在の編集状態に対して行う。外側の古い一覧で数えると、
@@ -1807,34 +1832,91 @@ export default function App() {
     }
   }
   // 📋 監査ログの取得。owner 以外はサーバーが 403 を返す。
-  async function refreshAuditLog() {
+  function updateAuditFilters(patch: Partial<AuditLogFilters>) {
+    setAuditFilters((current) => {
+      const next = { ...current, ...patch };
+      // 📌 分類を変えたら、分類外の操作種別は残さない。
+      if (
+        patch.actionGroup !== undefined &&
+        next.action &&
+        next.actionGroup &&
+        !next.action.startsWith(`${next.actionGroup}.`)
+      )
+        next.action = "";
+      return next;
+    });
+  }
+  async function refreshAuditLog(filters = auditFilters) {
+    if (auditLogFilterError(filters)) return;
+    const requestId = ++auditRequestRef.current;
     setAuditStatus("");
     try {
-      const params = new URLSearchParams({ limit: "100" });
-      if (auditQuery.trim()) params.set("q", auditQuery.trim());
-      if (auditActionGroup) params.set("actionGroup", auditActionGroup);
-      if (auditActor.trim()) params.set("actor", auditActor.trim());
-      if (auditActorRole) params.set("actorRole", auditActorRole);
-      if (auditFrom) params.set("from", new Date(auditFrom).toISOString());
-      if (auditTo)
-        params.set("to", new Date(`${auditTo}T23:59:59`).toISOString());
-      if (auditOrder !== "newest") params.set("order", auditOrder);
+      const params = auditLogParams(filters, { limit: 100, offset: 0 });
       const response = await fetch(`/api/workspace/audit-log?${params}`);
       const data = await response.json();
+      if (requestId !== auditRequestRef.current) return;
       if (!response.ok)
         throw new Error(data.error?.message || t("監査ログを取得できませんでした"));
       setAuditEntries(data.entries || []);
+      setAuditTotal(data.total ?? data.entries?.length ?? 0);
+      setAuditVisible(auditLogPageSize);
+      if (!auditLoaded) auditSkipNextAutoRef.current = true;
+      setAuditLoaded(true);
+      setAuditLoadFailed(false);
       setAuditStatus(
         t("{shown} 件を表示（条件一致 {total} 件）", {
-          shown: data.entries?.length || 0,
+          shown: Math.min(auditLogPageSize, data.entries?.length || 0),
           total: data.total,
         }),
       );
     } catch (cause) {
+      if (requestId !== auditRequestRef.current) return;
       setAuditEntries([]);
+      setAuditTotal(0);
+      setAuditLoadFailed(true);
       setAuditStatus(
         cause instanceof Error ? cause.message : t("監査ログの取得に失敗しました"),
       );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ既存 API の offset で次を読む。
+  async function showMoreAuditLog() {
+    const nextVisible = auditVisible + auditLogPageSize;
+    if (nextVisible <= auditEntries.length || auditEntries.length >= auditTotal) {
+      setAuditVisible(nextVisible);
+      setAuditStatus(
+        t("{shown} 件を表示（条件一致 {total} 件）", {
+          shown: Math.min(nextVisible, auditTotal),
+          total: auditTotal,
+        }),
+      );
+      return;
+    }
+    setAuditLoadingMore(true);
+    try {
+      const params = auditLogParams(auditFilters, {
+        limit: 100,
+        offset: auditEntries.length,
+      });
+      const response = await fetch(`/api/workspace/audit-log?${params}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || t("監査ログを取得できませんでした"));
+      setAuditEntries((current) => [...current, ...(data.entries || [])]);
+      setAuditTotal(data.total ?? auditTotal);
+      setAuditVisible(nextVisible);
+      setAuditStatus(
+        t("{shown} 件を表示（条件一致 {total} 件）", {
+          shown: Math.min(nextVisible, data.total ?? auditTotal),
+          total: data.total ?? auditTotal,
+        }),
+      );
+    } catch (cause) {
+      setAuditStatus(
+        cause instanceof Error ? cause.message : t("監査ログの取得に失敗しました"),
+      );
+    } finally {
+      setAuditLoadingMore(false);
     }
   }
   // 📊 利用状況の集計取得。owner 以外はサーバーが 403 を返す。
@@ -3717,15 +3799,21 @@ export default function App() {
         </p>
         <div className="history-tools">
           <input
+            type="search"
+            autoComplete="off"
             aria-label={t("監査ログ検索")}
             placeholder={t("操作・対象・補足で検索…")}
-            value={auditQuery}
-            onChange={(event) => setAuditQuery(event.target.value)}
+            value={auditFilters.query}
+            onChange={(event) =>
+              updateAuditFilters({ query: event.target.value })
+            }
           />
           <select
             aria-label={t("監査ログの操作分類")}
-            value={auditActionGroup}
-            onChange={(event) => setAuditActionGroup(event.target.value)}
+            value={auditFilters.actionGroup}
+            onChange={(event) =>
+              updateAuditFilters({ actionGroup: event.target.value })
+            }
           >
             <option value="">{t("分類すべて")}</option>
             <option value="member">{t("メンバー")}</option>
@@ -3737,16 +3825,50 @@ export default function App() {
             <option value="session">{t("セッション")}</option>
             <option value="auth">{t("認証")}</option>
           </select>
+          <select
+            aria-label={t("監査ログの操作種別")}
+            value={auditFilters.action}
+            onChange={(event) =>
+              updateAuditFilters({ action: event.target.value })
+            }
+          >
+            <option value="">{t("操作すべて")}</option>
+            {auditLogActions
+              .filter(
+                (action) =>
+                  !auditFilters.actionGroup ||
+                  action.startsWith(`${auditFilters.actionGroup}.`),
+              )
+              .map((action) => (
+                <option key={action} value={action}>
+                  {action}
+                </option>
+              ))}
+          </select>
           <input
+            type="search"
+            autoComplete="off"
             aria-label={t("監査ログの操作者検索")}
             placeholder={t("操作者名・ID…")}
-            value={auditActor}
-            onChange={(event) => setAuditActor(event.target.value)}
+            list="audit-actor-suggestions"
+            value={auditFilters.actor}
+            onChange={(event) =>
+              updateAuditFilters({ actor: event.target.value })
+            }
           />
+          <datalist id="audit-actor-suggestions">
+            {[...new Set(auditEntries.flatMap((entry) =>
+              entry.actor ? [entry.actor.name, entry.actor.id] : [],
+            ))].map((actor) => (
+              <option key={actor} value={actor} />
+            ))}
+          </datalist>
           <select
             aria-label={t("監査ログの操作者ロール")}
-            value={auditActorRole}
-            onChange={(event) => setAuditActorRole(event.target.value)}
+            value={auditFilters.actorRole}
+            onChange={(event) =>
+              updateAuditFilters({ actorRole: event.target.value })
+            }
           >
             <option value="">{t("ロールすべて")}</option>
             <option value="owner">owner</option>
@@ -3755,50 +3877,120 @@ export default function App() {
             <option value="local">{t("ローカル操作")}</option>
           </select>
           <input
-            aria-label={t("監査ログ開始日")}
-            type="date"
-            value={auditFrom}
-            onChange={(event) => setAuditFrom(event.target.value)}
-          />
-          <input
-            aria-label={t("監査ログ終了日")}
-            type="date"
-            value={auditTo}
-            onChange={(event) => setAuditTo(event.target.value)}
+            type="search"
+            autoComplete="off"
+            aria-label={t("監査ログの対象検索")}
+            placeholder={t("対象ID・メール…")}
+            value={auditFilters.target}
+            onChange={(event) =>
+              updateAuditFilters({ target: event.target.value })
+            }
           />
           <select
             aria-label={t("監査ログの並び順")}
-            value={auditOrder}
-            onChange={(event) => setAuditOrder(event.target.value)}
+            value={auditFilters.order}
+            onChange={(event) =>
+              updateAuditFilters({ order: event.target.value })
+            }
           >
             <option value="newest">{t("新しい順")}</option>
             <option value="oldest">{t("古い順")}</option>
           </select>
-          <button type="button" className="secondary" onClick={refreshAuditLog}>
+          <select
+            aria-label={t("監査ログの期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateAuditFilters(
+                auditLogPeriodRange(event.target.value as AuditLogPeriod),
+              );
+            }}
+          >
+            <option value="">{t("期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="last7">{t("過去7日")}</option>
+            <option value="last30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("監査ログ開始日")}
+            type="date"
+            value={auditFilters.from}
+            onChange={(event) =>
+              updateAuditFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログ終了日")}
+            type="date"
+            value={auditFilters.to}
+            onChange={(event) => updateAuditFilters({ to: event.target.value })}
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void refreshAuditLog()}
+          >
             {t("監査ログを検索")}
           </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeAuditLogFilterCount(auditFilters) === 0}
+            onClick={() => setAuditFilters(emptyAuditLogFilters)}
+          >
+            {t("条件をクリア")}
+            {activeAuditLogFilterCount(auditFilters) > 0
+              ? ` (${activeAuditLogFilterCount(auditFilters)})`
+              : ""}
+          </button>
         </div>
-        {auditStatus && <p className="marketplace-status" role="status">{auditStatus}</p>}
-        {auditEntries.length > 0 && (
-          <div className="saved-grid">
-            {auditEntries.map((entry) => (
-              <article key={entry.id} className="trigger-card">
-                <b>{entry.action}</b>
-                <small>
-                  {new Date(entry.createdAt).toLocaleString(dateLocale)} ·{" "}
-                  {entry.actor
-                    ? `${entry.actor.name}（${entry.actor.role}）`
-                    : t("ローカル操作")}
-                </small>
-                {(entry.target || entry.detail) && (
-                  <span>
-                    {[entry.target, entry.detail].filter(Boolean).join(" · ")}
-                  </span>
-                )}
-              </article>
-            ))}
-          </div>
+        {auditLogFilterError(auditFilters) && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
+          </p>
         )}
+        {auditStatus && <p className="marketplace-status" role="status">{auditStatus}</p>}
+        {auditLoaded && !auditLoadFailed && auditEntries.length === 0 ? (
+          <p className="empty-state">
+            {activeAuditLogFilterCount(auditFilters) > 0
+              ? t("条件に合う監査ログはありません。")
+              : t("監査ログはまだありません。")}
+          </p>
+        ) : auditEntries.length > 0 ? (
+          <>
+            <div className="saved-grid">
+              {auditEntries.slice(0, auditVisible).map((entry) => (
+                <article key={entry.id} className="trigger-card">
+                  <b>{entry.action}</b>
+                  <small>
+                    {new Date(entry.createdAt).toLocaleString(dateLocale)} ·{" "}
+                    {entry.actor
+                      ? `${entry.actor.name}（${entry.actor.role}）`
+                      : t("ローカル操作")}
+                  </small>
+                  {(entry.target || entry.detail) && (
+                    <span>
+                      {[entry.target, entry.detail].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </article>
+              ))}
+            </div>
+            {auditVisible < auditTotal && (
+              <div className="history-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={auditLoadingMore}
+                  onClick={() => void showMoreAuditLog()}
+                >
+                  {auditLoadingMore ? t("読み込み中…") : t("さらに表示")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : null}
       </section>
       <section className="marketplace-panel" aria-labelledby="marketplace-title">
         <div className="section-title">

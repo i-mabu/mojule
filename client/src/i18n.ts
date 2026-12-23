@@ -411,6 +411,13 @@ const english: Record<string, string> = {
   "監査ログ終了日": "Audit log end date",
   "監査ログの並び順": "Audit log order",
   "監査ログを検索": "Search audit log",
+  "監査ログの操作種別": "Audit log action",
+  "操作すべて": "All actions",
+  "監査ログの対象検索": "Search audit log targets",
+  "対象ID・メール…": "Target ID or email…",
+  "監査ログの期間プリセット": "Audit log period preset",
+  "条件に合う監査ログはありません。": "No audit log entries match the filters.",
+  "監査ログはまだありません。": "No audit log entries yet.",
   "{shown} 件を表示（条件一致 {total} 件）":
     "Showing {shown} entries ({total} matching)",
 

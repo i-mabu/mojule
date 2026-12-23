@@ -610,7 +610,7 @@ describe("e2e", () => {
     assert.equal(swResponse.headers.get("cache-control"), "no-cache");
     assert.equal(swResponse.headers.get("service-worker-allowed"), "/");
     const swSource = await swResponse.text();
-    assert.match(swSource, /mojule-shell-1\.39\.0-/);
+    assert.match(swSource, /mojule-shell-1\.40\.0-/);
     assert.ok(!swSource.includes("__PRECACHE_URLS__"));
     const registration = await evaluate(`(async () => {
       const ready = await navigator.serviceWorker.ready;
@@ -664,6 +664,30 @@ describe("e2e", () => {
       assert.ok(state.labels.includes(label), label);
     assert.equal(state.clearDisabled, true);
     assert.match(state.text, /recent runs/);
+  });
+
+  it("監査ログを操作種別・対象・期間などで絞り込み、条件をクリアできる", async () => {
+    const state = await evaluate(`(() => {
+      const labels = [...document.querySelectorAll("[aria-label]")]
+        .map((item) => item.getAttribute("aria-label"));
+      const section = document.querySelector("#audit-log-title")
+        ?.closest("section");
+      const clear = [...(section?.querySelectorAll("button") || [])]
+        .find((item) => item.textContent.includes("条件をクリア"));
+      return {
+        labels,
+        clearDisabled: clear?.disabled ?? null,
+        text: section?.textContent || "",
+      };
+    })()`);
+    for (const label of [
+      "監査ログの操作種別",
+      "監査ログの対象検索",
+      "監査ログの期間プリセット",
+    ])
+      assert.ok(state.labels.includes(label), label);
+    assert.equal(state.clearDisabled, true);
+    assert.match(state.text, /owner only/);
   });
 
   it("コンソールエラーと失敗リクエストが無い", () => {

@@ -120,6 +120,7 @@ try {
       "test/pwa.mjs",
       "test/notifications.mjs",
       "test/run-history-filters.mjs",
+      "test/audit-log-filters.mjs",
     ],
     {
       cwd: root,
