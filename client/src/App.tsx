@@ -1134,6 +1134,7 @@ export default function App() {
     actors: Array<{ actor: string; count: number }>;
     hasTarget: Array<{ value: string; count: number }>;
     hasDetail: Array<{ value: string; count: number }>;
+    scopes: Array<{ value: string; count: number }>;
   } | null>(null);
   const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
@@ -4428,6 +4429,7 @@ export default function App() {
           >
             <option value="newest">{t("新しい順")}</option>
             <option value="oldest">{t("古い順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
             <option value="duration-desc">{t("所要時間の長い順")}</option>
             <option value="duration-asc">{t("所要時間の短い順")}</option>
             <option value="relevance">{t("関連度の高い順")}</option>
@@ -8027,12 +8029,26 @@ export default function App() {
             type="search"
             autoComplete="off"
             aria-label={t("監査ログ検索")}
-            placeholder={t("操作・対象・補足で検索…")}
+            placeholder={t("キーワードで検索（空白で複数語、-語で除外）")}
             value={auditFilters.query}
             onChange={(event) =>
               updateAuditFilters({ query: event.target.value })
             }
           />
+          <select
+            aria-label={t("監査ログ検索の対象")}
+            value={auditFilters.match}
+            onChange={(event) =>
+              updateAuditFilters({ match: event.target.value })
+            }
+          >
+            <option value="">{t("検索対象すべて")}</option>
+            <option value="action">{t("操作だけ")}</option>
+            <option value="actor">{t("操作者だけ")}</option>
+            <option value="target">{t("対象だけ")}</option>
+            <option value="detail">{t("補足だけ")}</option>
+            <option value="id">{t("記録IDだけ")}</option>
+          </select>
           <select
             aria-label={t("監査ログの操作分類")}
             value={auditFilters.actionGroup}
@@ -8088,6 +8104,55 @@ export default function App() {
                 );
               })}
           </select>
+          <select
+            aria-label={t("監査ログの除外操作分類")}
+            value={auditFilters.excludeActionGroup}
+            onChange={(event) =>
+              updateAuditFilters({ excludeActionGroup: event.target.value })
+            }
+          >
+            <option value="">{t("除外分類なし")}</option>
+            {(
+              [
+                ["member", t("メンバー")],
+                ["api_key", t("APIキー")],
+                ["trigger", t("トリガー")],
+                ["schedule", t("スケジュール")],
+                ["backup", t("バックアップ")],
+                ["recipe", t("レシピ")],
+                ["session", t("セッション")],
+                ["auth", t("認証")],
+              ] as const
+            ).map(([group, label]) => {
+              const count = auditCounts?.actionGroups.find(
+                (entry) => entry.group === group,
+              )?.count;
+              return (
+                <option key={group} value={group}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの除外操作種別")}
+            value={auditFilters.excludeAction}
+            onChange={(event) =>
+              updateAuditFilters({ excludeAction: event.target.value })
+            }
+          >
+            <option value="">{t("除外操作なし")}</option>
+            {auditLogActions.map((action) => {
+              const count = auditCounts?.actions.find(
+                (entry) => entry.action === action,
+              )?.count;
+              return (
+                <option key={action} value={action}>
+                  {count === undefined ? action : `${action} (${count})`}
+                </option>
+              );
+            })}
+          </select>
           <input
             type="search"
             autoComplete="off"
@@ -8134,6 +8199,56 @@ export default function App() {
               return (
                 <option key={role} value={role}>
                   {count === undefined ? text : `${text} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの除外操作者ロール")}
+            value={auditFilters.excludeActorRole}
+            onChange={(event) =>
+              updateAuditFilters({ excludeActorRole: event.target.value })
+            }
+          >
+            <option value="">{t("除外ロールなし")}</option>
+            {(
+              [
+                ["owner", "owner"],
+                ["editor", "editor"],
+                ["viewer", "viewer"],
+                ["local", t("ローカル操作")],
+              ] as const
+            ).map(([role, label]) => {
+              const count = auditCounts?.actorRoles.find(
+                (entry) => entry.role === role,
+              )?.count;
+              return (
+                <option key={role} value={role}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの記録範囲")}
+            value={auditFilters.scope}
+            onChange={(event) =>
+              updateAuditFilters({ scope: event.target.value })
+            }
+          >
+            <option value="">{t("記録範囲すべて")}</option>
+            {(
+              [
+                ["workspace", t("ワークスペースの記録")],
+                ["local", t("ローカル操作の記録")],
+              ] as const
+            ).map(([scope, label]) => {
+              const count = auditCounts?.scopes.find(
+                (entry) => entry.value === scope,
+              )?.count;
+              return (
+                <option key={scope} value={scope}>
+                  {count === undefined ? label : `${label} (${count})`}
                 </option>
               );
             })}
@@ -8211,6 +8326,8 @@ export default function App() {
             <option value="action-desc">{t("操作種別の降順")}</option>
             <option value="actor-asc">{t("操作者名の昇順")}</option>
             <option value="actor-desc">{t("操作者名の降順")}</option>
+            <option value="target-asc">{t("対象の昇順")}</option>
+            <option value="target-desc">{t("対象の降順")}</option>
           </select>
           <select
             aria-label={t("監査ログの期間プリセット")}
@@ -8263,7 +8380,9 @@ export default function App() {
         </div>
         {auditLogFilterError(auditFilters) && (
           <p className="empty-state" role="alert">
-            {t("開始日は終了日以前にしてください。")}
+            {auditLogFilterError(auditFilters) === "period"
+              ? t("開始日は終了日以前にしてください。")
+              : t("条件と除外が重なっています。どちらかを変更してください。")}
           </p>
         )}
         {auditStatus && <p className="marketplace-status" role="status">{auditStatus}</p>}

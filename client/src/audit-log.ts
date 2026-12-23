@@ -4,10 +4,17 @@
 
 export interface AuditLogFilters {
   query: string;
+  // 🔎 キーワードの対象。空欄はすべてを対象にする。
+  match: string;
   actionGroup: string;
+  excludeActionGroup: string;
   action: string;
+  excludeAction: string;
   actor: string;
   actorRole: string;
+  excludeActorRole: string;
+  // 🏠 ワークスペースの記録か、ローカル操作の記録か。
+  scope: string;
   target: string;
   detail: string;
   hasTarget: string;
@@ -54,10 +61,15 @@ export const auditLogActions = [
 // 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyAuditLogFilters: AuditLogFilters = {
   query: "",
+  match: "",
   actionGroup: "",
+  excludeActionGroup: "",
   action: "",
+  excludeAction: "",
   actor: "",
   actorRole: "",
+  excludeActorRole: "",
+  scope: "",
   target: "",
   detail: "",
   hasTarget: "",
@@ -90,10 +102,15 @@ export function auditLogPeriodRange(
 export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
   return [
     filters.query.trim(),
+    filters.match,
     filters.actionGroup,
+    filters.excludeActionGroup,
     filters.action,
+    filters.excludeAction,
     filters.actor.trim(),
     filters.actorRole,
+    filters.excludeActorRole,
+    filters.scope,
     filters.target.trim(),
     filters.detail.trim(),
     filters.hasTarget,
@@ -107,10 +124,28 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
 // 値そのものの正しさはサーバー側の検証が正本。
 export function auditLogFilterError(
   filters: AuditLogFilters,
-): "period" | null {
-  return filters.from && filters.to && filters.from > filters.to
-    ? "period"
-    : null;
+): "period" | "conflict" | null {
+  if (filters.from && filters.to && filters.from > filters.to)
+    return "period";
+  // ⚠️ 条件と除外の重なり・矛盾は送信前に知らせる。
+  const conflict =
+    (filters.action && filters.action === filters.excludeAction) ||
+    (filters.actionGroup &&
+      filters.actionGroup === filters.excludeActionGroup) ||
+    (filters.actorRole && filters.actorRole === filters.excludeActorRole) ||
+    (filters.action &&
+      filters.excludeActionGroup &&
+      filters.action.startsWith(`${filters.excludeActionGroup}.`)) ||
+    (filters.excludeAction &&
+      filters.actionGroup &&
+      filters.excludeAction.startsWith(`${filters.actionGroup}.`)) ||
+    (filters.hasTarget === "no" && filters.target.trim()) ||
+    (filters.hasDetail === "no" && filters.detail.trim()) ||
+    (filters.scope === "local" &&
+      filters.actorRole &&
+      filters.actorRole !== "local") ||
+    (filters.scope === "workspace" && filters.actorRole === "local");
+  return conflict ? "conflict" : null;
 }
 
 // 📤 既存 API のクエリへ変換する。空欄と既定の並び順は送らない。
@@ -120,10 +155,17 @@ export function auditLogParams(
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match) params.set("match", filters.match);
   if (filters.actionGroup) params.set("actionGroup", filters.actionGroup);
+  if (filters.excludeActionGroup)
+    params.set("excludeActionGroup", filters.excludeActionGroup);
   if (filters.action) params.set("action", filters.action);
+  if (filters.excludeAction) params.set("excludeAction", filters.excludeAction);
   if (filters.actor.trim()) params.set("actor", filters.actor.trim());
   if (filters.actorRole) params.set("actorRole", filters.actorRole);
+  if (filters.excludeActorRole)
+    params.set("excludeActorRole", filters.excludeActorRole);
+  if (filters.scope) params.set("scope", filters.scope);
   if (filters.target.trim()) params.set("target", filters.target.trim());
   if (filters.detail.trim()) params.set("detail", filters.detail.trim());
   if (filters.hasTarget) params.set("hasTarget", filters.hasTarget);

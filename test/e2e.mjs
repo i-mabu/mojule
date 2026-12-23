@@ -885,6 +885,11 @@ describe("e2e", () => {
       "監査ログの対象の有無",
       "監査ログの補足の有無",
       "監査ログの期間プリセット",
+      "監査ログ検索の対象",
+      "監査ログの除外操作分類",
+      "監査ログの除外操作種別",
+      "監査ログの除外操作者ロール",
+      "監査ログの記録範囲",
     ])
       assert.ok(state.labels.includes(label), label);
     assert.equal(state.clearDisabled, true);

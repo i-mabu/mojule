@@ -1300,25 +1300,66 @@ export const workspaceBackupSchema = z
   .strict();
 
 // 📋 監査ログの閲覧条件。操作種別は server/audit.ts の一覧と一致させる。
+const auditActionSchema = z.enum([
+  "member.invited",
+  "member.joined",
+  "member.role_changed",
+  "member.removed",
+  "api_key.created",
+  "api_key.revoked",
+  "trigger.created",
+  "trigger.revoked",
+  "schedule.created",
+  "schedule.updated",
+  "schedule.deleted",
+  "backup.exported",
+  "backup.restored",
+  "recipe.deleted",
+  "recipe.restored",
+  "recipe.duplicated",
+  "recipe.pinned",
+  "recipe.unpinned",
+  "recipe.exported",
+  "recipe.imported",
+  "session.revoked",
+  "member.password_changed",
+  "auth.login_locked",
+  "member.totp_enabled",
+  "member.totp_disabled",
+  "member.totp_recovery_regenerated",
+  "member.totp_recovery_used",
+]);
+const auditActionGroupSchema = z.enum([
+  "member",
+  "api_key",
+  "trigger",
+  "schedule",
+  "backup",
+  "recipe",
+  "session",
+  "auth",
+]);
+const auditActorRoleSchema = z.enum([
+  "owner",
+  "editor",
+  "viewer",
+  "local",
+]);
 export const auditQuerySchema = z
   .object({
-    // 🔎 操作・操作者・対象・補足へのキーワード部分一致。
+    // 🔎 複数語・引用句・除外語のキーワード。対象は match で選べる。
     q: z.string().trim().min(1).max(200).optional(),
+    match: z
+      .enum(["all", "action", "actor", "target", "detail", "id"])
+      .optional(),
     actorId: z.string().trim().min(1).max(200).optional(),
     actor: z.string().trim().min(1).max(200).optional(),
-    actorRole: z.enum(["owner", "editor", "viewer", "local"]).optional(),
-    actionGroup: z
-      .enum([
-        "member",
-        "api_key",
-        "trigger",
-        "schedule",
-        "backup",
-        "recipe",
-        "session",
-        "auth",
-      ])
-      .optional(),
+    actorRole: auditActorRoleSchema.optional(),
+    excludeActorRole: auditActorRoleSchema.optional(),
+    actionGroup: auditActionGroupSchema.optional(),
+    excludeActionGroup: auditActionGroupSchema.optional(),
+    // 🏠 ワークスペースの記録か、ローカル操作の記録か。
+    scope: z.enum(["workspace", "local"]).optional(),
     target: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
     detail: z.string().trim().min(1).max(200).optional(),
@@ -1327,46 +1368,44 @@ export const auditQuerySchema = z
     from: isoDateTime.optional(),
     to: isoDateTime.optional(),
     order: z.enum(["newest", "oldest"]).optional(),
-    // 🔀 操作種別・操作者名順。指定時は order より優先する。
+    // 🔀 関連度・操作種別・操作者名・対象順。指定時は order より優先する。
     sort: z
-      .enum(["action-asc", "action-desc", "actor-asc", "actor-desc"])
-      .optional(),
-    action: z
       .enum([
-        "member.invited",
-        "member.joined",
-        "member.role_changed",
-        "member.removed",
-        "api_key.created",
-        "api_key.revoked",
-        "trigger.created",
-        "trigger.revoked",
-        "schedule.created",
-        "schedule.updated",
-        "schedule.deleted",
-        "backup.exported",
-        "backup.restored",
-        "recipe.deleted",
-        "recipe.restored",
-        "recipe.duplicated",
-        "recipe.pinned",
-        "recipe.unpinned",
-        "recipe.exported",
-        "recipe.imported",
-        "session.revoked",
-        "member.password_changed",
-        "auth.login_locked",
-        "member.totp_enabled",
-        "member.totp_disabled",
-        "member.totp_recovery_regenerated",
-        "member.totp_recovery_used",
+        "relevance",
+        "action-asc",
+        "action-desc",
+        "actor-asc",
+        "actor-desc",
+        "target-asc",
+        "target-desc",
       ])
       .optional(),
+    action: auditActionSchema.optional(),
+    excludeAction: auditActionSchema.optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),
     offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
   .strict()
-  .refine(fromBeforeTo, { message: "from must be before to" });
+  .refine(fromBeforeTo, { message: "from must be before to" })
+  // ⚠️ 条件と除外の重なり・矛盾は、結果が常に空になるため 400 にする。
+  .refine(
+    (query) =>
+      (!query.action || query.action !== query.excludeAction) &&
+      (!query.actionGroup ||
+        query.actionGroup !== query.excludeActionGroup) &&
+      (!query.actorRole || query.actorRole !== query.excludeActorRole) &&
+      (!query.action ||
+        !query.excludeActionGroup ||
+        !query.action.startsWith(`${query.excludeActionGroup}.`)) &&
+      (!query.excludeAction ||
+        !query.actionGroup ||
+        !query.excludeAction.startsWith(`${query.actionGroup}.`)) &&
+      !(query.hasTarget === "no" && query.target) &&
+      !(query.hasDetail === "no" && query.detail) &&
+      !(query.scope === "local" && query.actorRole && query.actorRole !== "local") &&
+      !(query.scope === "workspace" && query.actorRole === "local"),
+    { message: "conflicting audit log filters" },
+  );
 
 // 📊 利用状況の集計条件。期間・キーワード・実行者種別・成否・
 // モード・レシピ・並び順・ページングを指定でき、未知パラメータは拒否する。

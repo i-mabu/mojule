@@ -6,6 +6,12 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { createJsonStore } from "./store";
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+  type KeywordField,
+} from "./keyword-search";
 import type { User } from "./auth";
 
 const filePath =
@@ -97,11 +103,18 @@ async function record(
 // 🔎 監査ログの検索条件。検証は shared/validation.ts 側で行う。
 export type AuditFilter = {
   q?: string;
+  // 🔎 キーワードの対象。省略時はすべてを対象にする。
+  match?: "all" | "action" | "actor" | "target" | "detail" | "id";
   actorId?: string;
   actor?: string;
   actorRole?: User["role"] | "local";
+  excludeActorRole?: User["role"] | "local";
   action?: AuditAction;
+  excludeAction?: AuditAction;
   actionGroup?: string;
+  excludeActionGroup?: string;
+  // 🏠 ワークスペースの記録か、ローカル操作（ワークスペース不明）か。
+  scope?: "workspace" | "local";
   target?: string;
   detail?: string;
   hasTarget?: "yes" | "no";
@@ -109,7 +122,14 @@ export type AuditFilter = {
   from?: string;
   to?: string;
   order?: "newest" | "oldest";
-  sort?: "action-asc" | "action-desc" | "actor-asc" | "actor-desc";
+  sort?:
+    | "relevance"
+    | "action-asc"
+    | "action-desc"
+    | "actor-asc"
+    | "actor-desc"
+    | "target-asc"
+    | "target-desc";
   limit?: number;
   offset?: number;
 };
@@ -168,13 +188,67 @@ export const audit = {
           value === "yes" ? Boolean(entry.detail) : !entry.detail,
         ).length,
       })),
+      scopes: (["workspace", "local"] as const).map((value) => ({
+        value,
+        count: visible.filter((entry) =>
+          value === "local"
+            ? entry.workspaceId === null
+            : entry.workspaceId !== null,
+        ).length,
+      })),
+    };
+    // 🔎 キーワードは複数語・引用句・除外語として解釈し、対象を選べる。
+    const terms = parseKeywordTerms(filter.q);
+    const fieldsOf = (entry: AuditEntry): KeywordField[] => {
+      const all: KeywordField[] = [
+        { kind: "action", value: entry.action.toLowerCase() },
+        ...(entry.actor
+          ? [
+              { kind: "actor", value: entry.actor.name.toLowerCase() },
+              { kind: "actor", value: entry.actor.id.toLowerCase() },
+              { kind: "actor", value: entry.actor.role.toLowerCase() },
+            ]
+          : [{ kind: "actor", value: "local" }]),
+        ...(entry.target
+          ? [{ kind: "target", value: entry.target.toLowerCase() }]
+          : []),
+        ...(entry.detail
+          ? [{ kind: "detail", value: entry.detail.toLowerCase() }]
+          : []),
+        { kind: "id", value: entry.id.toLowerCase() },
+      ];
+      return !filter.match || filter.match === "all"
+        ? all
+        : all.filter((field) => field.kind === filter.match);
+    };
+    const relevanceWeights = {
+      action: 40,
+      actor: 30,
+      target: 25,
+      detail: 15,
+      id: 10,
     };
     const entries = visible
       .filter((entry) => !filter.action || entry.action === filter.action)
       .filter(
+        (entry) => !filter.excludeAction || entry.action !== filter.excludeAction,
+      )
+      .filter(
         (entry) =>
           !filter.actionGroup ||
           entry.action.split(".")[0] === filter.actionGroup,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeActionGroup ||
+          entry.action.split(".")[0] !== filter.excludeActionGroup,
+      )
+      .filter(
+        (entry) =>
+          !filter.scope ||
+          (filter.scope === "local"
+            ? entry.workspaceId === null
+            : entry.workspaceId !== null),
       )
       .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
@@ -185,6 +259,13 @@ export const audit = {
           (filter.actorRole === "local"
             ? entry.actor === null
             : entry.actor?.role === filter.actorRole),
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeActorRole ||
+          (filter.excludeActorRole === "local"
+            ? entry.actor !== null
+            : entry.actor?.role !== filter.excludeActorRole),
       )
       .filter(
         (entry) =>
@@ -224,26 +305,25 @@ export const audit = {
       .filter((entry) => !filter.from || entry.createdAt >= filter.from)
       .filter((entry) => !filter.to || entry.createdAt <= filter.to)
       .filter(
-        (entry) =>
-          !filter.q ||
-          includesKeyword(
-            [
-              entry.id,
-              entry.action,
-              entry.actor?.id,
-              entry.actor?.name,
-              entry.actor?.role,
-              entry.actor ? undefined : "local",
-              entry.target,
-              entry.detail,
-            ],
-            filter.q,
-          ),
+        (entry) => terms.length === 0 || keywordTermsMatch(fieldsOf(entry), terms),
       )
       .sort((a, b) => {
         // 🔀 操作・操作者順は同点なら新しい順で安定させる。
         const newest =
           b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+        if (filter.sort === "relevance") {
+          const byScore =
+            keywordRelevanceScore(fieldsOf(b), terms, relevanceWeights) -
+            keywordRelevanceScore(fieldsOf(a), terms, relevanceWeights);
+          return byScore || newest;
+        }
+        if (filter.sort === "target-asc" || filter.sort === "target-desc") {
+          // 🎯 対象が無い記録は並びによらず後ろへ置く。
+          if (!a.target || !b.target)
+            return a.target ? -1 : b.target ? 1 : newest;
+          const byTarget = a.target.localeCompare(b.target);
+          return (filter.sort === "target-asc" ? byTarget : -byTarget) || newest;
+        }
         if (filter.sort === "action-asc")
           return a.action.localeCompare(b.action) || newest;
         if (filter.sort === "action-desc")

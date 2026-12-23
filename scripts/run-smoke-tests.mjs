@@ -135,6 +135,7 @@ try {
       "test/run-history-search.mjs",
       "test/run-history-search2.mjs",
       "test/audit-log-search.mjs",
+      "test/audit-log-search2.mjs",
       "test/recipe-list-search.mjs",
       "test/module-list-search.mjs",
       "test/member-list-search.mjs",
