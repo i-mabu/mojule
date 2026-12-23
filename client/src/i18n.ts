@@ -30,8 +30,12 @@ const english: Record<string, string> = {
   "ショートカット一覧を開く": "Open the shortcut list",
   "ショートカット一覧を閉じる": "Close the shortcut list",
   "閉じる": "Close",
-  "入力中は通常のキー入力を優先し、Ctrl / Cmd 付きの実行・保存だけが効きます。":
-    "While typing, normal key input takes priority; only Ctrl / Cmd run and save shortcuts work.",
+  "入力中は通常のキー入力を優先し、Ctrl / Cmd 付きの実行・保存と、レシピ編集欄での取り消し・やり直しだけが効きます。":
+    "While typing, normal key input takes priority; only Ctrl / Cmd run and save shortcuts and undo/redo in recipe editor fields work.",
+  "レシピ編集を取り消す": "Undo recipe edit",
+  "レシピ編集をやり直す": "Redo recipe edit",
+  "取り消し": "Undo",
+  "やり直し": "Redo",
   "レシピを実行": "Run recipe",
   "バックグラウンド実行": "Run in background",
   "レシピを保存": "Save recipe",

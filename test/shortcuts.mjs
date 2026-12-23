@@ -19,7 +19,8 @@ const compiled = transformSync(source, {
   loader: "ts",
   format: "esm",
 }).code;
-const { isEditableTarget, shortcutAction } = await import(
+const { isEditableTarget, isRecipeEditorTarget, shortcutAction } =
+  await import(
   `data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`
 );
 
@@ -57,6 +58,18 @@ describe("shortcuts", () => {
       "run-background",
     );
     assert.equal(shortcutAction(event({ key: "s", ctrlKey: true })), "save");
+    assert.equal(
+      shortcutAction(event({ key: "z", ctrlKey: true })),
+      "undo-recipe",
+    );
+    assert.equal(
+      shortcutAction(event({ key: "Z", metaKey: true, shiftKey: true })),
+      "redo-recipe",
+    );
+    assert.equal(
+      shortcutAction(event({ key: "y", ctrlKey: true })),
+      "redo-recipe",
+    );
     assert.equal(
       shortcutAction(event({ key: "µ", code: "KeyM", altKey: true })),
       "focus-message",
@@ -100,6 +113,27 @@ describe("shortcuts", () => {
     assert.equal(
       shortcutAction(event({ key: "s", metaKey: true, target: input })),
       "save",
+    );
+    // ↩️ レシピ編集欄以外では標準の取り消しを横取りしない。
+    assert.equal(
+      shortcutAction(event({ key: "z", ctrlKey: true, target: input })),
+      null,
+    );
+    const editorInput = {
+      tagName: "INPUT",
+      closest: (selector) =>
+        selector.includes("data-recipe-editor") ? {} : null,
+    };
+    assert.equal(isRecipeEditorTarget(editorInput), true);
+    assert.equal(
+      shortcutAction(event({ key: "z", ctrlKey: true, target: editorInput })),
+      "undo-recipe",
+    );
+    assert.equal(
+      shortcutAction(
+        event({ key: "Z", ctrlKey: true, shiftKey: true, target: editorInput }),
+      ),
+      "redo-recipe",
     );
     assert.equal(isEditableTarget({ tagName: "input" }), true);
     assert.equal(isEditableTarget({ tagName: "BUTTON" }), false);

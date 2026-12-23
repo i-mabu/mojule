@@ -226,6 +226,71 @@ describe("e2e", () => {
     await waitForText("実行結果");
   });
 
+  it("レシピ編集を取り消し・やり直しできる", async () => {
+    const setRecipeName = (value) =>
+      evaluate(`(() => {
+        const input = document.querySelector(
+          ".recipe-tools input[aria-label='レシピ名']",
+        );
+        if (!input) throw new Error("レシピ名の入力欄が見つかりません");
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          "value",
+        ).set;
+        setter.call(input, ${JSON.stringify(value)});
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+        return input.value;
+      })()`);
+    const recipeName = () =>
+      evaluate(
+        "document.querySelector(\".recipe-tools input[aria-label='レシピ名']\")?.value",
+      );
+    const clickHistoryButton = (label) =>
+      evaluate(`(() => {
+        const button = [...document.querySelectorAll(".recipe-tools button")]
+          .find((item) => item.textContent.trim() === ${JSON.stringify(label)});
+        if (!button) throw new Error("履歴ボタンが見つかりません");
+        button.click();
+        return button.disabled;
+      })()`);
+    const dispatchKey = (init) =>
+      evaluate(`(() => {
+        const event = new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          ...${JSON.stringify(init)},
+        });
+        (document.activeElement || document.body).dispatchEvent(event);
+        return event.defaultPrevented;
+      })()`);
+
+    const original = await recipeName();
+    await setRecipeName("Undo check recipe");
+    assert.equal(await recipeName(), "Undo check recipe");
+    await clickHistoryButton("取り消し");
+    assert.equal(await recipeName(), original);
+    await clickHistoryButton("やり直し");
+    assert.equal(await recipeName(), "Undo check recipe");
+    // ↩️ 編集欄の中では Ctrl + Z がレシピ編集の取り消しになる。
+    await evaluate(
+      "document.querySelector(\".recipe-tools input[aria-label='レシピ名']\").focus()",
+    );
+    assert.equal(await dispatchKey({ key: "z", ctrlKey: true }), true);
+    assert.equal(await recipeName(), original);
+    assert.equal(
+      await dispatchKey({ key: "Z", ctrlKey: true, shiftKey: true }),
+      true,
+    );
+    assert.equal(await recipeName(), "Undo check recipe");
+    // 📌 編集欄以外では標準の取り消しを横取りしない。
+    await evaluate("document.querySelector('#message').focus()");
+    assert.equal(await dispatchKey({ key: "z", ctrlKey: true }), false);
+    assert.equal(await recipeName(), "Undo check recipe");
+    await clickHistoryButton("取り消し");
+    assert.equal(await recipeName(), original);
+  });
+
   it("表示言語を英語へ切り替えられ、再読み込み後も保たれる", async () => {
     const switchLocale = (value) =>
       evaluate(`(() => {

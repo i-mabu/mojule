@@ -8,6 +8,13 @@ import type { Locale } from "./i18n";
 import { applyTheme, initialTheme, themeStorageKey } from "./theme";
 import type { Theme } from "./theme";
 import { shortcutAction } from "./shortcuts";
+import {
+  createEditorHistory,
+  recordEditorHistory,
+  redoEditorHistory,
+  undoEditorHistory,
+} from "./editor-history";
+import type { EditorHistory } from "./editor-history";
 
 type CatalogModule = {
   id: string;
@@ -244,6 +251,20 @@ const defaultNodes: RecipeNode[] = [
   { id: "respond-1", moduleId: "ai.respond" },
   { id: "output-1", moduleId: "output.markdown" },
 ];
+// ↩️ 取り消し・やり直しの対象になる編集中のレシピ状態。
+// 保存済みデータではなく画面の入力だけを持ち、実行用メッセージは
+// レシピの一部ではないため含めない。
+type RecipeEditorState = {
+  nodes: RecipeNode[];
+  recipeName: string;
+  recipeTags: string;
+  recipeTimeoutSeconds: string;
+  context: string;
+  branchValue: string;
+  branchWhenTrue: string;
+  branchWhenFalse: string;
+  fetchUrl: string;
+};
 
 export default function App() {
   // 🌐 表示言語。既定は従来どおり日本語で、選択はこのブラウザにだけ
@@ -281,23 +302,72 @@ export default function App() {
   const [message, setMessage] = useState(
     t("mojuleagentの考え方を一文で説明してください。"),
   );
-  const [nodes, setNodes] = useState<RecipeNode[]>(defaultNodes);
-  const [context, setContext] = useState(
-    t("このAIはモジュールを組み合わせて動作します。"),
+  // ↩️ レシピ編集の状態と、その取り消し・やり直し履歴。
+  // 履歴は画面のメモリだけに持ち、保存・実行の API は変えない。
+  const [editorHistory, setEditorHistory] = useState<
+    EditorHistory<RecipeEditorState>
+  >(() =>
+    createEditorHistory({
+      nodes: defaultNodes.map((node) => ({ ...node })),
+      recipeName: "My first recipe",
+      // 🏷️ 保存時に付けるタグ（カンマ区切り）。
+      recipeTags: "",
+      // ⏱️ 実行タイムアウト（秒で入力）。空欄はサーバー既定、0 は無制限。
+      recipeTimeoutSeconds: "",
+      context: t("このAIはモジュールを組み合わせて動作します。"),
+      // 🔀 条件分岐モジュールの設定（真/偽で流すテキストを切り替える）。
+      branchValue: t("質問"),
+      branchWhenTrue: t("質問として丁寧に答えてください: {text}"),
+      branchWhenFalse: "{text}",
+      // 🌐 外部データ取得モジュールの取得先 URL。
+      fetchUrl: "https://example.com/data.txt",
+    }),
   );
-  // 🔀 条件分岐モジュールの設定（真/偽で流すテキストを切り替える）。
-  const [branchValue, setBranchValue] = useState(t("質問"));
-  const [branchWhenTrue, setBranchWhenTrue] = useState(
-    t("質問として丁寧に答えてください: {text}"),
-  );
-  const [branchWhenFalse, setBranchWhenFalse] = useState("{text}");
-  // 🌐 外部データ取得モジュールの取得先 URL。
-  const [fetchUrl, setFetchUrl] = useState("https://example.com/data.txt");
-  const [recipeName, setRecipeName] = useState("My first recipe");
-  // 🏷️ 保存時に付けるタグ（カンマ区切り）と、一覧の絞り込み条件。
-  const [recipeTags, setRecipeTags] = useState("");
-  // ⏱️ 実行タイムアウト（秒で入力）。空欄はサーバー既定、0 は無制限。
-  const [recipeTimeoutSeconds, setRecipeTimeoutSeconds] = useState("");
+  const editorHistoryRef = useRef(editorHistory);
+  const {
+    nodes,
+    recipeName,
+    recipeTags,
+    recipeTimeoutSeconds,
+    context,
+    branchValue,
+    branchWhenTrue,
+    branchWhenFalse,
+    fetchUrl,
+  } = editorHistory.present;
+  // ↩️ 履歴の現在値を ref と state の両方へ反映する。
+  // 連続クリックでも古い状態を基に記録しないよう ref を正にする。
+  function commitEditorHistory(next: EditorHistory<RecipeEditorState>) {
+    editorHistoryRef.current = next;
+    setEditorHistory(next);
+  }
+  // ↩️ 編集を 1 件として記録する。同じ入力欄への連続入力は
+  // editor-history 側で短時間のまとめ対象になる。
+  function updateEditor(
+    next: RecipeEditorState,
+    coalesceKey?: string,
+  ) {
+    const current = editorHistoryRef.current;
+    if (JSON.stringify(next) === JSON.stringify(current.present)) return;
+    commitEditorHistory(
+      recordEditorHistory(current, next, { coalesceKey }),
+    );
+  }
+  function updateEditorField<K extends keyof RecipeEditorState>(
+    field: K,
+    value: RecipeEditorState[K],
+  ) {
+    updateEditor(
+      { ...editorHistoryRef.current.present, [field]: value },
+      field,
+    );
+  }
+  function undoRecipeEdit() {
+    commitEditorHistory(undoEditorHistory(editorHistoryRef.current));
+  }
+  function redoRecipeEdit() {
+    commitEditorHistory(redoEditorHistory(editorHistoryRef.current));
+  }
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   // 📌 版履歴・トリガー等の選択肢は絞り込みの影響を受けない全件を持つ。
   const [allRecipes, setAllRecipes] = useState<SavedRecipe[]>([]);
@@ -459,55 +529,66 @@ export default function App() {
   }, []);
 
   function addModule(moduleId: string) {
-    // 🔑 採番は更新関数の中で現在の一覧に対して行う。
-    // 外側の古い一覧で数えると、削除→再追加や連続クリックで ID が重複し、
-    // サーバーに「node ids must be unique」で拒否される。
-    setNodes((current) => {
-      const used = new Set(current.map((node) => node.id));
-      let count =
-        current.filter((node) => node.moduleId === moduleId).length + 1;
-      let id = `${moduleId}-${count}`;
-      while (used.has(id)) {
-        count += 1;
-        id = `${moduleId}-${count}`;
-      }
-      return [
-        ...current,
+    // 🔑 採番は現在の編集状態に対して行う。外側の古い一覧で数えると、
+    // 削除→再追加や連続クリックで ID が重複し、サーバーに
+    // 「node ids must be unique」で拒否される。
+    const current = editorHistoryRef.current.present;
+    const used = new Set(current.nodes.map((node) => node.id));
+    let count =
+      current.nodes.filter((node) => node.moduleId === moduleId).length + 1;
+    let id = `${moduleId}-${count}`;
+    while (used.has(id)) {
+      count += 1;
+      id = `${moduleId}-${count}`;
+    }
+    updateEditor({
+      ...current,
+      nodes: [
+        ...current.nodes,
         {
           id,
           moduleId,
-          ...(moduleId === "text.context" ? { config: { context } } : {}),
+          ...(moduleId === "text.context"
+            ? { config: { context: current.context } }
+            : {}),
           ...(moduleId === "control.branch"
             ? {
                 config: {
                   operator: "contains",
-                  value: branchValue,
-                  whenTrue: branchWhenTrue,
-                  whenFalse: branchWhenFalse,
+                  value: current.branchValue,
+                  whenTrue: current.branchWhenTrue,
+                  whenFalse: current.branchWhenFalse,
                 },
               }
             : {}),
           ...(moduleId === "knowledge.fetch"
-            ? { config: { url: fetchUrl } }
+            ? { config: { url: current.fetchUrl } }
             : {}),
         },
-      ];
+      ],
     });
   }
   function removeNode(nodeId: string) {
-    setNodes((current) => current.filter((node) => node.id !== nodeId));
-  }
-  function moveNode(index: number, direction: -1 | 1) {
-    setNodes((current) => {
-      const target = index + direction;
-      if (target < 0 || target >= current.length) return current;
-      const next = [...current];
-      [next[index], next[target]] = [next[target], next[index]];
-      return next;
+    const current = editorHistoryRef.current.present;
+    updateEditor({
+      ...current,
+      nodes: current.nodes.filter((node) => node.id !== nodeId),
     });
   }
+  function moveNode(index: number, direction: -1 | 1) {
+    const current = editorHistoryRef.current.present;
+    const target = index + direction;
+    if (target < 0 || target >= current.nodes.length) return;
+    const next = [...current.nodes];
+    [next[index], next[target]] = [next[target], next[index]];
+    updateEditor({ ...current, nodes: next });
+  }
   function resetRecipe() {
-    setNodes(defaultNodes);
+    const current = editorHistoryRef.current.present;
+    updateEditor({
+      ...current,
+      nodes: defaultNodes.map((node) => ({ ...node })),
+    });
     setResult(null);
   }
   function recipePayload(): SavedRecipe {
@@ -715,35 +796,46 @@ export default function App() {
       const data = await response.json();
       if (!response.ok)
         throw new Error(data.error?.message || t("レシピを読み込めませんでした"));
-      setRecipeName(data.recipe.name);
-      setRecipeTags((data.recipe.tags || []).join(", "));
-      // ⏱️ タイムアウトも復元する（未指定は空欄＝サーバー既定）。
-      setRecipeTimeoutSeconds(
-        data.recipe.timeoutMs === undefined
-          ? ""
-          : String(data.recipe.timeoutMs / 1000),
-      );
-      setNodes(data.recipe.nodes);
+      // ↩️ 読み込みも編集 1 件として記録し、直前の編集へ戻せるようにする。
+      // 保存済みデータ自体は変えない。
+      const current = editorHistoryRef.current.present;
+      const loadedNodes = (data.recipe.nodes as RecipeNode[]).map((node) => ({
+        ...node,
+        ...(node.config ? { config: { ...node.config } } : {}),
+      }));
       // 💾 text.context の内容も復元する。復元しないと、読み込んだレシピを
       // 保存・実行し直したときに初期値のコンテキストで上書きしてしまう。
-      const savedContext = (data.recipe.nodes as RecipeNode[]).find(
+      const savedContext = loadedNodes.find(
         (node) => node.moduleId === "text.context" && node.config?.context,
       )?.config?.context;
-      if (savedContext) setContext(savedContext);
       // 🔀 条件分岐の設定も復元する。
-      const savedBranch = (data.recipe.nodes as RecipeNode[]).find(
+      const savedBranch = loadedNodes.find(
         (node) => node.moduleId === "control.branch" && node.config,
       )?.config;
-      if (savedBranch) {
-        if (savedBranch.value) setBranchValue(savedBranch.value);
-        if (savedBranch.whenTrue) setBranchWhenTrue(savedBranch.whenTrue);
-        if (savedBranch.whenFalse) setBranchWhenFalse(savedBranch.whenFalse);
-      }
       // 🌐 外部データ取得の URL も復元する。
-      const savedFetchUrl = (data.recipe.nodes as RecipeNode[]).find(
+      const savedFetchUrl = loadedNodes.find(
         (node) => node.moduleId === "knowledge.fetch" && node.config?.url,
       )?.config?.url;
-      if (savedFetchUrl) setFetchUrl(savedFetchUrl);
+      updateEditor({
+        ...current,
+        recipeName: data.recipe.name,
+        recipeTags: (data.recipe.tags || []).join(", "),
+        // ⏱️ タイムアウトも復元する（未指定は空欄＝サーバー既定）。
+        recipeTimeoutSeconds:
+          data.recipe.timeoutMs === undefined
+            ? ""
+            : String(data.recipe.timeoutMs / 1000),
+        nodes: loadedNodes,
+        ...(savedContext ? { context: savedContext } : {}),
+        ...(savedBranch?.value ? { branchValue: savedBranch.value } : {}),
+        ...(savedBranch?.whenTrue
+          ? { branchWhenTrue: savedBranch.whenTrue }
+          : {}),
+        ...(savedBranch?.whenFalse
+          ? { branchWhenFalse: savedBranch.whenFalse }
+          : {}),
+        ...(savedFetchUrl ? { fetchUrl: savedFetchUrl } : {}),
+      });
       setResult(null);
     } catch (cause) {
       setError(
@@ -1550,6 +1642,12 @@ export default function App() {
         case "save":
           void saveRecipe();
           break;
+        case "undo-recipe":
+          undoRecipeEdit();
+          break;
+        case "redo-recipe":
+          redoRecipeEdit();
+          break;
         case "focus-message":
           focusShortcutTarget("message");
           break;
@@ -1580,6 +1678,14 @@ export default function App() {
       description: t("バックグラウンド実行"),
     },
     { keys: "Ctrl / Cmd + S", description: t("レシピを保存") },
+    {
+      keys: "Ctrl / Cmd + Z",
+      description: t("レシピ編集を取り消す"),
+    },
+    {
+      keys: "Ctrl / Cmd + Shift + Z / Ctrl / Cmd + Y",
+      description: t("レシピ編集をやり直す"),
+    },
     { keys: "Alt + M", description: t("メッセージへ移動") },
     { keys: "Alt + R", description: t("保存済みレシピ検索へ移動") },
     { keys: "Alt + H / /", description: t("実行履歴検索へ移動") },
@@ -1661,7 +1767,7 @@ export default function App() {
               </button>
             </div>
             <p>
-              {t("入力中は通常のキー入力を優先し、Ctrl / Cmd 付きの実行・保存だけが効きます。")}
+              {t("入力中は通常のキー入力を優先し、Ctrl / Cmd 付きの実行・保存と、レシピ編集欄での取り消し・やり直しだけが効きます。")}
             </p>
             <dl className="shortcut-list">
               {shortcutRows.map((row) => (
@@ -1734,17 +1840,21 @@ export default function App() {
             <span>RECIPE BUILDER</span>
             <b>{nodes.length} steps</b>
           </div>
-          <div className="recipe-tools">
+          <div className="recipe-tools" data-recipe-editor="true">
             <input
               aria-label={t("レシピ名")}
               value={recipeName}
-              onChange={(event) => setRecipeName(event.target.value)}
+              onChange={(event) =>
+                updateEditorField("recipeName", event.target.value)
+              }
             />
             <input
               aria-label={t("レシピタグ")}
               placeholder={t("タグ（カンマ区切り）")}
               value={recipeTags}
-              onChange={(event) => setRecipeTags(event.target.value)}
+              onChange={(event) =>
+                updateEditorField("recipeTags", event.target.value)
+              }
             />
             <input
               aria-label={t("実行タイムアウト（秒）")}
@@ -1755,9 +1865,29 @@ export default function App() {
               step="0.1"
               value={recipeTimeoutSeconds}
               onChange={(event) =>
-                setRecipeTimeoutSeconds(event.target.value)
+                updateEditorField("recipeTimeoutSeconds", event.target.value)
               }
             />
+            <button
+              type="button"
+              className="secondary"
+              aria-keyshortcuts="Control+Z Meta+Z"
+              title={t("レシピ編集を取り消す")}
+              onClick={undoRecipeEdit}
+              disabled={editorHistory.past.length === 0}
+            >
+              {t("取り消し")}
+            </button>
+            <button
+              type="button"
+              className="secondary"
+              aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z Control+Y Meta+Y"
+              title={t("レシピ編集をやり直す")}
+              onClick={redoRecipeEdit}
+              disabled={editorHistory.future.length === 0}
+            >
+              {t("やり直し")}
+            </button>
             <button
               type="button"
               className="secondary"
@@ -1767,7 +1897,7 @@ export default function App() {
               {t("保存")}
             </button>
           </div>
-          <div className="recipe-editor">
+          <div className="recipe-editor" data-recipe-editor="true">
             {nodes.map((node, index) => (
               <div className="editor-node" key={node.id}>
                 <small>{String(index + 1).padStart(2, "0")}</small>
@@ -1805,20 +1935,29 @@ export default function App() {
               </label>
               <input
                 id="branch-value"
+                data-recipe-editor="true"
                 value={branchValue}
-                onChange={(event) => setBranchValue(event.target.value)}
+                onChange={(event) =>
+                  updateEditorField("branchValue", event.target.value)
+                }
               />
               <label htmlFor="branch-true">{t("真のときに流すテキスト")}</label>
               <input
                 id="branch-true"
+                data-recipe-editor="true"
                 value={branchWhenTrue}
-                onChange={(event) => setBranchWhenTrue(event.target.value)}
+                onChange={(event) =>
+                  updateEditorField("branchWhenTrue", event.target.value)
+                }
               />
               <label htmlFor="branch-false">{t("偽のときに流すテキスト")}</label>
               <input
                 id="branch-false"
+                data-recipe-editor="true"
                 value={branchWhenFalse}
-                onChange={(event) => setBranchWhenFalse(event.target.value)}
+                onChange={(event) =>
+                  updateEditorField("branchWhenFalse", event.target.value)
+                }
               />
             </>
           )}
@@ -1829,9 +1968,12 @@ export default function App() {
               </label>
               <input
                 id="fetch-url"
+                data-recipe-editor="true"
                 type="url"
                 value={fetchUrl}
-                onChange={(event) => setFetchUrl(event.target.value)}
+                onChange={(event) =>
+                  updateEditorField("fetchUrl", event.target.value)
+                }
               />
             </>
           )}
@@ -1840,8 +1982,11 @@ export default function App() {
               <label htmlFor="context">{t("知識モジュールのコンテキスト")}</label>
               <input
                 id="context"
+                data-recipe-editor="true"
                 value={context}
-                onChange={(event) => setContext(event.target.value)}
+                onChange={(event) =>
+                  updateEditorField("context", event.target.value)
+                }
               />
             </>
           )}

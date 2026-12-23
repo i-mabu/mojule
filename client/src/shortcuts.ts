@@ -12,7 +12,9 @@ export type ShortcutAction =
   | "focus-recipe-search"
   | "focus-history-search"
   | "toggle-theme"
-  | "toggle-locale";
+  | "toggle-locale"
+  | "undo-recipe"
+  | "redo-recipe";
 
 // 📌 判定に必要なキーイベントの最小形（テストしやすいよう分離する）。
 export interface ShortcutEventLike {
@@ -52,6 +54,23 @@ export function isEditableTarget(target: unknown): boolean {
   );
 }
 
+// ↩️ レシピ編集欄の中かどうか。編集欄の Ctrl / Cmd + Z は
+// レシピ編集の取り消しに使い、それ以外の入力欄ではブラウザ
+// 標準の文字入力の取り消しを横取りしない。
+export function isRecipeEditorTarget(target: unknown): boolean {
+  if (!target || typeof target !== "object") return false;
+  const element = target as { closest?: unknown };
+  return (
+    typeof element.closest === "function" &&
+    Boolean(
+      (element.closest as (selector: string) => unknown).call(
+        target,
+        "[data-recipe-editor='true']",
+      ),
+    )
+  );
+}
+
 // 🎯 キーイベントを画面操作へ変換する。対象外は null で通常動作に任せる。
 export function shortcutAction(
   event: ShortcutEventLike,
@@ -65,6 +84,17 @@ export function shortcutAction(
     if (event.key === "Enter")
       return event.shiftKey ? "run-background" : "run";
     if (!event.shiftKey && event.key.toLowerCase() === "s") return "save";
+    // ↩️ 取り消し・やり直しは、入力中でないときとレシピ編集欄の
+    // 中だけを受け付ける。他の入力欄では標準の取り消しに任せる。
+    const key = event.key.toLowerCase();
+    if (key === "z" || (!event.shiftKey && key === "y")) {
+      if (
+        isEditableTarget(event.target) &&
+        !isRecipeEditorTarget(event.target)
+      )
+        return null;
+      return key === "y" || event.shiftKey ? "redo-recipe" : "undo-recipe";
+    }
     if (!event.shiftKey && event.key === "/") return "toggle-help";
     return null;
   }
