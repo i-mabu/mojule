@@ -210,6 +210,35 @@ const probes = {
         { method: "DELETE" },
       )
     ).status,
+  "get /api/recipes/{id}/schedules": async () =>
+    (await api(`/api/recipes/${ctx.recipeId}/schedules`)).status,
+  "post /api/recipes/{id}/schedules": async () => {
+    const result = await api(`/api/recipes/${ctx.recipeId}/schedules`, {
+      method: "POST",
+      body: JSON.stringify({
+        name: "契約テスト",
+        message: "契約テスト定期実行",
+        intervalMinutes: 60,
+        startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    });
+    ctx.scheduleId = result.body.schedule?.id;
+    return result.status;
+  },
+  "patch /api/recipes/{id}/schedules/{scheduleId}": async () =>
+    (
+      await api(
+        `/api/recipes/${ctx.recipeId}/schedules/${ctx.scheduleId}`,
+        { method: "PATCH", body: JSON.stringify({ enabled: false }) },
+      )
+    ).status,
+  "delete /api/recipes/{id}/schedules/{scheduleId}": async () =>
+    (
+      await api(
+        `/api/recipes/${ctx.recipeId}/schedules/${ctx.scheduleId}`,
+        { method: "DELETE" },
+      )
+    ).status,
   "post /api/recipes/{id}/run": async () =>
     (
       await api(`/api/recipes/${ctx.recipeId}/run`, {
@@ -294,6 +323,10 @@ const expectedStatuses = {
   "post /api/recipes/{id}/triggers": 201,
   "post /api/webhooks/{id}/run": 200,
   "delete /api/recipes/{id}/triggers/{triggerId}": 200,
+  "get /api/recipes/{id}/schedules": 200,
+  "post /api/recipes/{id}/schedules": 201,
+  "patch /api/recipes/{id}/schedules/{scheduleId}": 200,
+  "delete /api/recipes/{id}/schedules/{scheduleId}": 200,
   "post /api/recipes/{id}/run": 200,
   "delete /api/recipes/{id}": 204,
   "get /api/runs": 200,
@@ -450,6 +483,7 @@ describe("AUTH_REQUIRED モード", () => {
           RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
           AUTH_FILE: path.join(dataDir, "auth.json"),
           WEBHOOK_TRIGGERS_FILE: path.join(dataDir, "triggers.json"),
+          SCHEDULES_FILE: path.join(dataDir, "schedules.json"),
         },
       },
     );
@@ -754,6 +788,58 @@ describe("AUTH_REQUIRED モード", () => {
     );
     assert.equal(noToken.status, 401);
     assert.equal(noToken.body.error.code, "TRIGGER_UNAUTHORIZED");
+  });
+
+  it("定期実行スケジュールは owner のみ管理できる", async () => {
+    const body = JSON.stringify({
+      name: "RBAC 確認",
+      message: "定期実行",
+      intervalMinutes: 60,
+      enabled: false,
+    });
+    // 🚫 未認証では管理系に触れない（/api/recipes 配下のゲート）。
+    const unauthenticated = await api(
+      "/api/recipes/rbac-recipe/schedules",
+      { method: "POST", body },
+      authBase,
+    );
+    assert.equal(unauthenticated.status, 401);
+    // 🚫 viewer は登録できない（勝手な定期実行の防止）。
+    const viewerResponse = await fetch(`${authBase}/api/auth/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "viewer@example.com",
+        password: "password123",
+      }),
+    });
+    const viewerCookie = sessionCookie(viewerResponse.headers);
+    const viewerCreate = await api(
+      "/api/recipes/rbac-recipe/schedules",
+      { method: "POST", headers: { cookie: viewerCookie }, body },
+      authBase,
+    );
+    assert.equal(viewerCreate.status, 403);
+    // ✅ owner は登録・一覧・削除できる。
+    const created = await api(
+      "/api/recipes/rbac-recipe/schedules",
+      { method: "POST", headers: { cookie: ownerCookie }, body },
+      authBase,
+    );
+    assert.equal(created.status, 201);
+    const listed = await api(
+      "/api/recipes/rbac-recipe/schedules",
+      { headers: { cookie: ownerCookie } },
+      authBase,
+    );
+    assert.equal(listed.status, 200);
+    assert.equal(listed.body.schedules.length, 1);
+    const deleted = await api(
+      `/api/recipes/rbac-recipe/schedules/${created.body.schedule.id}`,
+      { method: "DELETE", headers: { cookie: ownerCookie } },
+      authBase,
+    );
+    assert.equal(deleted.status, 200);
   });
 
   it("API キーはハッシュのみ保存され、Bearer で使えて失効できる", async () => {

@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.6.0",
+    version: "1.7.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -28,7 +28,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Service health (version, LLM mode, mail, external fetch, and external marketplace catalog status)",
+              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog status, and enabled schedule count)",
           },
         },
       },
@@ -347,6 +347,85 @@ export const openapiDocument = {
         ],
         responses: {
           "200": { description: "Webhook trigger revoked" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/recipes/{id}/schedules": {
+      get: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        responses: {
+          "200": { description: "Recipe schedules (owner only)" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      post: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ScheduleCreate" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "Schedule registered" },
+          "400": { description: "Invalid schedule" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+          "409": { description: "Schedule limit reached for this recipe" },
+        },
+      },
+    },
+    "/api/recipes/{id}/schedules/{scheduleId}": {
+      patch: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/Id" },
+          {
+            name: "scheduleId",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ScheduleUpdate" },
+            },
+          },
+        },
+        responses: {
+          "200": { description: "Schedule updated" },
+          "400": { description: "Invalid schedule patch" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+      delete: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/Id" },
+          {
+            name: "scheduleId",
+            in: "path",
+            required: true,
+            schema: { type: "string" },
+          },
+        ],
+        responses: {
+          "200": { description: "Schedule deleted" },
+          "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
         },
       },
@@ -787,6 +866,65 @@ export const openapiDocument = {
           "Either { message } or an arbitrary JSON payload; without message the whole payload is stringified as the recipe input (max 12000 chars).",
         properties: { message: { type: "string", minLength: 1 } },
         additionalProperties: true,
+      },
+      ScheduleCreate: {
+        type: "object",
+        required: ["name", "message", "intervalMinutes"],
+        additionalProperties: false,
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 80 },
+          message: { type: "string", minLength: 1, maxLength: 12000 },
+          intervalMinutes: { type: "integer", minimum: 1, maximum: 10080 },
+          enabled: { type: "boolean", default: true },
+          startsAt: {
+            type: "string",
+            format: "date-time",
+            description:
+              "First run time; a past value runs once at the next check",
+          },
+        },
+      },
+      ScheduleUpdate: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 80 },
+          message: { type: "string", minLength: 1, maxLength: 12000 },
+          intervalMinutes: { type: "integer", minimum: 1, maximum: 10080 },
+          enabled: { type: "boolean" },
+          startsAt: { type: "string", format: "date-time" },
+        },
+      },
+      RecipeSchedule: {
+        type: "object",
+        required: [
+          "id",
+          "recipeId",
+          "name",
+          "message",
+          "intervalMinutes",
+          "enabled",
+          "nextRunAt",
+          "createdAt",
+          "updatedAt",
+        ],
+        properties: {
+          id: { type: "string" },
+          recipeId: { type: "string" },
+          name: { type: "string" },
+          message: { type: "string" },
+          intervalMinutes: { type: "integer" },
+          enabled: { type: "boolean" },
+          nextRunAt: { type: "string", format: "date-time" },
+          lastRunAt: { type: "string", format: "date-time" },
+          lastStatus: {
+            type: "string",
+            enum: ["success", "failed", "skipped"],
+          },
+          lastError: { type: "string" },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
       },
       RunRequest: {
         type: "object",

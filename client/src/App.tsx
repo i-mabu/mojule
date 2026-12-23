@@ -55,7 +55,7 @@ type RunSummary = {
   createdAt: string;
   status?: "success" | "failed";
   error?: string;
-  source?: "webhook";
+  source?: "webhook" | "schedule";
   result: RunResult;
 };
 type RecipeStats = {
@@ -75,6 +75,17 @@ type WebhookTrigger = {
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
+};
+type RecipeSchedule = {
+  id: string;
+  recipeId: string;
+  name: string;
+  message: string;
+  intervalMinutes: number;
+  enabled: boolean;
+  nextRunAt: string;
+  lastRunAt?: string;
+  lastStatus?: "success" | "failed" | "skipped";
 };
 type JobView = {
   id: string;
@@ -151,6 +162,12 @@ export default function App() {
   const [triggerRecipeId, setTriggerRecipeId] = useState("");
   const [triggerName, setTriggerName] = useState("");
   const [triggers, setTriggers] = useState<WebhookTrigger[]>([]);
+  // ⏰ 定期実行スケジュール管理（対象レシピ・一覧・登録フォーム）。
+  const [scheduleRecipeId, setScheduleRecipeId] = useState("");
+  const [scheduleName, setScheduleName] = useState("");
+  const [scheduleMessage, setScheduleMessage] = useState("");
+  const [scheduleInterval, setScheduleInterval] = useState("60");
+  const [schedules, setSchedules] = useState<RecipeSchedule[]>([]);
   const [issuedTrigger, setIssuedTrigger] = useState<{
     token: string;
     path: string;
@@ -450,6 +467,117 @@ export default function App() {
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "トリガー失効に失敗しました",
+      );
+    }
+  }
+  // ⏰ スケジュール管理はサーバー側で owner のみに制限される。
+  // ここでは一覧取得・登録・有効切替・削除を呼ぶだけにする。
+  async function refreshSchedules(recipeId: string) {
+    if (!recipeId) {
+      setSchedules([]);
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(recipeId)}/schedules`,
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          data.error?.message || "スケジュールを読み込めませんでした",
+        );
+      setSchedules(data.schedules || []);
+    } catch (cause) {
+      setSchedules([]);
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "スケジュール読込に失敗しました",
+      );
+    }
+  }
+  async function createSchedule() {
+    const intervalMinutes = Number(scheduleInterval);
+    if (
+      !scheduleRecipeId ||
+      !scheduleName.trim() ||
+      !scheduleMessage.trim() ||
+      !Number.isInteger(intervalMinutes)
+    )
+      return;
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(scheduleRecipeId)}/schedules`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            name: scheduleName.trim(),
+            message: scheduleMessage.trim(),
+            intervalMinutes,
+          }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          data.error?.message || "スケジュールを登録できませんでした",
+        );
+      setScheduleName("");
+      setScheduleMessage("");
+      await refreshSchedules(scheduleRecipeId);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "スケジュール登録に失敗しました",
+      );
+    }
+  }
+  async function toggleSchedule(schedule: RecipeSchedule) {
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(scheduleRecipeId)}/schedules/${encodeURIComponent(schedule.id)}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ enabled: !schedule.enabled }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          data.error?.message || "スケジュールを変更できませんでした",
+        );
+      await refreshSchedules(scheduleRecipeId);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "スケジュール変更に失敗しました",
+      );
+    }
+  }
+  async function deleteSchedule(scheduleId: string) {
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(scheduleRecipeId)}/schedules/${encodeURIComponent(scheduleId)}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(
+          data.error?.message || "スケジュールを削除できませんでした",
+        );
+      await refreshSchedules(scheduleRecipeId);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "スケジュール削除に失敗しました",
       );
     }
   }
@@ -860,6 +988,7 @@ export default function App() {
                   {run.recipeId}
                   {run.status === "failed" ? "（失敗）" : ""}
                   {run.source === "webhook" ? "（Webhook）" : ""}
+                  {run.source === "schedule" ? "（定期実行）" : ""}
                 </b>
                 <small>
                   {new Date(run.createdAt).toLocaleString("ja-JP")} ·{" "}
@@ -969,6 +1098,102 @@ export default function App() {
                     失効
                   </button>
                 )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>SCHEDULES</span>
+          <b>{schedules.length} schedules</b>
+        </div>
+        <div className="history-tools">
+          <select
+            aria-label="スケジュール対象レシピ"
+            value={scheduleRecipeId}
+            onChange={(event) => {
+              setScheduleRecipeId(event.target.value);
+              void refreshSchedules(event.target.value);
+            }}
+          >
+            <option value="">保存済みレシピを選択…</option>
+            {savedRecipes.map((recipe) => (
+              <option key={recipe.id} value={recipe.id}>
+                {recipe.name}（{recipe.id}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label="スケジュール名"
+            placeholder="スケジュール名（例: 毎時の確認）"
+            value={scheduleName}
+            onChange={(event) => setScheduleName(event.target.value)}
+          />
+          <input
+            aria-label="定期実行の入力"
+            placeholder="実行時の入力メッセージ"
+            value={scheduleMessage}
+            onChange={(event) => setScheduleMessage(event.target.value)}
+          />
+          <input
+            aria-label="実行間隔（分）"
+            type="number"
+            min="1"
+            max="10080"
+            value={scheduleInterval}
+            onChange={(event) => setScheduleInterval(event.target.value)}
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={createSchedule}
+            disabled={
+              !scheduleRecipeId ||
+              !scheduleName.trim() ||
+              !scheduleMessage.trim()
+            }
+          >
+            登録
+          </button>
+        </div>
+        {scheduleRecipeId && schedules.length === 0 ? (
+          <p className="empty-state">
+            このレシピのスケジュールはまだありません。
+          </p>
+        ) : (
+          <div className="saved-grid">
+            {schedules.map((schedule) => (
+              <article key={schedule.id} className="trigger-card">
+                <b>
+                  {schedule.name}
+                  {schedule.enabled ? "" : "（無効）"}
+                </b>
+                <small>
+                  {schedule.intervalMinutes} 分ごと · 次回{" "}
+                  {new Date(schedule.nextRunAt).toLocaleString("ja-JP")}
+                  {schedule.lastRunAt
+                    ? ` · 最終実行 ${new Date(schedule.lastRunAt).toLocaleString("ja-JP")}`
+                    : ""}
+                  {schedule.lastStatus
+                    ? ` · ${schedule.lastStatus === "success" ? "成功" : schedule.lastStatus === "failed" ? "失敗" : "見送り"}`
+                    : ""}
+                </small>
+                <span>{schedule.message}</span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => toggleSchedule(schedule)}
+                >
+                  {schedule.enabled ? "無効化" : "有効化"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => deleteSchedule(schedule.id)}
+                >
+                  削除
+                </button>
               </article>
             ))}
           </div>

@@ -22,10 +22,11 @@ export type RunRecord = {
   createdAt: string;
   status?: RunStatus;
   error?: string;
-  // 🪝 起動経路。Webhook トリガー経由の実行だけ source と
-  // トリガー ID を残し、通常実行（旧レコード含む）は付けない。
-  source?: "webhook";
+  // 🪝 起動経路。Webhook トリガー・定期実行経由の実行だけ source と
+  // 対応する ID を残し、通常実行（旧レコード含む）は付けない。
+  source?: "webhook" | "schedule";
   triggerId?: string;
+  scheduleId?: string;
   result: RecipeResult;
 };
 
@@ -157,8 +158,9 @@ export const runs = {
     outcome: {
       status?: RunStatus;
       error?: string;
-      source?: "webhook";
+      source?: "webhook" | "schedule";
       triggerId?: string;
+      scheduleId?: string;
     } = {},
   ) =>
     store.serialized(async () => {
@@ -172,6 +174,7 @@ export const runs = {
         ...(outcome.error ? { error: outcome.error } : {}),
         ...(outcome.source ? { source: outcome.source } : {}),
         ...(outcome.triggerId ? { triggerId: outcome.triggerId } : {}),
+        ...(outcome.scheduleId ? { scheduleId: outcome.scheduleId } : {}),
         result,
       };
       await store.write([record, ...records].slice(0, MAX_RUNS));

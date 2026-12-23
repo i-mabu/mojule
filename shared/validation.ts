@@ -113,3 +113,26 @@ export const apiKeySchema = z.object({ name: z.string().min(1).max(80) });
 export const triggerCreateSchema = z.object({
   name: z.string().trim().min(1).max(80),
 });
+
+// ⏰ 定期実行スケジュール。間隔は 1 分〜1 週間、入力は通常実行と同じ上限。
+// startsAt は初回実行時刻で、過去を指定すると次の確認で 1 回実行される。
+const scheduleShape = {
+  name: z.string().trim().min(1).max(80),
+  message: z.string().trim().min(1).max(12000),
+  intervalMinutes: z.number().int().min(1).max(10080),
+  enabled: z.boolean().optional(),
+  startsAt: isoDateTime.optional(),
+};
+export const scheduleCreateSchema = z.object(scheduleShape).strict();
+export const scheduleUpdateSchema = z
+  .object({
+    name: scheduleShape.name.optional(),
+    message: scheduleShape.message.optional(),
+    intervalMinutes: scheduleShape.intervalMinutes.optional(),
+    enabled: z.boolean().optional(),
+    startsAt: isoDateTime.optional(),
+  })
+  .strict()
+  .refine((patch) => Object.keys(patch).length > 0, {
+    message: "at least one field is required",
+  });

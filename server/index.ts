@@ -37,10 +37,17 @@ import {
   runExportQuerySchema,
   runQuerySchema,
   runRequestSchema,
+  scheduleCreateSchema,
+  scheduleUpdateSchema,
   triggerCreateSchema,
 } from "../shared/validation";
 import { recipes } from "./recipes";
 import { triggers } from "./triggers";
+import {
+  schedules,
+  startScheduleRunner,
+  stopScheduleRunner,
+} from "./schedules";
 import { runs, runsToCsv } from "./runs";
 import { jobs, type JobProgress, type JobRecord } from "./jobs";
 import { auth, type User } from "./auth";
@@ -52,7 +59,7 @@ import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.6.0";
+const version = process.env.npm_package_version || "1.7.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -212,8 +219,10 @@ async function executeAndRecord(
   message: string,
   progress?: (value: JobProgress) => void,
   signal?: AbortSignal,
-  // 🪝 Webhook トリガー経由の実行は履歴に起動経路を残す。
-  origin?: { source: "webhook"; triggerId: string },
+  // 🪝 Webhook トリガー・定期実行経由の実行は履歴に起動経路を残す。
+  origin?:
+    | { source: "webhook"; triggerId: string }
+    | { source: "schedule"; scheduleId: string },
 ) {
   progress?.({
     percent: 50,
@@ -251,7 +260,7 @@ async function executeAndRecord(
 }
 
 // 💚 ヘルスチェックと API ドキュメント
-app.get("/api/health", (_req, res) =>
+app.get("/api/health", async (_req, res) =>
   res.json({
     status: "ok",
     service: "mojuleagent",
@@ -263,6 +272,7 @@ app.get("/api/health", (_req, res) =>
     fetch: fetchEnabled ? "enabled" : "disabled",
     fetchAllowedHostCount,
     marketplaceExternal: marketplaceExternalEnabled ? "enabled" : "disabled",
+    schedulesEnabled: await schedules.enabledCount().catch(() => 0),
   }),
 );
 app.get("/api/openapi.json", (_req, res) => res.json(openapiDocument));
@@ -943,8 +953,10 @@ app.delete("/api/recipes/:id", requireRole("owner"), async (req, res, next) => {
         },
         requestId: res.locals.requestId,
       });
-    // 🧹 レシピの Webhook トリガーも一緒に消す（旧トークンの復活防止）。
+    // 🧹 レシピの Webhook トリガーとスケジュールも一緒に消す
+    // （旧トークン・旧スケジュールの復活防止）。
     await triggers.deleteForRecipe(id.data);
+    await schedules.deleteForRecipe(id.data);
     res.status(204).end();
   } catch (error) {
     next(error);
@@ -1065,6 +1077,143 @@ app.delete(
           requestId: res.locals.requestId,
         });
       res.json({ trigger });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+
+// ⏰ 定期実行スケジュールの管理
+// 管理（登録・一覧・変更・削除）は Webhook トリガーと同じく owner のみ。
+// 実行はサーバー側のタイマーが行い、履歴に source: "schedule" が残る。
+const MAX_SCHEDULES_PER_RECIPE = 20;
+app.get(
+  "/api/recipes/:id/schedules",
+  requireRole("owner"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    if (!id.success)
+      return res.status(400).json({
+        error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+        requestId: res.locals.requestId,
+      });
+    try {
+      if (!(await recipes.get(id.data)))
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_NOT_FOUND",
+            message: "レシピが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      res.json({ schedules: await schedules.listForRecipe(id.data) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+app.post(
+  "/api/recipes/:id/schedules",
+  requireRole("owner"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    const parsed = scheduleCreateSchema.safeParse(req.body);
+    if (!id.success || !parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_SCHEDULE",
+          message: "スケジュールの内容を確認してください。",
+          ...(parsed.success ? {} : { issues: parsed.error.issues }),
+        },
+        requestId: res.locals.requestId,
+      });
+    try {
+      if (!(await recipes.get(id.data)))
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_NOT_FOUND",
+            message: "レシピが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      if (
+        (await schedules.listForRecipe(id.data)).length >=
+        MAX_SCHEDULES_PER_RECIPE
+      )
+        return res.status(409).json({
+          error: {
+            code: "SCHEDULE_LIMIT",
+            message: "このレシピのスケジュール数が上限に達しています。",
+          },
+          requestId: res.locals.requestId,
+        });
+      res
+        .status(201)
+        .json({ schedule: await schedules.create(id.data, parsed.data) });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+app.patch(
+  "/api/recipes/:id/schedules/:scheduleId",
+  requireRole("owner"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    const parsed = scheduleUpdateSchema.safeParse(req.body);
+    if (!id.success || !parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_SCHEDULE",
+          message: "スケジュールの内容を確認してください。",
+          ...(parsed.success ? {} : { issues: parsed.error.issues }),
+        },
+        requestId: res.locals.requestId,
+      });
+    try {
+      const schedule = await schedules.update(
+        id.data,
+        String(req.params.scheduleId),
+        parsed.data,
+      );
+      if (!schedule)
+        return res.status(404).json({
+          error: {
+            code: "SCHEDULE_NOT_FOUND",
+            message: "スケジュールが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      res.json({ schedule });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+app.delete(
+  "/api/recipes/:id/schedules/:scheduleId",
+  requireRole("owner"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    if (!id.success)
+      return res.status(400).json({
+        error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+        requestId: res.locals.requestId,
+      });
+    try {
+      const schedule = await schedules.delete(
+        id.data,
+        String(req.params.scheduleId),
+      );
+      if (!schedule)
+        return res.status(404).json({
+          error: {
+            code: "SCHEDULE_NOT_FOUND",
+            message: "スケジュールが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      res.json({ schedule });
     } catch (error) {
       next(error);
     }
@@ -1225,8 +1374,23 @@ server.listen(port, "0.0.0.0", () =>
   console.log(`mojuleagent listening on http://localhost:${port}`),
 );
 
+// ⏰ 定期実行の開始。登録が無ければ何も実行されない。
+// レシピが見つからない場合はスケジュールを無効化して止める。
+startScheduleRunner(async (schedule) => {
+  const recipe = await recipes.get(schedule.recipeId);
+  if (!recipe) {
+    await schedules.disable(schedule.id, "レシピが見つかりません");
+    throw new Error("レシピが見つかりません");
+  }
+  await executeAndRecord(recipe, schedule.message, undefined, undefined, {
+    source: "schedule",
+    scheduleId: schedule.id,
+  });
+});
+
 function shutdown(signal: string) {
   console.log(`${signal}: shutting down`);
+  stopScheduleRunner();
   server.close((error) => {
     if (error) {
       console.error(error);
