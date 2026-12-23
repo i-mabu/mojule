@@ -1,6 +1,4 @@
-// ==========================================
 // 🧪 スモークテスト実行ランナー
-// ==========================================
 // 一時データディレクトリでサーバーを起動し、test/ 配下の
 // スモーク・契約・セキュリティテストをまとめて実行する。
 // テストデータは必ず一時ディレクトリに隔離し、開発用 data/ を汚さない。
@@ -50,7 +48,7 @@ async function waitForHealth() {
       const response = await fetch(`${baseUrl}/api/health`);
       if (response.ok) return;
     } catch {
-      // ⏳ 起動途中は接続できないのが正常。
+      // 🌐 ⏳ 起動途中は接続できないのが正常。
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

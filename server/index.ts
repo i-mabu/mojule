@@ -1,6 +1,4 @@
-// ==========================================
 // 🚀 API サーバー
-// ==========================================
 // Express アプリの組み立てと全ルートの定義。
 // 認証・RBAC・入力検証・レート制限はすべてここを信頼境界とし、
 // UI 側の制御には依存しない。
@@ -49,9 +47,7 @@ const version = process.env.npm_package_version || "1.0.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
-// ------------------------------------------
-// ⏱️ レート制限（IP 単位・1 分窓）
-// ------------------------------------------
+// 📌 ⏱️ レート制限（IP 単位・1 分窓）
 const RATE_LIMIT = 60;
 const AUTH_RATE_LIMIT = 20;
 const RATE_WINDOW_MS = 60_000;
@@ -108,9 +104,7 @@ function authRateLimit(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-// ------------------------------------------
 // 🧱 共通ミドルウェア
-// ------------------------------------------
 app.disable("x-powered-by");
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use((_req, res, next) => {
@@ -143,9 +137,7 @@ app.use(async (req, res, next) => {
   }
 });
 
-// ------------------------------------------
 // 🔐 認証・権限のガード
-// ------------------------------------------
 function cookieOptions(maxAge: number) {
   return `Path=/; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${process.env.NODE_ENV === "production" ? "; Secure" : ""}`;
 }
@@ -186,9 +178,7 @@ function requireRole(...roles: User["role"][]) {
   };
 }
 
-// ------------------------------------------
 // ✅ 実行リクエストの検証と記録付き実行
-// ------------------------------------------
 function validateRun(
   req: Request,
   res: Response,
@@ -231,9 +221,7 @@ async function executeAndRecord(
   return { ...result, runId: record.id, createdAt: record.createdAt };
 }
 
-// ------------------------------------------
 // 💚 ヘルスチェックと API ドキュメント
-// ------------------------------------------
 app.get("/api/health", (_req, res) =>
   res.json({
     status: "ok",
@@ -259,9 +247,7 @@ app.get("/api/docs", (_req, res) => {
     );
 });
 
-// ------------------------------------------
 // 🔐 認証 API
-// ------------------------------------------
 app.post("/api/auth/register", authRateLimit, async (req, res, next) => {
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success)
@@ -369,9 +355,7 @@ app.get("/api/auth/me", (_req, res) =>
   res.json({ user: (res.locals.user as User | null) || null }),
 );
 
-// ------------------------------------------
 // 👥 ワークスペース API（常にログイン必須）
-// ------------------------------------------
 app.get("/api/workspace", requireUser, async (_req, res, next) => {
   try {
     // 👥 名前は保存済みのワークスペース実名を返す。
@@ -594,9 +578,7 @@ app.delete(
   },
 );
 
-// ------------------------------------------
 // 🧩 モジュールとマーケットプレイス
-// ------------------------------------------
 app.get("/api/modules", (_req, res) =>
   res.json({ modules: listModules(), recipe: defaultRecipe }),
 );
@@ -609,9 +591,7 @@ app.get("/api/marketplace", (req, res) =>
   }),
 );
 
-// ------------------------------------------
 // 📖 レシピ・実行履歴・ジョブ API
-// ------------------------------------------
 // 🔒 この配下は AUTH_REQUIRED=true のとき一括で認証対象にする。
 app.use(["/api/recipes", "/api/runs", "/api/jobs"], authRequired);
 
@@ -891,9 +871,7 @@ app.post("/api/recipes/:id/run", rateLimit, async (req, res, next) => {
   }
 });
 
-// ------------------------------------------
-// ▶️ 同期実行 API
-// ------------------------------------------
+// 🌐 ▶️ 同期実行 API
 // 🔒 /api/run と /api/ask も実行系 API であり、AUTH_REQUIRED=true では
 // 認証対象に含める。対象外だと未ログインでも LLM 実行と履歴書き込みができる。
 app.post("/api/run", authRequired, rateLimit, async (req, res, next) => {
@@ -936,9 +914,7 @@ app.use("/api", (_req, res) =>
   }),
 );
 
-// ------------------------------------------
 // 🖥️ フロントエンド配信
-// ------------------------------------------
 if (process.env.NODE_ENV !== "production") {
   const { createServer: createViteServer } = await import("vite");
   const vite = await createViteServer({
@@ -953,9 +929,7 @@ if (process.env.NODE_ENV !== "production") {
   app.get("*", (_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
-// ------------------------------------------
 // ⚠️ エラーハンドラ
-// ------------------------------------------
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   const message =
     error instanceof Error ? error.message : "サーバーエラーが発生しました";

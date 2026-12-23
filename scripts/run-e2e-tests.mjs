@@ -1,6 +1,4 @@
-// ==========================================
 // 🌐 E2E テスト実行ランナー
-// ==========================================
 // 本番ビルドのサーバーとヘッドレス Chrome を起動し、CDP 経由で
 // 実際の画面操作を検証する。Chromium が無い環境ではスキップして
 // 正常終了する（CI では Chrome を用意して実行する）。
@@ -102,7 +100,7 @@ async function waitFor(url, attempts) {
       const response = await fetch(url);
       if (response.ok) return;
     } catch {
-      // ⏳ 起動途中は接続できないのが正常。
+      // 🌐 ⏳ 起動途中は接続できないのが正常。
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

@@ -1,6 +1,4 @@
-// ==========================================
 // 🤖 LLM アダプター
-// ==========================================
 // OpenAI 互換 API への接続と、キー未設定時のローカルデモ応答を切り替える。
 // 接続は明示的なオプトイン（MOJULE_LLM_ENABLED=true）に限る。
 // キーが環境にあるだけでは外部へ送信しない。
@@ -32,7 +30,7 @@ export async function answer(
       mode: "demo",
       answer: `デモモードです。MOJULE_LLM_ENABLED=trueとOPENAI_API_KEYを設定するとLLMへ接続します。\n\n入力：${message}`,
     };
-  // ⏱️ 30 秒の上限と、呼び出し側（ジョブのキャンセル等）の中断シグナルを併用する。
+  // 💡 ⏱️ 30 秒の上限と、呼び出し側（ジョブのキャンセル等）の中断シグナルを併用する。
   const signals = [AbortSignal.timeout(30_000)];
   if (signal) signals.push(signal);
   const response = await fetch(`${baseUrl}/chat/completions`, {

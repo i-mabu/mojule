@@ -1,6 +1,4 @@
-// ==========================================
 // ✅ リクエスト入力のスキーマ
-// ==========================================
 // HTTP 層が受け取る JSON は、必ずここのスキーマを通してから扱う。
 // 上限値（文字数・ノード数）は API の公開仕様の一部として固定する。
 
@@ -55,9 +53,7 @@ export const runRequestSchema = z.object({
 export const recipeIdSchema = z.string().min(1).max(120).regex(recipeIdPattern);
 export const recipeSaveSchema = recipeSchema;
 
-// ------------------------------------------
 // 🔐 認証まわりのスキーマ
-// ------------------------------------------
 export const registerSchema = z.object({
   email: z.string().email().max(240),
   password: z.string().min(8).max(200),

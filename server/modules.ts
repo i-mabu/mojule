@@ -1,6 +1,4 @@
-// ==========================================
 // 🧩 モジュールレジストリとレシピ実行
-// ==========================================
 // モジュールは Manifest とハンドラーの組で登録する。
 // レシピはノードを直列に実行し、各ノードの出力が次のノードの入力になる。
 // ポート接続の検証は実行前にも行い、不正なレシピは実行時に例外で弾く。
@@ -198,9 +196,7 @@ export const listModules = (): ModuleManifest[] =>
 const findModule = (moduleId: string) =>
   registry.find((item) => item.manifest.id === moduleId);
 
-// ------------------------------------------
 // ✅ ポート接続の検証
-// ------------------------------------------
 // 直列実行では「直前ノードの出力ポート」が次のノードの入力候補になる。
 // knowledge / transform 系は text を素通しするため、出力に text を加える。
 // output.markdown は answer の別名として summary / keywords / text も受け付ける。
@@ -237,9 +233,7 @@ export function validateRecipe(recipe: Recipe): string[] {
   return issues;
 }
 
-// ------------------------------------------
-// ▶️ レシピ実行
-// ------------------------------------------
+// 📌 ▶️ レシピ実行
 export async function executeRecipe(
   recipe: Recipe,
   initial: Record<string, ModuleValue>,
