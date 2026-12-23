@@ -225,6 +225,8 @@ describe("smoke", () => {
     });
     assert.equal(invitation.status, 201);
     assert.equal(typeof invitation.body.invitation.token, "string");
+    // 📧 既定はメール配信無効で、外部へ送信しない。
+    assert.equal(invitation.body.mail.status, "disabled");
     const accepted = await api("/api/auth/accept-invite", {
       method: "POST",
       body: JSON.stringify({
@@ -484,9 +486,9 @@ describe("smoke", () => {
     const spec = await api("/api/openapi.json");
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.1.0");
-    assert.equal(spec.body.info.version, "1.1.0");
+    assert.equal(spec.body.info.version, "1.2.0");
     const health = await api("/api/health");
-    assert.equal(health.body.version, "1.1.0");
+    assert.equal(health.body.version, "1.2.0");
     assert.ok(spec.body.paths["/api/jobs/{id}/events"]);
     const docs = await fetch(`${base}/api/docs`);
     assert.equal(docs.status, 200);

@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v1.2.0（2026-12-23）
+
+- 招待メール配信アダプターを追加した（#4）。新規依存なしで Node 標準の net / tls による最小 SMTP クライアントを実装し、既定は無効（外部接続なし）。`MOJULE_MAIL_ENABLED=true` と `MOJULE_MAIL_FROM` / `MOJULE_MAIL_SMTP_HOST` 等の設定でのみ送信し、STARTTLS と AUTH LOGIN に対応する。送信失敗時も招待は成立し、応答の `mail.status`（`disabled` / `sent` / `failed`）で状態が分かる。本番では従来どおり招待トークンを API レスポンスに含めず、メール本文にだけ入れる。`GET /api/health` に `mail` の状態を追加した。
+
 ## v1.1.0（2026-12-23）
 
 - 実行履歴の検索とエクスポートを追加した（#3）。`GET /api/runs` がキーワード・レシピ・成否・モード・期間・ページングを受け付け、`GET /api/runs/stats` がレシピ単位の集計（回数・成功率・平均所要時間）を、`GET /api/runs/export?format=json|csv` が絞り込み結果のダウンロードを返す。失敗した実行も `status: "failed"` で履歴に残るようになった（キャンセルと認証拒否は従来どおり残らない。`status` の無い旧レコードは成功として扱う）。CSV は数式インジェクション対策つき。履歴画面に検索UI・集計表示・エクスポート操作を追加した。

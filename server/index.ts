@@ -41,11 +41,12 @@ import { jobs, type JobProgress, type JobRecord } from "./jobs";
 import { auth, type User } from "./auth";
 import { openapiDocument } from "./openapi";
 import { llmEnabled } from "./llm";
+import { mailEnabled, sendInvitationMail } from "./mail";
 
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.1.0";
+const version = process.env.npm_package_version || "1.2.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -247,6 +248,7 @@ app.get("/api/health", (_req, res) =>
     service: "mojuleagent",
     version,
     llm: llmEnabled ? "enabled" : "demo",
+    mail: mailEnabled ? "enabled" : "disabled",
   }),
 );
 app.get("/api/openapi.json", (_req, res) => res.json(openapiDocument));
@@ -428,8 +430,18 @@ app.post(
         parsed.data.name,
         parsed.data.role,
       );
+      // 📧 招待メールを送る。失敗しても招待自体は成立させ、状態だけを返す。
+      const stored = await auth.workspace(user.workspaceId);
+      const mail = await sendInvitationMail({
+        to: invitation.email,
+        name: invitation.name,
+        role: invitation.role,
+        expiresAt: invitation.expiresAt,
+        token: invitation.token,
+        workspaceName: stored?.name,
+      });
       // 🔐 招待トークンをレスポンスに含めるのは開発環境だけ。
-      // 本番ではメール配信アダプター経由で渡す前提のため、生トークンを残さない。
+      // 本番ではメール配信アダプター経由で渡すため、生トークンを残さない。
       res.status(201).json({
         invitation:
           process.env.NODE_ENV === "production"
@@ -440,6 +452,7 @@ app.post(
                 expiresAt: invitation.expiresAt,
               }
             : invitation,
+        mail,
       });
     } catch (error) {
       if (

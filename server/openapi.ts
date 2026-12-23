@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.1.0",
+    version: "1.2.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -139,7 +139,15 @@ export const openapiDocument = {
           },
         },
         responses: {
-          "201": { description: "Invitation created" },
+          "201": {
+            description:
+              "Invitation created; mail.status reports delivery (disabled, sent, or failed). The raw token is included only outside production.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/InvitationCreated" },
+              },
+            },
+          },
           "403": { $ref: "#/components/responses/Forbidden" },
         },
       },
@@ -504,6 +512,36 @@ export const openapiDocument = {
           email: { type: "string", format: "email" },
           name: { type: "string" },
           role: { type: "string", enum: ["editor", "viewer"] },
+        },
+      },
+      InvitationCreated: {
+        type: "object",
+        required: ["invitation", "mail"],
+        properties: {
+          invitation: {
+            type: "object",
+            required: ["email", "name", "role", "expiresAt"],
+            properties: {
+              email: { type: "string", format: "email" },
+              name: { type: "string" },
+              role: { type: "string", enum: ["editor", "viewer"] },
+              expiresAt: { type: "string", format: "date-time" },
+              token: {
+                type: "string",
+                description: "Present only outside production",
+              },
+            },
+          },
+          mail: {
+            type: "object",
+            required: ["status"],
+            properties: {
+              status: {
+                type: "string",
+                enum: ["disabled", "sent", "failed"],
+              },
+            },
+          },
         },
       },
       RoleUpdate: {

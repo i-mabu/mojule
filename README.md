@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.1.0 |
+| バージョン | 1.2.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -17,6 +17,7 @@
 - **実行方法**: 同期実行（`POST /api/run`）、質問形式（`POST /api/ask`）、SSE 進捗付きの非同期ジョブ（`POST /api/jobs`）の 3 系統。
 - **LLM 接続**: 既定は外部接続なしのデモモード。環境変数で OpenAI 互換 API に接続できます。
 - **認証とワークスペース**: メール+パスワード認証、招待、ロール（owner / editor / viewer）、API キーを備えます。`AUTH_REQUIRED=true` で API 全体に認証を必須化できます。
+- **招待メール配信**: 既定は無効（外部接続なし）。`MOJULE_MAIL_ENABLED=true` と SMTP 設定で、招待トークンをメールで届けます。送信失敗時も招待は成立し、応答の `mail.status`（`disabled` / `sent` / `failed`）で状態が分かります。本番ではトークンを API レスポンスに含めません。
 - **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
 
@@ -55,6 +56,15 @@ docker run -p 3000:3000 mojuleagent
 | `OPENAI_API_KEY` | - | OpenAI 互換 API のキー |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | 接続先（http/https のみ） |
 | `OPENAI_MODEL` | `gpt-4o-mini` | 使用モデル |
+| `MOJULE_MAIL_ENABLED` | `false` | `true` で招待メールを SMTP 送信（要 `MOJULE_MAIL_FROM` と `MOJULE_MAIL_SMTP_HOST`） |
+| `MOJULE_MAIL_FROM` | - | 招待メールの送信元アドレス |
+| `MOJULE_MAIL_SMTP_HOST` | - | SMTP サーバーのホスト |
+| `MOJULE_MAIL_SMTP_PORT` | `587` | SMTP ポート |
+| `MOJULE_MAIL_SMTP_SECURE` | `false` | `true` で接続直後から TLS（465 番など） |
+| `MOJULE_MAIL_SMTP_STARTTLS` | `true` | 平文接続でサーバーが提示したら STARTTLS へ切り替える |
+| `MOJULE_MAIL_SMTP_USER` | - | SMTP 認証ユーザー（設定時のみ AUTH LOGIN） |
+| `MOJULE_MAIL_SMTP_PASSWORD` | - | SMTP 認証パスワード |
+| `MOJULE_APP_URL` | - | 招待リンクのベース URL（例: `https://example.com`） |
 
 `.env.example` に雛形があります。実行時データ（`data/` 配下）は Git と Docker イメージのどちらにも含めません。
 

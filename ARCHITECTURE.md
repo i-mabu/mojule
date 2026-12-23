@@ -11,6 +11,7 @@ server/
   modules.ts       モジュールレジストリとレシピ実行エンジン
   marketplace.ts   マーケットプレイスのカタログ検索
   llm.ts           OpenAI 互換 LLM への接続（オプトイン）とデモ応答
+  mail.ts          招待メールの SMTP 配信（オプトイン、既定は無効）
   recipes.ts       レシピの保存（JSON ファイル）
   runs.ts          実行履歴の保存（JSON ファイル、最新 100 件）
   jobs.ts          非同期ジョブの管理（メモリ内、同時 2 件）
@@ -34,7 +35,8 @@ data/              実行時データ（Git / Docker イメージには含めな
    - 書き込み系はロール（owner / editor / viewer）でも制限する。
 4. 入力は zod スキーマで検証し、失敗は `{ error: { code, message }, requestId }` で返す。
 5. レシピ実行はモジュールを順に適用し、各ステップの入出力と所要時間を記録して履歴へ保存する。失敗した実行も `status: "failed"` とエラー文で残す（キャンセルと認証拒否は残さない）。
-6. 実行履歴はキーワード・レシピ・成否・モード・期間で検索でき（`GET /api/runs`、条件は zod で検証し未知パラメータは 400）、同じ条件でレシピ単位の集計（`GET /api/runs/stats`）と JSON / CSV エクスポート（`GET /api/runs/export`）が得られる。認可は `/api/runs` 配下の認証ガードに一括で任せる。
+6. 招待発行時はメール配信アダプター（`server/mail.ts`）が招待トークンをメールで届ける。既定は無効で、`MOJULE_MAIL_ENABLED=true` と SMTP 設定でのみ送信する（新規依存なし、Node 標準の net / tls による最小 SMTP クライアント。STARTTLS・AUTH LOGIN 対応）。送信失敗時も招待は成立し、応答の `mail.status` で状態を返す。本番ではトークンをレスポンスに含めない。
+7. 実行履歴はキーワード・レシピ・成否・モード・期間で検索でき（`GET /api/runs`、条件は zod で検証し未知パラメータは 400）、同じ条件でレシピ単位の集計（`GET /api/runs/stats`）と JSON / CSV エクスポート（`GET /api/runs/export`）が得られる。認可は `/api/runs` 配下の認証ガードに一括で任せる。
 
 ## レシピ実行エンジン
 
