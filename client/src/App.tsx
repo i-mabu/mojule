@@ -80,6 +80,18 @@ import {
   recipeListPeriodRange,
 } from "./recipe-list";
 import type { RecipeListFilters, RecipeListPeriod } from "./recipe-list";
+import {
+  activeMarketplaceListFilterCount,
+  activeModuleListFilterCount,
+  emptyMarketplaceListFilters,
+  emptyModuleListFilters,
+  marketplaceListParams,
+  moduleListParams,
+} from "./module-list";
+import type {
+  MarketplaceListFilters,
+  ModuleListFilters,
+} from "./module-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -514,9 +526,30 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connection]);
   const [catalog, setCatalog] = useState<CatalogModule[]>(fallbackCatalog);
+  // 🧩 モジュール一覧の絞り込み条件。判定はサーバー側で行い、
+  // 「編集中だけ」は編集中レシピを知る画面側で重ねる。
+  const [moduleFilters, setModuleFilters] = useState<ModuleListFilters>(
+    emptyModuleListFilters,
+  );
+  const debouncedModuleFilters = useDebouncedValue(moduleFilters, 200);
+  const [moduleCategories, setModuleCategories] = useState<
+    { category: string; count: number }[]
+  >([]);
+  const [moduleTotal, setModuleTotal] = useState(0);
+  const [moduleTotalAll, setModuleTotalAll] = useState(0);
   const [marketplace, setMarketplace] =
     useState<CatalogModule[]>(fallbackCatalog);
-  const [marketQuery, setMarketQuery] = useState("");
+  const [marketFilters, setMarketFilters] =
+    useState<MarketplaceListFilters>(emptyMarketplaceListFilters);
+  const debouncedMarketFilters = useDebouncedValue(marketFilters, 200);
+  const [marketCategories, setMarketCategories] = useState<
+    { category: string; count: number }[]
+  >([]);
+  const [marketTags, setMarketTags] = useState<
+    { tag: string; count: number }[]
+  >([]);
+  const [marketTotal, setMarketTotal] = useState(0);
+  const [marketTotalAll, setMarketTotalAll] = useState(0);
   const [marketStatus, setMarketStatus] = useState<MarketplaceStatus | null>(
     null,
   );
@@ -831,30 +864,41 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const debouncedMarketQuery = useDebouncedValue(marketQuery, 200);
-
-  // 🧩 Registry は /api/modules から一度だけ取得する。
+  // 🧩 Registry は /api/modules から条件つきで取得する。
   // Marketplace の検索結果で上書きすると、検索のたびに Registry まで絞られる。
+  // カテゴリ集計は絞り込み前の全件分が返るため、選択肢は消えない。
   useEffect(() => {
-    fetch("/api/modules")
+    const controller = new AbortController();
+    const params = moduleListParams(debouncedModuleFilters);
+    const query = params.toString() ? `?${params.toString()}` : "";
+    fetch(`/api/modules${query}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((data) => {
-        if (data.modules?.length) setCatalog(data.modules);
+        setCatalog(data.modules || []);
+        setModuleCategories(data.categories || []);
+        setModuleTotal(data.total ?? (data.modules || []).length);
+        setModuleTotalAll(data.totalAll ?? data.total ?? 0);
       })
-      .catch(() => undefined);
-  }, [connectionRefresh]);
+      .catch((cause) => {
+        if ((cause as Error).name !== "AbortError") setCatalog([]);
+      });
+    return () => controller.abort();
+  }, [debouncedModuleFilters, connectionRefresh]);
 
   useEffect(() => {
     // 📌 連続入力時は前の検索を破棄し、古い結果が新しい結果を上書きしないようにする。
     const controller = new AbortController();
-    const query = debouncedMarketQuery
-      ? `?q=${encodeURIComponent(debouncedMarketQuery)}`
-      : "";
+    const params = marketplaceListParams(debouncedMarketFilters);
+    const query = params.toString() ? `?${params.toString()}` : "";
     fetch(`/api/marketplace${query}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((data) => {
         setMarketplace(data.modules || []);
         setMarketStatus(data.catalog || null);
+        setMarketCategories(data.categories || []);
+        setMarketTags(data.tags || []);
+        setMarketTotal(data.total ?? (data.modules || []).length);
+        setMarketTotalAll(data.totalAll ?? data.total ?? 0);
       })
       .catch((cause) => {
         if ((cause as Error).name !== "AbortError") {
@@ -863,7 +907,7 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [debouncedMarketQuery, connectionRefresh]);
+  }, [debouncedMarketFilters, connectionRefresh]);
 
   // 🏷️ 一覧はキーワード・タグ等で絞り込める。タグ・モジュール集計は
   // 絞り込み前の全件分が返るため、選択肢は絞り込み中も消えない。
@@ -964,6 +1008,18 @@ export default function App() {
   function updateRecipeFilters(patch: Partial<RecipeListFilters>) {
     setRecipeFilters((current) => ({ ...current, ...patch }));
   }
+  function updateModuleFilters(patch: Partial<ModuleListFilters>) {
+    setModuleFilters((current) => ({ ...current, ...patch }));
+  }
+  function updateMarketFilters(patch: Partial<MarketplaceListFilters>) {
+    setMarketFilters((current) => ({ ...current, ...patch }));
+  }
+  // 🧩 「編集中だけ」は編集中レシピを知る画面側で重ねる。
+  const visibleCatalog = moduleFilters.inRecipeOnly
+    ? catalog.filter((module) =>
+        nodes.some((node) => node.moduleId === module.id),
+      )
+    : catalog;
   function resetRecipe() {
     const current = editorHistoryRef.current.present;
     updateEditor({
@@ -2378,9 +2434,82 @@ export default function App() {
           <aside aria-labelledby="module-registry-title">
           <div className="section-title">
             <h2 id="module-registry-title">MODULE REGISTRY</h2>
-            <b>{catalog.length} modules</b>
+            <b>{visibleCatalog.length} modules</b>
           </div>
-          {catalog.map((module) => (
+          <div className="history-tools">
+            <input
+              type="search"
+              autoComplete="off"
+              aria-label={t("モジュール検索")}
+              placeholder={t("キーワードで検索")}
+              value={moduleFilters.query}
+              onChange={(event) =>
+                updateModuleFilters({ query: event.target.value })
+              }
+            />
+            <select
+              aria-label={t("カテゴリで絞り込み")}
+              value={moduleFilters.category}
+              onChange={(event) =>
+                updateModuleFilters({ category: event.target.value })
+              }
+            >
+              <option value="">{t("カテゴリすべて")}</option>
+              {moduleCategories.map((entry) => (
+                <option key={entry.category} value={entry.category}>
+                  {t(entry.category)}（{entry.count}）
+                </option>
+              ))}
+            </select>
+            <label className="pinned-filter">
+              <input
+                type="checkbox"
+                aria-label={t("編集中のモジュールだけ表示")}
+                checked={moduleFilters.inRecipeOnly}
+                onChange={(event) =>
+                  updateModuleFilters({ inRecipeOnly: event.target.checked })
+                }
+              />
+              {t("編集中だけ")}
+            </label>
+            <select
+              aria-label={t("モジュールの並び順")}
+              value={moduleFilters.sort}
+              onChange={(event) =>
+                updateModuleFilters({ sort: event.target.value })
+              }
+            >
+              <option value="registry">{t("登録順")}</option>
+              <option value="name-asc">{t("名前の昇順")}</option>
+              <option value="name-desc">{t("名前の降順")}</option>
+              <option value="category">{t("カテゴリ順")}</option>
+              <option value="id-asc">{t("IDの昇順")}</option>
+            </select>
+            <button
+              type="button"
+              className="secondary"
+              disabled={activeModuleListFilterCount(moduleFilters) === 0}
+              onClick={() => setModuleFilters(emptyModuleListFilters)}
+            >
+              {t("条件をクリア")}
+              {activeModuleListFilterCount(moduleFilters) > 0
+                ? ` (${activeModuleListFilterCount(moduleFilters)})`
+                : ""}
+            </button>
+          </div>
+          <p className="history-stats" role="status">
+            {t("表示 {visible} / 該当 {total} 件（全 {all} 件）", {
+              visible: visibleCatalog.length,
+              total: moduleTotal,
+              all: moduleTotalAll,
+            })}
+          </p>
+          {visibleCatalog.length === 0 ? (
+            <p className="empty-state">
+              {t("条件に合うモジュールはありません。")}
+            </p>
+          ) : null}
+          {visibleCatalog.map((module) => (
             <div className="module" key={module.id}>
               <div>
                 <b>{module.id}</b>
@@ -4169,14 +4298,108 @@ export default function App() {
           <h2 id="marketplace-title">MARKETPLACE</h2>
           <b>{marketplace.length} available modules</b>
         </div>
-        <input
-          type="search"
-          autoComplete="off"
-          aria-label={t("マーケットプレイス検索")}
-          placeholder={t("モジュールを検索…")}
-          value={marketQuery}
-          onChange={(event) => setMarketQuery(event.target.value)}
-        />
+        <div className="history-tools">
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("マーケットプレイス検索")}
+            placeholder={t("モジュールを検索…")}
+            value={marketFilters.query}
+            onChange={(event) =>
+              updateMarketFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("カテゴリで絞り込み")}
+            value={marketFilters.category}
+            onChange={(event) =>
+              updateMarketFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("カテゴリすべて")}</option>
+            {marketCategories.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {t(entry.category)}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("タグで絞り込み")}
+            multiple
+            value={marketFilters.tags}
+            onChange={(event) =>
+              updateMarketFilters({
+                tags: [...event.target.selectedOptions].map(
+                  (option) => option.value,
+                ),
+              })
+            }
+          >
+            {marketTags.map((entry) => (
+              <option key={entry.tag} value={entry.tag}>
+                {entry.tag}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("出所で絞り込み")}
+            value={marketFilters.source}
+            onChange={(event) =>
+              updateMarketFilters({ source: event.target.value })
+            }
+          >
+            <option value="">{t("出所すべて")}</option>
+            <option value="bundled">{t("同梱")}</option>
+            <option value="external">{t("外部")}</option>
+          </select>
+          <select
+            aria-label={t("追加可否で絞り込み")}
+            value={marketFilters.available}
+            onChange={(event) =>
+              updateMarketFilters({ available: event.target.value })
+            }
+          >
+            <option value="">{t("追加可否すべて")}</option>
+            <option value="true">{t("レシピに追加できるもの")}</option>
+            <option value="false">{t("メタデータのみ")}</option>
+          </select>
+          <select
+            aria-label={t("モジュールの並び順")}
+            value={marketFilters.sort}
+            onChange={(event) =>
+              updateMarketFilters({ sort: event.target.value })
+            }
+          >
+            <option value="catalog">{t("カタログ順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="category">{t("カテゴリ順")}</option>
+            <option value="id-asc">{t("IDの昇順")}</option>
+          </select>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeMarketplaceListFilterCount(marketFilters) === 0}
+            onClick={() => setMarketFilters(emptyMarketplaceListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeMarketplaceListFilterCount(marketFilters) > 0
+              ? ` (${activeMarketplaceListFilterCount(marketFilters)})`
+              : ""}
+          </button>
+        </div>
+        <p className="history-stats" role="status">
+          {t("表示 {visible} / 該当 {total} 件（全 {all} 件）", {
+            visible: marketplace.length,
+            total: marketTotal,
+            all: marketTotalAll,
+          })}
+        </p>
+        {marketplace.length === 0 ? (
+          <p className="empty-state">
+            {t("条件に合うモジュールはありません。")}
+          </p>
+        ) : null}
         {marketStatus?.external === "ok" && (
           <p className="marketplace-status" role="status">
             {t(

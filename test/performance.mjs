@@ -37,9 +37,10 @@ describe("performance", () => {
 
   it("検索入力はデバウンスしてから再取得する", () => {
     assert.match(app, /function useDebouncedValue/);
-    assert.match(app, /useDebouncedValue\(marketQuery, 200\)/);
+    assert.match(app, /useDebouncedValue\(marketFilters, 200\)/);
+    assert.match(app, /useDebouncedValue\(moduleFilters, 200\)/);
     assert.match(app, /useDebouncedValue\(recipeFilters, 200\)/);
-    assert.match(app, /\[debouncedMarketQuery, connectionRefresh\]/);
+    assert.match(app, /\[debouncedMarketFilters, connectionRefresh\]/);
     assert.match(app, /\[debouncedRecipeFilters, connectionRefresh\]/);
   });
 });

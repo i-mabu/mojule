@@ -241,6 +241,44 @@ export const recipeListQuerySchema = z
     { message: "minSteps must not exceed maxSteps" },
   );
 
+// 🧩 モジュール一覧の絞り込み。q は ID・名前・説明・カテゴリ・
+// ポート名への部分一致、category は完全一致。
+export const moduleCategoryQuery = z.enum([
+  "input",
+  "knowledge",
+  "reasoning",
+  "transform",
+  "control",
+  "output",
+]);
+export const moduleListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    category: moduleCategoryQuery.optional(),
+    // ↕️ 並び順。省略時はレジストリ登録順。
+    sort: z
+      .enum(["registry", "name-asc", "name-desc", "category", "id-asc"])
+      .optional(),
+  })
+  .strict();
+
+// 🏪 マーケットプレイス一覧の絞り込み。q は ID・名前・説明・作者・
+// タグ・カテゴリへの部分一致、tag は完全一致（複数指定はすべて含む）。
+export const marketplaceListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    category: moduleCategoryQuery.optional(),
+    tag: recipeTagQuery.optional(),
+    // 📦 出所（同梱／外部）。
+    source: z.enum(["bundled", "external"]).optional(),
+    // ✅ レシピへ追加できる項目だけか、メタデータのみだけか。
+    available: booleanQuery.optional(),
+    sort: z
+      .enum(["catalog", "name-asc", "name-desc", "category", "id-asc"])
+      .optional(),
+  })
+  .strict();
+
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。
 export const recipePinSchema = z.object({ pinned: z.boolean() }).strict();
 

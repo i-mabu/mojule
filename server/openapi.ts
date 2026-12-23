@@ -86,7 +86,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.41.0",
+    version: "1.42.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -116,8 +116,38 @@ export const openapiDocument = {
     "/api/modules": {
       get: {
         tags: ["system"],
+        parameters: [
+          { name: "q", in: "query", schema: { type: "string" } },
+          {
+            name: "category",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "input",
+                "knowledge",
+                "reasoning",
+                "transform",
+                "control",
+                "output",
+              ],
+            },
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["registry", "name-asc", "name-desc", "category", "id-asc"],
+            },
+          },
+        ],
         responses: {
-          "200": { description: "Registered modules and default recipe" },
+          "200": {
+            description:
+              "Registered modules (optionally filtered by keyword and category and sorted; default is registry order) with total, totalAll, per-category counts computed before filtering, and the default recipe",
+          },
+          "400": { description: "Invalid filter query" },
         },
       },
     },
@@ -126,18 +156,58 @@ export const openapiDocument = {
         tags: ["system"],
         parameters: [
           { name: "q", in: "query", schema: { type: "string" } },
-          { name: "category", in: "query", schema: { type: "string" } },
+          {
+            name: "category",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "input",
+                "knowledge",
+                "reasoning",
+                "transform",
+                "control",
+                "output",
+              ],
+            },
+          },
+          {
+            name: "tag",
+            in: "query",
+            description:
+              "Exact tag match; repeat or comma-separate to require all tags",
+            schema: { type: "string" },
+          },
+          {
+            name: "source",
+            in: "query",
+            schema: { type: "string", enum: ["bundled", "external"] },
+          },
+          {
+            name: "available",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"] },
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["catalog", "name-asc", "name-desc", "category", "id-asc"],
+            },
+          },
         ],
         responses: {
           "200": {
             description:
-              "Searchable bundled catalog plus validated external catalog metadata when configured. External code is never fetched or executed; unavailable entries are metadata-only.",
+              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword, category, tags, source, and availability and sorted (default is catalog order), with total, totalAll, and per-category/tag counts computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/MarketplaceResponse" },
               },
             },
           },
+          "400": { description: "Invalid filter query" },
         },
       },
     },
@@ -1532,7 +1602,14 @@ export const openapiDocument = {
       },
       MarketplaceResponse: {
         type: "object",
-        required: ["modules", "catalog"],
+        required: [
+          "modules",
+          "catalog",
+          "total",
+          "totalAll",
+          "categories",
+          "tags",
+        ],
         properties: {
           modules: {
             type: "array",
@@ -1552,6 +1629,30 @@ export const openapiDocument = {
               source: {
                 type: "string",
                 description: "Catalog source URL without query or credentials",
+              },
+            },
+          },
+          total: { type: "integer", minimum: 0 },
+          totalAll: { type: "integer", minimum: 0 },
+          categories: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["category", "count"],
+              properties: {
+                category: { type: "string" },
+                count: { type: "integer", minimum: 0 },
+              },
+            },
+          },
+          tags: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["tag", "count"],
+              properties: {
+                tag: { type: "string" },
+                count: { type: "integer", minimum: 0 },
               },
             },
           },

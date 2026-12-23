@@ -312,6 +312,65 @@ export const defaultRecipe: Recipe = {
 export const listModules = (): ModuleManifest[] =>
   registry.map((item) => item.manifest);
 
+// 🔎 モジュール一覧の絞り込み条件。検証は shared/validation.ts が担う。
+export type ModuleListQuery = {
+  q?: string;
+  category?: ModuleManifest["category"];
+  sort?: "registry" | "name-asc" | "name-desc" | "category" | "id-asc";
+};
+
+// 🧩 キーワード・カテゴリで絞り込み、並び替えて返す。
+// カテゴリ集計と全件数は絞り込み前の全件から数え、
+// 画面の選択肢が絞り込みで消えないようにする。
+export function searchModules(query: ModuleListQuery = {}) {
+  const all = listModules();
+  const normalized = (query.q || "").trim().toLowerCase();
+  const modules = all.filter((item) => {
+    if (query.category && item.category !== query.category) return false;
+    if (!normalized) return true;
+    const haystack = [
+      item.id,
+      item.name,
+      item.description,
+      item.category,
+      ...item.inputs.map((port) => port.name),
+      ...item.outputs.map((port) => port.name),
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(normalized);
+  });
+  // ↕️ 既定はレジストリ登録順のまま。名前順は ID で安定させる。
+  if (query.sort === "name-asc" || query.sort === "name-desc") {
+    const direction = query.sort === "name-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction *
+        (a.name.localeCompare(b.name, "ja") || a.id.localeCompare(b.id)),
+    );
+  } else if (query.sort === "category") {
+    modules.sort(
+      (a, b) =>
+        a.category.localeCompare(b.category) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (query.sort === "id-asc") {
+    modules.sort((a, b) => a.id.localeCompare(b.id));
+  }
+  const categoryCounts = new Map<string, number>();
+  for (const item of all)
+    categoryCounts.set(item.category, (categoryCounts.get(item.category) || 0) + 1);
+  return {
+    modules,
+    total: modules.length,
+    totalAll: all.length,
+    categories: [...categoryCounts.entries()]
+      .map(([category, count]) => ({ category, count }))
+      .sort((a, b) => a.category.localeCompare(b.category)),
+  };
+}
+
 const findModule = (moduleId: string) =>
   registry.find((item) => item.manifest.id === moduleId);
 

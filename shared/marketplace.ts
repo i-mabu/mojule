@@ -42,4 +42,11 @@ export type MarketplaceCatalogStatus = {
 export type MarketplaceResponse = {
   modules: MarketplaceModule[];
   catalog: MarketplaceCatalogStatus;
+  // 🔎 絞り込み後の件数と、絞り込み前の全件数。
+  total: number;
+  totalAll: number;
+  // 🏷️ 選択肢用の集計。絞り込み前の全件から数えるため、
+  // 絞り込み中も選択肢が消えない。
+  categories: { category: ModuleCategory; count: number }[];
+  tags: { tag: string; count: number }[];
 };

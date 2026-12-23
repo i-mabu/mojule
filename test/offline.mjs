@@ -79,7 +79,7 @@ describe("offline display", () => {
     assert.match(app, /再試行/);
     assert.match(app, /接続が戻りました/);
     assert.match(app, /setConnectionRefresh/);
-    assert.match(app, /\[connectionRefresh\]/);
+    assert.match(app, /\[debouncedModuleFilters, connectionRefresh\]/);
     assert.match(app, /role=\{connection === "offline" \? "alert" : "status"\}/);
   });
 

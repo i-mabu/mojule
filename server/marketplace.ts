@@ -398,28 +398,91 @@ async function loadExternalCatalog(): Promise<ExternalCatalog> {
   return pendingExternal;
 }
 
+// 🔎 マーケットプレイス一覧の絞り込み条件。検証は
+// shared/validation.ts が担う。
+export type MarketplaceListQuery = {
+  q?: string;
+  category?: MarketplaceModule["category"];
+  tags?: string[];
+  source?: MarketplaceModule["source"];
+  available?: boolean;
+  sort?: "catalog" | "name-asc" | "name-desc" | "category" | "id-asc";
+};
+
 // 🏪 同梱＋外部を統合して検索する。外部取得が失敗しても例外にしない。
+// カテゴリ・タグ集計と全件数は絞り込み前の全件から数え、
+// 画面の選択肢が絞り込みで消えないようにする。
 export async function searchMarketplace(
-  query = "",
-  category = "",
+  query: MarketplaceListQuery = {},
 ): Promise<MarketplaceResponse> {
   const external = await loadExternalCatalog();
-  const normalized = query.trim().toLowerCase();
-  const modules = [...bundledModules(), ...external.modules].filter(
-    (item) => {
-      const matchesCategory = !category || item.category === category;
-      const haystack = [
-        item.id,
-        item.moduleId || "",
-        item.name,
-        item.description,
-        item.author,
-        ...item.tags,
-      ]
-        .join(" ")
-        .toLowerCase();
-      return matchesCategory && (!normalized || haystack.includes(normalized));
-    },
-  );
-  return { modules, catalog: external.status };
+  const all = [...bundledModules(), ...external.modules];
+  const normalized = (query.q || "").trim().toLowerCase();
+  const wantedTags = (query.tags || []).map((tag) => tag.toLowerCase());
+  const modules = all.filter((item) => {
+    if (query.category && item.category !== query.category) return false;
+    if (query.source && item.source !== query.source) return false;
+    if (query.available !== undefined && item.available !== query.available)
+      return false;
+    if (wantedTags.length > 0) {
+      const owned = new Set(item.tags.map((tag) => tag.toLowerCase()));
+      if (!wantedTags.every((tag) => owned.has(tag))) return false;
+    }
+    if (!normalized) return true;
+    const haystack = [
+      item.id,
+      item.moduleId || "",
+      item.name,
+      item.description,
+      item.author,
+      item.category,
+      ...item.tags,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return haystack.includes(normalized);
+  });
+  // ↕️ 既定はカタログ順（同梱→外部）のまま。名前順は ID で安定させる。
+  if (query.sort === "name-asc" || query.sort === "name-desc") {
+    const direction = query.sort === "name-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction *
+        (a.name.localeCompare(b.name, "ja") || a.id.localeCompare(b.id)),
+    );
+  } else if (query.sort === "category") {
+    modules.sort(
+      (a, b) =>
+        a.category.localeCompare(b.category) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (query.sort === "id-asc") {
+    modules.sort((a, b) => a.id.localeCompare(b.id));
+  }
+  const categoryCounts = new Map<string, number>();
+  const tagCounts = new Map<string, number>();
+  for (const item of all) {
+    categoryCounts.set(
+      item.category,
+      (categoryCounts.get(item.category) || 0) + 1,
+    );
+    for (const tag of item.tags)
+      tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+  }
+  return {
+    modules,
+    catalog: external.status,
+    total: modules.length,
+    totalAll: all.length,
+    categories: [...categoryCounts.entries()]
+      .map(([category, count]) => ({
+        category: category as MarketplaceModule["category"],
+        count,
+      }))
+      .sort((a, b) => a.category.localeCompare(b.category)),
+    tags: [...tagCounts.entries()]
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)),
+  };
 }

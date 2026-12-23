@@ -19,7 +19,7 @@ import { randomUUID } from "node:crypto";
 import {
   defaultRecipe,
   executeRecipe,
-  listModules,
+  searchModules,
   validateRecipe,
 } from "./modules";
 import {
@@ -34,6 +34,8 @@ import {
   invitationSchema,
   jobListQuerySchema,
   loginSchema,
+  marketplaceListQuerySchema,
+  moduleListQuerySchema,
   passwordChangeSchema,
   recipeDuplicateSchema,
   recipeIdSchema,
@@ -102,7 +104,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.41.0";
+const version = process.env.npm_package_version || "1.42.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1458,16 +1460,43 @@ app.post("/api/workspace/restore", requireOwner, async (req, res, next) => {
 });
 
 // 🧩 モジュールとマーケットプレイス
-app.get("/api/modules", (_req, res) =>
-  res.json({ modules: listModules(), recipe: defaultRecipe }),
-);
+// 🔎 絞り込み条件は検証してから使う。条件なしは従来どおり全件で、
+// 応答には modules に加えて total / totalAll / categories 集計を
+// 足すだけの互換拡張にする。
+app.get("/api/modules", (req, res) => {
+  const query = moduleListQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "検索条件を確認してください。",
+        issues: query.error.issues,
+      },
+      requestId: res.locals.requestId,
+    });
+  res.json({ ...searchModules(query.data), recipe: defaultRecipe });
+});
 app.get("/api/marketplace", async (req, res, next) => {
+  const query = marketplaceListQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "検索条件を確認してください。",
+        issues: query.error.issues,
+      },
+      requestId: res.locals.requestId,
+    });
   try {
     res.json(
-      await searchMarketplace(
-        typeof req.query.q === "string" ? req.query.q : "",
-        typeof req.query.category === "string" ? req.query.category : "",
-      ),
+      await searchMarketplace({
+        q: query.data.q,
+        category: query.data.category,
+        tags: query.data.tag,
+        source: query.data.source,
+        available: query.data.available,
+        sort: query.data.sort,
+      }),
     );
   } catch (error) {
     next(error);
