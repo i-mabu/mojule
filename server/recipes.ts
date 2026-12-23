@@ -146,7 +146,13 @@ export type RecipeListSort =
   | "steps-asc"
   | "steps-desc"
   | "version-desc"
-  | "version-asc";
+  | "version-asc"
+  | "tags-asc"
+  | "tags-desc"
+  | "modules-asc"
+  | "modules-desc"
+  | "timeout-asc"
+  | "timeout-desc";
 // 🔎 キーワードの対象。all はノード設定の文字列まで含む。
 export type RecipeListMatch =
   | "all"
@@ -156,6 +162,10 @@ export type RecipeListMatch =
   | "module"
   | "id"
   | "config";
+// 🧩 使用モジュールの種類数（同じモジュールの複数ノードは 1 種類）。
+function moduleKindCount(recipe: StoredRecord): number {
+  return new Set(recipe.nodes.map((node) => node.moduleId)).size;
+}
 function recipeComparator(
   sort: RecipeListSort = "pinned",
 ): (a: StoredRecord, b: StoredRecord) => number {
@@ -183,6 +193,29 @@ function recipeComparator(
       return (a, b) => b.version - a.version || tie(a, b);
     case "version-asc":
       return (a, b) => a.version - b.version || tie(a, b);
+    case "tags-asc":
+      return (a, b) => (a.tags || []).length - (b.tags || []).length || tie(a, b);
+    case "tags-desc":
+      return (a, b) => (b.tags || []).length - (a.tags || []).length || tie(a, b);
+    case "modules-asc":
+      return (a, b) => moduleKindCount(a) - moduleKindCount(b) || tie(a, b);
+    case "modules-desc":
+      return (a, b) => moduleKindCount(b) - moduleKindCount(a) || tie(a, b);
+    case "timeout-asc":
+    case "timeout-desc":
+      return (a, b) => {
+        // ⏱️ 未指定（サーバー既定）は値の並びでは後ろへ置く。
+        if (a.timeoutMs === undefined || b.timeoutMs === undefined)
+          return (
+            Number(a.timeoutMs === undefined) -
+              Number(b.timeoutMs === undefined) || tie(a, b)
+          );
+        return (
+          (sort === "timeout-asc"
+            ? a.timeoutMs - b.timeoutMs
+            : b.timeoutMs - a.timeoutMs) || tie(a, b)
+        );
+      };
     default:
       return byPinnedThenUpdated;
   }
@@ -296,6 +329,7 @@ export const recipes = {
       tags?: string[];
       pinned?: boolean;
       moduleId?: string;
+      excludeModuleId?: string;
       sort?: RecipeListSort;
       updatedFrom?: string;
       updatedTo?: string;
@@ -310,6 +344,12 @@ export const recipes = {
       minVersion?: number;
       maxVersion?: number;
       hasDescription?: boolean;
+      minTags?: number;
+      maxTags?: number;
+      minModules?: number;
+      maxModules?: number;
+      minTimeoutMs?: number;
+      maxTimeoutMs?: number;
     } = {},
   ) => {
     const all = (await store.read()).map(normalize);
@@ -362,6 +402,44 @@ export const recipes = {
         if (
           filter.moduleId &&
           !recipe.nodes.some((node) => node.moduleId === filter.moduleId)
+        )
+          return false;
+        if (
+          filter.excludeModuleId &&
+          recipe.nodes.some((node) => node.moduleId === filter.excludeModuleId)
+        )
+          return false;
+        if (
+          filter.minTags !== undefined &&
+          (recipe.tags || []).length < filter.minTags
+        )
+          return false;
+        if (
+          filter.maxTags !== undefined &&
+          (recipe.tags || []).length > filter.maxTags
+        )
+          return false;
+        if (
+          filter.minModules !== undefined &&
+          moduleKindCount(recipe) < filter.minModules
+        )
+          return false;
+        if (
+          filter.maxModules !== undefined &&
+          moduleKindCount(recipe) > filter.maxModules
+        )
+          return false;
+        // ⏱️ タイムアウト値の範囲は指定があるものだけが対象。
+        if (
+          filter.minTimeoutMs !== undefined &&
+          (recipe.timeoutMs === undefined ||
+            recipe.timeoutMs < filter.minTimeoutMs)
+        )
+          return false;
+        if (
+          filter.maxTimeoutMs !== undefined &&
+          (recipe.timeoutMs === undefined ||
+            recipe.timeoutMs > filter.maxTimeoutMs)
         )
           return false;
         if (filter.updatedFrom && recipe.updatedAt < filter.updatedFrom)

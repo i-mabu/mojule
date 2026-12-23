@@ -521,6 +521,33 @@ const english: Record<string, string> = {
   "すべてのタグ": "All tags",
   "お気に入りだけ表示": "Show favorites only",
   "お気に入りだけ": "Favorites only",
+  "お気に入りでないものだけ表示": "Show non-favorites only",
+  "お気に入りでないものだけ": "Non-favorites only",
+  "除外モジュールで絞り込み": "Filter by excluded module",
+  "使用モジュールの少ない順": "Fewest modules used",
+  "使用モジュールの多い順": "Most modules used",
+  "レシピの最小タグ数": "Recipe minimum tags",
+  "レシピの最大タグ数": "Recipe maximum tags",
+  "タグ数 ≥": "Tags ≥",
+  "タグ数 ≤": "Tags ≤",
+  "レシピの最小使用モジュール数": "Recipe minimum modules used",
+  "レシピの最大使用モジュール数": "Recipe maximum modules used",
+  "モジュール数 ≥": "Modules ≥",
+  "モジュール数 ≤": "Modules ≤",
+  "レシピの最小タイムアウト秒": "Recipe minimum timeout seconds",
+  "レシピの最大タイムアウト秒": "Recipe maximum timeout seconds",
+  "タイムアウト秒 ≥": "Timeout sec ≥",
+  "タイムアウト秒 ≤": "Timeout sec ≤",
+  "最小使用モジュール数は最大使用モジュール数以下にしてください。":
+    "The minimum modules used must not exceed the maximum.",
+  "最小タイムアウト秒は最大タイムアウト秒以下にしてください。":
+    "The minimum timeout seconds must not exceed the maximum.",
+  "お気に入りだけとお気に入りでないものだけは同時に選べません。":
+    "Favorites only and non-favorites only cannot both be selected.",
+  "タグの有無とタグの条件が矛盾しています。":
+    "Tag presence contradicts the tag conditions.",
+  "タイムアウト設定とタイムアウト秒の範囲が矛盾しています。":
+    "The timeout setting contradicts the timeout seconds range.",
   "レシピファイル": "Recipe file",
   "レシピを取り込む": "Import recipe",
   "使用モジュールで絞り込み": "Filter by module used",

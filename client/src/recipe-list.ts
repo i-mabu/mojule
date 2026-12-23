@@ -8,7 +8,9 @@ export interface RecipeListFilters {
   tags: string[];
   excludeTags: string[];
   pinnedOnly: boolean;
+  unpinnedOnly: boolean;
   moduleId: string;
+  excludeModuleId: string;
   sort: string;
   updatedFrom: string;
   updatedTo: string;
@@ -21,6 +23,12 @@ export interface RecipeListFilters {
   minVersion: string;
   maxVersion: string;
   hasDescription: string;
+  minTags: string;
+  maxTags: string;
+  minModules: string;
+  maxModules: string;
+  minTimeoutSec: string;
+  maxTimeoutSec: string;
 }
 
 export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
@@ -32,7 +40,9 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   tags: [],
   excludeTags: [],
   pinnedOnly: false,
+  unpinnedOnly: false,
   moduleId: "",
+  excludeModuleId: "",
   sort: "pinned",
   updatedFrom: "",
   updatedTo: "",
@@ -45,6 +55,12 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   minVersion: "",
   maxVersion: "",
   hasDescription: "",
+  minTags: "",
+  maxTags: "",
+  minModules: "",
+  maxModules: "",
+  minTimeoutSec: "",
+  maxTimeoutSec: "",
 };
 
 // 📄 画面で一度に広げる件数。
@@ -76,7 +92,9 @@ export function activeRecipeListFilterCount(
     filters.tags.length > 0 ? "tags" : "",
     filters.excludeTags.length > 0 ? "excludeTags" : "",
     filters.pinnedOnly ? "pinned" : "",
+    filters.unpinnedOnly ? "unpinned" : "",
     filters.moduleId,
+    filters.excludeModuleId,
     filters.sort === "pinned" ? "" : filters.sort,
     filters.updatedFrom || filters.updatedTo,
     filters.minSteps,
@@ -87,6 +105,12 @@ export function activeRecipeListFilterCount(
     filters.minVersion,
     filters.maxVersion,
     filters.hasDescription,
+    filters.minTags,
+    filters.maxTags,
+    filters.minModules,
+    filters.maxModules,
+    filters.minTimeoutSec,
+    filters.maxTimeoutSec,
   ].filter(Boolean).length;
 }
 
@@ -98,7 +122,20 @@ export function hasRecipeListFilters(filters: RecipeListFilters): boolean {
 // ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
 export function recipeListFilterError(
   filters: RecipeListFilters,
-): "period" | "steps" | "created-period" | "version" | null {
+):
+  | "period"
+  | "steps"
+  | "created-period"
+  | "version"
+  | "tags"
+  | "modules"
+  | "timeout-range"
+  | "module"
+  | "tag"
+  | "pinned"
+  | "has-tags"
+  | "timeout-setting"
+  | null {
   if (
     filters.updatedFrom &&
     filters.updatedTo &&
@@ -131,6 +168,43 @@ export function recipeListFilterError(
     minVersion > maxVersion
   )
     return "version";
+  // 🚫 使用モジュールと除外モジュール、タグと除外タグの重なりは矛盾する。
+  if (filters.moduleId && filters.moduleId === filters.excludeModuleId)
+    return "module";
+  const excludedTags = new Set(
+    filters.excludeTags.map((tag) => tag.toLowerCase()),
+  );
+  if (filters.tags.some((tag) => excludedTags.has(tag.toLowerCase())))
+    return "tag";
+  if (filters.pinnedOnly && filters.unpinnedOnly) return "pinned";
+  const rangeError = (minText: string, maxText: string) => {
+    const minValue = Number(minText);
+    const maxValue = Number(maxText);
+    return (
+      minText !== "" &&
+      maxText !== "" &&
+      Number.isFinite(minValue) &&
+      Number.isFinite(maxValue) &&
+      minValue > maxValue
+    );
+  };
+  if (rangeError(filters.minTags, filters.maxTags)) return "tags";
+  if (rangeError(filters.minModules, filters.maxModules)) return "modules";
+  if (rangeError(filters.minTimeoutSec, filters.maxTimeoutSec))
+    return "timeout-range";
+  // 🏷️ タグなしとタグ要求、タグありとタグ数 0 は矛盾する。
+  if (
+    (filters.hasTags === "false" &&
+      (filters.tags.length > 0 || Number(filters.minTags) > 0)) ||
+    (filters.hasTags === "true" && filters.maxTags === "0")
+  )
+    return "has-tags";
+  // ⏱️ 無制限・サーバー既定とタイムアウト値の範囲は矛盾する。
+  if (
+    (filters.timeout === "unlimited" || filters.timeout === "default") &&
+    (filters.minTimeoutSec !== "" || filters.maxTimeoutSec !== "")
+  )
+    return "timeout-setting";
   return null;
 }
 
@@ -144,7 +218,10 @@ export function recipeListParams(
   for (const tag of filters.tags) params.append("tag", tag);
   for (const tag of filters.excludeTags) params.append("excludeTag", tag);
   if (filters.pinnedOnly) params.set("pinned", "true");
+  else if (filters.unpinnedOnly) params.set("pinned", "false");
   if (filters.moduleId) params.set("moduleId", filters.moduleId);
+  if (filters.excludeModuleId)
+    params.set("excludeModuleId", filters.excludeModuleId);
   if (filters.sort !== "pinned") params.set("sort", filters.sort);
   if (filters.updatedFrom)
     params.set(
@@ -174,5 +251,20 @@ export function recipeListParams(
   if (filters.maxVersion) params.set("maxVersion", filters.maxVersion);
   if (filters.hasDescription)
     params.set("hasDescription", filters.hasDescription);
+  if (filters.minTags) params.set("minTags", filters.minTags);
+  if (filters.maxTags) params.set("maxTags", filters.maxTags);
+  if (filters.minModules) params.set("minModules", filters.minModules);
+  if (filters.maxModules) params.set("maxModules", filters.maxModules);
+  // ⏱️ 画面では秒、API ではミリ秒で受ける。
+  if (filters.minTimeoutSec)
+    params.set(
+      "minTimeoutMs",
+      String(Math.round(Number(filters.minTimeoutSec) * 1000)),
+    );
+  if (filters.maxTimeoutSec)
+    params.set(
+      "maxTimeoutMs",
+      String(Math.round(Number(filters.maxTimeoutSec) * 1000)),
+    );
   return params;
 }

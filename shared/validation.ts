@@ -670,6 +670,8 @@ export const recipeListQuerySchema = z
     pinned: booleanQuery.optional(),
     // 🧩 使用モジュールで絞り込む。
     moduleId: moduleId.optional(),
+    // 🚫 除外モジュール（このモジュールを使うレシピを除く）。
+    excludeModuleId: moduleId.optional(),
     // ↕️ 並び順。省略時はお気に入り優先・更新の新しい順。
     sort: z
       .enum([
@@ -685,6 +687,12 @@ export const recipeListQuerySchema = z
         "steps-desc",
         "version-desc",
         "version-asc",
+        "tags-asc",
+        "tags-desc",
+        "modules-asc",
+        "modules-desc",
+        "timeout-asc",
+        "timeout-desc",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -701,6 +709,15 @@ export const recipeListQuerySchema = z
     maxVersion: z.coerce.number().int().min(1).max(1000000).optional(),
     // 📝 説明の有無。
     hasDescription: booleanQuery.optional(),
+    // 🏷️ タグ数の範囲。
+    minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
+    maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
+    // 🧩 使用モジュール種類数の範囲（ノード上限に合わせる）。
+    minModules: z.coerce.number().int().min(0).max(24).optional(),
+    maxModules: z.coerce.number().int().min(0).max(24).optional(),
+    // ⏱️ タイムアウト値の範囲（ミリ秒、未指定は対象外）。
+    minTimeoutMs: z.coerce.number().int().min(0).max(3600000).optional(),
+    maxTimeoutMs: z.coerce.number().int().min(0).max(3600000).optional(),
     // 🗓️ 更新日時の範囲。
     updatedFrom: isoDateTime.optional(),
     updatedTo: isoDateTime.optional(),
@@ -740,6 +757,67 @@ export const recipeListQuerySchema = z
       query.maxVersion === undefined ||
       query.minVersion <= query.maxVersion,
     { message: "minVersion must not exceed maxVersion" },
+  )
+  .refine(
+    (query) =>
+      query.minTags === undefined ||
+      query.maxTags === undefined ||
+      query.minTags <= query.maxTags,
+    { message: "minTags must not exceed maxTags" },
+  )
+  .refine(
+    (query) =>
+      query.minModules === undefined ||
+      query.maxModules === undefined ||
+      query.minModules <= query.maxModules,
+    { message: "minModules must not exceed maxModules" },
+  )
+  .refine(
+    (query) =>
+      query.minTimeoutMs === undefined ||
+      query.maxTimeoutMs === undefined ||
+      query.minTimeoutMs <= query.maxTimeoutMs,
+    { message: "minTimeoutMs must not exceed maxTimeoutMs" },
+  )
+  // 🚫 使用モジュールと除外モジュール、タグと除外タグの重なりは矛盾する。
+  .refine(
+    (query) =>
+      !query.moduleId ||
+      !query.excludeModuleId ||
+      query.moduleId !== query.excludeModuleId,
+    { message: "moduleId and excludeModuleId must differ" },
+  )
+  .refine(
+    (query) => {
+      const excluded = new Set(
+        (query.excludeTag || []).map((tag) => tag.toLowerCase()),
+      );
+      return !(query.tag || []).some((tag) =>
+        excluded.has(tag.toLowerCase()),
+      );
+    },
+    { message: "tag and excludeTag must differ" },
+  )
+  // 🏷️ タグなしとタグ要求、タグありとタグ数 0 は矛盾する。
+  .refine(
+    (query) =>
+      !(
+        (query.hasTags === false &&
+          ((query.tag || []).length > 0 || (query.minTags || 0) > 0)) ||
+        (query.hasTags === true && query.maxTags === 0)
+      ),
+    { message: "hasTags contradicts tag conditions" },
+  )
+  // ⏱️ 無制限・サーバー既定・指定ありとタイムアウト値の範囲の矛盾。
+  .refine(
+    (query) =>
+      !(
+        ((query.timeout === "unlimited" || query.timeout === "default") &&
+          (query.minTimeoutMs !== undefined ||
+            query.maxTimeoutMs !== undefined)) ||
+        (query.timeout === "set" && query.maxTimeoutMs === 0)
+      ),
+    { message: "timeout contradicts timeout range" },
   );
 
 // 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・

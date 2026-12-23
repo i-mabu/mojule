@@ -5049,6 +5049,19 @@ export default function App() {
               }
             />
             {t("お気に入りだけ")}
+            {recipeCounts ? `（${recipeCounts.pinned}）` : ""}
+          </label>
+          <label className="pinned-filter">
+            <input
+              type="checkbox"
+              aria-label={t("お気に入りでないものだけ表示")}
+              checked={recipeFilters.unpinnedOnly}
+              onChange={(event) =>
+                updateRecipeFilters({ unpinnedOnly: event.target.checked })
+              }
+            />
+            {t("お気に入りでないものだけ")}
+            {recipeCounts ? `（${recipeCounts.unpinned}）` : ""}
           </label>
           <select
             aria-label={t("使用モジュールで絞り込み")}
@@ -5058,6 +5071,20 @@ export default function App() {
             }
           >
             <option value="">{t("モジュールすべて")}</option>
+            {recipeModuleCounts.map((entry) => (
+              <option key={entry.moduleId} value={entry.moduleId}>
+                {entry.moduleId}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外モジュールで絞り込み")}
+            value={recipeFilters.excludeModuleId}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeModuleId: event.target.value })
+            }
+          >
+            <option value="">{t("除外モジュールなし")}</option>
             {recipeModuleCounts.map((entry) => (
               <option key={entry.moduleId} value={entry.moduleId}>
                 {entry.moduleId}（{entry.count}）
@@ -5079,6 +5106,16 @@ export default function App() {
             <option value="name-desc">{t("名前の降順")}</option>
             <option value="steps-asc">{t("ステップの少ない順")}</option>
             <option value="steps-desc">{t("ステップの多い順")}</option>
+            <option value="created-desc">{t("作成の新しい順")}</option>
+            <option value="created-asc">{t("作成の古い順")}</option>
+            <option value="version-desc">{t("版の大きい順")}</option>
+            <option value="version-asc">{t("版の小さい順")}</option>
+            <option value="tags-asc">{t("タグの少ない順")}</option>
+            <option value="tags-desc">{t("タグの多い順")}</option>
+            <option value="modules-asc">{t("使用モジュールの少ない順")}</option>
+            <option value="modules-desc">{t("使用モジュールの多い順")}</option>
+            <option value="timeout-asc">{t("タイムアウトの短い順")}</option>
+            <option value="timeout-desc">{t("タイムアウトの長い順")}</option>
           </select>
           <select
             aria-label={t("更新期間のプリセット")}
@@ -5249,6 +5286,78 @@ export default function App() {
               {recipeCounts ? `（${recipeCounts.withoutDescription}）` : ""}
             </option>
           </select>
+          <input
+            aria-label={t("レシピの最小タグ数")}
+            placeholder={t("タグ数 ≥")}
+            type="number"
+            min="0"
+            max="10"
+            step="1"
+            value={recipeFilters.minTags}
+            onChange={(event) =>
+              updateRecipeFilters({ minTags: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大タグ数")}
+            placeholder={t("タグ数 ≤")}
+            type="number"
+            min="0"
+            max="10"
+            step="1"
+            value={recipeFilters.maxTags}
+            onChange={(event) =>
+              updateRecipeFilters({ maxTags: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最小使用モジュール数")}
+            placeholder={t("モジュール数 ≥")}
+            type="number"
+            min="0"
+            max="24"
+            step="1"
+            value={recipeFilters.minModules}
+            onChange={(event) =>
+              updateRecipeFilters({ minModules: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大使用モジュール数")}
+            placeholder={t("モジュール数 ≤")}
+            type="number"
+            min="0"
+            max="24"
+            step="1"
+            value={recipeFilters.maxModules}
+            onChange={(event) =>
+              updateRecipeFilters({ maxModules: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最小タイムアウト秒")}
+            placeholder={t("タイムアウト秒 ≥")}
+            type="number"
+            min="0"
+            max="3600"
+            step="1"
+            value={recipeFilters.minTimeoutSec}
+            onChange={(event) =>
+              updateRecipeFilters({ minTimeoutSec: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大タイムアウト秒")}
+            placeholder={t("タイムアウト秒 ≤")}
+            type="number"
+            min="0"
+            max="3600"
+            step="1"
+            value={recipeFilters.maxTimeoutSec}
+            onChange={(event) =>
+              updateRecipeFilters({ maxTimeoutSec: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -5269,7 +5378,41 @@ export default function App() {
                 ? t("作成開始日は作成終了日以前にしてください。")
                 : recipeListFilterError(recipeFilters) === "version"
                   ? t("最小版は最大版以下にしてください。")
-                  : t("ステップ数の下限は上限以下にしてください。")}
+                  : recipeListFilterError(recipeFilters) === "tags"
+                    ? t("最小タグ数は最大タグ数以下にしてください。")
+                    : recipeListFilterError(recipeFilters) === "modules"
+                      ? t(
+                          "最小使用モジュール数は最大使用モジュール数以下にしてください。",
+                        )
+                      : recipeListFilterError(recipeFilters) ===
+                          "timeout-range"
+                        ? t(
+                            "最小タイムアウト秒は最大タイムアウト秒以下にしてください。",
+                          )
+                        : recipeListFilterError(recipeFilters) === "module"
+                          ? t(
+                              "使用モジュールと除外モジュールは別のモジュールにしてください。",
+                            )
+                          : recipeListFilterError(recipeFilters) === "tag"
+                            ? t("タグと除外タグは別のタグにしてください。")
+                            : recipeListFilterError(recipeFilters) ===
+                                "pinned"
+                              ? t(
+                                  "お気に入りだけとお気に入りでないものだけは同時に選べません。",
+                                )
+                              : recipeListFilterError(recipeFilters) ===
+                                  "has-tags"
+                                ? t(
+                                    "タグの有無とタグの条件が矛盾しています。",
+                                  )
+                                : recipeListFilterError(recipeFilters) ===
+                                    "timeout-setting"
+                                  ? t(
+                                      "タイムアウト設定とタイムアウト秒の範囲が矛盾しています。",
+                                    )
+                                  : t(
+                                      "ステップ数の下限は上限以下にしてください。",
+                                    )}
           </p>
         )}
         <p className="history-stats" role="status">

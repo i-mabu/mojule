@@ -923,6 +923,11 @@ describe("e2e", () => {
       "ステップ数の下限",
       "タグの有無",
       "タイムアウト設定",
+      "お気に入りでないものだけ表示",
+      "除外モジュールで絞り込み",
+      "レシピの最小タグ数",
+      "レシピの最小使用モジュール数",
+      "レシピの最小タイムアウト秒",
     ])
       assert.ok(state.labels.includes(label), label);
     assert.equal(state.clearDisabled, true);
