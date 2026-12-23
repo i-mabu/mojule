@@ -32,6 +32,7 @@ import {
   backupRestoreQuerySchema,
   invitationSchema,
   loginSchema,
+  recipeDuplicateSchema,
   recipeIdSchema,
   recipeListQuerySchema,
   recipeSaveSchema,
@@ -71,7 +72,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.12.0";
+const version = process.env.npm_package_version || "1.13.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1214,6 +1215,46 @@ app.post(
         `v${version.data} → v${restored.version}`,
       );
       res.json({ recipe: restored });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
+// 📄 レシピの複製。保存と同じく owner / editor のみ。
+// 新しい ID・第 1 版から始まり、版履歴・Webhook トリガー・
+// スケジュールは引き継がない（タグは引き継ぐ）。
+app.post(
+  "/api/recipes/:id/duplicate",
+  requireRole("owner", "editor"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    // 📌 ボディ省略（空）も受け付ける。名前指定時のみ検証する。
+    const parsed = recipeDuplicateSchema.safeParse(req.body ?? {});
+    if (!id.success || !parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_REQUEST",
+          message: "レシピIDまたは複製名を確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    try {
+      const duplicated = await recipes.duplicate(id.data, parsed.data.name);
+      if (!duplicated)
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_NOT_FOUND",
+            message: "レシピが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      await recordAudit(
+        res,
+        "recipe.duplicated",
+        duplicated.id,
+        `${id.data} から複製`,
+      );
+      res.status(201).json({ recipe: duplicated });
     } catch (error) {
       next(error);
     }

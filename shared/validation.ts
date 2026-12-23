@@ -109,6 +109,12 @@ export const runExportQuerySchema = z
   .refine(fromBeforeTo, { message: "from must be before to" });
 export const recipeSaveSchema = recipeSchema;
 
+// 📄 レシピ複製。名前を指定しなければサーバー側で
+// 「元の名前 のコピー」として一意化する。
+export const recipeDuplicateSchema = z
+  .object({ name: z.string().trim().min(1).max(160).optional() })
+  .strict();
+
 // 🏷️ レシピ一覧の絞り込み。q は名前・説明・ID・タグへの部分一致、
 // tag は完全一致（カンマ区切り・繰り返し指定の両方を受け付け、
 // 複数指定はすべて含むものだけを返す）。
@@ -323,6 +329,7 @@ export const auditQuerySchema = z
         "backup.restored",
         "recipe.deleted",
         "recipe.restored",
+        "recipe.duplicated",
       ])
       .optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),

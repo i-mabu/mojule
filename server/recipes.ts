@@ -81,6 +81,29 @@ function publicRecipe(record: StoredRecord): StoredRecipe {
   const { history: _history, ...rest } = record;
   return rest;
 }
+// 📄 複製先 ID は「元の ID-copy」から始め、衝突したら連番を足す。
+// ID の上限（120 文字）に収まるよう元 ID 側を切り詰める。
+function uniqueCopyId(sourceId: string, taken: Set<string>): string {
+  for (let attempt = 1; ; attempt += 1) {
+    const suffix = attempt === 1 ? "-copy" : `-copy-${attempt}`;
+    const candidate = `${sourceId.slice(0, 120 - suffix.length)}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
+// 📄 複製名は指定がなければ「元の名前 のコピー」。既存名と重なる場合は
+// 連番を足し、名前の上限（160 文字）に収める。
+function uniqueCopyName(
+  sourceName: string,
+  requested: string | undefined,
+  taken: Set<string>,
+): string {
+  const base = requested || `${sourceName} のコピー`;
+  for (let attempt = 1; ; attempt += 1) {
+    const suffix = attempt === 1 ? "" : ` ${attempt}`;
+    const candidate = `${base.slice(0, 160 - suffix.length)}${suffix}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+}
 
 export const recipes = {
   list: async () =>
@@ -204,6 +227,41 @@ export const recipes = {
         ].slice(-MAX_RECIPE_VERSIONS),
       };
       await store.write(all.map((item) => (item.id === id ? stored : item)));
+      return publicRecipe(stored);
+    }),
+  // 📄 レシピを複製する。新しい ID・第 1 版から始まり、版履歴は
+  // 引き継がない。タグ・説明・ノードは引き継ぐ。Webhook トリガーと
+  // スケジュールは別ストアでレシピ ID に紐付くため、複製先には
+  // 付かない（旧トークン・旧スケジュールの意図しない複製防止）。
+  // レシピが無ければ null。
+  duplicate: (id: string, requestedName?: string) =>
+    store.serialized(async () => {
+      const all = (await store.read()).map(normalize);
+      const source = all.find((item) => item.id === id);
+      if (!source) return null;
+      const now = new Date().toISOString();
+      const copy: Recipe = {
+        id: uniqueCopyId(source.id, new Set(all.map((item) => item.id))),
+        name: uniqueCopyName(
+          source.name,
+          requestedName,
+          new Set(all.map((item) => item.name)),
+        ),
+        description: source.description,
+        tags: [...(source.tags || [])],
+        // 🧬 ノード設定を共有参照にしないよう深く写す。
+        nodes: structuredClone(source.nodes),
+      };
+      const stored: StoredRecord = {
+        ...copy,
+        createdAt: now,
+        updatedAt: now,
+        version: 1,
+        history: [
+          { version: 1, savedAt: now, source: "save" as const, recipe: copy },
+        ],
+      };
+      await store.write([...all, stored]);
       return publicRecipe(stored);
     }),
   delete: (id: string) =>

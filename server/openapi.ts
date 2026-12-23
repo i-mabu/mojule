@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.12.0",
+    version: "1.13.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -248,6 +248,7 @@ export const openapiDocument = {
                 "backup.restored",
                 "recipe.deleted",
                 "recipe.restored",
+                "recipe.duplicated",
               ],
             },
             description: "Filter by management action kind",
@@ -457,6 +458,36 @@ export const openapiDocument = {
             description:
               "Restored as a new version (owner/editor only); history is kept",
           },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/recipes/{id}/duplicate": {
+      post: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        requestBody: {
+          required: false,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  name: { type: "string", minLength: 1, maxLength: 160 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          "201": {
+            description:
+              "Duplicated as a new recipe (owner/editor only): new id, version 1, tags kept; version history, webhook triggers, and schedules are not copied. Name defaults to '<name> のコピー' made unique",
+          },
+          "400": { description: "Invalid recipe id or duplicate name" },
           "403": { $ref: "#/components/responses/Forbidden" },
           "404": { $ref: "#/components/responses/NotFound" },
         },

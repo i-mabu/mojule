@@ -394,6 +394,37 @@ export default function App() {
       );
     }
   }
+  // 📄 レシピの複製。認可（owner / editor）はサーバー側で判定し、
+  // ここでは結果を一覧へ反映するだけにする。複製先は新しい ID・
+  // 第 1 版で、版履歴・トリガー・スケジュールは引き継がれない。
+  async function duplicateRecipe(id: string) {
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(id)}/duplicate`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: "{}",
+        },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "複製できませんでした");
+      setSavedRecipes((current) => [data.recipe, ...current]);
+      setAllRecipes((current) => [data.recipe, ...current]);
+      if (data.recipe.tags?.length)
+        setRecipeTagCounts((current) => {
+          const counts = new Map(current.map((entry) => [entry.tag, entry.count]));
+          for (const tag of data.recipe.tags)
+            counts.set(tag, (counts.get(tag) || 0) + 1);
+          return [...counts.entries()]
+            .map(([tag, count]) => ({ tag, count }))
+            .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+        });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "複製に失敗しました");
+    }
+  }
   async function loadRecipe(id: string) {
     try {
       const response = await fetch(`/api/recipes/${encodeURIComponent(id)}`);
@@ -1209,20 +1240,25 @@ export default function App() {
         ) : (
           <div className="saved-grid">
             {savedRecipes.map((recipe) => (
-              <button
-                type="button"
-                key={recipe.id}
-                onClick={() => loadRecipe(recipe.id)}
-              >
-                <b>{recipe.name}</b>
-                <small>
-                  {recipe.nodes.length} steps · {recipe.id}
-                  {recipe.version ? ` · v${recipe.version}` : ""}
-                  {recipe.tags?.length
-                    ? ` · ${recipe.tags.map((tag) => `#${tag}`).join(" ")}`
-                    : ""}
-                </small>
-              </button>
+              <article key={recipe.id} className="saved-card">
+                <button type="button" onClick={() => loadRecipe(recipe.id)}>
+                  <b>{recipe.name}</b>
+                  <small>
+                    {recipe.nodes.length} steps · {recipe.id}
+                    {recipe.version ? ` · v${recipe.version}` : ""}
+                    {recipe.tags?.length
+                      ? ` · ${recipe.tags.map((tag) => `#${tag}`).join(" ")}`
+                      : ""}
+                  </small>
+                </button>
+                <button
+                  type="button"
+                  className="secondary duplicate-button"
+                  onClick={() => duplicateRecipe(recipe.id)}
+                >
+                  複製
+                </button>
+              </article>
             ))}
           </div>
         )}

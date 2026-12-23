@@ -254,6 +254,13 @@ const probes = {
         method: "POST",
       })
     ).status,
+  "post /api/recipes/{id}/duplicate": async () =>
+    (
+      await api(`/api/recipes/${ctx.recipeId}/duplicate`, {
+        method: "POST",
+        body: "{}",
+      })
+    ).status,
   "post /api/recipes/{id}/run": async () =>
     (
       await api(`/api/recipes/${ctx.recipeId}/run`, {
@@ -347,6 +354,7 @@ const expectedStatuses = {
   "delete /api/recipes/{id}/schedules/{scheduleId}": 200,
   "get /api/recipes/{id}/versions": 200,
   "post /api/recipes/{id}/versions/{version}/restore": 200,
+  "post /api/recipes/{id}/duplicate": 201,
   "post /api/recipes/{id}/run": 200,
   "delete /api/recipes/{id}": 204,
   "get /api/runs": 200,

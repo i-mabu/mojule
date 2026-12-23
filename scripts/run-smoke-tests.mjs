@@ -83,6 +83,7 @@ try {
       "test/backup.mjs",
       "test/audit.mjs",
       "test/tags.mjs",
+      "test/duplicate.mjs",
     ],
     {
       cwd: root,
