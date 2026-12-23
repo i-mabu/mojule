@@ -30,6 +30,13 @@ import {
   saveDraft,
 } from "./draft";
 import type { DraftRecipeNode, RecipeDraftState } from "./draft";
+import {
+  checkServerConnection,
+  initialConnectionState,
+  nextConnectionState,
+  recoveredNoticeMs,
+} from "./connection";
+import type { ConnectionEvent, ConnectionState } from "./connection";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -320,6 +327,50 @@ export default function App() {
       // 💾 保存できない環境でも表示の切替自体は効かせる。
     }
   }, [density]);
+  // 📡 接続状態。切断中も編集と下書き保存は止めず、復帰は既存の
+  // health 確認を通ってから知らせる。API 契約は変えない。
+  const [connection, setConnection] = useState<ConnectionState>(() =>
+    initialConnectionState(window.navigator.onLine),
+  );
+  const connectionRef = useRef(connection);
+  const [connectionRefresh, setConnectionRefresh] = useState(0);
+  function updateConnection(event: ConnectionEvent) {
+    const next = nextConnectionState(connectionRef.current, event);
+    connectionRef.current = next;
+    setConnection(next);
+    return next;
+  }
+  async function verifyConnection() {
+    if (updateConnection("retry") !== "checking") return;
+    const reachable = await checkServerConnection();
+    if (updateConnection(reachable ? "health-ok" : "health-failed") ===
+        "recovered") {
+      // 🔄 復帰後は古い一覧を残さず、通常の取得経路で読み直す。
+      setConnectionRefresh((current) => current + 1);
+    }
+  }
+  useEffect(() => {
+    const onOffline = () => updateConnection("browser-offline");
+    const onOnline = () => void verifyConnection();
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+    // 📌 判定は ref の現在値を使うため、購読は一度だけでよい。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (connection !== "recovered") return;
+    const timer = window.setTimeout(
+      () => updateConnection("recovered-expired"),
+      recoveredNoticeMs,
+    );
+    return () => window.clearTimeout(timer);
+    // 📌 復帰通知だけを期限で消す。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connection]);
   const [catalog, setCatalog] = useState<CatalogModule[]>(fallbackCatalog);
   const [marketplace, setMarketplace] =
     useState<CatalogModule[]>(fallbackCatalog);
@@ -641,7 +692,7 @@ export default function App() {
         if (data.modules?.length) setCatalog(data.modules);
       })
       .catch(() => undefined);
-  }, []);
+  }, [connectionRefresh]);
 
   useEffect(() => {
     // 📌 連続入力時は前の検索を破棄し、古い結果が新しい結果を上書きしないようにする。
@@ -662,7 +713,7 @@ export default function App() {
         }
       });
     return () => controller.abort();
-  }, [debouncedMarketQuery]);
+  }, [debouncedMarketQuery, connectionRefresh]);
 
   // 🏷️ 一覧はキーワード・タグで絞り込める。タグ集計は絞り込み前の
   // 全件分が返るため、選択肢は絞り込み中も消えない。
@@ -686,10 +737,17 @@ export default function App() {
         if ((cause as Error).name !== "AbortError") setSavedRecipes([]);
       });
     return () => controller.abort();
-  }, [debouncedRecipeQuery, recipeTagFilter, recipePinnedOnly]);
+  }, [
+    debouncedRecipeQuery,
+    recipeTagFilter,
+    recipePinnedOnly,
+    connectionRefresh,
+  ]);
   useEffect(() => {
     refreshHistory();
-  }, []);
+    // 📌 復帰時は履歴も読み直す。検索条件の変更は既存の操作で反映する。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [connectionRefresh]);
 
   function addModule(moduleId: string) {
     // 🔑 採番は現在の編集状態に対して行う。外側の古い一覧で数えると、
@@ -1939,6 +1997,28 @@ export default function App() {
           </label>
         </div>
       </header>
+      {connection !== "online" && (
+        <div
+          className={`connection-banner connection-${connection}`}
+          role={connection === "offline" ? "alert" : "status"}
+          aria-live={connection === "offline" ? "assertive" : "polite"}
+        >
+          <p>
+            {connection === "offline"
+              ? t(
+                  "接続が切れています。編集と下書きの自動保存は続けられますが、保存・実行・一覧の更新は接続が戻るまでできません。",
+                )
+              : connection === "checking"
+                ? t("接続を確認しています…")
+                : t("接続が戻りました。一覧を読み直しています。")}
+          </p>
+          {connection === "offline" && (
+            <button type="button" onClick={() => void verifyConnection()}>
+              {t("再試行")}
+            </button>
+          )}
+        </div>
+      )}
       {shortcutsOpen && (
         <div
           className="shortcut-backdrop"

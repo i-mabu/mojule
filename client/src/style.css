@@ -38,6 +38,12 @@
   --panel-dark-soft-text: #eaf2e9;
   --panel-dark-small: #9eb09f;
   --error: #ff9a8a;
+  --connection-bg: #fff3cd;
+  --connection-text: #5c4700;
+  --connection-border: #d9b94a;
+  --recovered-bg: #eef3e8;
+  --recovered-text: #35510f;
+  --recovered-border: #9dbb72;
   --answer-bg: #f5f7f3;
   --answer-text: #18211b;
   --answer-muted: #5c6a60;
@@ -97,6 +103,12 @@
   --answer-muted: #a9bbae;
   --answer-step-bg: #18211b;
   --disabled-bg: #26352a;
+  --connection-bg: #3a3218;
+  --connection-text: #ffe69a;
+  --connection-border: #8a742f;
+  --recovered-bg: #26351f;
+  --recovered-text: #d9f36a;
+  --recovered-border: #5d7a3a;
   --shadow: rgba(0, 0, 0, 0.35);
   --focus: #d9f36a;
 }
@@ -217,6 +229,7 @@ textarea {
   textarea,
   .export-link,
   .skip-link,
+  .connection-banner,
   aside,
   .runner,
   .history-panel,
@@ -310,6 +323,39 @@ button {
   font: 600 11px "DM Mono", monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+}
+
+/* 📡 オフライン・復帰確認・復帰完了の通知 */
+.connection-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--connection-border);
+  border-radius: 16px;
+  background: var(--connection-bg);
+  color: var(--connection-text);
+}
+.connection-banner p {
+  margin: 0;
+  line-height: 1.6;
+}
+.connection-banner button {
+  flex: none;
+  padding: 8px 14px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-weight: 800;
+}
+.connection-recovered {
+  border-color: var(--recovered-border);
+  background: var(--recovered-bg);
+  color: var(--recovered-text);
 }
 
 /*
@@ -1038,6 +1084,12 @@ footer {
     --panel-dark-soft-text: #000;
     --panel-dark-small: #444;
     --error: #000;
+    --connection-bg: #fff;
+    --connection-text: #000;
+    --connection-border: #999;
+    --recovered-bg: #fff;
+    --recovered-text: #000;
+    --recovered-border: #999;
     --answer-bg: #fff;
     --answer-text: #000;
     --answer-muted: #444;
@@ -1081,6 +1133,7 @@ footer {
   .history-tools,
   .runner-actions,
   .draft-status,
+  .connection-banner,
   .export-link,
   button,
   select {

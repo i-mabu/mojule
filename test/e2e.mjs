@@ -545,6 +545,32 @@ describe("e2e", () => {
     assert.notEqual((await printState()).switches, "none");
   });
 
+  it("オフライン表示から再試行で復帰できる", async () => {
+    // 📡 実ネットワークは切らず、ブラウザの切断・復帰イベントで確認する。
+    await evaluate(`window.dispatchEvent(new Event("offline"))`);
+    await waitForText("接続が切れています");
+    const offline = await evaluate(`({
+      role: document.querySelector(".connection-banner")?.getAttribute("role"),
+      retry: [...document.querySelectorAll(".connection-banner button")]
+        .some((button) => button.textContent.trim() === "再試行"),
+    })`);
+    assert.deepEqual(offline, { role: "alert", retry: true });
+    await evaluate(`(() => {
+      const button = [...document.querySelectorAll(".connection-banner button")]
+        .find((item) => item.textContent.trim() === "再試行");
+      if (!button) throw new Error("再試行ボタンが見つかりません");
+      button.click();
+      return true;
+    })()`);
+    await waitForText("接続が戻りました");
+    assert.equal(
+      await evaluate(
+        `document.querySelector(".connection-banner")?.className || ""`,
+      ),
+      "connection-banner connection-recovered",
+    );
+  });
+
   it("静的アセットは圧縮・長期キャッシュで配信される", async () => {
     const index = await fetch(`${base}/`);
     assert.equal(index.headers.get("cache-control"), "no-cache");

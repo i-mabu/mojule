@@ -39,7 +39,7 @@ describe("performance", () => {
     assert.match(app, /function useDebouncedValue/);
     assert.match(app, /useDebouncedValue\(marketQuery, 200\)/);
     assert.match(app, /useDebouncedValue\(recipeQuery, 200\)/);
-    assert.match(app, /\[debouncedMarketQuery\]/);
-    assert.match(app, /\[debouncedRecipeQuery, recipeTagFilter/);
+    assert.match(app, /\[debouncedMarketQuery, connectionRefresh\]/);
+    assert.match(app, /\[\s*debouncedRecipeQuery,\s*recipeTagFilter/);
   });
 });

@@ -36,6 +36,12 @@ const english: Record<string, string> = {
   "閉じる": "Close",
   "本文へスキップ": "Skip to main content",
   "表示設定": "Display settings",
+  "接続が切れています。編集と下書きの自動保存は続けられますが、保存・実行・一覧の更新は接続が戻るまでできません。":
+    "You are offline. You can keep editing and drafts will still autosave, but saving, running, and refreshing lists need a connection.",
+  "接続を確認しています…": "Checking the connection…",
+  "接続が戻りました。一覧を読み直しています。":
+    "Connection restored. Refreshing the lists.",
+  "再試行": "Retry",
   "レシピ作成": "Recipe builder workspace",
   "{moduleId}を追加": "Add {moduleId}",
   "{moduleId}をレシピに追加": "Add {moduleId} to the recipe",
