@@ -89,6 +89,7 @@ try {
       "test/pin.mjs",
       "test/recipe-transfer.mjs",
       "test/retention.mjs",
+      "test/api-key-scopes.mjs",
     ],
     {
       cwd: root,

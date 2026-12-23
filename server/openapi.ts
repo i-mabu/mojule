@@ -6,9 +6,9 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.16.0",
+    version: "1.17.0",
     description:
-      "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
+      "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
   },
   servers: [{ url: "/", description: "Current mojuleagent server" }],
   tags: [
@@ -104,7 +104,12 @@ export const openapiDocument = {
     "/api/auth/me": {
       get: {
         tags: ["auth"],
-        responses: { "200": { description: "Current user or null" } },
+        responses: {
+          "200": {
+            description:
+              "Current user or null; when authenticated with a Bearer API key, apiKey contains the key id, name, prefix, and scopes",
+          },
+        },
       },
     },
     "/api/auth/accept-invite": {
@@ -196,11 +201,31 @@ export const openapiDocument = {
       get: {
         tags: ["workspace"],
         security: [{ cookieSession: [] }, { bearerApiKey: [] }],
-        responses: { "200": { description: "API key metadata" } },
+        responses: {
+          "200": {
+            description:
+              "API key metadata including scopes (owner only; a Bearer key needs the admin scope). Keys issued before scopes existed report all scopes.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["keys"],
+                  properties: {
+                    keys: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/ApiKey" },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
       },
       post: {
         tags: ["workspace"],
-        security: [{ cookieSession: [] }],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
         requestBody: {
           required: true,
           content: {
@@ -210,16 +235,23 @@ export const openapiDocument = {
           },
         },
         responses: {
-          "201": { description: "API key issued; raw token shown once" },
+          "201": {
+            description:
+              "API key issued; raw token shown once. Omitting scopes issues a full-access key for compatibility; run/write imply read and admin implies all scopes.",
+          },
+          "403": { $ref: "#/components/responses/Forbidden" },
         },
       },
     },
     "/api/workspace/api-keys/{id}": {
       delete: {
         tags: ["workspace"],
-        security: [{ cookieSession: [] }],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
         parameters: [{ $ref: "#/components/parameters/Id" }],
-        responses: { "200": { description: "API key revoked" } },
+        responses: {
+          "200": { description: "API key revoked" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
       },
     },
     "/api/workspace/audit-log": {
@@ -950,6 +982,8 @@ export const openapiDocument = {
         type: "http",
         scheme: "bearer",
         bearerFormat: "mojuleagent API key",
+        description:
+          "API key with scopes (read, run, write, admin). Out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
       },
       bearerTriggerToken: {
         type: "http",
@@ -1124,10 +1158,42 @@ export const openapiDocument = {
         required: ["role"],
         properties: { role: { type: "string", enum: ["editor", "viewer"] } },
       },
+      ApiKeyScope: {
+        type: "string",
+        enum: ["read", "run", "write", "admin"],
+        description:
+          "read: read recipes, runs, jobs, and catalog. run: execute (implies read). write: create/update/delete recipes and schedules (implies read). admin: workspace management including members, invitations, API keys, audit log, backup/restore, and webhook triggers (implies all).",
+      },
       ApiKeyCreate: {
         type: "object",
         required: ["name"],
-        properties: { name: { type: "string" } },
+        additionalProperties: false,
+        properties: {
+          name: { type: "string", minLength: 1, maxLength: 80 },
+          scopes: {
+            type: "array",
+            minItems: 1,
+            maxItems: 4,
+            uniqueItems: true,
+            items: { $ref: "#/components/schemas/ApiKeyScope" },
+          },
+        },
+      },
+      ApiKey: {
+        type: "object",
+        required: ["id", "name", "prefix", "scopes", "createdAt"],
+        properties: {
+          id: { type: "string" },
+          name: { type: "string" },
+          prefix: { type: "string" },
+          scopes: {
+            type: "array",
+            items: { $ref: "#/components/schemas/ApiKeyScope" },
+          },
+          createdAt: { type: "string", format: "date-time" },
+          lastUsedAt: { type: "string", format: "date-time" },
+          revokedAt: { type: "string", format: "date-time" },
+        },
       },
       RecipeNode: {
         type: "object",

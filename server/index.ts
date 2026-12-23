@@ -57,7 +57,7 @@ import {
 } from "./schedules";
 import { runRetention, runs, runsToCsv } from "./runs";
 import { jobs, type JobProgress, type JobRecord } from "./jobs";
-import { auth, type User } from "./auth";
+import { auth, type ApiKeyScope, type User } from "./auth";
 import { openapiDocument } from "./openapi";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
@@ -75,7 +75,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.16.0";
+const version = process.env.npm_package_version || "1.17.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -171,13 +171,84 @@ app.use(async (req, res, next) => {
     const bearer = req.headers.authorization?.startsWith("Bearer ")
       ? req.headers.authorization.slice("Bearer ".length).trim()
       : undefined;
-    res.locals.user =
-      (await auth.userFromApiKey(bearer)) ||
-      (await auth.userFromToken(sessionCookieValue(req)));
+    const principal = await auth.principalFromApiKey(bearer);
+    if (principal) {
+      res.locals.user = principal.user;
+      res.locals.apiKey = principal.apiKey;
+    } else {
+      res.locals.user = await auth.userFromToken(sessionCookieValue(req));
+    }
     next();
   } catch (error) {
     next(error);
   }
+});
+
+// 🔑 API キーのスコープ判定はここで一元化する。キーで認証した
+// リクエストだけが対象で、セッション認証と未認証（AUTH_REQUIRED=false
+// のローカル運用）は従来どおり。ロール判定とは独立に、両方を通る
+// 必要がある。分類に無い /api 配下は安全側に倒して admin を要求する。
+function requiredApiKeyScope(
+  method: string,
+  pathname: string,
+): ApiKeyScope | null {
+  if (!pathname.startsWith("/api/")) return null;
+  // 💚 公開情報と、キー自体の確認・別資格情報（セッション発行や
+  // Webhook トリガー）で認可する経路はスコープ対象外。
+  if (
+    pathname === "/api/health" ||
+    pathname === "/api/openapi.json" ||
+    pathname === "/api/docs" ||
+    pathname === "/api/auth/me" ||
+    pathname.startsWith("/api/auth/") ||
+    /^\/api\/webhooks\/[^/]+\/run$/.test(pathname)
+  )
+    return null;
+  const read = method === "GET" || method === "HEAD";
+  // 🛡️ ワークスペース管理（メンバー・招待・キー・監査・バックアップ）と
+  // 資格情報の発行（Webhook トリガー）は admin。
+  if (
+    pathname.startsWith("/api/workspace/") &&
+    pathname !== "/api/workspace"
+  )
+    return "admin";
+  if (/^\/api\/recipes\/[^/]+\/triggers(\/|$)/.test(pathname))
+    return read ? "read" : "admin";
+  // ▶️ 実行系は run。検証だけは状態を変えないため read。
+  if (
+    pathname === "/api/run" ||
+    pathname === "/api/ask" ||
+    (pathname === "/api/jobs" && !read) ||
+    /^\/api\/jobs\/[^/]+\/(cancel|retry)$/.test(pathname) ||
+    /^\/api\/recipes\/[^/]+\/run$/.test(pathname)
+  )
+    return "run";
+  if (pathname === "/api/recipes/validate") return "read";
+  if (read) return "read";
+  // ✏️ レシピ・スケジュールの作成・変更・削除は write。
+  if (
+    pathname === "/api/recipes" ||
+    pathname.startsWith("/api/recipes/")
+  )
+    return "write";
+  return "admin";
+}
+app.use((req, res, next) => {
+  const apiKey = res.locals.apiKey as
+    | { scopes: ApiKeyScope[] }
+    | undefined;
+  if (!apiKey) return next();
+  const required = requiredApiKeyScope(req.method, req.path);
+  if (!required || apiKey.scopes.includes(required)) return next();
+  res.status(403).json({
+    error: {
+      code: "API_KEY_SCOPE_FORBIDDEN",
+      message: "このAPIキーには必要なスコープがありません。",
+      requiredScope: required,
+      scopes: apiKey.scopes,
+    },
+    requestId: res.locals.requestId,
+  });
 });
 
 // 🔐 認証・権限のガード
@@ -483,7 +554,11 @@ app.post("/api/auth/accept-invite", authRateLimit, async (req, res, next) => {
   }
 });
 app.get("/api/auth/me", (_req, res) =>
-  res.json({ user: (res.locals.user as User | null) || null }),
+  res.json({
+    user: (res.locals.user as User | null) || null,
+    // 🔑 Bearer キーで認証したときだけ、そのキーのスコープを返す。
+    ...(res.locals.apiKey ? { apiKey: res.locals.apiKey } : {}),
+  }),
 );
 
 // 👥 ワークスペース API（常にログイン必須）
@@ -691,7 +766,7 @@ app.post(
       return res.status(400).json({
         error: {
           code: "INVALID_API_KEY",
-          message: "APIキー名を確認してください。",
+          message: "APIキー名とスコープを確認してください。",
         },
         requestId: res.locals.requestId,
       });
@@ -700,8 +775,14 @@ app.post(
       const result = await auth.createApiKey(
         user.workspaceId,
         parsed.data.name,
+        parsed.data.scopes,
       );
-      await recordAudit(res, "api_key.created", result.key.id, result.key.name);
+      await recordAudit(
+        res,
+        "api_key.created",
+        result.key.id,
+        `${result.key.name} (${result.key.scopes.join(",")})`,
+      );
       res.status(201).json(result);
     } catch (error) {
       next(error);

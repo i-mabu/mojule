@@ -115,6 +115,23 @@ type RecipeSchedule = {
   lastRunAt?: string;
   lastStatus?: "success" | "failed" | "skipped";
 };
+// 🔑 API キーのスコープ（権限範囲）。判定はサーバー側で行う。
+type ApiKeyScope = "read" | "run" | "write" | "admin";
+type ApiKeyView = {
+  id: string;
+  name: string;
+  prefix: string;
+  scopes: ApiKeyScope[];
+  createdAt: string;
+  lastUsedAt?: string;
+  revokedAt?: string;
+};
+const apiKeyScopeOptions: { scope: ApiKeyScope; label: string }[] = [
+  { scope: "read", label: "読み取り（read）" },
+  { scope: "run", label: "実行（run、読み取り含む）" },
+  { scope: "write", label: "書き込み（write、読み取り含む）" },
+  { scope: "admin", label: "管理（admin、全権）" },
+];
 type AuditEntry = {
   id: string;
   createdAt: string;
@@ -233,6 +250,15 @@ export default function App() {
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [backupStatus, setBackupStatus] = useState("");
   // 📋 監査ログ（owner のみ。認可はサーバー側で判定し、403 はそのまま伝える）。
+  // 🔑 API キー管理（owner のみ。認可はサーバー側で判定）。
+  const [apiKeys, setApiKeys] = useState<ApiKeyView[]>([]);
+  const [apiKeyName, setApiKeyName] = useState("");
+  const [apiKeyScopes, setApiKeyScopes] = useState<ApiKeyScope[]>([
+    "read",
+    "run",
+  ]);
+  const [issuedApiKey, setIssuedApiKey] = useState<string | null>(null);
+  const [apiKeyStatus, setApiKeyStatus] = useState("");
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   const [auditStatus, setAuditStatus] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
@@ -868,6 +894,61 @@ export default function App() {
       await refreshHistory();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "復元に失敗しました");
+    }
+  }
+  // 🔑 API キーの一覧・発行・失効。スコープ判定はサーバー側で行い、
+  // 生のキーは発行直後だけ表示する。
+  async function refreshApiKeys() {
+    setApiKeyStatus("");
+    try {
+      const response = await fetch("/api/workspace/api-keys");
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "APIキーを取得できませんでした");
+      setApiKeys(data.keys || []);
+    } catch (cause) {
+      setApiKeys([]);
+      setApiKeyStatus(
+        cause instanceof Error ? cause.message : "APIキー取得に失敗しました",
+      );
+    }
+  }
+  async function createApiKey() {
+    if (!apiKeyName.trim() || apiKeyScopes.length === 0) return;
+    setError("");
+    try {
+      const response = await fetch("/api/workspace/api-keys", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: apiKeyName.trim(), scopes: apiKeyScopes }),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "APIキーを発行できませんでした");
+      setIssuedApiKey(data.token);
+      setApiKeyName("");
+      await refreshApiKeys();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "APIキー発行に失敗しました",
+      );
+    }
+  }
+  async function revokeApiKey(id: string) {
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/workspace/api-keys/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "APIキーを失効できませんでした");
+      await refreshApiKeys();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "APIキー失効に失敗しました",
+      );
     }
   }
   // 📋 監査ログの取得。owner 以外はサーバーが 403 を返す。
@@ -1652,6 +1733,88 @@ export default function App() {
                 >
                   削除
                 </button>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>API KEYS</span>
+          <b>owner only</b>
+        </div>
+        <p className="empty-state">
+          API キーごとにスコープ（権限範囲）を指定して発行できます。
+          読み取り（read）・実行（run）・書き込み（write）・管理（admin）の
+          4 種で、run / write は read を含み、admin は全権です。
+          スコープ未指定で発行した従来のキーは全権のままです。
+          生のキーは発行直後だけ表示されます。
+        </p>
+        <div className="history-tools">
+          <input
+            aria-label="APIキー名"
+            placeholder="キー名"
+            value={apiKeyName}
+            onChange={(event) => setApiKeyName(event.target.value)}
+          />
+          {apiKeyScopeOptions.map(({ scope, label }) => (
+            <label key={scope}>
+              <input
+                type="checkbox"
+                checked={apiKeyScopes.includes(scope)}
+                onChange={(event) =>
+                  setApiKeyScopes((current) =>
+                    event.target.checked
+                      ? [...current, scope]
+                      : current.filter((item) => item !== scope),
+                  )
+                }
+              />
+              {label}
+            </label>
+          ))}
+          <button
+            type="button"
+            className="secondary"
+            onClick={createApiKey}
+            disabled={!apiKeyName.trim() || apiKeyScopes.length === 0}
+          >
+            発行
+          </button>
+          <button type="button" className="secondary" onClick={refreshApiKeys}>
+            一覧を表示
+          </button>
+        </div>
+        {issuedApiKey && (
+          <p className="marketplace-status">
+            発行しました（この表示だけです）: <code>{issuedApiKey}</code>
+          </p>
+        )}
+        {apiKeyStatus && <p className="marketplace-status">{apiKeyStatus}</p>}
+        {apiKeys.length > 0 && (
+          <div className="saved-grid">
+            {apiKeys.map((key) => (
+              <article key={key.id} className="trigger-card">
+                <b>{key.name}</b>
+                <small>
+                  {key.prefix}… · スコープ: {key.scopes.join(", ")}
+                  {key.revokedAt ? " · 失効済み" : ""}
+                </small>
+                <span>
+                  発行 {new Date(key.createdAt).toLocaleString("ja-JP")}
+                  {key.lastUsedAt
+                    ? ` · 最終利用 ${new Date(key.lastUsedAt).toLocaleString("ja-JP")}`
+                    : ""}
+                </span>
+                {!key.revokedAt && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => revokeApiKey(key.id)}
+                  >
+                    失効
+                  </button>
+                )}
               </article>
             ))}
           </div>

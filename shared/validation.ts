@@ -177,7 +177,20 @@ export const acceptInvitationSchema = z.object({
 export const roleUpdateSchema = z.object({
   role: z.enum(["editor", "viewer"]),
 });
-export const apiKeySchema = z.object({ name: z.string().min(1).max(80) });
+// 🔑 API キーのスコープ（権限範囲）。判定はサーバー側で一元化し、
+// 既存キー（スコープ未記録）は従来どおり全権として扱う。
+export const API_KEY_SCOPES = ["read", "run", "write", "admin"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+export const apiKeySchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    scopes: z
+      .array(z.enum(API_KEY_SCOPES))
+      .min(1)
+      .max(API_KEY_SCOPES.length)
+      .optional(),
+  })
+  .strict();
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、
 // トークン自体はサーバー側で生成する。

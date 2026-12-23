@@ -15,6 +15,12 @@ import {
 import path from "node:path";
 import { promisify } from "node:util";
 import { createJsonStore } from "./store";
+import {
+  API_KEY_SCOPES,
+  type ApiKeyScope,
+} from "../shared/validation";
+
+export type { ApiKeyScope };
 
 const scrypt = promisify(nodeScrypt);
 const filePath =
@@ -48,6 +54,8 @@ type ApiKey = {
   name: string;
   prefix: string;
   keyHash: string;
+  // 🔑 スコープ導入前の既存キーは未記録で、従来どおり全権として扱う。
+  scopes?: ApiKeyScope[];
   createdAt: string;
   lastUsedAt?: string;
   revokedAt?: string;
@@ -84,9 +92,28 @@ async function hashPassword(password: string, salt: string) {
 function newToken() {
   return randomBytes(32).toString("base64url");
 }
+// 🔑 スコープの正規化。admin は全権、write / run は read を含む形に
+// そろえ、保存値そのものが有効範囲になるようにする。未指定（発行時の
+// 省略と既存キー）は従来互換で全権とする。
+export function normalizeApiKeyScopes(
+  scopes?: readonly ApiKeyScope[],
+): ApiKeyScope[] {
+  if (!scopes || scopes.includes("admin")) return [...API_KEY_SCOPES];
+  const granted = new Set<ApiKeyScope>(scopes);
+  if (granted.has("write") || granted.has("run")) granted.add("read");
+  return API_KEY_SCOPES.filter((scope) => granted.has(scope));
+}
+function storedApiKeyScopes(key: ApiKey): ApiKeyScope[] {
+  if (!key.scopes) return [...API_KEY_SCOPES];
+  // 🔑 手編集等で未知の値が混ざっても権限へは変換しない。
+  const known = key.scopes.filter((scope) =>
+    (API_KEY_SCOPES as readonly string[]).includes(scope),
+  );
+  return normalizeApiKeyScopes(known);
+}
 function publicApiKey(key: ApiKey) {
   const { keyHash: _hash, ...safe } = key;
-  return safe;
+  return { ...safe, scopes: storedApiKeyScopes(key) };
 }
 // 🕐 セッション発行時に期限切れを掃除し、ファイルの肥大化を防ぐ。
 function addSession(data: AuthData, user: StoredUser) {
@@ -310,7 +337,11 @@ export const auth = {
       await writeData(data);
       return true;
     }),
-  createApiKey: (workspaceId: string, name: string) =>
+  createApiKey: (
+    workspaceId: string,
+    name: string,
+    scopes?: readonly ApiKeyScope[],
+  ) =>
     serialized(async () => {
       const data = await readData();
       const raw = `mj_${newToken()}`;
@@ -320,6 +351,7 @@ export const auth = {
         name: name.trim(),
         prefix: raw.slice(0, 12),
         keyHash: hashOf(raw),
+        scopes: normalizeApiKeyScopes(scopes),
         createdAt: new Date().toISOString(),
       };
       data.apiKeys = [...(data.apiKeys || []), key];
@@ -342,7 +374,7 @@ export const auth = {
       await writeData(data);
       return publicApiKey(key);
     }),
-  userFromApiKey: async (token?: string) => {
+  principalFromApiKey: async (token?: string) => {
     if (!token?.startsWith("mj_")) return null;
     const data = await readData();
     const key = (data.apiKeys || []).find(
@@ -370,6 +402,16 @@ export const auth = {
         await writeData(fresh);
       }).catch(() => undefined);
     }
-    return publicUser(user);
+    return {
+      user: publicUser(user),
+      apiKey: {
+        id: key.id,
+        name: key.name,
+        prefix: key.prefix,
+        scopes: storedApiKeyScopes(key),
+      },
+    };
   },
+  userFromApiKey: async (token?: string) =>
+    (await auth.principalFromApiKey(token))?.user || null,
 };
