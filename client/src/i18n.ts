@@ -1132,6 +1132,33 @@ const english: Record<string, string> = {
   "APIキーの名前の最大文字数": "Maximum API key name length",
   "APIキー失効開始日": "API keys revoked from",
   "APIキー失効終了日": "API keys revoked to",
+  "APIキーの複合区分で絞り込み": "Filter by API key lifecycle",
+  "有効・未使用": "Active, unused",
+  "失効済み・未使用": "Revoked, unused",
+  "除外複合区分で絞り込み": "Filter by excluded lifecycle",
+  "APIキーの権限区分で絞り込み": "Filter by API key access level",
+  "管理者": "Admin",
+  "書き込み": "Write",
+  "実行": "Run",
+  "読み取りのみ": "Read only",
+  "APIキーの最終利用年で絞り込み": "Filter by API key last used year",
+  "最終利用年すべて": "All last used years",
+  "除外最終利用年で絞り込み": "Filter by excluded last used year",
+  "除外最終利用年なし": "No excluded last used year",
+  "APIキーの失効年で絞り込み": "Filter by API key revoked year",
+  "失効年すべて": "All revoked years",
+  "除外失効年で絞り込み": "Filter by excluded revoked year",
+  "除外失効年なし": "No excluded revoked year",
+  "権限の強い順": "Strongest access first",
+  "権限の弱い順": "Weakest access first",
+  "複合区分と状態・利用有無・除外複合区分を確認してください。":
+    "Check the lifecycle against status, usage, and excluded lifecycle.",
+  "権限区分と除外権限区分は違うものにしてください。":
+    "Access level and excluded access level must differ.",
+  "最終利用年と除外最終利用年・利用有無を確認してください。":
+    "Check the last used year against the excluded year and usage.",
+  "失効年と除外失効年・状態を確認してください。":
+    "Check the revoked year against the excluded year and status.",
   "発行年と除外発行年は違うものにしてください。":
     "Issued year and excluded issued year must differ.",
   "スコープ数の範囲を確認してください。": "Check the scope count range.",

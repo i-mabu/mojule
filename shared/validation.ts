@@ -1941,6 +1941,31 @@ export const apiKeyListQuerySchema = z
     // 🚫 失効期間。
     revokedFrom: isoDateTime.optional(),
     revokedTo: isoDateTime.optional(),
+    // 🔀 状態×利用有無の複合区分と除外複合区分。
+    lifecycle: z
+      .enum(["active-used", "active-unused", "revoked-used", "revoked-unused"])
+      .optional(),
+    excludeLifecycle: z
+      .enum(["active-used", "active-unused", "revoked-used", "revoked-unused"])
+      .optional(),
+    // 🛡️ 権限区分（最も強いスコープ）と除外権限区分。
+    access: z.enum(["admin", "write", "run", "read"]).optional(),
+    excludeAccess: z.enum(["admin", "write", "run", "read"]).optional(),
+    // 🗓️ 最終利用年・失効年（UTC）とその除外。
+    lastUsedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeLastUsedYear: z.coerce
+      .number()
+      .int()
+      .min(1900)
+      .max(9999)
+      .optional(),
+    revokedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeRevokedYear: z.coerce
+      .number()
+      .int()
+      .min(1900)
+      .max(9999)
+      .optional(),
     sort: z
       .enum([
         "created-asc",
@@ -1960,6 +1985,13 @@ export const apiKeyListQuerySchema = z
         "name-length-desc",
         "revoked-first",
         "active-first",
+        "id-asc",
+        "id-desc",
+        "revoked-desc",
+        "revoked-asc",
+        "lifecycle",
+        "access-desc",
+        "access-asc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -2035,6 +2067,47 @@ export const apiKeyListQuerySchema = z
     (query) =>
       query.status !== "active" || (!query.revokedFrom && !query.revokedTo),
     { message: "revoked period requires revoked keys" },
+  )
+  .refine(
+    (query) => !query.lifecycle || query.lifecycle !== query.excludeLifecycle,
+    { message: "lifecycle and excludeLifecycle must differ" },
+  )
+  .refine(
+    (query) =>
+      !query.lifecycle ||
+      !query.status ||
+      query.lifecycle.startsWith(query.status),
+    { message: "lifecycle and status must agree" },
+  )
+  .refine(
+    (query) =>
+      !query.lifecycle ||
+      query.hasLastUsed === undefined ||
+      query.lifecycle.endsWith(query.hasLastUsed ? "-used" : "-unused"),
+    { message: "lifecycle and usage must agree" },
+  )
+  .refine((query) => !query.access || query.access !== query.excludeAccess, {
+    message: "access and excludeAccess must differ",
+  })
+  .refine(
+    (query) =>
+      query.lastUsedYear === undefined ||
+      query.lastUsedYear !== query.excludeLastUsedYear,
+    { message: "lastUsedYear and excludeLastUsedYear must differ" },
+  )
+  .refine(
+    (query) => query.hasLastUsed !== false || query.lastUsedYear === undefined,
+    { message: "last used year requires used keys" },
+  )
+  .refine(
+    (query) =>
+      query.revokedYear === undefined ||
+      query.revokedYear !== query.excludeRevokedYear,
+    { message: "revokedYear and excludeRevokedYear must differ" },
+  )
+  .refine(
+    (query) => query.status !== "active" || query.revokedYear === undefined,
+    { message: "revoked year requires revoked keys" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

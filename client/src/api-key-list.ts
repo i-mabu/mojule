@@ -36,6 +36,17 @@ export interface ApiKeyListFilters {
   // 🚫 失効期間の開始・終了日。
   revokedFrom: string;
   revokedTo: string;
+  // 🔀 状態×利用有無の複合区分と除外複合区分（空欄はすべて／なし）。
+  lifecycle: string;
+  excludeLifecycle: string;
+  // 🛡️ 権限区分と除外権限区分（空欄はすべて／なし）。
+  access: string;
+  excludeAccess: string;
+  // 🗓️ 最終利用年・失効年とその除外（空欄は指定なし）。
+  lastUsedYear: string;
+  excludeLastUsedYear: string;
+  revokedYear: string;
+  excludeRevokedYear: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -64,6 +75,14 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   maxNameLength: "",
   revokedFrom: "",
   revokedTo: "",
+  lifecycle: "",
+  excludeLifecycle: "",
+  access: "",
+  excludeAccess: "",
+  lastUsedYear: "",
+  excludeLastUsedYear: "",
+  revokedYear: "",
+  excludeRevokedYear: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -106,13 +125,34 @@ export function activeApiKeyListFilterCount(
     filters.minScopes || filters.maxScopes,
     filters.minNameLength || filters.maxNameLength,
     filters.revokedFrom || filters.revokedTo,
+    filters.lifecycle,
+    filters.excludeLifecycle,
+    filters.access,
+    filters.excludeAccess,
+    filters.lastUsedYear,
+    filters.excludeLastUsedYear,
+    filters.revokedYear,
+    filters.excludeRevokedYear,
   ].filter(Boolean).length;
 }
 
 // ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function apiKeyListFilterError(
   filters: ApiKeyListFilters,
-): "period" | "scope" | "rateLimit" | "lastUsedPeriod" | "createdYear" | "scopes" | "nameLength" | "revokedPeriod" | null {
+):
+  | "period"
+  | "scope"
+  | "rateLimit"
+  | "lastUsedPeriod"
+  | "createdYear"
+  | "scopes"
+  | "nameLength"
+  | "revokedPeriod"
+  | "lifecycle"
+  | "access"
+  | "lastUsedYear"
+  | "revokedYear"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (filters.scope && filters.scope === filters.excludeScope)
@@ -177,6 +217,33 @@ export function apiKeyListFilterError(
       (filters.revokedFrom || filters.revokedTo))
   )
     return "revokedPeriod";
+  if (
+    (filters.lifecycle &&
+      filters.lifecycle === filters.excludeLifecycle) ||
+    (filters.lifecycle &&
+      filters.status &&
+      !filters.lifecycle.startsWith(filters.status)) ||
+    (filters.lifecycle &&
+      filters.usage &&
+      !filters.lifecycle.endsWith(
+        filters.usage === "used" ? "-used" : "-unused",
+      ))
+  )
+    return "lifecycle";
+  if (filters.access && filters.access === filters.excludeAccess)
+    return "access";
+  if (
+    (filters.lastUsedYear &&
+      filters.lastUsedYear === filters.excludeLastUsedYear) ||
+    (filters.usage === "unused" && filters.lastUsedYear)
+  )
+    return "lastUsedYear";
+  if (
+    (filters.revokedYear &&
+      filters.revokedYear === filters.excludeRevokedYear) ||
+    (filters.status === "active" && filters.revokedYear)
+  )
+    return "revokedYear";
   return null;
 }
 
@@ -234,6 +301,18 @@ export function apiKeyListParams(
       "revokedTo",
       new Date(`${filters.revokedTo}T23:59:59`).toISOString(),
     );
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.excludeLifecycle)
+    params.set("excludeLifecycle", filters.excludeLifecycle);
+  if (filters.access) params.set("access", filters.access);
+  if (filters.excludeAccess)
+    params.set("excludeAccess", filters.excludeAccess);
+  if (filters.lastUsedYear) params.set("lastUsedYear", filters.lastUsedYear);
+  if (filters.excludeLastUsedYear)
+    params.set("excludeLastUsedYear", filters.excludeLastUsedYear);
+  if (filters.revokedYear) params.set("revokedYear", filters.revokedYear);
+  if (filters.excludeRevokedYear)
+    params.set("excludeRevokedYear", filters.excludeRevokedYear);
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

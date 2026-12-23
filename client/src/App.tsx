@@ -1168,6 +1168,18 @@ export default function App() {
   const [apiKeyYearCounts, setApiKeyYearCounts] = useState<
     Array<{ year: number; count: number }>
   >([]);
+  const [apiKeyLifecycleCounts, setApiKeyLifecycleCounts] = useState<
+    Array<{ lifecycle: string; count: number }>
+  >([]);
+  const [apiKeyAccessCounts, setApiKeyAccessCounts] = useState<
+    Array<{ access: string; count: number }>
+  >([]);
+  const [apiKeyLastUsedYearCounts, setApiKeyLastUsedYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
+  const [apiKeyRevokedYearCounts, setApiKeyRevokedYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -2529,6 +2541,10 @@ export default function App() {
       setApiKeyRateLimitCounts(data.rateLimits || []);
       setApiKeyUsageCounts(data.usages || []);
       setApiKeyYearCounts(data.years || []);
+      setApiKeyLifecycleCounts(data.lifecycles || []);
+      setApiKeyAccessCounts(data.accesses || []);
+      setApiKeyLastUsedYearCounts(data.lastUsedYears || []);
+      setApiKeyRevokedYearCounts(data.revokedYears || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -2582,6 +2598,12 @@ export default function App() {
       setApiKeyRateLimitCounts(data.rateLimits || apiKeyRateLimitCounts);
       setApiKeyUsageCounts(data.usages || apiKeyUsageCounts);
       setApiKeyYearCounts(data.years || apiKeyYearCounts);
+      setApiKeyLifecycleCounts(data.lifecycles || apiKeyLifecycleCounts);
+      setApiKeyAccessCounts(data.accesses || apiKeyAccessCounts);
+      setApiKeyLastUsedYearCounts(
+        data.lastUsedYears || apiKeyLastUsedYearCounts,
+      );
+      setApiKeyRevokedYearCounts(data.revokedYears || apiKeyRevokedYearCounts);
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -8490,6 +8512,13 @@ export default function App() {
             <option value="name-length-desc">{t("名前の長い順")}</option>
             <option value="revoked-first">{t("失効済みを優先")}</option>
             <option value="active-first">{t("有効を優先")}</option>
+            <option value="id-asc">{t("IDの昇順")}</option>
+            <option value="id-desc">{t("IDの降順")}</option>
+            <option value="revoked-desc">{t("失効の新しい順")}</option>
+            <option value="revoked-asc">{t("失効の古い順")}</option>
+            <option value="lifecycle">{t("複合区分順")}</option>
+            <option value="access-desc">{t("権限の強い順")}</option>
+            <option value="access-asc">{t("権限の弱い順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -8619,6 +8648,166 @@ export default function App() {
               updateApiKeyFilters({ revokedTo: event.target.value })
             }
           />
+          <select
+            aria-label={t("APIキーの複合区分で絞り込み")}
+            value={apiKeyFilters.lifecycle}
+            onChange={(event) =>
+              updateApiKeyFilters({ lifecycle: event.target.value })
+            }
+          >
+            <option value="">{t("複合区分すべて")}</option>
+            {(
+              [
+                ["active-used", t("有効・利用あり")],
+                ["active-unused", t("有効・未使用")],
+                ["revoked-used", t("失効済み・利用あり")],
+                ["revoked-unused", t("失効済み・未使用")],
+              ] as const
+            ).map(([lifecycle, label]) => {
+              const count = apiKeyLifecycleCounts.find(
+                (entry) => entry.lifecycle === lifecycle,
+              )?.count;
+              return (
+                <option key={lifecycle} value={lifecycle}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外複合区分で絞り込み")}
+            value={apiKeyFilters.excludeLifecycle}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeLifecycle: event.target.value })
+            }
+          >
+            <option value="">{t("除外複合区分なし")}</option>
+            {(
+              [
+                ["active-used", t("有効・利用あり")],
+                ["active-unused", t("有効・未使用")],
+                ["revoked-used", t("失効済み・利用あり")],
+                ["revoked-unused", t("失効済み・未使用")],
+              ] as const
+            ).map(([lifecycle, label]) => {
+              const count = apiKeyLifecycleCounts.find(
+                (entry) => entry.lifecycle === lifecycle,
+              )?.count;
+              return (
+                <option key={lifecycle} value={lifecycle}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの権限区分で絞り込み")}
+            value={apiKeyFilters.access}
+            onChange={(event) =>
+              updateApiKeyFilters({ access: event.target.value })
+            }
+          >
+            <option value="">{t("権限区分すべて")}</option>
+            {(
+              [
+                ["admin", t("管理者")],
+                ["write", t("書き込み")],
+                ["run", t("実行")],
+                ["read", t("読み取りのみ")],
+              ] as const
+            ).map(([access, label]) => {
+              const count = apiKeyAccessCounts.find(
+                (entry) => entry.access === access,
+              )?.count;
+              return (
+                <option key={access} value={access}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外権限区分で絞り込み")}
+            value={apiKeyFilters.excludeAccess}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeAccess: event.target.value })
+            }
+          >
+            <option value="">{t("除外権限区分なし")}</option>
+            {(
+              [
+                ["admin", t("管理者")],
+                ["write", t("書き込み")],
+                ["run", t("実行")],
+                ["read", t("読み取りのみ")],
+              ] as const
+            ).map(([access, label]) => {
+              const count = apiKeyAccessCounts.find(
+                (entry) => entry.access === access,
+              )?.count;
+              return (
+                <option key={access} value={access}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの最終利用年で絞り込み")}
+            value={apiKeyFilters.lastUsedYear}
+            onChange={(event) =>
+              updateApiKeyFilters({ lastUsedYear: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用年すべて")}</option>
+            {apiKeyLastUsedYearCounts.map(({ year, count }) => (
+              <option key={year} value={year}>
+                {`${year} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外最終利用年で絞り込み")}
+            value={apiKeyFilters.excludeLastUsedYear}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeLastUsedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用年なし")}</option>
+            {apiKeyLastUsedYearCounts.map(({ year, count }) => (
+              <option key={year} value={year}>
+                {`${year} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの失効年で絞り込み")}
+            value={apiKeyFilters.revokedYear}
+            onChange={(event) =>
+              updateApiKeyFilters({ revokedYear: event.target.value })
+            }
+          >
+            <option value="">{t("失効年すべて")}</option>
+            {apiKeyRevokedYearCounts.map(({ year, count }) => (
+              <option key={year} value={year}>
+                {`${year} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外失効年で絞り込み")}
+            value={apiKeyFilters.excludeRevokedYear}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeRevokedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効年なし")}</option>
+            {apiKeyRevokedYearCounts.map(({ year, count }) => (
+              <option key={year} value={year}>
+                {`${year} (${count})`}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             className="secondary"
@@ -8650,7 +8839,17 @@ export default function App() {
                     ? t("スコープ数の範囲を確認してください。")
                     : apiKeyListFilterError(apiKeyFilters) === "nameLength"
                       ? t("名前の最小文字数は最大文字数以下にしてください。")
-                      : t("開始日は終了日以前にしてください。")}
+                      : apiKeyListFilterError(apiKeyFilters) === "lifecycle"
+                        ? t("複合区分と状態・利用有無・除外複合区分を確認してください。")
+                        : apiKeyListFilterError(apiKeyFilters) === "access"
+                          ? t("権限区分と除外権限区分は違うものにしてください。")
+                          : apiKeyListFilterError(apiKeyFilters) ===
+                              "lastUsedYear"
+                            ? t("最終利用年と除外最終利用年・利用有無を確認してください。")
+                            : apiKeyListFilterError(apiKeyFilters) ===
+                                "revokedYear"
+                              ? t("失効年と除外失効年・状態を確認してください。")
+                              : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {issuedApiKey && (

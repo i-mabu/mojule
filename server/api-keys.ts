@@ -24,6 +24,29 @@ export interface ApiKeyListItem {
 
 export type ApiKeyListMatch = "all" | "name" | "prefix" | "id" | "scope";
 
+// 🔀 状態（有効／失効済み）と利用有無の組み合わせ。
+export type ApiKeyLifecycle =
+  | "active-used"
+  | "active-unused"
+  | "revoked-used"
+  | "revoked-unused";
+
+// 🛡️ 権限区分。持つスコープの中で最も強いものを区分にする。
+export type ApiKeyAccess = "admin" | "write" | "run" | "read";
+
+export const API_KEY_LIFECYCLES: ApiKeyLifecycle[] = [
+  "active-used",
+  "active-unused",
+  "revoked-used",
+  "revoked-unused",
+];
+export const API_KEY_ACCESSES: ApiKeyAccess[] = [
+  "admin",
+  "write",
+  "run",
+  "read",
+];
+
 export interface ApiKeyListQuery {
   q?: string;
   // 🔎 キーワードの対象。省略時はすべて。
@@ -52,6 +75,17 @@ export interface ApiKeyListQuery {
   // 🚫 失効期間。未失効のキーは期間指定時に除く。
   revokedFrom?: string;
   revokedTo?: string;
+  // 🔀 状態×利用有無の複合区分と除外複合区分。
+  lifecycle?: ApiKeyLifecycle;
+  excludeLifecycle?: ApiKeyLifecycle;
+  // 🛡️ 権限区分（持つ最も強いスコープ）と除外権限区分。
+  access?: ApiKeyAccess;
+  excludeAccess?: ApiKeyAccess;
+  // 🗓️ 最終利用年・失効年（UTC）とその除外。記録が無いキーは対象外。
+  lastUsedYear?: number;
+  excludeLastUsedYear?: number;
+  revokedYear?: number;
+  excludeRevokedYear?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -69,7 +103,14 @@ export interface ApiKeyListQuery {
     | "name-length-asc"
     | "name-length-desc"
     | "revoked-first"
-    | "active-first";
+    | "active-first"
+    | "id-asc"
+    | "id-desc"
+    | "revoked-desc"
+    | "revoked-asc"
+    | "lifecycle"
+    | "access-desc"
+    | "access-asc";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
@@ -80,6 +121,27 @@ export interface ApiKeyListQuery {
 function createdYear(key: ApiKeyListItem): number | undefined {
   const date = new Date(key.createdAt);
   return Number.isNaN(date.getTime()) ? undefined : date.getUTCFullYear();
+}
+
+// 🗓️ 日時の年（UTC）。記録が無い・読めない場合は undefined にする。
+function yearOf(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCFullYear();
+}
+
+// 🔀 状態×利用有無の複合区分。
+function lifecycleOf(key: ApiKeyListItem): ApiKeyLifecycle {
+  if (key.revokedAt) return key.lastUsedAt ? "revoked-used" : "revoked-unused";
+  return key.lastUsedAt ? "active-used" : "active-unused";
+}
+
+// 🛡️ 権限区分。admin は全スコープとして扱われている前提で、
+// 持つスコープの中で最も強いものを返す。
+function accessOf(key: ApiKeyListItem): ApiKeyAccess {
+  for (const access of API_KEY_ACCESSES)
+    if (key.scopes.includes(access)) return access;
+  return "read";
 }
 
 // 🔤 名前の文字数。絵文字なども 1 文字として数える。
@@ -178,6 +240,35 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       return false;
     if (query.revokedTo && (!key.revokedAt || key.revokedAt > query.revokedTo))
       return false;
+    if (query.lifecycle && lifecycleOf(key) !== query.lifecycle) return false;
+    if (
+      query.excludeLifecycle &&
+      lifecycleOf(key) === query.excludeLifecycle
+    )
+      return false;
+    if (query.access && accessOf(key) !== query.access) return false;
+    if (query.excludeAccess && accessOf(key) === query.excludeAccess)
+      return false;
+    if (
+      query.lastUsedYear !== undefined &&
+      yearOf(key.lastUsedAt) !== query.lastUsedYear
+    )
+      return false;
+    if (
+      query.excludeLastUsedYear !== undefined &&
+      yearOf(key.lastUsedAt) === query.excludeLastUsedYear
+    )
+      return false;
+    if (
+      query.revokedYear !== undefined &&
+      yearOf(key.revokedAt) !== query.revokedYear
+    )
+      return false;
+    if (
+      query.excludeRevokedYear !== undefined &&
+      yearOf(key.revokedAt) === query.excludeRevokedYear
+    )
+      return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
     if (terms.length === 0) return true;
@@ -261,6 +352,42 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
               : 0;
         return rank(left) - rank(right) || byCreated(left, right);
       }
+      case "id-asc":
+        return left.id.localeCompare(right.id) || byCreated(left, right);
+      case "id-desc":
+        return right.id.localeCompare(left.id) || byCreated(left, right);
+      case "revoked-desc":
+      case "revoked-asc": {
+        // 🚫 未失効のキーは向きによらず後ろへ置く。
+        if (!left.revokedAt && !right.revokedAt) return byCreated(left, right);
+        if (!left.revokedAt) return 1;
+        if (!right.revokedAt) return -1;
+        return (
+          (query.sort === "revoked-desc"
+            ? right.revokedAt.localeCompare(left.revokedAt)
+            : left.revokedAt.localeCompare(right.revokedAt)) ||
+          byCreated(left, right)
+        );
+      }
+      case "lifecycle":
+        // 🔀 有効・利用あり → 有効・未使用 → 失効済み・利用あり →
+        // 失効済み・未使用の順。
+        return (
+          API_KEY_LIFECYCLES.indexOf(lifecycleOf(left)) -
+            API_KEY_LIFECYCLES.indexOf(lifecycleOf(right)) ||
+          byCreated(left, right)
+        );
+      case "access-desc":
+      case "access-asc": {
+        // 🛡️ 権限の強い順／弱い順。同区分は発行の古い順。
+        const rank = (key: ApiKeyListItem) =>
+          API_KEY_ACCESSES.indexOf(accessOf(key));
+        return (
+          (query.sort === "access-desc"
+            ? rank(left) - rank(right)
+            : rank(right) - rank(left)) || byCreated(left, right)
+        );
+      }
       default:
         return byCreated(left, right);
     }
@@ -271,10 +398,28 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       ? sorted.slice(offset)
       : sorted.slice(offset, offset + query.limit);
   const yearCounts = new Map<number, number>();
+  const lastUsedYearCounts = new Map<number, number>();
+  const revokedYearCounts = new Map<number, number>();
   for (const key of keys) {
     const year = createdYear(key);
     if (year !== undefined) yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
+    const lastUsedYear = yearOf(key.lastUsedAt);
+    if (lastUsedYear !== undefined)
+      lastUsedYearCounts.set(
+        lastUsedYear,
+        (lastUsedYearCounts.get(lastUsedYear) || 0) + 1,
+      );
+    const revokedYear = yearOf(key.revokedAt);
+    if (revokedYear !== undefined)
+      revokedYearCounts.set(
+        revokedYear,
+        (revokedYearCounts.get(revokedYear) || 0) + 1,
+      );
   }
+  const toYearCounts = (counts: Map<number, number>) =>
+    [...counts.entries()]
+      .map(([year, count]) => ({ year, count }))
+      .sort((left, right) => right.year - left.year);
   return {
     keys: page,
     total: filtered.length,
@@ -303,8 +448,16 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         usage === "used" ? Boolean(key.lastUsedAt) : !key.lastUsedAt,
       ).length,
     })),
-    years: [...yearCounts.entries()]
-      .map(([year, count]) => ({ year, count }))
-      .sort((left, right) => right.year - left.year),
+    years: toYearCounts(yearCounts),
+    lifecycles: API_KEY_LIFECYCLES.map((lifecycle) => ({
+      lifecycle,
+      count: keys.filter((key) => lifecycleOf(key) === lifecycle).length,
+    })),
+    accesses: API_KEY_ACCESSES.map((access) => ({
+      access,
+      count: keys.filter((key) => accessOf(key) === access).length,
+    })),
+    lastUsedYears: toYearCounts(lastUsedYearCounts),
+    revokedYears: toYearCounts(revokedYearCounts),
   };
 }
