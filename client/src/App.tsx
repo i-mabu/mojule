@@ -3,6 +3,8 @@
 // 同期実行・バックグラウンド実行・保存・履歴参照を行う画面。
 
 import { FormEvent, useEffect, useState } from "react";
+import { initialLocale, localeStorageKey, translate } from "./i18n";
+import type { Locale } from "./i18n";
 
 type CatalogModule = {
   id: string;
@@ -241,6 +243,20 @@ const defaultNodes: RecipeNode[] = [
 ];
 
 export default function App() {
+  // 🌐 表示言語。既定は従来どおり日本語で、選択はこのブラウザにだけ
+  // 保存する。API へは渡さず、画面側だけで完結させる。
+  const [locale, setLocale] = useState<Locale>(initialLocale);
+  const t = (text: string, params?: Record<string, string | number>) =>
+    translate(locale, text, params);
+  const dateLocale = locale === "ja" ? "ja-JP" : "en-US";
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    try {
+      window.localStorage.setItem(localeStorageKey, locale);
+    } catch {
+      // 💾 保存できない環境でも表示の切替自体は効かせる。
+    }
+  }, [locale]);
   const [catalog, setCatalog] = useState<CatalogModule[]>(fallbackCatalog);
   const [marketplace, setMarketplace] =
     useState<CatalogModule[]>(fallbackCatalog);
@@ -249,16 +265,16 @@ export default function App() {
     null,
   );
   const [message, setMessage] = useState(
-    "mojuleagentの考え方を一文で説明してください。",
+    t("mojuleagentの考え方を一文で説明してください。"),
   );
   const [nodes, setNodes] = useState<RecipeNode[]>(defaultNodes);
   const [context, setContext] = useState(
-    "このAIはモジュールを組み合わせて動作します。",
+    t("このAIはモジュールを組み合わせて動作します。"),
   );
   // 🔀 条件分岐モジュールの設定（真/偽で流すテキストを切り替える）。
-  const [branchValue, setBranchValue] = useState("質問");
+  const [branchValue, setBranchValue] = useState(t("質問"));
   const [branchWhenTrue, setBranchWhenTrue] = useState(
-    "質問として丁寧に答えてください: {text}",
+    t("質問として丁寧に答えてください: {text}"),
   );
   const [branchWhenFalse, setBranchWhenFalse] = useState("{text}");
   // 🌐 外部データ取得モジュールの取得先 URL。
@@ -496,7 +512,7 @@ export default function App() {
     return {
       id,
       name,
-      description: "ブラウザで作成したレシピ",
+      description: t("ブラウザで作成したレシピ"),
       tags: recipeTags
         .split(",")
         .map((tag) => tag.trim())
@@ -539,7 +555,7 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "レシピを保存できませんでした");
+        throw new Error(data.error?.message || t("レシピを保存できませんでした"));
       setSavedRecipes((current) => [
         data.recipe,
         ...current.filter((item) => item.id !== data.recipe.id),
@@ -552,7 +568,7 @@ export default function App() {
         await refreshVersions(data.recipe.id);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "レシピ保存に失敗しました",
+        cause instanceof Error ? cause.message : t("レシピ保存に失敗しました"),
       );
     }
   }
@@ -571,7 +587,7 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "複製できませんでした");
+        throw new Error(data.error?.message || t("複製できませんでした"));
       setSavedRecipes((current) => [data.recipe, ...current]);
       setAllRecipes((current) => [data.recipe, ...current]);
       if (data.recipe.tags?.length)
@@ -584,7 +600,7 @@ export default function App() {
             .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
         });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "複製に失敗しました");
+      setError(cause instanceof Error ? cause.message : t("複製に失敗しました"));
     }
   }
   // 📌 お気に入り（ピン留め）の付け外し。ワークスペース共有で、認可
@@ -602,7 +618,7 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "ピン留めできませんでした");
+        throw new Error(data.error?.message || t("ピン留めできませんでした"));
       const apply = (current: SavedRecipe[]) =>
         current
           .map((item) => (item.id === recipe.id ? data.recipe : item))
@@ -619,7 +635,7 @@ export default function App() {
       setAllRecipes(apply);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "ピン留めに失敗しました",
+        cause instanceof Error ? cause.message : t("ピン留めに失敗しました"),
       );
     }
   }
@@ -635,7 +651,7 @@ export default function App() {
       try {
         parsed = JSON.parse(text);
       } catch {
-        throw new Error("レシピファイルが JSON ではありません");
+        throw new Error(t("レシピファイルが JSON ではありません"));
       }
       const response = await fetch("/api/recipes/import", {
         method: "POST",
@@ -644,7 +660,7 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "取り込めませんでした");
+        throw new Error(data.error?.message || t("取り込めませんでした"));
       setSavedRecipes((current) => [data.recipe, ...current]);
       setAllRecipes((current) => [data.recipe, ...current]);
       if (data.recipe.tags?.length)
@@ -660,13 +676,19 @@ export default function App() {
         });
       setRecipeImportStatus(
         data.renamed
-          ? `取り込みました。ID が既存と重なったため ${data.sourceId} から ${data.recipe.id} へ改名しています。トリガーとスケジュールは含まれていません。`
-          : `取り込みました（${data.recipe.id}）。トリガーとスケジュールは含まれていません。`,
+          ? t(
+              t("取り込みました。ID が既存と重なったため {sourceId} から {recipeId} へ改名しています。トリガーとスケジュールは含まれていません。"),
+              { sourceId: data.sourceId, recipeId: data.recipe.id },
+            )
+          : t(
+              t("取り込みました（{recipeId}）。トリガーとスケジュールは含まれていません。"),
+              { recipeId: data.recipe.id },
+            ),
       );
       setRecipeImportFile(null);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "取り込みに失敗しました",
+        cause instanceof Error ? cause.message : t("取り込みに失敗しました"),
       );
     }
   }
@@ -675,7 +697,7 @@ export default function App() {
       const response = await fetch(`/api/recipes/${encodeURIComponent(id)}`);
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "レシピを読み込めませんでした");
+        throw new Error(data.error?.message || t("レシピを読み込めませんでした"));
       setRecipeName(data.recipe.name);
       setRecipeTags((data.recipe.tags || []).join(", "));
       // ⏱️ タイムアウトも復元する（未指定は空欄＝サーバー既定）。
@@ -708,7 +730,7 @@ export default function App() {
       setResult(null);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "レシピ読込に失敗しました",
+        cause instanceof Error ? cause.message : t("レシピ読込に失敗しました"),
       );
     }
   }
@@ -726,14 +748,14 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "版履歴を読み込めませんでした");
+        throw new Error(data.error?.message || t("版履歴を読み込めませんでした"));
       setRecipeVersions(data.versions || []);
       setCurrentVersion(data.currentVersion || 0);
     } catch (cause) {
       setRecipeVersions([]);
       setCurrentVersion(0);
       setError(
-        cause instanceof Error ? cause.message : "版履歴の読込に失敗しました",
+        cause instanceof Error ? cause.message : t("版履歴の読込に失敗しました"),
       );
     }
   }
@@ -745,7 +767,7 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "復元できませんでした");
+        throw new Error(data.error?.message || t("復元できませんでした"));
       setSavedRecipes((current) => [
         data.recipe,
         ...current.filter((item) => item.id !== data.recipe.id),
@@ -754,7 +776,7 @@ export default function App() {
       await loadRecipe(versionRecipeId);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "復元に失敗しました",
+        cause instanceof Error ? cause.message : t("復元に失敗しました"),
       );
     }
   }
@@ -795,7 +817,7 @@ export default function App() {
       const response = await fetch(`/api/runs/${encodeURIComponent(id)}`);
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "履歴を読み込めませんでした");
+        throw new Error(data.error?.message || t("履歴を読み込めませんでした"));
       setResult({
         ...data.run.result,
         runId: data.run.id,
@@ -803,7 +825,7 @@ export default function App() {
       });
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "履歴読込に失敗しました",
+        cause instanceof Error ? cause.message : t("履歴読込に失敗しました"),
       );
     }
   }
@@ -820,12 +842,12 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "トリガーを読み込めませんでした");
+        throw new Error(data.error?.message || t("トリガーを読み込めませんでした"));
       setTriggers(data.triggers || []);
     } catch (cause) {
       setTriggers([]);
       setError(
-        cause instanceof Error ? cause.message : "トリガー読込に失敗しました",
+        cause instanceof Error ? cause.message : t("トリガー読込に失敗しました"),
       );
     }
   }
@@ -843,14 +865,14 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "トリガーを発行できませんでした");
+        throw new Error(data.error?.message || t("トリガーを発行できませんでした"));
       // 🔐 生トークンは発行直後のこの表示だけ。再表示はできない。
       setIssuedTrigger({ token: data.token, path: data.path });
       setTriggerName("");
       await refreshTriggers(triggerRecipeId);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "トリガー発行に失敗しました",
+        cause instanceof Error ? cause.message : t("トリガー発行に失敗しました"),
       );
     }
   }
@@ -863,11 +885,11 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "トリガーを失効できませんでした");
+        throw new Error(data.error?.message || t("トリガーを失効できませんでした"));
       await refreshTriggers(triggerRecipeId);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "トリガー失効に失敗しました",
+        cause instanceof Error ? cause.message : t("トリガー失効に失敗しました"),
       );
     }
   }
@@ -885,7 +907,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok)
         throw new Error(
-          data.error?.message || "スケジュールを読み込めませんでした",
+          data.error?.message || t("スケジュールを読み込めませんでした"),
         );
       setSchedules(data.schedules || []);
     } catch (cause) {
@@ -893,7 +915,7 @@ export default function App() {
       setError(
         cause instanceof Error
           ? cause.message
-          : "スケジュール読込に失敗しました",
+          : t("スケジュール読込に失敗しました"),
       );
     }
   }
@@ -923,7 +945,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok)
         throw new Error(
-          data.error?.message || "スケジュールを登録できませんでした",
+          data.error?.message || t("スケジュールを登録できませんでした"),
         );
       setScheduleName("");
       setScheduleMessage("");
@@ -932,7 +954,7 @@ export default function App() {
       setError(
         cause instanceof Error
           ? cause.message
-          : "スケジュール登録に失敗しました",
+          : t("スケジュール登録に失敗しました"),
       );
     }
   }
@@ -950,14 +972,14 @@ export default function App() {
       const data = await response.json();
       if (!response.ok)
         throw new Error(
-          data.error?.message || "スケジュールを変更できませんでした",
+          data.error?.message || t("スケジュールを変更できませんでした"),
         );
       await refreshSchedules(scheduleRecipeId);
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "スケジュール変更に失敗しました",
+          : t("スケジュール変更に失敗しました"),
       );
     }
   }
@@ -971,14 +993,14 @@ export default function App() {
       const data = await response.json();
       if (!response.ok)
         throw new Error(
-          data.error?.message || "スケジュールを削除できませんでした",
+          data.error?.message || t("スケジュールを削除できませんでした"),
         );
       await refreshSchedules(scheduleRecipeId);
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "スケジュール削除に失敗しました",
+          : t("スケジュール削除に失敗しました"),
       );
     }
   }
@@ -994,7 +1016,7 @@ export default function App() {
       try {
         parsed = JSON.parse(text);
       } catch {
-        throw new Error("バックアップファイルが JSON ではありません");
+        throw new Error(t("バックアップファイルが JSON ではありません"));
       }
       const response = await fetch(
         `/api/workspace/restore?mode=${backupMode}`,
@@ -1006,10 +1028,24 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "復元できませんでした");
+        throw new Error(data.error?.message || t("復元できませんでした"));
       const report = data.restore;
       setBackupStatus(
-        `復元しました（レシピ: 追加 ${report.recipes.imported} / 上書き ${report.recipes.overwritten} / 見送り ${report.recipes.skipped}、スケジュール: 追加 ${report.schedules.imported} / 上書き ${report.schedules.overwritten} / 見送り ${report.schedules.skipped}（すべて無効化済み）、履歴: 追加 ${report.runs.imported} / 上書き ${report.runs.overwritten} / 見送り ${report.runs.skipped}、不正項目 ${report.rejectedCount} 件は取り込んでいません）。メンバー・API キー・トリガーは復元されません。`,
+        t(
+          t("復元しました（レシピ: 追加 {recipesImported} / 上書き {recipesOverwritten} / 見送り {recipesSkipped}、スケジュール: 追加 {schedulesImported} / 上書き {schedulesOverwritten} / 見送り {schedulesSkipped}（すべて無効化済み）、履歴: 追加 {runsImported} / 上書き {runsOverwritten} / 見送り {runsSkipped}、不正項目 {rejected} 件は取り込んでいません）。メンバー・API キー・トリガーは復元されません。"),
+          {
+            recipesImported: report.recipes.imported,
+            recipesOverwritten: report.recipes.overwritten,
+            recipesSkipped: report.recipes.skipped,
+            schedulesImported: report.schedules.imported,
+            schedulesOverwritten: report.schedules.overwritten,
+            schedulesSkipped: report.schedules.skipped,
+            runsImported: report.runs.imported,
+            runsOverwritten: report.runs.overwritten,
+            runsSkipped: report.runs.skipped,
+            rejected: report.rejectedCount,
+          },
+        ),
       );
       const recipesResponse = await fetch("/api/recipes");
       const recipesData = await recipesResponse.json();
@@ -1017,7 +1053,7 @@ export default function App() {
       setAllRecipes(recipesData.recipes || []);
       await refreshHistory();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "復元に失敗しました");
+      setError(cause instanceof Error ? cause.message : t("復元に失敗しました"));
     }
   }
   // 🔑 API キーの一覧・発行・失効。スコープ判定はサーバー側で行い、
@@ -1028,12 +1064,12 @@ export default function App() {
       const response = await fetch("/api/workspace/api-keys");
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "APIキーを取得できませんでした");
+        throw new Error(data.error?.message || t("APIキーを取得できませんでした"));
       setApiKeys(data.keys || []);
     } catch (cause) {
       setApiKeys([]);
       setApiKeyStatus(
-        cause instanceof Error ? cause.message : "APIキー取得に失敗しました",
+        cause instanceof Error ? cause.message : t("APIキー取得に失敗しました"),
       );
     }
   }
@@ -1049,7 +1085,7 @@ export default function App() {
         rateLimitPerMinute < 1 ||
         rateLimitPerMinute > 10000)
     ) {
-      setError("レート制限は 1〜10000 の整数で指定してください。");
+      setError(t("レート制限は 1〜10000 の整数で指定してください。"));
       return;
     }
     setError("");
@@ -1067,14 +1103,14 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "APIキーを発行できませんでした");
+        throw new Error(data.error?.message || t("APIキーを発行できませんでした"));
       setIssuedApiKey(data.token);
       setApiKeyName("");
       setApiKeyRateLimit("");
       await refreshApiKeys();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "APIキー発行に失敗しました",
+        cause instanceof Error ? cause.message : t("APIキー発行に失敗しました"),
       );
     }
   }
@@ -1087,11 +1123,11 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "APIキーを失効できませんでした");
+        throw new Error(data.error?.message || t("APIキーを失効できませんでした"));
       await refreshApiKeys();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "APIキー失効に失敗しました",
+        cause instanceof Error ? cause.message : t("APIキー失効に失敗しました"),
       );
     }
   }
@@ -1103,15 +1139,18 @@ export default function App() {
       const response = await fetch("/api/auth/sessions");
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "セッションを取得できませんでした");
+        throw new Error(data.error?.message || t("セッションを取得できませんでした"));
       setSessions(data.sessions || []);
       setSessionStatus(
-        `有効期限は発行から ${data.sessionTtlDays} 日です（${data.sessions?.length || 0} 件）`,
+        t("有効期限は発行から {days} 日です（{count} 件）", {
+          days: data.sessionTtlDays,
+          count: data.sessions?.length || 0,
+        }),
       );
     } catch (cause) {
       setSessions([]);
       setSessionStatus(
-        cause instanceof Error ? cause.message : "セッション取得に失敗しました",
+        cause instanceof Error ? cause.message : t("セッション取得に失敗しました"),
       );
     }
   }
@@ -1124,11 +1163,11 @@ export default function App() {
       );
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "セッションを失効できませんでした");
+        throw new Error(data.error?.message || t("セッションを失効できませんでした"));
       await refreshSessions();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "セッション失効に失敗しました",
+        cause instanceof Error ? cause.message : t("セッション失効に失敗しました"),
       );
     }
   }
@@ -1140,12 +1179,16 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "他のセッションを失効できませんでした");
+        throw new Error(data.error?.message || t("他のセッションを失効できませんでした"));
       await refreshSessions();
-      setSessionStatus(`他のセッション ${data.revoked} 件を失効しました`);
+      setSessionStatus(
+        t("他のセッション {count} 件を失効しました", {
+          count: data.revoked,
+        }),
+      );
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "セッション失効に失敗しました",
+        cause instanceof Error ? cause.message : t("セッション失効に失敗しました"),
       );
     }
   }
@@ -1160,16 +1203,19 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "パスワードを変更できませんでした");
+        throw new Error(data.error?.message || t("パスワードを変更できませんでした"));
       setCurrentPassword("");
       setNewPassword("");
       await refreshSessions();
       setSessionStatus(
-        `パスワードを変更し、他のセッション ${data.revokedSessions} 件を失効しました`,
+        t(
+          t("パスワードを変更し、他のセッション {count} 件を失効しました"),
+          { count: data.revokedSessions },
+        ),
       );
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "パスワード変更に失敗しました",
+        cause instanceof Error ? cause.message : t("パスワード変更に失敗しました"),
       );
     }
   }
@@ -1180,17 +1226,19 @@ export default function App() {
       const response = await fetch("/api/auth/totp");
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "状態を取得できませんでした");
+        throw new Error(data.error?.message || t("状態を取得できませんでした"));
       setTotpStatus(data);
       setTotpMessage(
         data.enabled
-          ? `有効です（リカバリーコード残り ${data.recoveryCodesRemaining} 件）`
-          : "無効です",
+          ? t("有効です（リカバリーコード残り {count} 件）", {
+              count: data.recoveryCodesRemaining,
+            })
+          : t("無効です"),
       );
     } catch (cause) {
       setTotpStatus(null);
       setTotpMessage(
-        cause instanceof Error ? cause.message : "状態取得に失敗しました",
+        cause instanceof Error ? cause.message : t("状態取得に失敗しました"),
       );
     }
   }
@@ -1202,7 +1250,7 @@ export default function App() {
     });
     const data = await response.json();
     if (!response.ok)
-      throw new Error(data.error?.message || "操作に失敗しました");
+      throw new Error(data.error?.message || t("操作に失敗しました"));
     return data;
   }
   async function beginTotpSetup() {
@@ -1215,10 +1263,10 @@ export default function App() {
       setTotpUri(data.otpauthUri);
       setRecoveryCodes([]);
       setTotpMessage(
-        "認証アプリへ秘密鍵を登録し、表示された 6 桁コードで有効化してください。秘密鍵はこの画面を離れると再表示されません。",
+        t("認証アプリへ秘密鍵を登録し、表示された 6 桁コードで有効化してください。秘密鍵はこの画面を離れると再表示されません。"),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "設定開始に失敗しました");
+      setError(cause instanceof Error ? cause.message : t("設定開始に失敗しました"));
     }
   }
   async function enableTotp() {
@@ -1232,11 +1280,11 @@ export default function App() {
       setTotpUri("");
       setTotpCode("");
       setTotpMessage(
-        "有効化しました。リカバリーコードはこの画面で一度だけ表示されます。安全な場所へ保管してください。",
+        t("有効化しました。リカバリーコードはこの画面で一度だけ表示されます。安全な場所へ保管してください。"),
       );
       await refreshTotp();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "有効化に失敗しました");
+      setError(cause instanceof Error ? cause.message : t("有効化に失敗しました"));
     }
   }
   async function disableTotp() {
@@ -1248,10 +1296,10 @@ export default function App() {
       });
       setRecoveryCodes([]);
       setTotpCode("");
-      setTotpMessage("無効化しました。");
+      setTotpMessage(t("無効化しました。"));
       await refreshTotp();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "無効化に失敗しました");
+      setError(cause instanceof Error ? cause.message : t("無効化に失敗しました"));
     }
   }
   async function regenerateRecoveryCodes() {
@@ -1264,11 +1312,11 @@ export default function App() {
       setRecoveryCodes(data.recoveryCodes || []);
       setTotpCode("");
       setTotpMessage(
-        "リカバリーコードを再発行しました。古いコードは無効です。この画面で一度だけ表示されます。",
+        t("リカバリーコードを再発行しました。古いコードは無効です。この画面で一度だけ表示されます。"),
       );
       await refreshTotp();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "再発行に失敗しました");
+      setError(cause instanceof Error ? cause.message : t("再発行に失敗しました"));
     }
   }
   // 📋 監査ログの取得。owner 以外はサーバーが 403 を返す。
@@ -1287,15 +1335,18 @@ export default function App() {
       const response = await fetch(`/api/workspace/audit-log?${params}`);
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "監査ログを取得できませんでした");
+        throw new Error(data.error?.message || t("監査ログを取得できませんでした"));
       setAuditEntries(data.entries || []);
       setAuditStatus(
-        `${data.entries?.length || 0} 件を表示（条件一致 ${data.total} 件）`,
+        t("{shown} 件を表示（条件一致 {total} 件）", {
+          shown: data.entries?.length || 0,
+          total: data.total,
+        }),
       );
     } catch (cause) {
       setAuditEntries([]);
       setAuditStatus(
-        cause instanceof Error ? cause.message : "監査ログの取得に失敗しました",
+        cause instanceof Error ? cause.message : t("監査ログの取得に失敗しました"),
       );
     }
   }
@@ -1310,15 +1361,17 @@ export default function App() {
       const response = await fetch(`/api/workspace/usage${suffix}`);
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "利用状況を取得できませんでした");
+        throw new Error(data.error?.message || t("利用状況を取得できませんでした"));
       setUsage(data.usage || null);
       setUsageStatus(
-        `全 ${data.usage?.totals?.total || 0} 回の実行を集計しました`,
+        t("全 {count} 回の実行を集計しました", {
+          count: data.usage?.totals?.total || 0,
+        }),
       );
     } catch (cause) {
       setUsage(null);
       setUsageStatus(
-        cause instanceof Error ? cause.message : "利用状況の取得に失敗しました",
+        cause instanceof Error ? cause.message : t("利用状況の取得に失敗しました"),
       );
     }
   }
@@ -1329,7 +1382,7 @@ export default function App() {
       const response = await fetch(`/api/jobs${suffix}`);
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "ジョブ履歴を取得できませんでした");
+        throw new Error(data.error?.message || t("ジョブ履歴を取得できませんでした"));
       setJobHistory(data.jobs || []);
       setJobRetention(data.retention || null);
     } catch {
@@ -1342,7 +1395,7 @@ export default function App() {
       const data = await response.json();
       if (!response.ok)
         throw new Error(
-          data.error?.message || "ジョブ状態を取得できませんでした",
+          data.error?.message || t("ジョブ状態を取得できませんでした"),
         );
       const current = data.job as JobView;
       setJob(current);
@@ -1353,7 +1406,7 @@ export default function App() {
         window.setTimeout(() => void pollJob(id), 700);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "ジョブ状態取得に失敗しました",
+        cause instanceof Error ? cause.message : t("ジョブ状態取得に失敗しました"),
       );
     }
   }
@@ -1390,12 +1443,12 @@ export default function App() {
       });
       const data = await response.json();
       if (!response.ok)
-        throw new Error(data.error?.message || "ジョブを開始できませんでした");
+        throw new Error(data.error?.message || t("ジョブを開始できませんでした"));
       setJob(data.job);
       watchJob(data.job.id);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "非同期実行に失敗しました",
+        cause instanceof Error ? cause.message : t("非同期実行に失敗しました"),
       );
     }
   }
@@ -1417,11 +1470,11 @@ export default function App() {
       // ⚠️ サーバーのエラーは { error: { code, message } } 形式。
       // data.error 自体を Error に渡すと "[object Object]" と表示される。
       if (!response.ok)
-        throw new Error(data.error?.message || "レシピ実行に失敗しました");
+        throw new Error(data.error?.message || t("レシピ実行に失敗しました"));
       setResult(data);
       await refreshHistory();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "不明なエラーです");
+      setError(cause instanceof Error ? cause.message : t("不明なエラーです"));
     } finally {
       setLoading(false);
     }
@@ -1438,24 +1491,36 @@ export default function App() {
           </div>
         </div>
         <span className="status">standalone MVP</span>
+        <label className="locale-switch">
+          {t("表示言語")}
+          <select
+            aria-label={t("表示言語")}
+            value={locale}
+            onChange={(event) => setLocale(event.target.value as Locale)}
+          >
+            <option value="ja">日本語</option>
+            <option value="en">English</option>
+          </select>
+        </label>
       </header>
       <section className="hero">
         <div>
           <p className="eyebrow">MODULE AGENT</p>
           <h1>
-            AIを、<em>組み合わせる</em>
+            {t("AIを、")}
+            <em>{t("組み合わせる")}</em>
             <br />
-            システムへ。
+            {t("システムへ。")}
           </h1>
           <p className="lead">
-            知識・機能・推論を小さなモジュールとして扱い、目的に合わせてレシピを組み替える独立型エージェントです。
+            {t("知識・機能・推論を小さなモジュールとして扱い、目的に合わせてレシピを組み替える独立型エージェントです。")}
           </p>
         </div>
         <div className="recipe">
           <span>LIVE RECIPE</span>
           <div className="flow">
             {nodes.length === 0 ? (
-              <p>モジュールを追加してください</p>
+              <p>{t("モジュールを追加してください")}</p>
             ) : (
               nodes.map((node, index) => (
                 <div className="node" key={node.id}>
@@ -1466,7 +1531,7 @@ export default function App() {
             )}
           </div>
           <p>
-            レジストリの「追加」ボタンから、実行順にモジュールを組み合わせられます。
+            {t("レジストリの「追加」ボタンから、実行順にモジュールを組み合わせられます。")}
           </p>
         </div>
       </section>
@@ -1480,12 +1545,12 @@ export default function App() {
             <div className="module" key={module.id}>
               <div>
                 <b>{module.id}</b>
-                <p>{module.description}</p>
+                <p>{t(module.description)}</p>
               </div>
               <div className="module-actions">
-                <span>{module.category}</span>
+                <span>{t(module.category)}</span>
                 <button type="button" onClick={() => addModule(module.id)}>
-                  追加
+                  {t("追加")}
                 </button>
               </div>
             </div>
@@ -1498,19 +1563,19 @@ export default function App() {
           </div>
           <div className="recipe-tools">
             <input
-              aria-label="レシピ名"
+              aria-label={t("レシピ名")}
               value={recipeName}
               onChange={(event) => setRecipeName(event.target.value)}
             />
             <input
-              aria-label="レシピタグ"
-              placeholder="タグ（カンマ区切り）"
+              aria-label={t("レシピタグ")}
+              placeholder={t("タグ（カンマ区切り）")}
               value={recipeTags}
               onChange={(event) => setRecipeTags(event.target.value)}
             />
             <input
-              aria-label="実行タイムアウト（秒）"
-              placeholder="タイムアウト秒（空欄=既定、0=無制限）"
+              aria-label={t("実行タイムアウト（秒）")}
+              placeholder={t("タイムアウト秒（空欄=既定、0=無制限）")}
               type="number"
               min="0"
               max="3600"
@@ -1521,7 +1586,7 @@ export default function App() {
               }
             />
             <button type="button" className="secondary" onClick={saveRecipe}>
-              保存
+              {t("保存")}
             </button>
           </div>
           <div className="recipe-editor">
@@ -1533,7 +1598,7 @@ export default function App() {
                   type="button"
                   onClick={() => moveNode(index, -1)}
                   disabled={index === 0}
-                  aria-label="上へ"
+                  aria-label={t("上へ")}
                 >
                   ↑
                 </button>
@@ -1541,14 +1606,14 @@ export default function App() {
                   type="button"
                   onClick={() => moveNode(index, 1)}
                   disabled={index === nodes.length - 1}
-                  aria-label="下へ"
+                  aria-label={t("下へ")}
                 >
                   ↓
                 </button>
                 <button
                   type="button"
                   onClick={() => removeNode(node.id)}
-                  aria-label={`${node.moduleId}を削除`}
+                  aria-label={t("{moduleId}を削除", { moduleId: node.moduleId })}
                 >
                   ×
                 </button>
@@ -1558,20 +1623,20 @@ export default function App() {
           {nodes.some((node) => node.moduleId === "control.branch") && (
             <>
               <label htmlFor="branch-value">
-                条件分岐: 入力に含まれる文字列
+                {t("条件分岐: 入力に含まれる文字列")}
               </label>
               <input
                 id="branch-value"
                 value={branchValue}
                 onChange={(event) => setBranchValue(event.target.value)}
               />
-              <label htmlFor="branch-true">真のときに流すテキスト</label>
+              <label htmlFor="branch-true">{t("真のときに流すテキスト")}</label>
               <input
                 id="branch-true"
                 value={branchWhenTrue}
                 onChange={(event) => setBranchWhenTrue(event.target.value)}
               />
-              <label htmlFor="branch-false">偽のときに流すテキスト</label>
+              <label htmlFor="branch-false">{t("偽のときに流すテキスト")}</label>
               <input
                 id="branch-false"
                 value={branchWhenFalse}
@@ -1582,7 +1647,7 @@ export default function App() {
           {nodes.some((node) => node.moduleId === "knowledge.fetch") && (
             <>
               <label htmlFor="fetch-url">
-                外部データ取得: URL（許可ドメインのみ）
+                {t("外部データ取得: URL（許可ドメインのみ）")}
               </label>
               <input
                 id="fetch-url"
@@ -1594,7 +1659,7 @@ export default function App() {
           )}
           {nodes.some((node) => node.moduleId === "text.context") && (
             <>
-              <label htmlFor="context">知識モジュールのコンテキスト</label>
+              <label htmlFor="context">{t("知識モジュールのコンテキスト")}</label>
               <input
                 id="context"
                 value={context}
@@ -1602,7 +1667,7 @@ export default function App() {
               />
             </>
           )}
-          <label htmlFor="message">メッセージ</label>
+          <label htmlFor="message">{t("メッセージ")}</label>
           <textarea
             id="message"
             value={message}
@@ -1610,7 +1675,7 @@ export default function App() {
           />
           <div className="runner-actions">
             <button type="button" className="secondary" onClick={resetRecipe}>
-              初期化
+              {t("初期化")}
             </button>
             <button
               type="button"
@@ -1623,10 +1688,10 @@ export default function App() {
                 nodes.length === 0
               }
             >
-              バックグラウンド実行
+              {t("バックグラウンド実行")}
             </button>
             <button type="submit" disabled={loading || nodes.length === 0}>
-              {loading ? "実行中…" : "レシピを実行"}
+              {loading ? t("実行中…") : t("レシピを実行")}
             </button>
           </div>
           {job && (
@@ -1652,7 +1717,7 @@ export default function App() {
           {result && (
             <div className="answer">
               <div className="answer-head">
-                <span>実行結果</span>
+                <span>{t("実行結果")}</span>
                 <small>
                   {result.mode === "demo"
                     ? "LOCAL DEMO"
@@ -1686,89 +1751,89 @@ export default function App() {
         </div>
         <div className="history-tools">
           <input
-            aria-label="履歴検索"
-            placeholder="キーワードで検索…"
+            aria-label={t("履歴検索")}
+            placeholder={t("キーワードで検索…")}
             value={runQuery}
             onChange={(event) => setRunQuery(event.target.value)}
           />
           <select
-            aria-label="成否"
+            aria-label={t("成否")}
             value={runStatus}
             onChange={(event) => setRunStatus(event.target.value)}
           >
-            <option value="">成否すべて</option>
-            <option value="success">成功</option>
-            <option value="failed">失敗</option>
+            <option value="">{t("成否すべて")}</option>
+            <option value="success">{t("成功")}</option>
+            <option value="failed">{t("失敗")}</option>
           </select>
           <select
-            aria-label="モード"
+            aria-label={t("モード")}
             value={runMode}
             onChange={(event) => setRunMode(event.target.value)}
           >
-            <option value="">モードすべて</option>
-            <option value="demo">デモ</option>
+            <option value="">{t("モードすべて")}</option>
+            <option value="demo">{t("デモ")}</option>
             <option value="llm">LLM</option>
           </select>
           <select
-            aria-label="実行者の種別"
+            aria-label={t("実行者の種別")}
             value={runActorKind}
             onChange={(event) => setRunActorKind(event.target.value)}
           >
-            <option value="">実行者すべて</option>
-            <option value="member">メンバー</option>
-            <option value="api_key">APIキー</option>
+            <option value="">{t("実行者すべて")}</option>
+            <option value="member">{t("メンバー")}</option>
+            <option value="api_key">{t("APIキー")}</option>
             <option value="webhook">Webhook</option>
-            <option value="schedule">定期実行</option>
-            <option value="anonymous">未ログイン</option>
-            <option value="unknown">不明（旧履歴）</option>
+            <option value="schedule">{t("定期実行")}</option>
+            <option value="anonymous">{t("未ログイン")}</option>
+            <option value="unknown">{t("不明（旧履歴）")}</option>
           </select>
           <input
-            aria-label="実行者検索"
-            placeholder="実行者名・接頭辞…"
+            aria-label={t("実行者検索")}
+            placeholder={t("実行者名・接頭辞…")}
             value={runActor}
             onChange={(event) => setRunActor(event.target.value)}
           />
           <select
-            aria-label="起動経路"
+            aria-label={t("起動経路")}
             value={runSource}
             onChange={(event) => setRunSource(event.target.value)}
           >
-            <option value="">経路すべて</option>
-            <option value="direct">通常実行</option>
+            <option value="">{t("経路すべて")}</option>
+            <option value="direct">{t("通常実行")}</option>
             <option value="webhook">Webhook</option>
-            <option value="schedule">定期実行</option>
+            <option value="schedule">{t("定期実行")}</option>
           </select>
           <select
-            aria-label="エラー種別"
+            aria-label={t("エラー種別")}
             value={runErrorCode}
             onChange={(event) => setRunErrorCode(event.target.value)}
           >
-            <option value="">エラー種別すべて</option>
-            <option value="TIMEOUT">タイムアウト</option>
-            <option value="CONCURRENCY_LIMIT">同時実行上限</option>
+            <option value="">{t("エラー種別すべて")}</option>
+            <option value="TIMEOUT">{t("タイムアウト")}</option>
+            <option value="CONCURRENCY_LIMIT">{t("同時実行上限")}</option>
           </select>
           <select
-            aria-label="履歴の並び順"
+            aria-label={t("履歴の並び順")}
             value={runOrder}
             onChange={(event) => setRunOrder(event.target.value)}
           >
-            <option value="newest">新しい順</option>
-            <option value="oldest">古い順</option>
+            <option value="newest">{t("新しい順")}</option>
+            <option value="oldest">{t("古い順")}</option>
           </select>
           <input
-            aria-label="開始日"
+            aria-label={t("開始日")}
             type="date"
             value={runFrom}
             onChange={(event) => setRunFrom(event.target.value)}
           />
           <input
-            aria-label="終了日"
+            aria-label={t("終了日")}
             type="date"
             value={runTo}
             onChange={(event) => setRunTo(event.target.value)}
           />
           <button type="button" className="secondary" onClick={refreshHistory}>
-            検索
+            {t("検索")}
           </button>
           <a
             className="export-link"
@@ -1785,32 +1850,45 @@ export default function App() {
         </div>
         {runRetention && (
           <p className="empty-state">
-            保持:{" "}
-            {runRetention.maxRuns > 0
-              ? `最新 ${runRetention.maxRuns} 件まで`
-              : "件数無制限"}
-            {" / "}
-            {runRetention.retentionDays > 0
-              ? `${runRetention.retentionDays} 日間`
-              : "期間無制限"}
-            {runRetention.totalPruned > 0 &&
-              `（整理で累計 ${runRetention.totalPruned} 件を削除済み）`}
+            {t("保持: {limit} / {days}{pruned}", {
+              limit:
+                runRetention.maxRuns > 0
+                  ? t("最新 {count} 件まで", { count: runRetention.maxRuns })
+                  : t("件数無制限"),
+              days:
+                runRetention.retentionDays > 0
+                  ? t("{days} 日間", { days: runRetention.retentionDays })
+                  : t("期間無制限"),
+              pruned:
+                runRetention.totalPruned > 0
+                  ? t("（整理で累計 {count} 件を削除済み）", {
+                      count: runRetention.totalPruned,
+                    })
+                  : "",
+            })}
           </p>
         )}
         {runStats.length > 0 && (
           <div className="history-stats">
             {runStats.map((stats) => (
               <span key={stats.recipeId}>
-                <b>{stats.recipeId}</b> {stats.total} 回（成功{" "}
-                {stats.success} / 失敗 {stats.failed} · 成功率{" "}
-                {Math.round(stats.successRate * 100)}% · 平均{" "}
-                {stats.averageDurationMs}ms）
+                <b>{stats.recipeId}</b>{" "}
+                {t(
+                  t("{total} 回（成功 {success} / 失敗 {failed} · 成功率 {rate}% · 平均 {average}ms）"),
+                  {
+                    total: stats.total,
+                    success: stats.success,
+                    failed: stats.failed,
+                    rate: Math.round(stats.successRate * 100),
+                    average: stats.averageDurationMs,
+                  },
+                )}
               </span>
             ))}
           </div>
         )}
         {runHistory.length === 0 ? (
-          <p className="empty-state">実行履歴はここに表示されます。</p>
+          <p className="empty-state">{t("実行履歴はここに表示されます。")}</p>
         ) : (
           <div className="history-grid">
             {runHistory.slice(0, 8).map((run) => (
@@ -1822,18 +1900,18 @@ export default function App() {
                 <b>
                   {run.recipeId}
                   {run.errorCode === "TIMEOUT"
-                    ? "（タイムアウト）"
+                    ? t("（タイムアウト）")
                     : run.errorCode === "CONCURRENCY_LIMIT"
-                      ? "（同時実行上限）"
+                      ? t("（同時実行上限）")
                       : run.status === "failed"
-                        ? "（失敗）"
+                        ? t("（失敗）")
                         : ""}
                   {run.source === "webhook" ? "（Webhook）" : ""}
-                  {run.source === "schedule" ? "（定期実行）" : ""}
+                  {run.source === "schedule" ? t("（定期実行）") : ""}
                   {run.recipeVersion ? `（v${run.recipeVersion}）` : ""}
                 </b>
                 <small>
-                  {new Date(run.createdAt).toLocaleString("ja-JP")} ·{" "}
+                  {new Date(run.createdAt).toLocaleString(dateLocale)} ·{" "}
                   {run.result.steps?.length || 0} steps
                   {run.actor
                     ? ` · ${run.actor.name || run.actor.kind}`
@@ -1852,38 +1930,44 @@ export default function App() {
         </div>
         <div className="history-tools">
           <select
-            aria-label="ジョブ状態"
+            aria-label={t("ジョブ状態")}
             value={jobStatus}
             onChange={(event) => setJobStatus(event.target.value)}
           >
-            <option value="">状態すべて</option>
-            <option value="completed">完了</option>
-            <option value="failed">失敗</option>
-            <option value="cancelled">キャンセル</option>
-            <option value="queued">実行待ち</option>
-            <option value="running">実行中</option>
+            <option value="">{t("状態すべて")}</option>
+            <option value="completed">{t("完了")}</option>
+            <option value="failed">{t("失敗")}</option>
+            <option value="cancelled">{t("キャンセル")}</option>
+            <option value="queued">{t("実行待ち")}</option>
+            <option value="running">{t("実行中")}</option>
           </select>
           <button type="button" className="secondary" onClick={refreshJobs}>
-            取得
+            {t("取得")}
           </button>
         </div>
         {jobRetention && (
           <p className="empty-state">
-            終了済みジョブの保持:{" "}
-            {jobRetention.maxJobs > 0
-              ? `最新 ${jobRetention.maxJobs} 件まで`
-              : "件数無制限"}
-            {" / "}
-            {jobRetention.retentionDays > 0
-              ? `${jobRetention.retentionDays} 日間`
-              : "期間無制限"}
-            {jobRetention.totalPruned > 0 &&
-              `（整理で累計 ${jobRetention.totalPruned} 件を削除済み）`}
+            {t("終了済みジョブの保持: {limit} / {days}{pruned}", {
+              limit:
+                jobRetention.maxJobs > 0
+                  ? t("最新 {count} 件まで", { count: jobRetention.maxJobs })
+                  : t("件数無制限"),
+              days:
+                jobRetention.retentionDays > 0
+                  ? t("{days} 日間", { days: jobRetention.retentionDays })
+                  : t("期間無制限"),
+              pruned:
+                jobRetention.totalPruned > 0
+                  ? t("（整理で累計 {count} 件を削除済み）", {
+                      count: jobRetention.totalPruned,
+                    })
+                  : "",
+            })}
           </p>
         )}
         {jobHistory.length === 0 ? (
           <p className="empty-state">
-            ジョブ履歴は「取得」で表示されます（完了・失敗・キャンセルは再起動後も残ります）。
+            {t("ジョブ履歴は「取得」で表示されます（完了・失敗・キャンセルは再起動後も残ります）。")}
           </p>
         ) : (
           <div className="history-grid">
@@ -1891,16 +1975,16 @@ export default function App() {
               <button type="button" key={item.id} onClick={() => setJob(item)}>
                 <b>
                   {item.status === "completed"
-                    ? "完了"
+                    ? t("完了")
                     : item.status === "failed"
-                      ? "失敗"
+                      ? t("失敗")
                       : item.status === "cancelled"
-                        ? "キャンセル"
+                        ? t("キャンセル")
                         : item.status}
                 </b>
                 <small>
                   {item.createdAt
-                    ? new Date(item.createdAt).toLocaleString("ja-JP")
+                    ? new Date(item.createdAt).toLocaleString(dateLocale)
                     : ""}
                 </small>
                 <span>{item.error?.message || item.message || ""}</span>
@@ -1916,17 +2000,17 @@ export default function App() {
         </div>
         <div className="history-tools">
           <input
-            aria-label="レシピ検索"
-            placeholder="キーワードで検索"
+            aria-label={t("レシピ検索")}
+            placeholder={t("キーワードで検索")}
             value={recipeQuery}
             onChange={(event) => setRecipeQuery(event.target.value)}
           />
           <select
-            aria-label="タグで絞り込み"
+            aria-label={t("タグで絞り込み")}
             value={recipeTagFilter}
             onChange={(event) => setRecipeTagFilter(event.target.value)}
           >
-            <option value="">すべてのタグ</option>
+            <option value="">{t("すべてのタグ")}</option>
             {recipeTagCounts.map((entry) => (
               <option key={entry.tag} value={entry.tag}>
                 {entry.tag}（{entry.count}）
@@ -1936,16 +2020,16 @@ export default function App() {
           <label className="pinned-filter">
             <input
               type="checkbox"
-              aria-label="お気に入りだけ表示"
+              aria-label={t("お気に入りだけ表示")}
               checked={recipePinnedOnly}
               onChange={(event) => setRecipePinnedOnly(event.target.checked)}
             />
-            お気に入りだけ
+            {t("お気に入りだけ")}
           </label>
         </div>
         <div className="history-tools">
           <input
-            aria-label="レシピファイル"
+            aria-label={t("レシピファイル")}
             type="file"
             accept="application/json,.json"
             onChange={(event) =>
@@ -1958,7 +2042,7 @@ export default function App() {
             onClick={importRecipe}
             disabled={!recipeImportFile}
           >
-            レシピを取り込む
+            {t("レシピを取り込む")}
           </button>
         </div>
         {recipeImportStatus && (
@@ -1967,8 +2051,8 @@ export default function App() {
         {savedRecipes.length === 0 ? (
           <p className="empty-state">
             {recipeQuery || recipeTagFilter || recipePinnedOnly
-              ? "条件に合うレシピはありません。"
-              : "保存したレシピはここに表示されます。"}
+              ? t("条件に合うレシピはありません。")
+              : t("保存したレシピはここに表示されます。")}
           </p>
         ) : (
           <div className="saved-grid">
@@ -1984,8 +2068,10 @@ export default function App() {
                       : ""}
                     {recipe.timeoutMs !== undefined
                       ? recipe.timeoutMs === 0
-                        ? " · タイムアウト無制限"
-                        : ` · タイムアウト ${recipe.timeoutMs / 1000}秒`
+                        ? t(" · タイムアウト無制限")
+                        : t(" · タイムアウト {seconds}秒", {
+                            seconds: recipe.timeoutMs / 1000,
+                          })
                       : ""}
                   </small>
                 </button>
@@ -1993,23 +2079,28 @@ export default function App() {
                   type="button"
                   className="secondary pin-button"
                   aria-pressed={Boolean(recipe.pinned)}
-                  aria-label={`${recipe.name}をお気に入り${recipe.pinned ? "から外す" : "にする"}`}
+                  aria-label={t(
+                    recipe.pinned
+                      ? t("{name}をお気に入りから外す")
+                      : t("{name}をお気に入りにする"),
+                    { name: recipe.name },
+                  )}
                   onClick={() => togglePin(recipe)}
                 >
-                  {recipe.pinned ? "★ お気に入り" : "☆ お気に入り"}
+                  {recipe.pinned ? t("★ お気に入り") : t("☆ お気に入り")}
                 </button>
                 <button
                   type="button"
                   className="secondary duplicate-button"
                   onClick={() => duplicateRecipe(recipe.id)}
                 >
-                  複製
+                  {t("複製")}
                 </button>
                 <a
                   className="export-link"
                   href={`/api/recipes/${encodeURIComponent(recipe.id)}/export`}
                 >
-                  書き出し
+                  {t("書き出し")}
                 </a>
               </article>
             ))}
@@ -2023,14 +2114,14 @@ export default function App() {
         </div>
         <div className="history-tools">
           <select
-            aria-label="版履歴対象レシピ"
+            aria-label={t("版履歴対象レシピ")}
             value={versionRecipeId}
             onChange={(event) => {
               setVersionRecipeId(event.target.value);
               void refreshVersions(event.target.value);
             }}
           >
-            <option value="">保存済みレシピを選択…</option>
+            <option value="">{t("保存済みレシピを選択…")}</option>
             {allRecipes.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
                 {recipe.name}（{recipe.id}）
@@ -2039,21 +2130,23 @@ export default function App() {
           </select>
         </div>
         {versionRecipeId && recipeVersions.length === 0 ? (
-          <p className="empty-state">このレシピの版履歴はまだありません。</p>
+          <p className="empty-state">{t("このレシピの版履歴はまだありません。")}</p>
         ) : (
           <div className="saved-grid">
             {recipeVersions.map((entry) => (
               <article key={entry.version} className="trigger-card">
                 <b>
                   v{entry.version}
-                  {entry.version === currentVersion ? "（現在）" : ""}
+                  {entry.version === currentVersion ? t("（現在）") : ""}
                   {entry.source === "restore"
-                    ? `（v${entry.restoredFromVersion} から復元）`
+                    ? t("（v{version} から復元）", {
+                        version: entry.restoredFromVersion ?? "",
+                      })
                     : ""}
                 </b>
                 <small>
                   {entry.recipe.name} · {entry.recipe.nodes.length} steps ·{" "}
-                  {new Date(entry.savedAt).toLocaleString("ja-JP")}
+                  {new Date(entry.savedAt).toLocaleString(dateLocale)}
                 </small>
                 {entry.version !== currentVersion && (
                   <button
@@ -2061,7 +2154,7 @@ export default function App() {
                     className="secondary"
                     onClick={() => restoreVersion(entry.version)}
                   >
-                    この版へ復元
+                    {t("この版へ復元")}
                   </button>
                 )}
               </article>
@@ -2076,7 +2169,7 @@ export default function App() {
         </div>
         <div className="history-tools">
           <select
-            aria-label="トリガー対象レシピ"
+            aria-label={t("トリガー対象レシピ")}
             value={triggerRecipeId}
             onChange={(event) => {
               setTriggerRecipeId(event.target.value);
@@ -2084,7 +2177,7 @@ export default function App() {
               void refreshTriggers(event.target.value);
             }}
           >
-            <option value="">保存済みレシピを選択…</option>
+            <option value="">{t("保存済みレシピを選択…")}</option>
             {allRecipes.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
                 {recipe.name}（{recipe.id}）
@@ -2092,8 +2185,8 @@ export default function App() {
             ))}
           </select>
           <input
-            aria-label="トリガー名"
-            placeholder="トリガー名（例: 外部サービス連携）"
+            aria-label={t("トリガー名")}
+            placeholder={t("トリガー名（例: 外部サービス連携）")}
             value={triggerName}
             onChange={(event) => setTriggerName(event.target.value)}
           />
@@ -2103,21 +2196,22 @@ export default function App() {
             onClick={issueTrigger}
             disabled={!triggerRecipeId || !triggerName.trim()}
           >
-            トークンを発行
+            {t("トークンを発行")}
           </button>
         </div>
         {issuedTrigger && (
           <p className="marketplace-status">
-            発行しました。トークンはこの画面でしか表示されません:{" "}
+            {t("発行しました。トークンはこの画面でしか表示されません: ")}
             <code>{issuedTrigger.token}</code>
             <br />
-            実行先: <code>POST {issuedTrigger.path}</code>（Authorization:
-            Bearer &lt;トークン&gt;、ボディは {"{ message }"} か任意の JSON）
+            {t("実行先: ")}
+            <code>POST {issuedTrigger.path}</code>
+            {t("（Authorization: Bearer <トークン>、ボディは { message } か任意の JSON）")}
           </p>
         )}
         {triggerRecipeId && triggers.length === 0 ? (
           <p className="empty-state">
-            このレシピのトリガーはまだありません。
+            {t("このレシピのトリガーはまだありません。")}
           </p>
         ) : (
           <div className="saved-grid">
@@ -2125,13 +2219,17 @@ export default function App() {
               <article key={trigger.id} className="trigger-card">
                 <b>
                   {trigger.name}
-                  {trigger.revokedAt ? "（失効済み）" : ""}
+                  {trigger.revokedAt ? t("（失効済み）") : ""}
                 </b>
                 <small>
                   {trigger.prefix}… ·{" "}
-                  {new Date(trigger.createdAt).toLocaleString("ja-JP")}
+                  {new Date(trigger.createdAt).toLocaleString(dateLocale)}
                   {trigger.lastUsedAt
-                    ? ` · 最終利用 ${new Date(trigger.lastUsedAt).toLocaleString("ja-JP")}`
+                    ? t(" · 最終利用 {date}", {
+                        date: new Date(trigger.lastUsedAt).toLocaleString(
+                          dateLocale,
+                        ),
+                      })
                     : ""}
                 </small>
                 {!trigger.revokedAt && (
@@ -2140,7 +2238,7 @@ export default function App() {
                     className="secondary"
                     onClick={() => revokeTrigger(trigger.id)}
                   >
-                    失効
+                    {t("失効")}
                   </button>
                 )}
               </article>
@@ -2155,14 +2253,14 @@ export default function App() {
         </div>
         <div className="history-tools">
           <select
-            aria-label="スケジュール対象レシピ"
+            aria-label={t("スケジュール対象レシピ")}
             value={scheduleRecipeId}
             onChange={(event) => {
               setScheduleRecipeId(event.target.value);
               void refreshSchedules(event.target.value);
             }}
           >
-            <option value="">保存済みレシピを選択…</option>
+            <option value="">{t("保存済みレシピを選択…")}</option>
             {allRecipes.map((recipe) => (
               <option key={recipe.id} value={recipe.id}>
                 {recipe.name}（{recipe.id}）
@@ -2170,19 +2268,19 @@ export default function App() {
             ))}
           </select>
           <input
-            aria-label="スケジュール名"
-            placeholder="スケジュール名（例: 毎時の確認）"
+            aria-label={t("スケジュール名")}
+            placeholder={t("スケジュール名（例: 毎時の確認）")}
             value={scheduleName}
             onChange={(event) => setScheduleName(event.target.value)}
           />
           <input
-            aria-label="定期実行の入力"
-            placeholder="実行時の入力メッセージ"
+            aria-label={t("定期実行の入力")}
+            placeholder={t("実行時の入力メッセージ")}
             value={scheduleMessage}
             onChange={(event) => setScheduleMessage(event.target.value)}
           />
           <input
-            aria-label="実行間隔（分）"
+            aria-label={t("実行間隔（分）")}
             type="number"
             min="1"
             max="10080"
@@ -2199,12 +2297,12 @@ export default function App() {
               !scheduleMessage.trim()
             }
           >
-            登録
+            {t("登録")}
           </button>
         </div>
         {scheduleRecipeId && schedules.length === 0 ? (
           <p className="empty-state">
-            このレシピのスケジュールはまだありません。
+            {t("このレシピのスケジュールはまだありません。")}
           </p>
         ) : (
           <div className="saved-grid">
@@ -2212,16 +2310,24 @@ export default function App() {
               <article key={schedule.id} className="trigger-card">
                 <b>
                   {schedule.name}
-                  {schedule.enabled ? "" : "（無効）"}
+                  {schedule.enabled ? "" : t("（無効）")}
                 </b>
                 <small>
-                  {schedule.intervalMinutes} 分ごと · 次回{" "}
-                  {new Date(schedule.nextRunAt).toLocaleString("ja-JP")}
+                  {t("{minutes} 分ごと · 次回 {date}", {
+                    minutes: schedule.intervalMinutes,
+                    date: new Date(schedule.nextRunAt).toLocaleString(
+                      dateLocale,
+                    ),
+                  })}
                   {schedule.lastRunAt
-                    ? ` · 最終実行 ${new Date(schedule.lastRunAt).toLocaleString("ja-JP")}`
+                    ? t(" · 最終実行 {date}", {
+                        date: new Date(schedule.lastRunAt).toLocaleString(
+                          dateLocale,
+                        ),
+                      })
                     : ""}
                   {schedule.lastStatus
-                    ? ` · ${schedule.lastStatus === "success" ? "成功" : schedule.lastStatus === "failed" ? "失敗" : "見送り"}`
+                    ? ` · ${schedule.lastStatus === "success" ? t("成功") : schedule.lastStatus === "failed" ? t("失敗") : t("見送り")}`
                     : ""}
                 </small>
                 <span>{schedule.message}</span>
@@ -2230,14 +2336,14 @@ export default function App() {
                   className="secondary"
                   onClick={() => toggleSchedule(schedule)}
                 >
-                  {schedule.enabled ? "無効化" : "有効化"}
+                  {schedule.enabled ? t("無効化") : t("有効化")}
                 </button>
                 <button
                   type="button"
                   className="secondary"
                   onClick={() => deleteSchedule(schedule.id)}
                 >
-                  削除
+                  {t("削除")}
                 </button>
               </article>
             ))}
@@ -2250,18 +2356,12 @@ export default function App() {
           <b>owner only</b>
         </div>
         <p className="empty-state">
-          API キーごとにスコープ（権限範囲）を指定して発行できます。
-          読み取り（read）・実行（run）・書き込み（write）・管理（admin）の
-          4 種で、run / write は read を含み、admin は全権です。
-          スコープ未指定で発行した従来のキーは全権のままです。
-          レート制限（1 分あたりの回数、1〜10000）を指定したキーだけに
-          キー単位の上限が付き、空欄と従来のキーは制限なしです。
-          生のキーは発行直後だけ表示されます。
+          {t("API キーごとにスコープ（権限範囲）を指定して発行できます。 読み取り（read）・実行（run）・書き込み（write）・管理（admin）の 4 種で、run / write は read を含み、admin は全権です。 スコープ未指定で発行した従来のキーは全権のままです。 レート制限（1 分あたりの回数、1〜10000）を指定したキーだけに キー単位の上限が付き、空欄と従来のキーは制限なしです。 生のキーは発行直後だけ表示されます。")}
         </p>
         <div className="history-tools">
           <input
-            aria-label="APIキー名"
-            placeholder="キー名"
+            aria-label={t("APIキー名")}
+            placeholder={t("キー名")}
             value={apiKeyName}
             onChange={(event) => setApiKeyName(event.target.value)}
           />
@@ -2278,12 +2378,12 @@ export default function App() {
                   )
                 }
               />
-              {label}
+              {t(label)}
             </label>
           ))}
           <input
-            aria-label="APIキーのレート制限（1分あたり、空欄は制限なし）"
-            placeholder="上限/分（空欄は制限なし）"
+            aria-label={t("APIキーのレート制限（1分あたり、空欄は制限なし）")}
+            placeholder={t("上限/分（空欄は制限なし）")}
             inputMode="numeric"
             value={apiKeyRateLimit}
             onChange={(event) => setApiKeyRateLimit(event.target.value)}
@@ -2294,15 +2394,16 @@ export default function App() {
             onClick={createApiKey}
             disabled={!apiKeyName.trim() || apiKeyScopes.length === 0}
           >
-            発行
+            {t("発行")}
           </button>
           <button type="button" className="secondary" onClick={refreshApiKeys}>
-            一覧を表示
+            {t("一覧を表示")}
           </button>
         </div>
         {issuedApiKey && (
           <p className="marketplace-status">
-            発行しました（この表示だけです）: <code>{issuedApiKey}</code>
+            {t("発行しました（この表示だけです）: ")}{" "}
+            <code>{issuedApiKey}</code>
           </p>
         )}
         {apiKeyStatus && <p className="marketplace-status">{apiKeyStatus}</p>}
@@ -2312,16 +2413,28 @@ export default function App() {
               <article key={key.id} className="trigger-card">
                 <b>{key.name}</b>
                 <small>
-                  {key.prefix}… · スコープ: {key.scopes.join(", ")} ·{" "}
+                  {key.prefix}… ·{" "}
+                  {t("スコープ: {scopes}", {
+                    scopes: key.scopes.join(", "),
+                  })}{" "}
+                  ·{" "}
                   {key.rateLimitPerMinute
-                    ? `上限 ${key.rateLimitPerMinute} 回/分`
-                    : "レート制限なし"}
-                  {key.revokedAt ? " · 失効済み" : ""}
+                    ? t("上限 {count} 回/分", {
+                        count: key.rateLimitPerMinute,
+                      })
+                    : t("レート制限なし")}
+                  {key.revokedAt ? t(" · 失効済み") : ""}
                 </small>
                 <span>
-                  発行 {new Date(key.createdAt).toLocaleString("ja-JP")}
+                  {t("発行 {date}", {
+                    date: new Date(key.createdAt).toLocaleString(dateLocale),
+                  })}
                   {key.lastUsedAt
-                    ? ` · 最終利用 ${new Date(key.lastUsedAt).toLocaleString("ja-JP")}`
+                    ? t(" · 最終利用 {date}", {
+                        date: new Date(key.lastUsedAt).toLocaleString(
+                          dateLocale,
+                        ),
+                      })
                     : ""}
                 </span>
                 {!key.revokedAt && (
@@ -2330,7 +2443,7 @@ export default function App() {
                     className="secondary"
                     onClick={() => revokeApiKey(key.id)}
                   >
-                    失効
+                    {t("失効")}
                   </button>
                 )}
               </article>
@@ -2344,32 +2457,30 @@ export default function App() {
           <b>login session only</b>
         </div>
         <p className="empty-state">
-          ログイン中の自分のセッションを確認・失効できます。
-          パスワードを変更すると、現在のセッション以外はすべて失効します。
-          API キーではセッション管理とパスワード変更はできません。
+          {t("ログイン中の自分のセッションを確認・失効できます。 パスワードを変更すると、現在のセッション以外はすべて失効します。 API キーではセッション管理とパスワード変更はできません。")}
         </p>
         <div className="history-tools">
           <button type="button" className="secondary" onClick={refreshSessions}>
-            セッションを表示
+            {t("セッションを表示")}
           </button>
           <button
             type="button"
             className="secondary"
             onClick={revokeOtherSessions}
           >
-            他のセッションをすべて失効
+            {t("他のセッションをすべて失効")}
           </button>
           <input
-            aria-label="現在のパスワード"
+            aria-label={t("現在のパスワード")}
             type="password"
-            placeholder="現在のパスワード"
+            placeholder={t("現在のパスワード")}
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
           />
           <input
-            aria-label="新しいパスワード"
+            aria-label={t("新しいパスワード")}
             type="password"
-            placeholder="新しいパスワード（8 文字以上）"
+            placeholder={t("新しいパスワード（8 文字以上）")}
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
           />
@@ -2379,7 +2490,7 @@ export default function App() {
             onClick={changePassword}
             disabled={!currentPassword || newPassword.length < 8}
           >
-            パスワードを変更
+            {t("パスワードを変更")}
           </button>
         </div>
         {sessionStatus && <p className="marketplace-status">{sessionStatus}</p>}
@@ -2387,25 +2498,39 @@ export default function App() {
           <div className="saved-grid">
             {sessions.map((session) => (
               <article key={session.id} className="trigger-card">
-                <b>{session.current ? "現在のセッション" : "セッション"}</b>
-                <small>
-                  {session.userAgent || "User-Agent 不明"}
-                </small>
+                <b>
+                  {session.current
+                    ? t("現在のセッション")
+                    : t("セッション")}
+                </b>
+                <small>{session.userAgent || t("User-Agent 不明")}</small>
                 <span>
                   {session.createdAt
-                    ? `発行 ${new Date(session.createdAt).toLocaleString("ja-JP")} · `
+                    ? t("発行 {date} · ", {
+                        date: new Date(session.createdAt).toLocaleString(
+                          dateLocale,
+                        ),
+                      })
                     : ""}
                   {session.lastUsedAt
-                    ? `最終利用 ${new Date(session.lastUsedAt).toLocaleString("ja-JP")} · `
+                    ? t("最終利用 {date} · ", {
+                        date: new Date(session.lastUsedAt).toLocaleString(
+                          dateLocale,
+                        ),
+                      })
                     : ""}
-                  有効期限 {new Date(session.expiresAt).toLocaleString("ja-JP")}
+                  {t("有効期限 {date}", {
+                    date: new Date(session.expiresAt).toLocaleString(
+                      dateLocale,
+                    ),
+                  })}
                 </span>
                 <button
                   type="button"
                   className="secondary"
                   onClick={() => revokeSession(session.id)}
                 >
-                  失効
+                  {t("失効")}
                 </button>
               </article>
             ))}
@@ -2418,26 +2543,22 @@ export default function App() {
           <b>login session only</b>
         </div>
         <p className="empty-state">
-          認証アプリの 6 桁コード（TOTP）による二要素認証を任意で
-          有効化できます。有効化後はログイン時にパスワードへ加えて
-          コード（または 1 回限りのリカバリーコード）が必要です。
-          秘密鍵とリカバリーコードは発行直後だけ表示されます。
-          API キーでは設定・無効化はできません。
+          {t("認証アプリの 6 桁コード（TOTP）による二要素認証を任意で 有効化できます。有効化後はログイン時にパスワードへ加えて コード（または 1 回限りのリカバリーコード）が必要です。 秘密鍵とリカバリーコードは発行直後だけ表示されます。 API キーでは設定・無効化はできません。")}
         </p>
         <div className="history-tools">
           <button type="button" className="secondary" onClick={refreshTotp}>
-            状態を表示
+            {t("状態を表示")}
           </button>
           <input
-            aria-label="二要素認証用の現在のパスワード"
+            aria-label={t("二要素認証用の現在のパスワード")}
             type="password"
-            placeholder="現在のパスワード"
+            placeholder={t("現在のパスワード")}
             value={totpPassword}
             onChange={(event) => setTotpPassword(event.target.value)}
           />
           <input
-            aria-label="二要素認証コード"
-            placeholder="6 桁コード／リカバリーコード"
+            aria-label={t("二要素認証コード")}
+            placeholder={t("6 桁コード／リカバリーコード")}
             value={totpCode}
             onChange={(event) => setTotpCode(event.target.value)}
           />
@@ -2448,7 +2569,7 @@ export default function App() {
               onClick={beginTotpSetup}
               disabled={!totpPassword}
             >
-              設定を開始
+              {t("設定を開始")}
             </button>
           )}
           {!totpStatus?.enabled && totpSecret && (
@@ -2458,7 +2579,7 @@ export default function App() {
               onClick={enableTotp}
               disabled={!totpCode}
             >
-              有効化
+              {t("有効化")}
             </button>
           )}
           {totpStatus?.enabled && (
@@ -2469,7 +2590,7 @@ export default function App() {
                 onClick={regenerateRecoveryCodes}
                 disabled={!totpPassword || !totpCode}
               >
-                リカバリーコードを再発行
+                {t("リカバリーコードを再発行")}
               </button>
               <button
                 type="button"
@@ -2477,7 +2598,7 @@ export default function App() {
                 onClick={disableTotp}
                 disabled={!totpPassword || !totpCode}
               >
-                無効化
+                {t("無効化")}
               </button>
             </>
           )}
@@ -2485,14 +2606,14 @@ export default function App() {
         {totpMessage && <p className="marketplace-status">{totpMessage}</p>}
         {totpSecret && (
           <p className="empty-state">
-            秘密鍵: <code>{totpSecret}</code>
+            {t("秘密鍵: ")} <code>{totpSecret}</code>
             <br />
-            登録 URI: <code>{totpUri}</code>
+            {t("登録 URI: ")} <code>{totpUri}</code>
           </p>
         )}
         {recoveryCodes.length > 0 && (
           <p className="empty-state">
-            リカバリーコード:{" "}
+            {t("リカバリーコード: ")}{" "}
             {recoveryCodes.map((code) => (
               <code key={code}>{code} </code>
             ))}
@@ -2505,17 +2626,14 @@ export default function App() {
           <b>owner only</b>
         </div>
         <p className="empty-state">
-          レシピ（版履歴含む）・スケジュール・実行履歴・メンバー情報を JSON
-          で書き出します。パスワード・セッション・招待・API
-          キー・Webhook トリガーは含まれず、復元後も再発行が必要です。
-          復元したスケジュールは無効化された状態で取り込まれます。
+          {t("レシピ（版履歴含む）・スケジュール・実行履歴・メンバー情報を JSON で書き出します。パスワード・セッション・招待・API キー・Webhook トリガーは含まれず、復元後も再発行が必要です。 復元したスケジュールは無効化された状態で取り込まれます。")}
         </p>
         <div className="history-tools">
           <a className="export-link" href="/api/workspace/backup">
-            バックアップをダウンロード
+            {t("バックアップをダウンロード")}
           </a>
           <input
-            aria-label="バックアップファイル"
+            aria-label={t("バックアップファイル")}
             type="file"
             accept="application/json,.json"
             onChange={(event) =>
@@ -2523,12 +2641,12 @@ export default function App() {
             }
           />
           <select
-            aria-label="復元モード"
+            aria-label={t("復元モード")}
             value={backupMode}
             onChange={(event) => setBackupMode(event.target.value)}
           >
-            <option value="skip">既存を残す（skip）</option>
-            <option value="overwrite">既存を上書き（overwrite）</option>
+            <option value="skip">{t("既存を残す（skip）")}</option>
+            <option value="overwrite">{t("既存を上書き（overwrite）")}</option>
           </select>
           <button
             type="button"
@@ -2536,7 +2654,7 @@ export default function App() {
             onClick={restoreBackup}
             disabled={!backupFile}
           >
-            復元
+            {t("復元")}
           </button>
         </div>
         {backupStatus && <p className="marketplace-status">{backupStatus}</p>}
@@ -2547,38 +2665,41 @@ export default function App() {
           <b>owner only</b>
         </div>
         <p className="empty-state">
-          実行履歴を基に、メンバー別・API
-          キー別の利用状況（回数・成否・成功率・平均所要時間）を集計します。
-          期間を指定でき、Webhook・定期実行・未ログイン・帰属不明の実行は
-          内訳として分けて表示します。トークン等の秘密情報は記録しません。
+          {t("実行履歴を基に、メンバー別・API キー別の利用状況（回数・成否・成功率・平均所要時間）を集計します。 期間を指定でき、Webhook・定期実行・未ログイン・帰属不明の実行は 内訳として分けて表示します。トークン等の秘密情報は記録しません。")}
         </p>
         <div className="history-tools">
           <input
-            aria-label="集計開始日時"
+            aria-label={t("集計開始日時")}
             type="datetime-local"
             value={usageFrom}
             onChange={(event) => setUsageFrom(event.target.value)}
           />
           <input
-            aria-label="集計終了日時"
+            aria-label={t("集計終了日時")}
             type="datetime-local"
             value={usageTo}
             onChange={(event) => setUsageTo(event.target.value)}
           />
           <button type="button" className="secondary" onClick={refreshUsage}>
-            利用状況を表示
+            {t("利用状況を表示")}
           </button>
         </div>
         {usageStatus && <p className="marketplace-status">{usageStatus}</p>}
         {usage && (
           <div className="saved-grid">
             <article className="trigger-card">
-              <b>全体</b>
+              <b>{t("全体")}</b>
               <span>
-                {usage.totals.total} 回（成功 {usage.totals.success} / 失敗{" "}
-                {usage.totals.failed} · 成功率{" "}
-                {Math.round(usage.totals.successRate * 100)}% · 平均{" "}
-                {usage.totals.averageDurationMs}ms）
+                {t(
+                  t("{total} 回（成功 {success} / 失敗 {failed} · 成功率 {rate}% · 平均 {average}ms）"),
+                  {
+                    total: usage.totals.total,
+                    success: usage.totals.success,
+                    failed: usage.totals.failed,
+                    rate: Math.round(usage.totals.successRate * 100),
+                    average: usage.totals.averageDurationMs,
+                  },
+                )}
               </span>
             </article>
             {usage.members.map((member) => (
@@ -2588,10 +2709,16 @@ export default function App() {
                   {member.role ? `（${member.role}）` : ""}
                 </b>
                 <span>
-                  メンバー · {member.total} 回（成功 {member.success} / 失敗{" "}
-                  {member.failed} · 成功率{" "}
-                  {Math.round(member.successRate * 100)}% · 平均{" "}
-                  {member.averageDurationMs}ms）
+                  {t(
+                    t("メンバー · {total} 回（成功 {success} / 失敗 {failed} · 成功率 {rate}% · 平均 {average}ms）"),
+                    {
+                      total: member.total,
+                      success: member.success,
+                      failed: member.failed,
+                      rate: Math.round(member.successRate * 100),
+                      average: member.averageDurationMs,
+                    },
+                  )}
                 </span>
               </article>
             ))}
@@ -2602,21 +2729,29 @@ export default function App() {
                   {key.prefix ? `（${key.prefix}…）` : ""}
                 </b>
                 <span>
-                  API キー · {key.total} 回（成功 {key.success} / 失敗{" "}
-                  {key.failed} · 成功率 {Math.round(key.successRate * 100)}%
-                  · 平均 {key.averageDurationMs}ms）
+                  {t(
+                    t("API キー · {total} 回（成功 {success} / 失敗 {failed} · 成功率 {rate}% · 平均 {average}ms）"),
+                    {
+                      total: key.total,
+                      success: key.success,
+                      failed: key.failed,
+                      rate: Math.round(key.successRate * 100),
+                      average: key.averageDurationMs,
+                    },
+                  )}
                 </span>
               </article>
             ))}
             {usage.unattributed.total > 0 && (
               <article className="trigger-card">
-                <b>帰属なし</b>
+                <b>{t("帰属なし")}</b>
                 <span>
-                  {usage.unattributed.total} 回（
-                  {usage.unattributed.byKind
-                    .map((entry) => `${entry.kind} ${entry.total}`)
-                    .join(" · ")}
-                  ）
+                  {t("{total} 回（{breakdown}）", {
+                    total: usage.unattributed.total,
+                    breakdown: usage.unattributed.byKind
+                      .map((entry) => `${entry.kind} ${entry.total}`)
+                      .join(" · "),
+                  })}
                 </span>
               </article>
             )}
@@ -2629,72 +2764,69 @@ export default function App() {
           <b>owner only</b>
         </div>
         <p className="empty-state">
-          メンバー変更・招待、API キーと Webhook
-          トリガーの発行・失効、スケジュール変更、バックアップの書き出し・復元、
-          レシピの削除・復元・複製・ピン留め・書き出し・取り込みを記録します（最新 1000
-          件まで）。トークンやパスワードは記録しません。
+          {t("メンバー変更・招待、API キーと Webhook トリガーの発行・失効、スケジュール変更、バックアップの書き出し・復元、 レシピの削除・復元・複製・ピン留め・書き出し・取り込みを記録します（最新 1000 件まで）。トークンやパスワードは記録しません。")}
         </p>
         <div className="history-tools">
           <input
-            aria-label="監査ログ検索"
-            placeholder="操作・対象・補足で検索…"
+            aria-label={t("監査ログ検索")}
+            placeholder={t("操作・対象・補足で検索…")}
             value={auditQuery}
             onChange={(event) => setAuditQuery(event.target.value)}
           />
           <select
-            aria-label="監査ログの操作分類"
+            aria-label={t("監査ログの操作分類")}
             value={auditActionGroup}
             onChange={(event) => setAuditActionGroup(event.target.value)}
           >
-            <option value="">分類すべて</option>
-            <option value="member">メンバー</option>
-            <option value="api_key">APIキー</option>
-            <option value="trigger">トリガー</option>
-            <option value="schedule">スケジュール</option>
-            <option value="backup">バックアップ</option>
-            <option value="recipe">レシピ</option>
-            <option value="session">セッション</option>
-            <option value="auth">認証</option>
+            <option value="">{t("分類すべて")}</option>
+            <option value="member">{t("メンバー")}</option>
+            <option value="api_key">{t("APIキー")}</option>
+            <option value="trigger">{t("トリガー")}</option>
+            <option value="schedule">{t("スケジュール")}</option>
+            <option value="backup">{t("バックアップ")}</option>
+            <option value="recipe">{t("レシピ")}</option>
+            <option value="session">{t("セッション")}</option>
+            <option value="auth">{t("認証")}</option>
           </select>
           <input
-            aria-label="監査ログの操作者検索"
-            placeholder="操作者名・ID…"
+            aria-label={t("監査ログの操作者検索")}
+            placeholder={t("操作者名・ID…")}
             value={auditActor}
             onChange={(event) => setAuditActor(event.target.value)}
           />
           <select
-            aria-label="監査ログの操作者ロール"
+            aria-label={t("監査ログの操作者ロール")}
             value={auditActorRole}
             onChange={(event) => setAuditActorRole(event.target.value)}
           >
-            <option value="">ロールすべて</option>
+            <option value="">{t("ロールすべて")}</option>
             <option value="owner">owner</option>
             <option value="editor">editor</option>
             <option value="viewer">viewer</option>
-            <option value="local">ローカル操作</option>
+            <option value="local">{t("ローカル操作")}</option>
           </select>
           <input
-            aria-label="監査ログ開始日"
+            aria-label={t("監査ログ開始日")}
             type="date"
             value={auditFrom}
             onChange={(event) => setAuditFrom(event.target.value)}
           />
           <input
-            aria-label="監査ログ終了日"
+            aria-label={t("監査ログ終了日")}
             type="date"
             value={auditTo}
             onChange={(event) => setAuditTo(event.target.value)}
           />
           <select
-            aria-label="監査ログの並び順"
+            aria-label={t("監査ログの並び順")}
             value={auditOrder}
             onChange={(event) => setAuditOrder(event.target.value)}
           >
-            <option value="newest">新しい順</option>
-            <option value="oldest">古い順</option>
+            <option value="newest">{t("新しい順")}</option>
+            <option value="oldest">{t("古い順")}</option>
           </select>
           <button type="button" className="secondary" onClick={refreshAuditLog}>
-            監査ログを検索
+            {t("監査ログを検索")}
           </button>
         </div>
         {auditStatus && <p className="marketplace-status">{auditStatus}</p>}
@@ -2704,10 +2836,10 @@ export default function App() {
               <article key={entry.id} className="trigger-card">
                 <b>{entry.action}</b>
                 <small>
-                  {new Date(entry.createdAt).toLocaleString("ja-JP")} ·{" "}
+                  {new Date(entry.createdAt).toLocaleString(dateLocale)} ·{" "}
                   {entry.actor
                     ? `${entry.actor.name}（${entry.actor.role}）`
-                    : "ローカル操作"}
+                    : t("ローカル操作")}
                 </small>
                 {(entry.target || entry.detail) && (
                   <span>
@@ -2725,22 +2857,30 @@ export default function App() {
           <b>{marketplace.length} available modules</b>
         </div>
         <input
-          aria-label="マーケットプレイス検索"
-          placeholder="モジュールを検索…"
+          aria-label={t("マーケットプレイス検索")}
+          placeholder={t("モジュールを検索…")}
           value={marketQuery}
           onChange={(event) => setMarketQuery(event.target.value)}
         />
         {marketStatus?.external === "ok" && (
           <p className="marketplace-status">
-            外部カタログから {marketStatus.externalCount} 件を表示中
-            {marketStatus.rejectedCount > 0 &&
-              `（不正な ${marketStatus.rejectedCount} 件は取り込んでいません）`}
-            。外部項目はメタデータ表示のみで、コードは実行しません。
+            {t(
+              t("外部カタログから {count} 件を表示中{rejected}。外部項目はメタデータ表示のみで、コードは実行しません。"),
+              {
+                count: marketStatus.externalCount,
+                rejected:
+                  marketStatus.rejectedCount > 0
+                    ? t("（不正な {count} 件は取り込んでいません）", {
+                        count: marketStatus.rejectedCount,
+                      })
+                    : "",
+              },
+            )}
           </p>
         )}
         {marketStatus?.external === "failed" && (
           <p className="marketplace-status">
-            外部カタログを取得できなかったため、同梱カタログのみ表示しています。
+            {t("外部カタログを取得できなかったため、同梱カタログのみ表示しています。")}
           </p>
         )}
         <div className="marketplace-grid">
@@ -2753,23 +2893,23 @@ export default function App() {
                 <div>
                   <b>{module.name || module.id}</b>
                   <small>
-                    {module.source === "external" ? "外部" : "同梱"} ·{" "}
+                    {module.source === "external" ? t("外部") : t("同梱")} ·{" "}
                     {module.author || "mojuleagent"} · {module.license || "MIT"}
                     {module.version ? ` · v${module.version}` : ""}
                   </small>
                 </div>
                 <small className="marketplace-id">{module.id}</small>
-                <p>{module.description}</p>
+                <p>{t(module.description)}</p>
                 {available ? (
                   <button
                     type="button"
                     onClick={() => addModule(module.moduleId || module.id)}
                   >
-                    レシピに追加
+                    {t("レシピに追加")}
                   </button>
                 ) : (
                   <button type="button" disabled>
-                    メタデータのみ（未対応モジュール）
+                    {t("メタデータのみ（未対応モジュール）")}
                   </button>
                 )}
               </article>
@@ -2778,8 +2918,7 @@ export default function App() {
         </div>
       </section>
       <footer>
-        独立動作：Node.js + Express + Vite React ／
-        モジュールを追加してレシピを組み替えられます
+        {t("独立動作：Node.js + Express + Vite React ／ モジュールを追加してレシピを組み替えられます")}
       </footer>
     </main>
   );

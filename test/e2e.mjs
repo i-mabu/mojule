@@ -175,6 +175,30 @@ describe("e2e", () => {
     );
   });
 
+  it("表示言語を英語へ切り替えられ、再読み込み後も保たれる", async () => {
+    const switchLocale = (value) =>
+      evaluate(`(() => {
+        const select = document.querySelector(".locale-switch select");
+        if (!select) throw new Error("表示言語の切替が見つかりません");
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLSelectElement.prototype,
+          "value",
+        ).set;
+        setter.call(select, ${JSON.stringify(value)});
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        return select.value;
+      })()`);
+    await switchLocale("en");
+    await waitForText("Run recipe");
+    await waitForText("Add modules to recombine recipes");
+    const lang = await evaluate("document.documentElement.lang");
+    assert.equal(lang, "en");
+    await send("Page.reload", { ignoreCache: true });
+    await waitForText("Run recipe");
+    await switchLocale("ja");
+    await waitForText("レシピを実行");
+  });
+
   it("コンソールエラーと失敗リクエストが無い", () => {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(failedResponses, []);

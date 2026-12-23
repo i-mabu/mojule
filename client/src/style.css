@@ -34,6 +34,7 @@ button {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
 }
 .brand {
   display: flex;
@@ -56,6 +57,22 @@ button {
   background: #18211b;
   color: #d9f36a;
   font: 700 22px "DM Mono", monospace;
+}
+.locale-switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #5f6d63;
+  font-size: 13px;
+  font-weight: 700;
+}
+.locale-switch select {
+  padding: 8px 10px;
+  border: 1px solid #dfe7dc;
+  border-radius: 999px;
+  background: #fff;
+  color: #18211b;
+  font: inherit;
 }
 .status {
   padding: 8px 12px;

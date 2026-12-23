@@ -107,6 +107,7 @@ try {
       "test/run-timeout.mjs",
       "test/run-concurrency.mjs",
       "test/search.mjs",
+      "test/i18n.mjs",
     ],
     {
       cwd: root,
