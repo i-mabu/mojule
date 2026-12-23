@@ -38,6 +38,10 @@ export const AUDIT_ACTIONS = [
   "session.revoked",
   "member.password_changed",
   "auth.login_locked",
+  "member.totp_enabled",
+  "member.totp_disabled",
+  "member.totp_recovery_regenerated",
+  "member.totp_recovery_used",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

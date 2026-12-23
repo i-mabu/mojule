@@ -144,6 +144,19 @@ const probes = {
       .status,
   "post /api/auth/password": async () =>
     (await api("/api/auth/password", { method: "POST", body: "{}" })).status,
+  "get /api/auth/totp": async () => (await api("/api/auth/totp")).status,
+  "post /api/auth/totp/setup": async () =>
+    (await api("/api/auth/totp/setup", { method: "POST", body: "{}" }))
+      .status,
+  "post /api/auth/totp/enable": async () =>
+    (await api("/api/auth/totp/enable", { method: "POST", body: "{}" }))
+      .status,
+  "post /api/auth/totp/disable": async () =>
+    (await api("/api/auth/totp/disable", { method: "POST", body: "{}" }))
+      .status,
+  "post /api/auth/totp/recovery-codes": async () =>
+    (await api("/api/auth/totp/recovery-codes", { method: "POST", body: "{}" }))
+      .status,
   "get /api/workspace": async () => (await api("/api/workspace")).status,
   "get /api/workspace/members": async () =>
     (await api("/api/workspace/members")).status,
@@ -359,6 +372,11 @@ const expectedStatuses = {
   "post /api/auth/sessions/revoke-others": 401,
   "delete /api/auth/sessions/{id}": 401,
   "post /api/auth/password": 401,
+  "get /api/auth/totp": 401,
+  "post /api/auth/totp/setup": 401,
+  "post /api/auth/totp/enable": 401,
+  "post /api/auth/totp/disable": 401,
+  "post /api/auth/totp/recovery-codes": 401,
   "get /api/workspace": 401,
   "get /api/workspace/members": 401,
   "post /api/workspace/invitations": 401,

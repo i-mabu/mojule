@@ -47,6 +47,9 @@ import {
   scheduleCreateSchema,
   sessionIdSchema,
   scheduleUpdateSchema,
+  totpConfirmSchema,
+  totpEnableSchema,
+  totpSetupSchema,
   triggerCreateSchema,
 } from "../shared/validation";
 import type { Recipe } from "../shared/module";
@@ -63,6 +66,7 @@ import {
   auth,
   loginLockout,
   LoginLockedError,
+  TotpRequiredError,
   sessionTtlDays,
   type ApiKeyScope,
   type User,
@@ -84,7 +88,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.19.0";
+const version = process.env.npm_package_version || "1.20.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -513,8 +517,18 @@ app.post("/api/auth/login", authRateLimit, async (req, res, next) => {
       parsed.data.password,
       req.headers["user-agent"],
       req.ip || "unknown",
+      parsed.data.totpCode,
     );
     setSession(res, result.token);
+    // 🛟 リカバリーコードでのログインは監査ログに残す
+    // （コード自体は含めず、残り件数だけ）。
+    if (result.usedRecoveryCode)
+      await audit.record(
+        result.user,
+        "member.totp_recovery_used",
+        result.user.id,
+        `リカバリーコードでログイン（残り ${result.recoveryCodesRemaining} 件）`,
+      );
     res.json({ user: result.user });
   } catch (error) {
     if (error instanceof LoginLockedError) {
@@ -540,6 +554,15 @@ app.post("/api/auth/login", authRateLimit, async (req, res, next) => {
         requestId: res.locals.requestId,
       });
     }
+    if (error instanceof TotpRequiredError)
+      return res.status(401).json({
+        error: {
+          code: "TOTP_REQUIRED",
+          message:
+            "二要素認証のコードが必要です。認証アプリの 6 桁コードかリカバリーコードを入力してください。",
+        },
+        requestId: res.locals.requestId,
+      });
     if (error instanceof Error && error.message === "INVALID_CREDENTIALS")
       return res.status(401).json({
         error: {
@@ -732,6 +755,166 @@ app.post("/api/auth/password", authRateLimit, async (req, res, next) => {
     next(error);
   }
 });
+
+// 🔐 二要素認証（TOTP）。セッション管理と同じく Cookie セッションの
+// 本人だけが対象で、API キーでは設定・無効化できない。秘密鍵と
+// リカバリーコードは発行時の応答で一度だけ返し、保存・ログには
+// 含めない。
+function totpError(res: Response, error: unknown) {
+  if (!(error instanceof Error)) return false;
+  const known: Record<string, { status: number; message: string }> = {
+    INVALID_CREDENTIALS: {
+      status: 401,
+      message: "現在のパスワードが正しくありません。",
+    },
+    INVALID_TOTP_CODE: {
+      status: 401,
+      message: "二要素認証のコードが正しくありません。",
+    },
+    TOTP_ALREADY_ENABLED: {
+      status: 409,
+      message: "二要素認証は既に有効です。",
+    },
+    TOTP_NOT_ENABLED: {
+      status: 409,
+      message: "二要素認証は有効になっていません。",
+    },
+    TOTP_SETUP_NOT_FOUND: {
+      status: 409,
+      message:
+        "設定開始の記録がありません。もう一度設定を開始してください。",
+    },
+  };
+  const found = known[error.message];
+  if (!found) return false;
+  res.status(found.status).json({
+    error: { code: error.message, message: found.message },
+    requestId: res.locals.requestId,
+  });
+  return true;
+}
+app.get("/api/auth/totp", async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    res.json(await auth.totpStatus(principal.user.id));
+  } catch (error) {
+    next(error);
+  }
+});
+app.post("/api/auth/totp/setup", authRateLimit, async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    const parsed = totpSetupSchema.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_TOTP_SETUP",
+          message: "現在のパスワードを確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    res.json(
+      await auth.beginTotpSetup(principal.user.id, parsed.data.password),
+    );
+  } catch (error) {
+    if (!totpError(res, error)) next(error);
+  }
+});
+app.post("/api/auth/totp/enable", authRateLimit, async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    const parsed = totpEnableSchema.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_TOTP_CODE",
+          message: "認証アプリの 6 桁コードを確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    const result = await auth.enableTotp(
+      principal.user.id,
+      parsed.data.code,
+      principal.token,
+    );
+    await audit.record(
+      principal.user,
+      "member.totp_enabled",
+      principal.user.id,
+      `他のセッション ${result.revokedSessions} 件を失効`,
+    );
+    res.json({ enabled: true, ...result });
+  } catch (error) {
+    if (!totpError(res, error)) next(error);
+  }
+});
+app.post("/api/auth/totp/disable", authRateLimit, async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    const parsed = totpConfirmSchema.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_TOTP_DISABLE",
+          message: "現在のパスワードと二要素認証のコードを確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    const result = await auth.disableTotp(
+      principal.user.id,
+      parsed.data.password,
+      parsed.data.code,
+      principal.token,
+    );
+    await audit.record(
+      principal.user,
+      "member.totp_disabled",
+      principal.user.id,
+      `他のセッション ${result.revokedSessions} 件を失効`,
+    );
+    res.json({ enabled: false, ...result });
+  } catch (error) {
+    if (!totpError(res, error)) next(error);
+  }
+});
+app.post(
+  "/api/auth/totp/recovery-codes",
+  authRateLimit,
+  async (req, res, next) => {
+    try {
+      const principal = await requireSession(req, res);
+      if (!principal) return;
+      const parsed = totpConfirmSchema.safeParse(req.body);
+      if (!parsed.success)
+        return res.status(400).json({
+          error: {
+            code: "INVALID_TOTP_RECOVERY",
+            message:
+              "現在のパスワードと二要素認証のコードを確認してください。",
+          },
+          requestId: res.locals.requestId,
+        });
+      const result = await auth.regenerateRecoveryCodes(
+        principal.user.id,
+        parsed.data.password,
+        parsed.data.code,
+      );
+      await audit.record(
+        principal.user,
+        "member.totp_recovery_regenerated",
+        principal.user.id,
+        "リカバリーコードを再発行（古いコードは無効）",
+      );
+      res.json(result);
+    } catch (error) {
+      if (!totpError(res, error)) next(error);
+    }
+  },
+);
 
 // 👥 ワークスペース API（常にログイン必須）
 app.get("/api/workspace", requireUser, async (_req, res, next) => {

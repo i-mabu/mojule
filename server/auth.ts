@@ -19,6 +19,13 @@ import {
   API_KEY_SCOPES,
   type ApiKeyScope,
 } from "../shared/validation";
+import {
+  generateRecoveryCodes,
+  generateTotpSecret,
+  normalizeRecoveryCode,
+  totpUri,
+  verifyTotpCode,
+} from "./totp";
 
 export type { ApiKeyScope };
 
@@ -84,7 +91,23 @@ export type User = {
   role: Role;
   createdAt: string;
 };
-type StoredUser = User & { passwordHash: string; salt: string };
+// 🔐 二要素認証の保存形。秘密鍵は検証に必要なため auth.json 内に
+// だけ置き、応答・ログ・バックアップへは出さない。リカバリー
+// コードは SHA-256 ハッシュだけを保存し、1 回使うと消える。
+type TotpState = {
+  secret: string;
+  enabledAt: string;
+  recoveryCodeHashes: string[];
+  // 🔁 再送防止。最後に使った期間カウンタ以前のコードは拒否する。
+  lastUsedCounter?: number;
+};
+type StoredUser = User & {
+  passwordHash: string;
+  salt: string;
+  totp?: TotpState;
+  // ⏳ 設定開始中（未有効化）の秘密鍵。期限を過ぎたら使えない。
+  pendingTotp?: { secret: string; expiresAt: string };
+};
 type Session = {
   tokenHash: string;
   userId: string;
@@ -160,6 +183,14 @@ export class LoginLockedError extends Error {
     this.auditUser = options.auditUser;
   }
 }
+// 🔐 パスワードは合っているが二要素コードが未入力のログイン。
+// 失敗としては数えず、コード入力を促す応答に使う。
+export class TotpRequiredError extends Error {
+  constructor() {
+    super("TOTP_REQUIRED");
+    this.name = "TotpRequiredError";
+  }
+}
 type AuthData = {
   users: StoredUser[];
   sessions: Session[];
@@ -180,7 +211,13 @@ const writeData = store.write;
 const serialized = store.serialized;
 
 function publicUser(user: StoredUser): User {
-  const { passwordHash: _hash, salt: _salt, ...safe } = user;
+  const {
+    passwordHash: _hash,
+    salt: _salt,
+    totp: _totp,
+    pendingTotp: _pendingTotp,
+    ...safe
+  } = user;
   return safe;
 }
 function hashOf(token: string) {
@@ -192,6 +229,61 @@ async function hashPassword(password: string, salt: string) {
 }
 function newToken() {
   return randomBytes(32).toString("base64url");
+}
+const TOTP_SETUP_TTL_MS = 10 * 60 * 1000;
+// 🔑 現在のパスワードの照合。長さが壊れた保存値でも例外にしない。
+async function passwordMatches(user: StoredUser, password: string) {
+  const expected = Buffer.from(user.passwordHash, "hex");
+  const actual = Buffer.from(await hashPassword(password, user.salt), "hex");
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+// 🛟 リカバリーコードの保存形（正規化してハッシュ化）。
+function recoveryCodeHash(code: string) {
+  return hashOf(normalizeRecoveryCode(code));
+}
+function issueRecoveryCodes(user: StoredUser) {
+  const codes = generateRecoveryCodes();
+  if (user.totp) user.totp.recoveryCodeHashes = codes.map(recoveryCodeHash);
+  return codes;
+}
+// ✅ 二要素コード（TOTP かリカバリーコード）の照合。成功時は
+// 再送防止カウンタの更新・リカバリーコードの消費まで行う。
+// 呼び出し側は同じデータで writeData すること。
+function consumeTotpCode(
+  user: StoredUser,
+  code: string,
+): "totp" | "recovery" | null {
+  if (!user.totp) return null;
+  const counter = verifyTotpCode(
+    user.totp.secret,
+    code,
+    user.totp.lastUsedCounter,
+  );
+  if (counter !== null) {
+    user.totp.lastUsedCounter = counter;
+    return "totp";
+  }
+  const hash = recoveryCodeHash(code);
+  const index = user.totp.recoveryCodeHashes.indexOf(hash);
+  if (index >= 0) {
+    user.totp.recoveryCodeHashes.splice(index, 1);
+    return "recovery";
+  }
+  return null;
+}
+// 🚪 現在のセッション以外を失効し、件数を返す。
+function revokeOtherSessionsOf(
+  data: AuthData,
+  userId: string,
+  currentToken?: string,
+) {
+  const currentHash = currentToken ? hashOf(currentToken) : undefined;
+  const before = data.sessions.length;
+  data.sessions = data.sessions.filter(
+    (session) =>
+      session.userId !== userId || session.tokenHash === currentHash,
+  );
+  return before - data.sessions.length;
 }
 // 🔑 スコープの正規化。admin は全権、write / run は read を含む形に
 // そろえ、保存値そのものが有効範囲になるようにする。未指定（発行時の
@@ -347,6 +439,7 @@ export const auth = {
     password: string,
     userAgent?: string,
     source = "unknown",
+    totpCode?: string,
   ) =>
     serialized(async () => {
       const data = await readData();
@@ -388,7 +481,9 @@ export const auth = {
       );
       const matches =
         expected.length === actual.length && timingSafeEqual(expected, actual);
-      if (!user || !matches) {
+      // 🔒 失敗の記録とロック判定。パスワード誤りと二要素コード
+      // 誤りの両方で同じ数え方にする。
+      const recordFailure = async (): Promise<never> => {
         if (loginLockout.maxFailures === 0)
           throw new Error("INVALID_CREDENTIALS");
         const now = new Date(nowMs).toISOString();
@@ -418,6 +513,17 @@ export const auth = {
         }
         await writeData(data);
         throw new Error("INVALID_CREDENTIALS");
+      };
+      if (!user || !matches) return recordFailure();
+      // 🔐 二要素認証が有効な利用者は、パスワードに加えて
+      // 認証アプリのコードかリカバリーコードが要る。未入力は
+      // 失敗として数えず入力を促し、誤りは失敗として数える。
+      let usedRecoveryCode = false;
+      if (user.totp) {
+        if (!totpCode) throw new TotpRequiredError();
+        const consumed = consumeTotpCode(user, totpCode);
+        if (!consumed) return recordFailure();
+        usedRecoveryCode = consumed === "recovery";
       }
       // ✅ 成功したらその組の失敗記録を消す。
       data.loginAttempts = attempts.filter(
@@ -425,7 +531,14 @@ export const auth = {
       );
       const token = addSession(data, user, userAgent);
       await writeData(data);
-      return { user: publicUser(user), token };
+      return {
+        user: publicUser(user),
+        token,
+        usedRecoveryCode,
+        recoveryCodesRemaining: user.totp
+          ? user.totp.recoveryCodeHashes.length
+          : null,
+      };
     }),
   // 🪪 Cookie セッションそのものの解決。セッション管理・パスワード
   // 変更は API キーでは行えないため、キー解決とは分けて持つ。
@@ -516,22 +629,14 @@ export const auth = {
     serialized(async () => {
       const data = await readData();
       const user = data.users.find((item) => item.id === userId);
-      if (!user) throw new Error("INVALID_CREDENTIALS");
-      const expected = Buffer.from(user.passwordHash, "hex");
-      const actual = Buffer.from(
-        await hashPassword(currentPassword, user.salt),
-        "hex",
-      );
-      const matches =
-        expected.length === actual.length && timingSafeEqual(expected, actual);
-      if (!matches) throw new Error("INVALID_CREDENTIALS");
+      if (!user || !(await passwordMatches(user, currentPassword)))
+        throw new Error("INVALID_CREDENTIALS");
       user.salt = randomBytes(16).toString("hex");
       user.passwordHash = await hashPassword(newPassword, user.salt);
-      const currentHash = currentToken ? hashOf(currentToken) : undefined;
-      const before = data.sessions.length;
-      data.sessions = data.sessions.filter(
-        (session) =>
-          session.userId !== userId || session.tokenHash === currentHash,
+      const revokedSessions = revokeOtherSessionsOf(
+        data,
+        userId,
+        currentToken,
       );
       // 🔓 パスワードを変えたら、その利用者のロック・失敗記録も
       // 解除する（正規利用者が締め出されたままにならない）。
@@ -539,7 +644,114 @@ export const auth = {
         (attempt) => attempt.userId !== userId,
       );
       await writeData(data);
-      return { revokedSessions: before - data.sessions.length };
+      return { revokedSessions };
+    }),
+  // 🔐 二要素認証の状態。秘密鍵やリカバリーコードは含めない。
+  totpStatus: async (userId: string) => {
+    const user = (await readData()).users.find((item) => item.id === userId);
+    if (!user) return null;
+    return {
+      enabled: Boolean(user.totp),
+      enabledAt: user.totp?.enabledAt || null,
+      recoveryCodesRemaining: user.totp
+        ? user.totp.recoveryCodeHashes.length
+        : 0,
+      setupPending: Boolean(
+        user.pendingTotp &&
+          new Date(user.pendingTotp.expiresAt).getTime() > Date.now(),
+      ),
+    };
+  },
+  // 🔐 設定開始。現在のパスワード確認を通った場合だけ新しい
+  // 秘密鍵を発行し、この応答で一度だけ返す。有効化までは
+  // ログインに影響しない。
+  beginTotpSetup: (userId: string, password: string) =>
+    serialized(async () => {
+      const data = await readData();
+      const user = data.users.find((item) => item.id === userId);
+      if (!user || !(await passwordMatches(user, password)))
+        throw new Error("INVALID_CREDENTIALS");
+      if (user.totp) throw new Error("TOTP_ALREADY_ENABLED");
+      const secret = generateTotpSecret();
+      const expiresAt = new Date(Date.now() + TOTP_SETUP_TTL_MS).toISOString();
+      user.pendingTotp = { secret, expiresAt };
+      await writeData(data);
+      return { secret, otpauthUri: totpUri(secret, user.email), expiresAt };
+    }),
+  // 🔐 有効化。認証アプリのコードで秘密鍵の登録を確認できた
+  // 場合だけ有効にし、リカバリーコードを一度だけ返す。
+  // 他のセッションは失効する。
+  enableTotp: (userId: string, code: string, currentToken?: string) =>
+    serialized(async () => {
+      const data = await readData();
+      const user = data.users.find((item) => item.id === userId);
+      if (!user) throw new Error("INVALID_CREDENTIALS");
+      if (user.totp) throw new Error("TOTP_ALREADY_ENABLED");
+      if (
+        !user.pendingTotp ||
+        new Date(user.pendingTotp.expiresAt).getTime() <= Date.now()
+      )
+        throw new Error("TOTP_SETUP_NOT_FOUND");
+      const counter = verifyTotpCode(user.pendingTotp.secret, code);
+      if (counter === null) throw new Error("INVALID_TOTP_CODE");
+      user.totp = {
+        secret: user.pendingTotp.secret,
+        enabledAt: new Date().toISOString(),
+        recoveryCodeHashes: [],
+        // 🔁 有効化に使ったコードをログインで再送できないようにする。
+        lastUsedCounter: counter,
+      };
+      delete user.pendingTotp;
+      const recoveryCodes = issueRecoveryCodes(user);
+      const revokedSessions = revokeOtherSessionsOf(
+        data,
+        userId,
+        currentToken,
+      );
+      await writeData(data);
+      return { recoveryCodes, revokedSessions };
+    }),
+  // 🔐 無効化。パスワードと二要素コードの両方を確認する。
+  // 他のセッションは失効する。
+  disableTotp: (
+    userId: string,
+    password: string,
+    code: string,
+    currentToken?: string,
+  ) =>
+    serialized(async () => {
+      const data = await readData();
+      const user = data.users.find((item) => item.id === userId);
+      if (!user || !(await passwordMatches(user, password)))
+        throw new Error("INVALID_CREDENTIALS");
+      if (!user.totp) throw new Error("TOTP_NOT_ENABLED");
+      if (!consumeTotpCode(user, code)) throw new Error("INVALID_TOTP_CODE");
+      delete user.totp;
+      delete user.pendingTotp;
+      const revokedSessions = revokeOtherSessionsOf(
+        data,
+        userId,
+        currentToken,
+      );
+      await writeData(data);
+      return { revokedSessions };
+    }),
+  // 🛟 リカバリーコードの再発行。古いコードはすべて無効になる。
+  regenerateRecoveryCodes: (
+    userId: string,
+    password: string,
+    code: string,
+  ) =>
+    serialized(async () => {
+      const data = await readData();
+      const user = data.users.find((item) => item.id === userId);
+      if (!user || !(await passwordMatches(user, password)))
+        throw new Error("INVALID_CREDENTIALS");
+      if (!user.totp) throw new Error("TOTP_NOT_ENABLED");
+      if (!consumeTotpCode(user, code)) throw new Error("INVALID_TOTP_CODE");
+      const recoveryCodes = issueRecoveryCodes(user);
+      await writeData(data);
+      return { recoveryCodes };
     }),
   logout: (token?: string) =>
     serialized(async () => {

@@ -141,6 +141,13 @@ type SessionView = {
   expiresAt: string;
   userAgent: string | null;
 };
+// 🔐 二要素認証の状態（秘密鍵・リカバリーコードは含まない）。
+type TotpStatus = {
+  enabled: boolean;
+  enabledAt: string | null;
+  recoveryCodesRemaining: number;
+  setupPending: boolean;
+};
 type AuditEntry = {
   id: string;
   createdAt: string;
@@ -274,6 +281,15 @@ export default function App() {
   const [sessionStatus, setSessionStatus] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  // 🔐 二要素認証（本人・Cookie セッションのみ。秘密鍵と
+  // リカバリーコードは発行直後だけ画面に保持する）。
+  const [totpStatus, setTotpStatus] = useState<TotpStatus | null>(null);
+  const [totpPassword, setTotpPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
+  const [totpSecret, setTotpSecret] = useState("");
+  const [totpUri, setTotpUri] = useState("");
+  const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
+  const [totpMessage, setTotpMessage] = useState("");
   const [auditStatus, setAuditStatus] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1041,6 +1057,104 @@ export default function App() {
       setError(
         cause instanceof Error ? cause.message : "パスワード変更に失敗しました",
       );
+    }
+  }
+  // 🔐 二要素認証の状態取得と設定・有効化・無効化・再発行。
+  // 認可とコード判定はサーバー側で行う。
+  async function refreshTotp() {
+    try {
+      const response = await fetch("/api/auth/totp");
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "状態を取得できませんでした");
+      setTotpStatus(data);
+      setTotpMessage(
+        data.enabled
+          ? `有効です（リカバリーコード残り ${data.recoveryCodesRemaining} 件）`
+          : "無効です",
+      );
+    } catch (cause) {
+      setTotpStatus(null);
+      setTotpMessage(
+        cause instanceof Error ? cause.message : "状態取得に失敗しました",
+      );
+    }
+  }
+  async function totpRequest(path: string, body: unknown) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    if (!response.ok)
+      throw new Error(data.error?.message || "操作に失敗しました");
+    return data;
+  }
+  async function beginTotpSetup() {
+    setError("");
+    try {
+      const data = await totpRequest("/api/auth/totp/setup", {
+        password: totpPassword,
+      });
+      setTotpSecret(data.secret);
+      setTotpUri(data.otpauthUri);
+      setRecoveryCodes([]);
+      setTotpMessage(
+        "認証アプリへ秘密鍵を登録し、表示された 6 桁コードで有効化してください。秘密鍵はこの画面を離れると再表示されません。",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "設定開始に失敗しました");
+    }
+  }
+  async function enableTotp() {
+    setError("");
+    try {
+      const data = await totpRequest("/api/auth/totp/enable", {
+        code: totpCode,
+      });
+      setRecoveryCodes(data.recoveryCodes || []);
+      setTotpSecret("");
+      setTotpUri("");
+      setTotpCode("");
+      setTotpMessage(
+        "有効化しました。リカバリーコードはこの画面で一度だけ表示されます。安全な場所へ保管してください。",
+      );
+      await refreshTotp();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "有効化に失敗しました");
+    }
+  }
+  async function disableTotp() {
+    setError("");
+    try {
+      await totpRequest("/api/auth/totp/disable", {
+        password: totpPassword,
+        code: totpCode,
+      });
+      setRecoveryCodes([]);
+      setTotpCode("");
+      setTotpMessage("無効化しました。");
+      await refreshTotp();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "無効化に失敗しました");
+    }
+  }
+  async function regenerateRecoveryCodes() {
+    setError("");
+    try {
+      const data = await totpRequest("/api/auth/totp/recovery-codes", {
+        password: totpPassword,
+        code: totpCode,
+      });
+      setRecoveryCodes(data.recoveryCodes || []);
+      setTotpCode("");
+      setTotpMessage(
+        "リカバリーコードを再発行しました。古いコードは無効です。この画面で一度だけ表示されます。",
+      );
+      await refreshTotp();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "再発行に失敗しました");
     }
   }
   // 📋 監査ログの取得。owner 以外はサーバーが 403 を返す。
@@ -1984,6 +2098,93 @@ export default function App() {
               </article>
             ))}
           </div>
+        )}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>TWO-FACTOR AUTH</span>
+          <b>login session only</b>
+        </div>
+        <p className="empty-state">
+          認証アプリの 6 桁コード（TOTP）による二要素認証を任意で
+          有効化できます。有効化後はログイン時にパスワードへ加えて
+          コード（または 1 回限りのリカバリーコード）が必要です。
+          秘密鍵とリカバリーコードは発行直後だけ表示されます。
+          API キーでは設定・無効化はできません。
+        </p>
+        <div className="history-tools">
+          <button type="button" className="secondary" onClick={refreshTotp}>
+            状態を表示
+          </button>
+          <input
+            aria-label="二要素認証用の現在のパスワード"
+            type="password"
+            placeholder="現在のパスワード"
+            value={totpPassword}
+            onChange={(event) => setTotpPassword(event.target.value)}
+          />
+          <input
+            aria-label="二要素認証コード"
+            placeholder="6 桁コード／リカバリーコード"
+            value={totpCode}
+            onChange={(event) => setTotpCode(event.target.value)}
+          />
+          {!totpStatus?.enabled && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={beginTotpSetup}
+              disabled={!totpPassword}
+            >
+              設定を開始
+            </button>
+          )}
+          {!totpStatus?.enabled && totpSecret && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={enableTotp}
+              disabled={!totpCode}
+            >
+              有効化
+            </button>
+          )}
+          {totpStatus?.enabled && (
+            <>
+              <button
+                type="button"
+                className="secondary"
+                onClick={regenerateRecoveryCodes}
+                disabled={!totpPassword || !totpCode}
+              >
+                リカバリーコードを再発行
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={disableTotp}
+                disabled={!totpPassword || !totpCode}
+              >
+                無効化
+              </button>
+            </>
+          )}
+        </div>
+        {totpMessage && <p className="marketplace-status">{totpMessage}</p>}
+        {totpSecret && (
+          <p className="empty-state">
+            秘密鍵: <code>{totpSecret}</code>
+            <br />
+            登録 URI: <code>{totpUri}</code>
+          </p>
+        )}
+        {recoveryCodes.length > 0 && (
+          <p className="empty-state">
+            リカバリーコード:{" "}
+            {recoveryCodes.map((code) => (
+              <code key={code}>{code} </code>
+            ))}
+          </p>
         )}
       </section>
       <section className="saved-panel">

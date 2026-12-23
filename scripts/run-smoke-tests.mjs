@@ -96,6 +96,7 @@ try {
       "test/api-key-scopes.mjs",
       "test/sessions.mjs",
       "test/login-lockout.mjs",
+      "test/totp.mjs",
     ],
     {
       cwd: root,

@@ -164,7 +164,23 @@ export const registerSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().email().max(240),
   password: z.string().min(1).max(200),
+  // 🔐 二要素認証が有効な利用者だけが付ける 6 桁コードか
+  // リカバリーコード。未入力時はサーバーが TOTP_REQUIRED を返す。
+  totpCode: z.string().trim().min(1).max(64).optional(),
 });
+// 🔐 二要素認証の設定・無効化。判定はサーバー側で行う。
+export const totpSetupSchema = z
+  .object({ password: z.string().min(1).max(200) })
+  .strict();
+export const totpEnableSchema = z
+  .object({ code: z.string().trim().min(1).max(64) })
+  .strict();
+export const totpConfirmSchema = z
+  .object({
+    password: z.string().min(1).max(200),
+    code: z.string().trim().min(1).max(64),
+  })
+  .strict();
 export const invitationSchema = z.object({
   email: z.string().email().max(240),
   name: z.string().min(1).max(80),
@@ -390,6 +406,10 @@ export const auditQuerySchema = z
         "session.revoked",
         "member.password_changed",
         "auth.login_locked",
+        "member.totp_enabled",
+        "member.totp_disabled",
+        "member.totp_recovery_regenerated",
+        "member.totp_recovery_used",
       ])
       .optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),

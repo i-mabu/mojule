@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.19.0",
+    version: "1.20.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
   },
@@ -91,7 +91,10 @@ export const openapiDocument = {
         },
         responses: {
           "200": { description: "Session cookie issued" },
-          "401": { $ref: "#/components/responses/Unauthorized" },
+          "401": {
+            description:
+              "Invalid credentials, or TOTP_REQUIRED when the user has two-factor authentication enabled and totpCode (authenticator code or a single-use recovery code) was not supplied. A wrong totpCode counts toward the login lockout; a missing one does not.",
+          },
           "429": {
             description:
               "Login temporarily locked after repeated failures for the same email and source IP (LOGIN_LOCKED, with retryAfterSeconds and Retry-After header). Attempts during the lock do not extend it; it expires automatically. The same response applies to unregistered emails.",
@@ -190,6 +193,118 @@ export const openapiDocument = {
           },
           "400": { description: "Invalid or unchanged password" },
           "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/auth/totp": {
+      get: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        responses: {
+          "200": {
+            description:
+              "Own two-factor authentication status (enabled, enabledAt, recoveryCodesRemaining, setupPending). Cookie session only; the secret and recovery codes are never included.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/TotpStatus" },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/auth/totp/setup": {
+      post: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/TotpSetup" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Enrollment started after verifying the current password. Returns the secret and otpauth URI once; they are not shown again. Login is unaffected until enable succeeds. The pending secret expires in 10 minutes.",
+          },
+          "400": { description: "Invalid request" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "409": { description: "Two-factor authentication already enabled" },
+        },
+      },
+    },
+    "/api/auth/totp/enable": {
+      post: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/TotpEnable" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Two-factor authentication enabled after verifying an authenticator code. Returns 10 single-use recovery codes once and revokes all other sessions.",
+          },
+          "400": { description: "Invalid request" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "409": {
+            description: "Already enabled, or no pending enrollment",
+          },
+        },
+      },
+    },
+    "/api/auth/totp/disable": {
+      post: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/TotpConfirm" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Two-factor authentication disabled after verifying the current password and a code (authenticator or recovery). All other sessions are revoked.",
+          },
+          "400": { description: "Invalid request" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "409": { description: "Two-factor authentication not enabled" },
+        },
+      },
+    },
+    "/api/auth/totp/recovery-codes": {
+      post: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/TotpConfirm" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Recovery codes regenerated after verifying the current password and a code. Returns the new codes once; previous codes stop working.",
+          },
+          "400": { description: "Invalid request" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "409": { description: "Two-factor authentication not enabled" },
         },
       },
     },
@@ -369,6 +484,10 @@ export const openapiDocument = {
                 "session.revoked",
                 "member.password_changed",
                 "auth.login_locked",
+                "member.totp_enabled",
+                "member.totp_disabled",
+                "member.totp_recovery_regenerated",
+                "member.totp_recovery_used",
               ],
             },
             description: "Filter by management action kind",
@@ -1188,6 +1307,52 @@ export const openapiDocument = {
         properties: {
           email: { type: "string", format: "email" },
           password: { type: "string" },
+          totpCode: {
+            type: "string",
+            maxLength: 64,
+            description:
+              "Authenticator code or single-use recovery code; required only when two-factor authentication is enabled",
+          },
+        },
+      },
+      TotpStatus: {
+        type: "object",
+        required: [
+          "enabled",
+          "enabledAt",
+          "recoveryCodesRemaining",
+          "setupPending",
+        ],
+        properties: {
+          enabled: { type: "boolean" },
+          enabledAt: { type: ["string", "null"], format: "date-time" },
+          recoveryCodesRemaining: { type: "integer", minimum: 0 },
+          setupPending: { type: "boolean" },
+        },
+      },
+      TotpSetup: {
+        type: "object",
+        required: ["password"],
+        additionalProperties: false,
+        properties: {
+          password: { type: "string", minLength: 1, maxLength: 200 },
+        },
+      },
+      TotpEnable: {
+        type: "object",
+        required: ["code"],
+        additionalProperties: false,
+        properties: {
+          code: { type: "string", minLength: 1, maxLength: 64 },
+        },
+      },
+      TotpConfirm: {
+        type: "object",
+        required: ["password", "code"],
+        additionalProperties: false,
+        properties: {
+          password: { type: "string", minLength: 1, maxLength: 200 },
+          code: { type: "string", minLength: 1, maxLength: 64 },
         },
       },
       AcceptInvitation: {
