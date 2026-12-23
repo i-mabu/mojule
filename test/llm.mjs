@@ -65,6 +65,7 @@ async function startApp(port, env) {
       MOJULE_MAIL_ENABLED: "false",
       RECIPES_FILE: path.join(dataDir, "recipes.json"),
       RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
+      JOB_HISTORY_FILE: path.join(dataDir, "jobs.json"),
       AUTH_FILE: path.join(dataDir, "auth.json"),
       ...env,
     },

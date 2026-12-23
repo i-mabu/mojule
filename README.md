@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.20.0 |
+| バージョン | 1.21.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -21,6 +21,7 @@
 - **レシピの複製**: 保存済みレシピを新しい ID・第 1 版として複製できます（保存と同じく owner / editor のみ）。名前は「元の名前 のコピー」として一意化され（指定も可）、タグ・説明・ノードは引き継ぎます。版履歴・Webhook トリガー・定期実行スケジュールは引き継がないため、複製先で改めて発行・登録が必要です。
 - **レシピのバージョン履歴**: 保存のたびに版が進み、直近 20 版まで内容を保持します。過去の版へ復元すると、その内容が新しい版として記録され履歴は消えません（閲覧は viewer も可、復元は owner / editor のみ）。保存済みレシピの実行は、実行時点の版が実行履歴と CSV エクスポートに残ります。
 - **実行方法**: 同期実行（`POST /api/run`）、質問形式（`POST /api/ask`）、SSE 進捗付きの非同期ジョブ（`POST /api/jobs`）の 3 系統。
+- **ジョブの保持・整理とキャンセル履歴**: 終了済みジョブ（完了・失敗・キャンセル）は `JOB_HISTORY_FILE`（既定 `./data/jobs.json`）へ保存され、再起動後も一覧（`GET /api/jobs?status=cancelled` 等の状態絞り込みつき）・個別取得・再実行で確認できます（画面の JOB HISTORY パネルでも確認できます）。保持は既定で終了済み最新 100 件まで・期間は無制限で、`MOJULE_JOB_RETENTION_MAX`（0–1000）と `MOJULE_JOB_RETENTION_DAYS`（0–3650 日）で変えられ、どちらも `0` でその上限を無効化できます（不正な値は起動時にエラー）。整理は投入時・終了時・起動時に行い、実行中・待機中のジョブは消しません。消えた件数は一覧応答の `retention`（`maxJobs` / `retentionDays` / `totalPruned` / `lastPrune`）と画面、サーバーログ、履歴ファイル隣のメタファイル（`jobs.json.meta.json`、中身は含みません）に残ります。ジョブ履歴はワークスペースのバックアップには含まれません。
 - **LLM 接続**: 既定は外部接続なしのデモモード。環境変数で OpenAI 互換 API に接続でき、主モデルが失敗したら予備モデル／予備接続先へ自動で切り替わります。応答したモデルは実行履歴に残ります。
 - **認証とワークスペース**: メール+パスワード認証、招待、ロール（owner / editor / viewer）、API キーを備えます。`AUTH_REQUIRED=true` で API 全体に認証を必須化できます。
 - **セッション管理**: ログイン中の自分のセッションを一覧（発行・最終利用・有効期限・User-Agent、現在のセッションの印つき）・個別失効・他セッション一括失効できます（画面の SESSIONS パネル、`GET /api/auth/sessions` 等）。有効期限は既定 7 日で `MOJULE_SESSION_TTL_DAYS`（1–365）で変えられ、不正な値は起動時にエラーになります。パスワード変更（`POST /api/auth/password`、現在のパスワード確認つき）では現在のセッション以外がすべて失効します。セッション管理とパスワード変更は Cookie セッションの本人だけが行え、API キーではできません。トークンやダイジェストは応答に含めません。
@@ -66,6 +67,7 @@ docker run -p 3000:3000 mojuleagent
 | `NODE_ENV` | - | `production` で静的配信と Secure Cookie を有効化 |
 | `RECIPES_FILE` | `./data/recipes.json` | レシピの保存先 |
 | `RUN_HISTORY_FILE` | `./data/runs.json` | 実行履歴の保存先 |
+| `JOB_HISTORY_FILE` | `./data/jobs.json` | 終了済みジョブ履歴の保存先 |
 | `AUTH_FILE` | `./data/auth.json` | ユーザー・セッション・API キー・二要素認証の保存先（機密として扱う） |
 | `WEBHOOK_TRIGGERS_FILE` | `./data/triggers.json` | Webhook トリガー（トークンハッシュ）の保存先 |
 | `SCHEDULES_FILE` | `./data/schedules.json` | 定期実行スケジュールの保存先 |
@@ -73,6 +75,8 @@ docker run -p 3000:3000 mojuleagent
 | `MOJULE_SCHEDULE_TICK_MS` | `15000` | スケジュールの期限確認間隔（100–60000 ミリ秒） |
 | `MOJULE_RUN_RETENTION_MAX` | `100` | 実行履歴の件数上限（0–1000、0 で無制限） |
 | `MOJULE_RUN_RETENTION_DAYS` | `0` | 実行履歴の保持日数（0–3650、0 で期間無制限） |
+| `MOJULE_JOB_RETENTION_MAX` | `100` | 終了済みジョブの件数上限（0–1000、0 で無制限） |
+| `MOJULE_JOB_RETENTION_DAYS` | `0` | 終了済みジョブの保持日数（0–3650、0 で期間無制限） |
 | `AUTH_REQUIRED` | `false` | `true` で実行系を含む API に認証を必須化 |
 | `MOJULE_SESSION_TTL_DAYS` | `7` | セッションの有効期限（1–365 日、既存セッションには遡らない） |
 | `MOJULE_LOGIN_MAX_FAILURES` | `5` | ログインロックまでの失敗回数（0–100、0 で無効。メール＋送信元 IP の組ごと） |
@@ -111,12 +115,12 @@ docker run -p 3000:3000 mojuleagent
 
 ## API の入口
 
-- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得／外部カタログ／実行通知の有効状態、有効なスケジュール数、実行履歴の保持ポリシー `runRetentionMax` / `runRetentionDays`、セッション有効期限 `sessionTtlDays`、ログインロック設定 `loginMaxFailures` / `loginLockoutMinutes` / `loginFailureWindowMinutes` を含む）
+- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得／外部カタログ／実行通知の有効状態、有効なスケジュール数、実行履歴の保持ポリシー `runRetentionMax` / `runRetentionDays`、ジョブの保持ポリシー `jobRetentionMax` / `jobRetentionDays`、セッション有効期限 `sessionTtlDays`、ログインロック設定 `loginMaxFailures` / `loginLockoutMinutes` / `loginFailureWindowMinutes` を含む）
 - `GET /api/docs` — エンドポイント一覧（HTML）
 - `GET /api/openapi.json` — OpenAPI 3.1 契約
 - `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索（マーケットプレイス応答は `modules` と外部カタログ状態 `catalog` を含む）
 - `POST /api/run` / `POST /api/ask` — 同期実行
-- `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）
+- `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）。`GET /api/jobs?status=` で状態絞り込みつき一覧（応答に `total` と保持ポリシー・整理の記録 `retention` を含む）、`GET /api/jobs/:id`・`POST /api/jobs/:id/cancel`・`POST /api/jobs/:id/retry`
 - `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/recipes?q=&tag=&pinned=` でキーワード・タグ・お気に入り絞り込み、お気に入り優先の並び、応答に `total`・`pinnedCount` とタグ集計を含む。`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索（応答に保持ポリシーと整理の記録 `retention` を含む、`limit` は最大 1000）、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）
 - `PUT /api/recipes/:id/pin` — お気に入り（ピン留め）の付け外し（owner / editor のみ、ワークスペース共有、版・更新日時は進まない）
 - `GET /api/recipes/:id/export` / `POST /api/recipes/import` — レシピ単体の書き出し（viewer も可、版履歴・タグ・お気に入り含む、トリガー・スケジュールは含めない）と取り込み（owner / editor のみ、ID 衝突時は改名して取り込む）

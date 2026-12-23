@@ -72,6 +72,7 @@ const server = spawn(process.execPath, [path.join(root, "dist", "index.js")], {
     MOJULE_NOTIFY_WEBHOOK_URL: "",
     RECIPES_FILE: path.join(dataDir, "recipes.json"),
     RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
+    JOB_HISTORY_FILE: path.join(dataDir, "jobs.json"),
     AUTH_FILE: path.join(dataDir, "auth.json"),
   },
 });

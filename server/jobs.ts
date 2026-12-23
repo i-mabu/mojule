@@ -1,10 +1,18 @@
-// 📋 非同期ジョブキュー
-// 単一プロセス向けのインメモリキュー。同時実行は最大 2 件、
-// 保持は最大 100 件（終了済みから古い順に間引く）。
+// 📋 非同期ジョブキューと終了済みジョブの履歴
+// 単一プロセス向けのインメモリキュー。同時実行は最大 2 件。
+// 終了済み（完了・失敗・キャンセル）ジョブは JOB_HISTORY_FILE
+// （既定: data/jobs.json）へ保存し、再起動後も一覧・取得・再実行で
+// 確認できる。保持は既定で終了済み最新 100 件まで・期間は無制限。
+// 件数上限（MOJULE_JOB_RETENTION_MAX）と保持日数
+// （MOJULE_JOB_RETENTION_DAYS）は環境変数で変えられ、どちらも 0 で
+// 無効化できる。整理は投入時・終了時・起動時に行い、実行中・待機中は
+// 消さない。消えた件数はメタファイルとログに残す。
 // 進捗は購読者へ SSE で配信する。公開表現ではレシピ本体を伏せる。
 
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import type { Recipe, RecipeResult } from "../shared/module";
+import { createJsonStore } from "./store";
 
 export type JobStatus =
   | "queued"
@@ -48,14 +56,61 @@ type Runner = (
 ) => Promise<RecipeResult & { runId?: string; createdAt?: string }>;
 type Listener = (job: JobRecord) => void;
 
+// 🧹 保持ポリシー。不正な値は黙って既定へ戻さず起動時に止める
+// （実行履歴の保持上限と同じ流儀）。
+function retentionEnv(name: string, fallback: number, max: number) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 0 || value > max)
+    throw new Error(`${name} must be an integer between 0 and ${max}`);
+  return value;
+}
+export const jobRetention = {
+  maxJobs: retentionEnv("MOJULE_JOB_RETENTION_MAX", 100, 1000),
+  retentionDays: retentionEnv("MOJULE_JOB_RETENTION_DAYS", 0, 3650),
+};
+
+const filePath =
+  process.env.JOB_HISTORY_FILE || path.resolve(process.cwd(), "data/jobs.json");
+const historyStore = createJsonStore<JobRecord[]>(filePath, () => []);
+
+// 🧾 整理の記録。履歴本体とは別ファイルに、最後の整理と累計の
+// 削除件数だけを残す（入力・出力などの中身は含めない）。
+export type JobPruneSummary = {
+  at: string;
+  removed: number;
+  removedByAge: number;
+  removedByCount: number;
+  kept: number;
+};
+type JobRetentionMeta = {
+  totalPruned: number;
+  lastPrune: JobPruneSummary | null;
+};
+const metaStore = createJsonStore<JobRetentionMeta>(
+  `${filePath}.meta.json`,
+  () => ({ totalPruned: 0, lastPrune: null }),
+);
+let retentionMeta: JobRetentionMeta = { totalPruned: 0, lastPrune: null };
+
 const store = new Map<string, JobRecord>();
 const controllers = new Map<string, AbortController>();
 const listeners = new Map<string, Set<Listener>>();
 const pending: Array<{ job: JobRecord; runner: Runner }> = [];
-const MAX_JOBS = 100;
 const MAX_CONCURRENT = 2;
 let active = 0;
 
+function isFinished(job: JobRecord) {
+  return (
+    job.status === "completed" ||
+    job.status === "failed" ||
+    job.status === "cancelled"
+  );
+}
+function finishedTime(job: JobRecord) {
+  return job.finishedAt || job.createdAt;
+}
 function emit(job: JobRecord) {
   listeners.get(job.id)?.forEach((listener) => listener(job));
 }
@@ -63,22 +118,76 @@ function update(job: JobRecord, patch: Partial<JobRecord>) {
   Object.assign(job, patch);
   emit(job);
 }
-function trim() {
-  while (store.size > MAX_JOBS) {
-    // 🧹 実行中・待機中を消すと結果の取得もキャンセルもできなくなるため、
-    // 終了済みだけを古い順に消す。終了済みが無ければ上限超過のまま保持する。
-    const oldest = [...store.values()]
-      .filter(
-        (job) =>
-          job.status === "completed" ||
-          job.status === "failed" ||
-          job.status === "cancelled",
-      )
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
-    if (!oldest) break;
-    store.delete(oldest.id);
-    listeners.delete(oldest.id);
+
+// 🧹 保持ポリシーの適用。終了済みだけを対象に、期間切れを先に落とし、
+// 次に新しい順で件数上限に収める。実行中・待機中は上限超過でも消さない
+// （消すと結果の取得もキャンセルもできなくなるため）。日時として
+// 読めないレコードは期間では消さない。消した件数を返す。
+function prune() {
+  const finished = [...store.values()]
+    .filter(isFinished)
+    .sort((a, b) => finishedTime(b).localeCompare(finishedTime(a)));
+  let removedByAge = 0;
+  let kept = finished;
+  if (jobRetention.retentionDays > 0) {
+    const cutoff =
+      Date.now() - jobRetention.retentionDays * 24 * 60 * 60 * 1000;
+    kept = finished.filter((job) => {
+      const finishedAt = Date.parse(finishedTime(job));
+      const expired = !Number.isNaN(finishedAt) && finishedAt < cutoff;
+      if (expired) removedByAge += 1;
+      return !expired;
+    });
   }
+  let removedByCount = 0;
+  if (jobRetention.maxJobs > 0 && kept.length > jobRetention.maxJobs) {
+    removedByCount = kept.length - jobRetention.maxJobs;
+    kept = kept.slice(0, jobRetention.maxJobs);
+  }
+  const keptIds = new Set(kept.map((job) => job.id));
+  for (const job of finished)
+    if (!keptIds.has(job.id)) {
+      store.delete(job.id);
+      listeners.delete(job.id);
+    }
+  return { removedByAge, removedByCount, kept: kept.length };
+}
+
+// 💾 終了済みジョブの保存と整理の記録。書き込みは直列化し、失敗しても
+// ジョブの実行・応答は壊さない（ベストエフォート、ログにだけ残す）。
+function persist(removedByAge = 0, removedByCount = 0, kept = 0) {
+  const removed = removedByAge + removedByCount;
+  const finished = [...store.values()]
+    .filter(isFinished)
+    .sort((a, b) => finishedTime(b).localeCompare(finishedTime(a)));
+  void historyStore
+    .serialized(async () => {
+      await historyStore.write(finished);
+      if (removed === 0) return;
+      const summary: JobPruneSummary = {
+        at: new Date().toISOString(),
+        removed,
+        removedByAge,
+        removedByCount,
+        kept,
+      };
+      retentionMeta = {
+        totalPruned: (retentionMeta.totalPruned || 0) + removed,
+        lastPrune: summary,
+      };
+      console.info(
+        `job history pruned: removed ${removed} (age ${removedByAge}, limit ${removedByCount}), kept ${kept}`,
+      );
+      await metaStore.write(retentionMeta);
+    })
+    .catch((error) => {
+      console.error("job history write failed:", error);
+    });
+}
+// 🧹 整理してから保存する。投入時・終了時・起動時の共通経路。
+function pruneAndPersist() {
+  const result = prune();
+  persist(result.removedByAge, result.removedByCount, result.kept);
 }
 function snapshot(job: JobRecord) {
   const { recipe: _recipe, ...publicJob } = job;
@@ -151,6 +260,8 @@ async function start(job: JobRecord, runner: Runner) {
   }
   controllers.delete(job.id);
   update(job, { finishedAt: new Date().toISOString() });
+  // 💾 完了・失敗・キャンセルのいずれも、後から確認できるよう保存する。
+  pruneAndPersist();
 }
 function pump() {
   while (active < MAX_CONCURRENT && pending.length) {
@@ -165,6 +276,31 @@ function pump() {
 }
 
 export const jobs = {
+  // 💾 起動時の読み込み。保存済みの終了済みジョブを戻し、保持ポリシーを
+  // 適用する。壊れた・形の違うレコードは取り込まない。読み込みの失敗で
+  // サーバー自体は止めず、呼び出し側でログに残す。
+  async init() {
+    const [records, meta] = await Promise.all([
+      historyStore.read(),
+      metaStore.read().catch(() => retentionMeta),
+    ]);
+    retentionMeta = {
+      totalPruned: meta.totalPruned || 0,
+      lastPrune: meta.lastPrune ?? null,
+    };
+    for (const record of Array.isArray(records) ? records : []) {
+      if (
+        !record ||
+        typeof record.id !== "string" ||
+        !record.recipe ||
+        !isFinished(record) ||
+        store.has(record.id)
+      )
+        continue;
+      store.set(record.id, record);
+    }
+    pruneAndPersist();
+  },
   enqueue(recipe: Recipe, message: string, runner: Runner) {
     const job: JobRecord = {
       id: randomUUID(),
@@ -176,7 +312,7 @@ export const jobs = {
     };
     store.set(job.id, job);
     pending.push({ job, runner });
-    trim();
+    pruneAndPersist();
     emit(job);
     queueMicrotask(pump);
     return snapshot(job);
@@ -190,7 +326,7 @@ export const jobs = {
     if (!job) return null;
     if (job.status === "queued" || job.status === "running") {
       job.cancelRequested = true;
-      if (job.status === "queued")
+      if (job.status === "queued") {
         update(job, {
           status: "cancelled",
           error: { code: "CANCELLED", message: "キャンセルされました。" },
@@ -201,7 +337,9 @@ export const jobs = {
           },
           finishedAt: new Date().toISOString(),
         });
-      else {
+        // 💾 待機中のキャンセルも履歴に残す。
+        pruneAndPersist();
+      } else {
         // 💡 ⏹️ 実行中は AbortSignal で LLM 呼び出し等を実際に中断する。
         controllers.get(id)?.abort();
         emit(job);
@@ -228,9 +366,19 @@ export const jobs = {
       if (!set.size) listeners.delete(id);
     };
   },
-  list() {
+  list(filter: { status?: JobStatus } = {}) {
     return [...store.values()]
+      .filter((job) => !filter.status || job.status === filter.status)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .map(snapshot);
+  },
+  // 🧹 現在の保持ポリシーと、整理の累計・最後の整理の記録。
+  retention() {
+    return {
+      maxJobs: jobRetention.maxJobs,
+      retentionDays: jobRetention.retentionDays,
+      totalPruned: retentionMeta.totalPruned || 0,
+      lastPrune: retentionMeta.lastPrune ?? null,
+    };
   },
 };

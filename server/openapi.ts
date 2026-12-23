@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.20.0",
+    version: "1.21.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
   },
@@ -1129,7 +1129,36 @@ export const openapiDocument = {
     "/api/jobs": {
       get: {
         tags: ["execution"],
-        responses: { "200": { description: "Job list" } },
+        parameters: [
+          {
+            name: "status",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["queued", "running", "completed", "failed", "cancelled"],
+            },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Job list with total and retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["jobs", "total", "retention"],
+                  properties: {
+                    jobs: { type: "array", items: { type: "object" } },
+                    total: { type: "integer", minimum: 0 },
+                    retention: { $ref: "#/components/schemas/JobRetention" },
+                  },
+                },
+              },
+            },
+          },
+          "400": { description: "Invalid status filter" },
+        },
       },
       post: {
         tags: ["execution"],
@@ -1844,6 +1873,43 @@ export const openapiDocument = {
             minimum: 0,
             maximum: 1000,
             description: "Count limit; 0 means unlimited",
+          },
+          retentionDays: {
+            type: "integer",
+            minimum: 0,
+            maximum: 3650,
+            description: "Age limit in days; 0 means no age limit",
+          },
+          totalPruned: { type: "integer", minimum: 0 },
+          lastPrune: {
+            type: ["object", "null"],
+            required: [
+              "at",
+              "removed",
+              "removedByAge",
+              "removedByCount",
+              "kept",
+            ],
+            properties: {
+              at: { type: "string", format: "date-time" },
+              removed: { type: "integer", minimum: 0 },
+              removedByAge: { type: "integer", minimum: 0 },
+              removedByCount: { type: "integer", minimum: 0 },
+              kept: { type: "integer", minimum: 0 },
+            },
+          },
+        },
+      },
+      JobRetention: {
+        type: "object",
+        required: ["maxJobs", "retentionDays", "totalPruned", "lastPrune"],
+        properties: {
+          maxJobs: {
+            type: "integer",
+            minimum: 0,
+            maximum: 1000,
+            description:
+              "Finished-job count limit; 0 means unlimited. Queued and running jobs are never pruned",
           },
           retentionDays: {
             type: "integer",

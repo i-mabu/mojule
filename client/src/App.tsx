@@ -159,9 +159,19 @@ type AuditEntry = {
 type JobView = {
   id: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  message?: string;
+  createdAt?: string;
+  finishedAt?: string;
   progress?: { percent: number; stage: string; message: string };
   result?: RunResult;
   error?: { code: string; message: string };
+};
+// 🧹 終了済みジョブの保持ポリシーと整理の記録（0 はその上限の無効化）。
+type JobRetention = {
+  maxJobs: number;
+  retentionDays: number;
+  totalPruned: number;
+  lastPrune: { at: string; removed: number; kept: number } | null;
 };
 
 // 📋 API 未接続時のフォールバック表示（標準レシピの 4 モジュール）。
@@ -240,6 +250,10 @@ export default function App() {
   // 🧹 保持ポリシーはサーバー側の設定をそのまま表示する。
   const [runRetention, setRunRetention] = useState<RunRetention | null>(null);
   const [job, setJob] = useState<JobView | null>(null);
+  // 📋 ジョブ履歴（完了・失敗・キャンセルの確認用）と状態絞り込み。
+  const [jobHistory, setJobHistory] = useState<JobView[]>([]);
+  const [jobStatus, setJobStatus] = useState("");
+  const [jobRetention, setJobRetention] = useState<JobRetention | null>(null);
   // 🪝 Webhook トリガー管理（対象レシピ・一覧・発行直後のトークン）。
   const [triggerRecipeId, setTriggerRecipeId] = useState("");
   const [triggerName, setTriggerName] = useState("");
@@ -1174,6 +1188,20 @@ export default function App() {
       );
     }
   }
+  // 📋 ジョブ履歴の取得。状態で絞り込め、保持ポリシーも一緒に表示する。
+  async function refreshJobs() {
+    try {
+      const suffix = jobStatus ? `?status=${jobStatus}` : "";
+      const response = await fetch(`/api/jobs${suffix}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "ジョブ履歴を取得できませんでした");
+      setJobHistory(data.jobs || []);
+      setJobRetention(data.retention || null);
+    } catch {
+      setJobHistory([]);
+    }
+  }
   async function pollJob(id: string) {
     try {
       const response = await fetch(`/api/jobs/${encodeURIComponent(id)}`);
@@ -1206,8 +1234,10 @@ export default function App() {
         setResult(current.result);
         source.close();
         void refreshHistory();
-      } else if (current.status === "failed" || current.status === "cancelled")
+      } else if (current.status === "failed" || current.status === "cancelled") {
         source.close();
+        void refreshJobs();
+      }
     };
     // 📡 SSE が使えない環境ではポーリングへ切り替える。
     source.onerror = () => {
@@ -1609,6 +1639,70 @@ export default function App() {
                   {run.result.steps?.length || 0} steps
                 </small>
                 <span>{run.error || run.message}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="history-panel">
+        <div className="section-title">
+          <span>JOB HISTORY</span>
+          <b>{jobHistory.length} jobs</b>
+        </div>
+        <div className="history-tools">
+          <select
+            aria-label="ジョブ状態"
+            value={jobStatus}
+            onChange={(event) => setJobStatus(event.target.value)}
+          >
+            <option value="">状態すべて</option>
+            <option value="completed">完了</option>
+            <option value="failed">失敗</option>
+            <option value="cancelled">キャンセル</option>
+            <option value="queued">実行待ち</option>
+            <option value="running">実行中</option>
+          </select>
+          <button type="button" className="secondary" onClick={refreshJobs}>
+            取得
+          </button>
+        </div>
+        {jobRetention && (
+          <p className="empty-state">
+            終了済みジョブの保持:{" "}
+            {jobRetention.maxJobs > 0
+              ? `最新 ${jobRetention.maxJobs} 件まで`
+              : "件数無制限"}
+            {" / "}
+            {jobRetention.retentionDays > 0
+              ? `${jobRetention.retentionDays} 日間`
+              : "期間無制限"}
+            {jobRetention.totalPruned > 0 &&
+              `（整理で累計 ${jobRetention.totalPruned} 件を削除済み）`}
+          </p>
+        )}
+        {jobHistory.length === 0 ? (
+          <p className="empty-state">
+            ジョブ履歴は「取得」で表示されます（完了・失敗・キャンセルは再起動後も残ります）。
+          </p>
+        ) : (
+          <div className="history-grid">
+            {jobHistory.slice(0, 8).map((item) => (
+              <button type="button" key={item.id} onClick={() => setJob(item)}>
+                <b>
+                  {item.status === "completed"
+                    ? "完了"
+                    : item.status === "failed"
+                      ? "失敗"
+                      : item.status === "cancelled"
+                        ? "キャンセル"
+                        : item.status}
+                </b>
+                <small>
+                  {item.createdAt
+                    ? new Date(item.createdAt).toLocaleString("ja-JP")
+                    : ""}
+                </small>
+                <span>{item.error?.message || item.message || ""}</span>
               </button>
             ))}
           </div>

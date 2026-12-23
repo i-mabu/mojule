@@ -563,6 +563,7 @@ describe("AUTH_REQUIRED モード", () => {
           MOJULE_LLM_ENABLED: "false",
           RECIPES_FILE: path.join(dataDir, "recipes.json"),
           RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
+          JOB_HISTORY_FILE: path.join(dataDir, "jobs.json"),
           AUTH_FILE: path.join(dataDir, "auth.json"),
           WEBHOOK_TRIGGERS_FILE: path.join(dataDir, "triggers.json"),
           SCHEDULES_FILE: path.join(dataDir, "schedules.json"),

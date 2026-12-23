@@ -110,6 +110,16 @@ export const runExportQuerySchema = z
   .refine(fromBeforeTo, { message: "from must be before to" });
 export const recipeSaveSchema = recipeSchema;
 
+// 📋 ジョブ一覧の絞り込み。キャンセル・失敗だけを後から確認できるよう
+// 状態で絞れる。未知のパラメータは 400 で拒否する。
+export const jobListQuerySchema = z
+  .object({
+    status: z
+      .enum(["queued", "running", "completed", "failed", "cancelled"])
+      .optional(),
+  })
+  .strict();
+
 // 📄 レシピ複製。名前を指定しなければサーバー側で
 // 「元の名前 のコピー」として一意化する。
 export const recipeDuplicateSchema = z

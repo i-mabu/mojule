@@ -31,6 +31,7 @@ import {
   apiKeySchema,
   backupRestoreQuerySchema,
   invitationSchema,
+  jobListQuerySchema,
   loginSchema,
   passwordChangeSchema,
   recipeDuplicateSchema,
@@ -61,7 +62,7 @@ import {
   stopScheduleRunner,
 } from "./schedules";
 import { runRetention, runs, runsToCsv } from "./runs";
-import { jobs, type JobProgress, type JobRecord } from "./jobs";
+import { jobRetention, jobs, type JobProgress, type JobRecord } from "./jobs";
 import {
   auth,
   loginLockout,
@@ -88,7 +89,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.20.0";
+const version = process.env.npm_package_version || "1.21.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -442,6 +443,9 @@ app.get("/api/health", async (_req, res) =>
     // 🧹 実行履歴の保持ポリシー（0 はその上限の無効化）。
     runRetentionMax: runRetention.maxRuns,
     runRetentionDays: runRetention.retentionDays,
+    // 🧹 終了済みジョブの保持ポリシー（0 はその上限の無効化）。
+    jobRetentionMax: jobRetention.maxJobs,
+    jobRetentionDays: jobRetention.retentionDays,
     // 🪪 セッションの有効期限（日数）。
     sessionTtlDays,
     // 🔐 ログイン試行の保護（失敗上限 0 は無効）。
@@ -1405,7 +1409,21 @@ app.get("/api/runs/:id", async (req, res, next) => {
   }
 });
 
-app.get("/api/jobs", (_req, res) => res.json({ jobs: jobs.list() }));
+app.get("/api/jobs", (req, res) => {
+  // 📋 状態で絞り込める（キャンセル・失敗の確認用）。応答には従来の
+  // jobs に加えて total と保持ポリシー・整理の記録を足す（互換維持）。
+  const query = jobListQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "ジョブ一覧の絞り込み条件を確認してください。",
+      },
+      requestId: res.locals.requestId,
+    });
+  const list = jobs.list(query.data);
+  res.json({ jobs: list, total: list.length, retention: jobs.retention() });
+});
 app.get("/api/jobs/:id/events", (req, res) => {
   const job = jobs.get(String(req.params.id));
   if (!job)
@@ -2251,6 +2269,12 @@ app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
 // サーバー自体は止めず、ログにだけ残す。
 void runs.prune().catch((error) => {
   console.error("run history prune failed:", error);
+});
+
+// 💾 終了済みジョブの履歴を読み戻し、保持ポリシーを適用する。
+// 読み込みの失敗でサーバー自体は止めず、ログにだけ残す。
+void jobs.init().catch((error) => {
+  console.error("job history load failed:", error);
 });
 
 server.requestTimeout = 35_000;
