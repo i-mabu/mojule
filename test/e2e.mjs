@@ -199,6 +199,48 @@ describe("e2e", () => {
     await waitForText("レシピを実行");
   });
 
+  it("テーマをダークへ切り替えられ、再読み込み後も保たれる", async () => {
+    const switchTheme = (value) =>
+      evaluate(`(() => {
+        const select = document.querySelector(".theme-switch select");
+        if (!select) throw new Error("テーマの切替が見つかりません");
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLSelectElement.prototype,
+          "value",
+        ).set;
+        setter.call(select, ${JSON.stringify(value)});
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        return select.value;
+      })()`);
+    const themeState = () =>
+      evaluate(`({
+        theme: document.documentElement.dataset.theme,
+        stored: window.localStorage.getItem("mojule.theme"),
+        background: getComputedStyle(document.body).backgroundColor,
+        colorScheme: document.documentElement.style.colorScheme,
+      })`);
+    assert.deepEqual(await themeState(), {
+      theme: "light",
+      stored: "light",
+      background: "rgb(245, 247, 243)",
+      colorScheme: "light",
+    });
+    await switchTheme("dark");
+    // 📌 背景色の遷移（0.2 秒）が終わってから最終色を確認する。
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    assert.deepEqual(await themeState(), {
+      theme: "dark",
+      stored: "dark",
+      background: "rgb(15, 21, 17)",
+      colorScheme: "dark",
+    });
+    await send("Page.reload", { ignoreCache: true });
+    await waitForText("MODULE REGISTRY");
+    assert.equal((await themeState()).theme, "dark");
+    await switchTheme("light");
+    assert.equal((await themeState()).theme, "light");
+  });
+
   it("コンソールエラーと失敗リクエストが無い", () => {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(failedResponses, []);

@@ -4,19 +4,119 @@
 */
 @import url("https://fonts.googleapis.com/css2?family=DM+Mono&family=Manrope:wght@400;500;600;700;800&display=swap");
 
+/* 🎨 ライトテーマ（従来の配色） */
+:root {
+  color-scheme: light;
+  --bg: #f5f7f3;
+  --surface: #fff;
+  --surface-muted: #f8faf7;
+  --surface-accent: #eef3e8;
+  --text: #18211b;
+  --muted: #5f6d63;
+  --muted-soft: #718077;
+  --muted-brand: #6c7a70;
+  --section-count: #7a897d;
+  --border: #dfe7dc;
+  --border-soft: #e8eee6;
+  --border-dashed: #cbd8cb;
+  --accent: #d9f36a;
+  --accent-ink: #18211b;
+  --accent-text: #687e00;
+  --accent-heading: #739000;
+  --eyebrow: #789600;
+  --panel-dark: #18211b;
+  --panel-dark-text: #fff;
+  --panel-dark-muted: #b9c4bb;
+  --panel-dark-label: #d7e0d7;
+  --panel-dark-count: #a8b5aa;
+  --panel-dark-surface: #242f27;
+  --panel-dark-surface-2: #2c3a30;
+  --panel-dark-editor: #202b22;
+  --panel-dark-border: #435149;
+  --panel-outline: #dfe7dc;
+  --recipe-outline: transparent;
+  --panel-dark-soft-text: #eaf2e9;
+  --panel-dark-small: #9eb09f;
+  --error: #ff9a8a;
+  --answer-bg: #f5f7f3;
+  --answer-text: #18211b;
+  --answer-muted: #718077;
+  --answer-step-bg: #fff;
+  --disabled-bg: #e5ebe4;
+  --shadow: rgba(24, 33, 27, 0.16);
+  --focus: #687e00;
+}
+
+/* 🌙 ダークテーマ（濃緑を基調に、文字と境界の対比を保つ） */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1511;
+  --surface: #18211b;
+  --surface-muted: #1d2820;
+  --surface-accent: #26351f;
+  --text: #edf4ec;
+  --muted: #b6c3b8;
+  --muted-soft: #9fb0a2;
+  --muted-brand: #a9bbae;
+  --section-count: #9fb0a2;
+  --border: #314238;
+  --border-soft: #29372e;
+  --border-dashed: #43594a;
+  --accent-text: #c9e75a;
+  --accent-heading: #c9e75a;
+  --eyebrow: #b7d94e;
+  --panel-dark: #111a13;
+  --panel-dark-muted: #b9c4bb;
+  --panel-dark-surface: #1b261e;
+  --panel-dark-surface-2: #26352a;
+  --panel-dark-editor: #162019;
+  --panel-dark-border: #3b4d40;
+  --panel-outline: #3b4d40;
+  --recipe-outline: #3b4d40;
+  --answer-bg: #202b22;
+  --answer-text: #edf4ec;
+  --answer-muted: #a9bbae;
+  --answer-step-bg: #18211b;
+  --disabled-bg: #26352a;
+  --shadow: rgba(0, 0, 0, 0.35);
+  --focus: #d9f36a;
+}
+
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: #f5f7f3;
-  color: #18211b;
+  background: var(--bg);
+  color: var(--text);
   font-family: Manrope, sans-serif;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
 }
 button,
 input,
+select,
 textarea {
   font: inherit;
+  color: inherit;
+}
+/* ⌨️ 入力欄はテーマの面色に合わせる（濃色パネル内は個別指定が優先） */
+input,
+select,
+textarea {
+  background: var(--surface);
+  color: var(--text);
+}
+/* 🎯 キーボード操作時のフォーカスを見失わないようにする */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  body {
+    transition: none;
+  }
 }
 button {
   cursor: pointer;
@@ -45,7 +145,7 @@ button {
   display: grid;
 }
 .brand small {
-  color: #6c7a70;
+  color: var(--muted-brand);
   font-size: 12px;
 }
 .mark {
@@ -54,31 +154,41 @@ button {
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  background: #18211b;
-  color: #d9f36a;
+  background: var(--panel-dark);
+  color: var(--accent);
   font: 700 22px "DM Mono", monospace;
 }
-.locale-switch {
+/* 🎛️ テーマと表示言語の切替 */
+.display-switches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 16px;
+}
+.locale-switch,
+.theme-switch {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #5f6d63;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 700;
 }
-.locale-switch select {
+.locale-switch select,
+.theme-switch select {
   padding: 8px 10px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: #fff;
-  color: #18211b;
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
 }
 .status {
   padding: 8px 12px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: #fff;
+  background: var(--surface);
   font: 600 11px "DM Mono", monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -95,7 +205,7 @@ button {
   padding: 90px 0 55px;
 }
 .eyebrow {
-  color: #789600;
+  color: var(--eyebrow);
   font: 700 12px "DM Mono", monospace;
   letter-spacing: 0.2em;
 }
@@ -106,29 +216,30 @@ h1 {
   letter-spacing: -0.055em;
 }
 h1 em {
-  color: #739000;
+  color: var(--accent-heading);
   font-style: normal;
 }
 .lead {
   max-width: 560px;
-  color: #5f6d63;
+  color: var(--muted);
   font-size: 18px;
   line-height: 1.75;
 }
 .recipe {
   padding: 24px;
   border-radius: 24px;
-  background: #18211b;
-  color: #fff;
-  box-shadow: 0 24px 50px rgba(24, 33, 27, 0.16);
+  border: 1px solid var(--recipe-outline);
+  background: var(--panel-dark);
+  color: var(--panel-dark-text);
+  box-shadow: 0 24px 50px var(--shadow);
 }
 .recipe > span {
-  color: #d9f36a;
+  color: var(--accent);
   font: 700 11px "DM Mono", monospace;
   letter-spacing: 0.16em;
 }
 .recipe p {
-  color: #b9c4bb;
+  color: var(--panel-dark-muted);
   line-height: 1.65;
 }
 .flow {
@@ -145,13 +256,13 @@ h1 em {
 }
 .node b {
   padding: 10px 13px;
-  border: 1px solid #435149;
+  border: 1px solid var(--panel-dark-border);
   border-radius: 12px;
-  background: #242f27;
+  background: var(--panel-dark-surface);
   font: 500 12px "DM Mono", monospace;
 }
 .node i {
-  color: #d9f36a;
+  color: var(--accent);
   font-style: normal;
 }
 
@@ -169,9 +280,9 @@ aside,
 .saved-panel,
 .marketplace-panel {
   padding: 24px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 24px;
-  background: #fff;
+  background: var(--surface);
 }
 .section-title {
   display: flex;
@@ -182,14 +293,14 @@ aside,
   letter-spacing: 0.1em;
 }
 .section-title b {
-  color: #7a897d;
+  color: var(--section-count);
 }
 .module {
   display: flex;
   justify-content: space-between;
   gap: 18px;
   padding: 16px 0;
-  border-top: 1px solid #e8eee6;
+  border-top: 1px solid var(--border-soft);
 }
 .module b {
   font-family: "DM Mono", monospace;
@@ -197,7 +308,7 @@ aside,
 }
 .module p {
   margin: 6px 0 0;
-  color: #6c7a70;
+  color: var(--muted-brand);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -210,15 +321,15 @@ aside,
 .module-actions span {
   padding: 5px 8px;
   border-radius: 999px;
-  background: #eef3e8;
-  color: #5f6d63;
+  background: var(--surface-accent);
+  color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
 }
 .module-actions button {
   border: 0;
   background: none;
-  color: #687e00;
+  color: var(--accent-text);
   font-weight: 800;
 }
 
@@ -226,26 +337,27 @@ aside,
    🏃 実行パネル
 */
 .runner {
-  background: #18211b;
-  color: #fff;
+  border-color: var(--panel-outline);
+  background: var(--panel-dark);
+  color: var(--panel-dark-text);
 }
 .runner .section-title b {
-  color: #a8b5aa;
+  color: var(--panel-dark-count);
 }
 .runner label {
   display: block;
   margin: 18px 0 8px;
-  color: #d7e0d7;
+  color: var(--panel-dark-label);
   font-weight: 700;
   font-size: 13px;
 }
 .runner textarea,
 .runner input {
   width: 100%;
-  border: 1px solid #435149;
+  border: 1px solid var(--panel-dark-border);
   border-radius: 14px;
-  background: #242f27;
-  color: #fff;
+  background: var(--panel-dark-surface);
+  color: var(--panel-dark-text);
   padding: 14px;
 }
 .runner textarea {
@@ -263,14 +375,14 @@ aside,
   padding: 13px 18px;
   border: 0;
   border-radius: 999px;
-  background: #d9f36a;
-  color: #18211b;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 800;
 }
 .runner-actions button.secondary,
 .recipe-tools button.secondary {
-  background: #2c3a30;
-  color: #eaf2e9;
+  background: var(--panel-dark-surface-2);
+  color: var(--panel-dark-soft-text);
 }
 button:disabled {
   cursor: not-allowed;
@@ -293,12 +405,12 @@ button:disabled {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #435149;
+  border: 1px solid var(--panel-dark-border);
   border-radius: 12px;
-  background: #202b22;
+  background: var(--panel-dark-editor);
 }
 .editor-node small {
-  color: #9eb09f;
+  color: var(--panel-dark-small);
   font-family: "DM Mono", monospace;
 }
 .editor-node b {
@@ -309,20 +421,20 @@ button:disabled {
 .editor-node button {
   width: 30px;
   height: 30px;
-  border: 1px solid #435149;
+  border: 1px solid var(--panel-dark-border);
   border-radius: 8px;
-  background: #2c3a30;
-  color: #fff;
+  background: var(--panel-dark-surface-2);
+  color: var(--panel-dark-text);
 }
 .job-status {
   margin: 16px 0 6px;
-  color: #d9f36a;
+  color: var(--accent);
   font: 700 12px "DM Mono", monospace;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .job-status.failed {
-  color: #ff9a8a;
+  color: var(--error);
 }
 .job-progress {
   width: 100%;
@@ -331,14 +443,14 @@ button:disabled {
 }
 .job-progress::-webkit-progress-bar {
   border-radius: 999px;
-  background: #2c3a30;
+  background: var(--panel-dark-surface-2);
 }
 .job-progress::-webkit-progress-value {
   border-radius: 999px;
-  background: #d9f36a;
+  background: var(--accent);
 }
 .error {
-  color: #ff9a8a;
+  color: var(--error);
 }
 
 /*
@@ -348,8 +460,8 @@ button:disabled {
   margin-top: 24px;
   padding: 20px;
   border-radius: 18px;
-  background: #f5f7f3;
-  color: #18211b;
+  background: var(--answer-bg);
+  color: var(--answer-text);
 }
 .answer-head {
   display: flex;
@@ -357,7 +469,7 @@ button:disabled {
   font-weight: 800;
 }
 .answer-head small {
-  color: #789600;
+  color: var(--eyebrow);
   font-family: "DM Mono", monospace;
 }
 .answer p {
@@ -365,7 +477,7 @@ button:disabled {
   line-height: 1.75;
 }
 .run-id {
-  color: #718077;
+  color: var(--answer-muted);
   font-family: "DM Mono", monospace;
   font-size: 11px;
 }
@@ -379,16 +491,16 @@ button:disabled {
   justify-content: space-between;
   gap: 12px;
   padding: 9px 11px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: #fff;
+  background: var(--answer-step-bg);
 }
 .step-list b {
   font: 600 11px "DM Mono", monospace;
 }
 .step-list small {
   overflow: hidden;
-  color: #718077;
+  color: var(--answer-muted);
   font-family: "DM Mono", monospace;
   font-size: 10px;
   text-overflow: ellipsis;
@@ -415,10 +527,10 @@ button:disabled {
   display: grid;
   gap: 6px;
   padding: 16px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 16px;
-  background: #f8faf7;
-  color: #18211b;
+  background: var(--surface-muted);
+  color: var(--text);
   text-align: left;
 }
 /* 📄 保存済みレシピのカードと複製・お気に入りボタン */
@@ -432,21 +544,21 @@ button:disabled {
 .saved-card .pin-button {
   align-self: center;
   padding: 8px 14px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #fff;
-  color: #18211b;
+  background: var(--surface);
+  color: var(--text);
   font: inherit;
   cursor: pointer;
 }
 .history-grid button small,
 .saved-grid button small,
 .trigger-card small {
-  color: #718077;
+  color: var(--muted-soft);
 }
 .history-grid button span {
   overflow: hidden;
-  color: #5f6d63;
+  color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -459,9 +571,9 @@ button:disabled {
 .history-tools input,
 .history-tools select {
   padding: 10px 12px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   font: inherit;
 }
 /* 📌 お気に入りだけ表示する絞り込み */
@@ -470,9 +582,9 @@ button:disabled {
   align-items: center;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #fff;
+  background: var(--surface);
   cursor: pointer;
 }
 .history-tools input[aria-label="履歴検索"] {
@@ -481,10 +593,10 @@ button:disabled {
 .export-link {
   align-self: center;
   padding: 10px 14px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: #f8faf7;
-  color: #18211b;
+  background: var(--surface-muted);
+  color: var(--text);
   font-weight: 600;
   text-decoration: none;
 }
@@ -493,31 +605,33 @@ button:disabled {
   flex-wrap: wrap;
   gap: 8px 18px;
   margin-bottom: 14px;
-  color: #5f6d63;
+  color: var(--muted);
   font-size: 13px;
 }
 .empty-state {
   margin: 0;
   padding: 22px;
-  border: 1px dashed #cbd8cb;
+  border: 1px dashed var(--border-dashed);
   border-radius: 16px;
-  color: #718077;
+  color: var(--muted-soft);
   text-align: center;
 }
 .marketplace-panel > input {
   width: 100%;
   margin-bottom: 14px;
   padding: 12px 14px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
 }
 .marketplace-grid article {
   display: grid;
   gap: 10px;
   padding: 16px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 16px;
-  background: #f8faf7;
+  background: var(--surface-muted);
 }
 .marketplace-grid article div {
   display: flex;
@@ -529,12 +643,12 @@ button:disabled {
   font-size: 13px;
 }
 .marketplace-grid article small {
-  color: #718077;
+  color: var(--muted-soft);
   white-space: nowrap;
 }
 .marketplace-grid article p {
   margin: 0;
-  color: #5f6d63;
+  color: var(--muted);
   font-size: 13px;
   line-height: 1.55;
 }
@@ -543,28 +657,28 @@ button:disabled {
   padding: 8px 12px;
   border: 0;
   border-radius: 999px;
-  background: #18211b;
-  color: #d9f36a;
+  background: var(--panel-dark);
+  color: var(--accent);
   font-weight: 800;
 }
 .marketplace-grid article button:disabled {
-  background: #e5ebe4;
-  color: #718077;
+  background: var(--disabled-bg);
+  color: var(--muted-soft);
   cursor: not-allowed;
 }
 .marketplace-status {
   margin: 0 0 14px;
-  color: #5f6d63;
+  color: var(--muted);
   font-size: 13px;
 }
 .marketplace-id {
-  color: #718077;
+  color: var(--muted-soft);
   font-family: "DM Mono", monospace;
   font-size: 12px;
 }
 footer {
   padding: 34px 0 0;
-  color: #718077;
+  color: var(--muted-soft);
   text-align: center;
   font-size: 13px;
 }
@@ -591,6 +705,10 @@ footer {
   }
   .topbar {
     align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .display-switches {
+    justify-content: flex-start;
   }
   .status {
     display: none;
@@ -620,10 +738,10 @@ footer {
   display: grid;
   gap: 6px;
   padding: 16px;
-  border: 1px solid #dfe7dc;
+  border: 1px solid var(--border);
   border-radius: 16px;
-  background: #f8faf7;
-  color: #18211b;
+  background: var(--surface-muted);
+  color: var(--text);
 }
 .trigger-card button {
   justify-self: start;

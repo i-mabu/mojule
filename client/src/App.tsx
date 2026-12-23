@@ -5,6 +5,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import { initialLocale, localeStorageKey, translate } from "./i18n";
 import type { Locale } from "./i18n";
+import { applyTheme, initialTheme, themeStorageKey } from "./theme";
+import type { Theme } from "./theme";
 
 type CatalogModule = {
   id: string;
@@ -257,6 +259,17 @@ export default function App() {
       // 💾 保存できない環境でも表示の切替自体は効かせる。
     }
   }, [locale]);
+  // 🎨 テーマ。既定は従来どおりライトで、選択はこのブラウザにだけ
+  // 保存する。API へは渡さず、画面側だけで完結させる。
+  const [theme, setTheme] = useState<Theme>(initialTheme);
+  useEffect(() => {
+    applyTheme(theme);
+    try {
+      window.localStorage.setItem(themeStorageKey, theme);
+    } catch {
+      // 💾 保存できない環境でも表示の切替自体は効かせる。
+    }
+  }, [theme]);
   const [catalog, setCatalog] = useState<CatalogModule[]>(fallbackCatalog);
   const [marketplace, setMarketplace] =
     useState<CatalogModule[]>(fallbackCatalog);
@@ -1491,17 +1504,30 @@ export default function App() {
           </div>
         </div>
         <span className="status">standalone MVP</span>
-        <label className="locale-switch">
-          {t("表示言語")}
-          <select
-            aria-label={t("表示言語")}
-            value={locale}
-            onChange={(event) => setLocale(event.target.value as Locale)}
-          >
-            <option value="ja">日本語</option>
-            <option value="en">English</option>
-          </select>
-        </label>
+        <div className="display-switches">
+          <label className="theme-switch">
+            {t("テーマ")}
+            <select
+              aria-label={t("テーマ")}
+              value={theme}
+              onChange={(event) => setTheme(event.target.value as Theme)}
+            >
+              <option value="light">{t("ライト")}</option>
+              <option value="dark">{t("ダーク")}</option>
+            </select>
+          </label>
+          <label className="locale-switch">
+            {t("表示言語")}
+            <select
+              aria-label={t("表示言語")}
+              value={locale}
+              onChange={(event) => setLocale(event.target.value as Locale)}
+            >
+              <option value="ja">日本語</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        </div>
       </header>
       <section className="hero">
         <div>

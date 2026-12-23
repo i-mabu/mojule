@@ -108,6 +108,7 @@ try {
       "test/run-concurrency.mjs",
       "test/search.mjs",
       "test/i18n.mjs",
+      "test/theme.mjs",
     ],
     {
       cwd: root,

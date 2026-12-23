@@ -24,6 +24,9 @@ export function initialLocale(): Locale {
 const english: Record<string, string> = {
   // 📌 共通・見出しまわり
   "表示言語": "Language",
+  "テーマ": "Theme",
+  "ライト": "Light",
+  "ダーク": "Dark",
   "AIを、": "Turn AI into a ",
   "組み合わせる": "composable",
   "システムへ。": " system.",
