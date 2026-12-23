@@ -175,6 +175,57 @@ describe("e2e", () => {
     );
   });
 
+  it("ショートカット一覧を開閉でき、入力中は単独キーを横取りしない", async () => {
+    const dispatchKey = (init) =>
+      evaluate(`(() => {
+        const event = new KeyboardEvent("keydown", {
+          bubbles: true,
+          cancelable: true,
+          ...${JSON.stringify(init)},
+        });
+        (document.activeElement || document.body).dispatchEvent(event);
+        return event.defaultPrevented;
+      })()`);
+    await evaluate("document.querySelector('#message').focus()");
+    assert.equal(
+      await dispatchKey({ key: "?", shiftKey: true }),
+      false,
+      "入力中の ? は通常入力として扱うこと",
+    );
+    assert.equal(
+      await evaluate("Boolean(document.querySelector('.shortcut-dialog'))"),
+      false,
+    );
+    await evaluate("document.body.focus()");
+    assert.equal(await dispatchKey({ key: "?", shiftKey: true }), true);
+    await waitForText("キーボードショートカット");
+    await waitForText("Ctrl / Cmd + Enter");
+    assert.equal(
+      await evaluate("document.activeElement?.textContent.trim()"),
+      "閉じる",
+    );
+    assert.equal(await dispatchKey({ key: "Escape" }), true);
+    assert.equal(
+      await evaluate("Boolean(document.querySelector('.shortcut-dialog'))"),
+      false,
+    );
+    assert.equal(
+      await dispatchKey({ key: "h", code: "KeyH", altKey: true }),
+      true,
+    );
+    assert.equal(
+      await evaluate("document.activeElement?.id"),
+      "history-search",
+    );
+    await evaluate("document.querySelector('#message').focus()");
+    assert.equal(
+      await dispatchKey({ key: "Enter", ctrlKey: true }),
+      true,
+      "入力中でも Ctrl + Enter で実行できること",
+    );
+    await waitForText("実行結果");
+  });
+
   it("表示言語を英語へ切り替えられ、再読み込み後も保たれる", async () => {
     const switchLocale = (value) =>
       evaluate(`(() => {

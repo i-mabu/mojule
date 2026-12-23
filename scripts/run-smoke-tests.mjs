@@ -109,6 +109,7 @@ try {
       "test/search.mjs",
       "test/i18n.mjs",
       "test/theme.mjs",
+      "test/shortcuts.mjs",
     ],
     {
       cwd: root,

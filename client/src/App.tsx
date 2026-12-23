@@ -2,11 +2,12 @@
 // Module Registry からモジュールを組み合わせてレシピを作り、
 // 同期実行・バックグラウンド実行・保存・履歴参照を行う画面。
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { initialLocale, localeStorageKey, translate } from "./i18n";
 import type { Locale } from "./i18n";
 import { applyTheme, initialTheme, themeStorageKey } from "./theme";
 import type { Theme } from "./theme";
+import { shortcutAction } from "./shortcuts";
 
 type CatalogModule = {
   id: string;
@@ -394,6 +395,9 @@ export default function App() {
   const [usageTo, setUsageTo] = useState("");
   const [usage, setUsage] = useState<UsageSummary | null>(null);
   const [usageStatus, setUsageStatus] = useState("");
+  // ⌨️ ショートカット一覧の表示状態と、閉じたときのフォーカス復帰先。
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const shortcutReturnFocus = useRef<HTMLElement | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -1465,8 +1469,7 @@ export default function App() {
       );
     }
   }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function runRecipe() {
     if (!message.trim() || loading || nodes.length === 0) return;
     setLoading(true);
     setError("");
@@ -1492,6 +1495,97 @@ export default function App() {
       setLoading(false);
     }
   }
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    void runRecipe();
+  }
+  // ⌨️ 一覧を開くときは現在のフォーカスを覚え、閉じたらそこへ戻す。
+  function openShortcuts() {
+    shortcutReturnFocus.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    setShortcutsOpen(true);
+  }
+  function closeShortcuts() {
+    setShortcutsOpen(false);
+    shortcutReturnFocus.current?.focus();
+  }
+  function focusShortcutTarget(id: string) {
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.focus({ preventScroll: true });
+  }
+  // ⌨️ 判定は shortcuts.ts に集約し、ここでは画面操作へ振り分ける。
+  // 入力中は Ctrl / Cmd 付きの実行・保存と Esc 以外を受け付けない。
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const action = shortcutAction(event);
+      if (!action) return;
+      if (action === "close-help" && !shortcutsOpen) return;
+      event.preventDefault();
+      // 📌 一覧表示中は閉じる操作だけを受け付け、背後の画面を操作しない。
+      if (
+        shortcutsOpen &&
+        action !== "close-help" &&
+        action !== "toggle-help"
+      )
+        return;
+      switch (action) {
+        case "toggle-help":
+          if (shortcutsOpen) closeShortcuts();
+          else openShortcuts();
+          break;
+        case "close-help":
+          closeShortcuts();
+          break;
+        case "run":
+          void runRecipe();
+          break;
+        case "run-background":
+          if (!loading && job?.status !== "running" && job?.status !== "queued")
+            void startAsyncJob();
+          break;
+        case "save":
+          void saveRecipe();
+          break;
+        case "focus-message":
+          focusShortcutTarget("message");
+          break;
+        case "focus-recipe-search":
+          focusShortcutTarget("recipe-search");
+          break;
+        case "focus-history-search":
+          focusShortcutTarget("history-search");
+          break;
+        case "toggle-theme":
+          setTheme((current) => (current === "dark" ? "light" : "dark"));
+          break;
+        case "toggle-locale":
+          setLocale((current) => (current === "ja" ? "en" : "ja"));
+          break;
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+  const shortcutRows: { keys: string; description: string }[] = [
+    { keys: "?", description: t("ショートカット一覧を開く") },
+    { keys: "Ctrl / Cmd + /", description: t("ショートカット一覧を開く") },
+    { keys: "Esc", description: t("ショートカット一覧を閉じる") },
+    { keys: "Ctrl / Cmd + Enter", description: t("レシピを実行") },
+    {
+      keys: "Ctrl / Cmd + Shift + Enter",
+      description: t("バックグラウンド実行"),
+    },
+    { keys: "Ctrl / Cmd + S", description: t("レシピを保存") },
+    { keys: "Alt + M", description: t("メッセージへ移動") },
+    { keys: "Alt + R", description: t("保存済みレシピ検索へ移動") },
+    { keys: "Alt + H / /", description: t("実行履歴検索へ移動") },
+    { keys: "Alt + T", description: t("テーマを切り替える") },
+    { keys: "Alt + L", description: t("表示言語を切り替える") },
+  ];
 
   return (
     <main className="shell">
@@ -1505,6 +1599,17 @@ export default function App() {
         </div>
         <span className="status">standalone MVP</span>
         <div className="display-switches">
+          <button
+            type="button"
+            className="shortcut-button"
+            aria-haspopup="dialog"
+            aria-expanded={shortcutsOpen}
+            aria-keyshortcuts="?"
+            title={t("ショートカット一覧を開く")}
+            onClick={openShortcuts}
+          >
+            {t("ショートカット")}
+          </button>
           <label className="theme-switch">
             {t("テーマ")}
             <select
@@ -1529,6 +1634,48 @@ export default function App() {
           </label>
         </div>
       </header>
+      {shortcutsOpen && (
+        <div
+          className="shortcut-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeShortcuts();
+          }}
+        >
+          <div
+            className="shortcut-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="shortcut-title"
+            onKeyDown={(event) => {
+              if (event.key !== "Tab") return;
+              event.preventDefault();
+              event.currentTarget
+                .querySelector<HTMLButtonElement>("button")
+                ?.focus();
+            }}
+          >
+            <div className="shortcut-dialog-head">
+              <h2 id="shortcut-title">{t("キーボードショートカット")}</h2>
+              <button type="button" autoFocus onClick={closeShortcuts}>
+                {t("閉じる")}
+              </button>
+            </div>
+            <p>
+              {t("入力中は通常のキー入力を優先し、Ctrl / Cmd 付きの実行・保存だけが効きます。")}
+            </p>
+            <dl className="shortcut-list">
+              {shortcutRows.map((row) => (
+                <div key={`${row.keys}-${row.description}`}>
+                  <dt>
+                    <kbd>{row.keys}</kbd>
+                  </dt>
+                  <dd>{row.description}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </div>
+      )}
       <section className="hero">
         <div>
           <p className="eyebrow">MODULE AGENT</p>
@@ -1611,7 +1758,12 @@ export default function App() {
                 setRecipeTimeoutSeconds(event.target.value)
               }
             />
-            <button type="button" className="secondary" onClick={saveRecipe}>
+            <button
+              type="button"
+              className="secondary"
+              aria-keyshortcuts="Control+S Meta+S"
+              onClick={saveRecipe}
+            >
               {t("保存")}
             </button>
           </div>
@@ -1706,6 +1858,7 @@ export default function App() {
             <button
               type="button"
               className="secondary"
+              aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
               onClick={startAsyncJob}
               disabled={
                 loading ||
@@ -1716,7 +1869,11 @@ export default function App() {
             >
               {t("バックグラウンド実行")}
             </button>
-            <button type="submit" disabled={loading || nodes.length === 0}>
+            <button
+              type="submit"
+              aria-keyshortcuts="Control+Enter Meta+Enter"
+              disabled={loading || nodes.length === 0}
+            >
               {loading ? t("実行中…") : t("レシピを実行")}
             </button>
           </div>
@@ -1777,6 +1934,7 @@ export default function App() {
         </div>
         <div className="history-tools">
           <input
+            id="history-search"
             aria-label={t("履歴検索")}
             placeholder={t("キーワードで検索…")}
             value={runQuery}
@@ -2026,6 +2184,7 @@ export default function App() {
         </div>
         <div className="history-tools">
           <input
+            id="recipe-search"
             aria-label={t("レシピ検索")}
             placeholder={t("キーワードで検索")}
             value={recipeQuery}

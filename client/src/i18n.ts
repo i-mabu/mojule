@@ -25,6 +25,21 @@ const english: Record<string, string> = {
   // 📌 共通・見出しまわり
   "表示言語": "Language",
   "テーマ": "Theme",
+  "ショートカット": "Shortcuts",
+  "キーボードショートカット": "Keyboard shortcuts",
+  "ショートカット一覧を開く": "Open the shortcut list",
+  "ショートカット一覧を閉じる": "Close the shortcut list",
+  "閉じる": "Close",
+  "入力中は通常のキー入力を優先し、Ctrl / Cmd 付きの実行・保存だけが効きます。":
+    "While typing, normal key input takes priority; only Ctrl / Cmd run and save shortcuts work.",
+  "レシピを実行": "Run recipe",
+  "バックグラウンド実行": "Run in background",
+  "レシピを保存": "Save recipe",
+  "メッセージへ移動": "Go to the message",
+  "保存済みレシピ検索へ移動": "Go to saved recipe search",
+  "実行履歴検索へ移動": "Go to run history search",
+  "テーマを切り替える": "Toggle the theme",
+  "表示言語を切り替える": "Toggle the display language",
   "ライト": "Light",
   "ダーク": "Dark",
   "AIを、": "Turn AI into a ",
@@ -119,11 +134,9 @@ const english: Record<string, string> = {
   "知識モジュールのコンテキスト": "Knowledge module context",
   "メッセージ": "Message",
   "初期化": "Reset",
-  "バックグラウンド実行": "Run in background",
   "実行中…": "Running…",
   "実行中": "Running",
   "APIキー": "API key",
-  "レシピを実行": "Run recipe",
   "実行結果": "Result",
 
   // 📌 実行履歴・ジョブ履歴
