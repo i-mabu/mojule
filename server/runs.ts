@@ -138,6 +138,31 @@ export type ApiKeyUsage = UsageBucket & {
   name: string;
   prefix: string | null;
 };
+export type UsageSort =
+  | "total-desc"
+  | "total-asc"
+  | "name-asc"
+  | "name-desc"
+  | "success-rate-desc"
+  | "success-rate-asc"
+  | "duration-desc"
+  | "duration-asc"
+  | "last-run-desc"
+  | "last-run-asc";
+// 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
+// 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
+export type UsageQuery = {
+  q?: string;
+  actorKind?: RunActorKind;
+  status?: RunStatus;
+  mode?: "demo" | "llm";
+  recipeId?: string;
+  sort?: UsageSort;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+};
 export type UsageSummary = {
   period: { from: string | null; to: string | null };
   totals: UsageBucket;
@@ -147,6 +172,15 @@ export type UsageSummary = {
   // 未ログイン・帰属不明）の内訳。
   unattributed: UsageBucket & {
     byKind: Array<{ kind: RunActorKind; total: number }>;
+  };
+  // 🔎 選択肢が絞り込みで消えないよう、期間・ワークスペースで
+  // 絞った全件から数えた集計と、条件一致／全件の内訳件数。
+  counts: {
+    members: { total: number; totalAll: number };
+    apiKeys: { total: number; totalAll: number };
+    actorKinds: Array<{ kind: RunActorKind; count: number }>;
+    statuses: Array<{ status: RunStatus; count: number }>;
+    modes: Array<{ mode: "demo" | "llm"; count: number }>;
   };
 };
 
@@ -460,18 +494,49 @@ export const runs = {
       },
     };
   },
-  // 📊 利用状況の集計（メンバー別・API キー別）。期間で絞り込み、
+  // 📊 利用状況の集計（メンバー別・API キー別）。期間・キーワード・
+  // 実行者種別・成否・モード・レシピで実行記録を絞ってから集計し、
   // ワークスペースが記録された実行は閲覧者のワークスペース分だけを
   // 数える（帰属不明・Webhook・定期実行・未ログインは従来の履歴と
   // 同じく全体を対象にし、内訳を unattributed に分けて返す）。
+  // 選択肢用の集計は期間・ワークスペースだけを適用した全件から数える。
   usage: async (
     workspaceId: string,
-    filter: { from?: string; to?: string } = {},
+    filter: UsageQuery = {},
   ): Promise<UsageSummary> => {
-    const records = (await store.read())
+    const inPeriod = (await store.read())
       .filter((record) => !filter.from || record.createdAt >= filter.from)
       .filter((record) => !filter.to || record.createdAt <= filter.to)
+      .filter((record) => {
+        const actor = actorOf(record);
+        return !actor.workspaceId || actor.workspaceId === workspaceId;
+      })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const keyword = filter.q?.trim().toLowerCase();
+    const records = inPeriod.filter((record) => {
+      const actor = actorOf(record);
+      if (filter.actorKind && actor.kind !== filter.actorKind) return false;
+      if (filter.status && statusOf(record) !== filter.status) return false;
+      if (filter.mode && (record.result?.mode === "llm" ? "llm" : "demo") !== filter.mode)
+        return false;
+      if (filter.recipeId && record.recipeId !== filter.recipeId)
+        return false;
+      if (
+        keyword &&
+        ![
+          record.recipeId,
+          actor.kind,
+          actor.id || "",
+          actor.name || "",
+          actor.prefix || "",
+          actor.role || "",
+          statusOf(record),
+          record.result?.mode === "llm" ? "llm" : "demo",
+        ].some((value) => value.toLowerCase().includes(keyword))
+      )
+        return false;
+      return true;
+    });
     const totals = newUsageBucket();
     const unattributed = newUsageBucket();
     const byKind = new Map<RunActorKind, number>();
@@ -485,8 +550,6 @@ export const runs = {
     >();
     for (const record of records) {
       const actor = actorOf(record);
-      // 🏢 他ワークスペースのメンバー・キーの実行は数えない。
-      if (actor.workspaceId && actor.workspaceId !== workspaceId) continue;
       addToBucket(totals, record);
       if (actor.kind === "member" && actor.id) {
         // 👥 名前・ロールは新しい記録のスナップショットを優先する
@@ -513,34 +576,132 @@ export const runs = {
         byKind.set(actor.kind, (byKind.get(actor.kind) || 0) + 1);
       }
     }
-    const byTotal = <T extends UsageBucket & { name: string }>(
+    // 📌 既定は従来どおり回数の多い順。同点は名前順で安定させる。
+    const compareUsage = <T extends UsageBucket & { name: string }>(
       a: T,
       b: T,
-    ) => b.total - a.total || a.name.localeCompare(b.name);
+    ) => {
+      switch (filter.sort) {
+        case "total-asc":
+          return a.total - b.total || a.name.localeCompare(b.name, "ja");
+        case "name-asc":
+          return a.name.localeCompare(b.name, "ja") || b.total - a.total;
+        case "name-desc":
+          return b.name.localeCompare(a.name, "ja") || b.total - a.total;
+        case "success-rate-desc":
+          return (
+            b.successRate - a.successRate ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "success-rate-asc":
+          return (
+            a.successRate - b.successRate ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "duration-desc":
+          return (
+            b.averageDurationMs - a.averageDurationMs ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "duration-asc":
+          return (
+            a.averageDurationMs - b.averageDurationMs ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "last-run-desc":
+          return (
+            (b.lastRunAt || "").localeCompare(a.lastRunAt || "") ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "last-run-asc":
+          return (
+            (a.lastRunAt || "").localeCompare(b.lastRunAt || "") ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        default:
+          return b.total - a.total || a.name.localeCompare(b.name, "ja");
+      }
+    };
+    const memberEntries = [...members.entries()]
+      .map(([userId, entry]) => ({
+        userId,
+        name: entry.name,
+        role: entry.role,
+        ...finishBucket(entry),
+      }))
+      .sort(compareUsage);
+    const apiKeyEntries = [...apiKeys.entries()]
+      .map(([apiKeyId, entry]) => ({
+        apiKeyId,
+        name: entry.name,
+        prefix: entry.prefix,
+        ...finishBucket(entry),
+      }))
+      .sort(compareUsage);
+    const offset = filter.offset || 0;
+    const page = <T,>(entries: T[]) =>
+      filter.limit === undefined
+        ? entries.slice(offset)
+        : entries.slice(offset, offset + filter.limit);
+    // 🔎 全件側の内訳人数。期間・ワークスペースだけを適用する。
+    const allMemberIds = new Set<string>();
+    const allApiKeyIds = new Set<string>();
+    for (const record of inPeriod) {
+      const actor = actorOf(record);
+      if (actor.kind === "member" && actor.id) allMemberIds.add(actor.id);
+      if (actor.kind === "api_key" && actor.id) allApiKeyIds.add(actor.id);
+    }
+    const actorKinds: RunActorKind[] = [
+      "member",
+      "api_key",
+      "webhook",
+      "schedule",
+      "anonymous",
+      "unknown",
+    ];
     return {
       period: { from: filter.from || null, to: filter.to || null },
       totals: finishBucket(totals),
-      members: [...members.entries()]
-        .map(([userId, entry]) => ({
-          userId,
-          name: entry.name,
-          role: entry.role,
-          ...finishBucket(entry),
-        }))
-        .sort(byTotal),
-      apiKeys: [...apiKeys.entries()]
-        .map(([apiKeyId, entry]) => ({
-          apiKeyId,
-          name: entry.name,
-          prefix: entry.prefix,
-          ...finishBucket(entry),
-        }))
-        .sort(byTotal),
+      members: page(memberEntries),
+      apiKeys: page(apiKeyEntries),
       unattributed: {
         ...finishBucket(unattributed),
         byKind: [...byKind.entries()]
           .map(([kind, total]) => ({ kind, total }))
           .sort((a, b) => b.total - a.total),
+      },
+      counts: {
+        members: {
+          total: memberEntries.length,
+          totalAll: allMemberIds.size,
+        },
+        apiKeys: {
+          total: apiKeyEntries.length,
+          totalAll: allApiKeyIds.size,
+        },
+        actorKinds: actorKinds.map((kind) => ({
+          kind,
+          count: inPeriod.filter((record) => actorOf(record).kind === kind)
+            .length,
+        })),
+        statuses: (["success", "failed"] as RunStatus[]).map((status) => ({
+          status,
+          count: inPeriod.filter((record) => statusOf(record) === status)
+            .length,
+        })),
+        modes: (["demo", "llm"] as const).map((mode) => ({
+          mode,
+          count: inPeriod.filter(
+            (record) =>
+              (record.result?.mode === "llm" ? "llm" : "demo") === mode,
+          ).length,
+        })),
       },
     };
   },

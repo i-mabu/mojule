@@ -86,7 +86,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.48.0",
+    version: "1.49.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1002,6 +1002,64 @@ export const openapiDocument = {
         security: [{ cookieSession: [] }, { bearerApiKey: [] }],
         parameters: [
           {
+            name: "q",
+            in: "query",
+            schema: { type: "string", minLength: 1, maxLength: 200 },
+            description:
+              "Keyword matched against recipe id, actor kind, id, name, public prefix, role, status, and mode",
+          },
+          {
+            name: "actorKind",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ],
+            },
+          },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["success", "failed"] },
+          },
+          {
+            name: "mode",
+            in: "query",
+            schema: { type: "string", enum: ["demo", "llm"] },
+          },
+          {
+            name: "recipeId",
+            in: "query",
+            schema: { type: "string", minLength: 1, maxLength: 200 },
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "total-desc",
+                "total-asc",
+                "name-asc",
+                "name-desc",
+                "success-rate-desc",
+                "success-rate-asc",
+                "duration-desc",
+                "duration-asc",
+                "last-run-desc",
+                "last-run-asc",
+              ],
+            },
+            description:
+              "Sort order for member and API key entries (default total-desc)",
+          },
+          {
             name: "from",
             in: "query",
             schema: { type: "string", format: "date-time" },
@@ -1013,11 +1071,25 @@ export const openapiDocument = {
             schema: { type: "string", format: "date-time" },
             description: "Only count runs at or before this time",
           },
+          {
+            name: "limit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 1000 },
+            description:
+              "Maximum member and API key entries returned (applied to each list)",
+          },
+          {
+            name: "offset",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+            description:
+              "Entries to skip in each of the member and API key lists",
+          },
         ],
         responses: {
           "200": {
             description:
-              "Usage summary aggregated from run history, per member and per API key (owner only). Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword, actor kind, status, mode, recipe, and period and sorted (default is most runs first). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
             content: {
               "application/json": {
                 schema: {
@@ -2810,7 +2882,14 @@ export const openapiDocument = {
       },
       UsageSummary: {
         type: "object",
-        required: ["period", "totals", "members", "apiKeys", "unattributed"],
+        required: [
+          "period",
+          "totals",
+          "members",
+          "apiKeys",
+          "unattributed",
+          "counts",
+        ],
         properties: {
           period: {
             type: "object",
@@ -2997,6 +3076,74 @@ export const openapiDocument = {
                 },
               },
             ],
+          },
+          counts: {
+            type: "object",
+            required: ["members", "apiKeys", "actorKinds", "statuses", "modes"],
+            properties: {
+              members: {
+                type: "object",
+                required: ["total", "totalAll"],
+                properties: {
+                  total: { type: "integer", minimum: 0 },
+                  totalAll: { type: "integer", minimum: 0 },
+                },
+              },
+              apiKeys: {
+                type: "object",
+                required: ["total", "totalAll"],
+                properties: {
+                  total: { type: "integer", minimum: 0 },
+                  totalAll: { type: "integer", minimum: 0 },
+                },
+              },
+              actorKinds: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["kind", "count"],
+                  properties: {
+                    kind: {
+                      type: "string",
+                      enum: [
+                        "member",
+                        "api_key",
+                        "webhook",
+                        "schedule",
+                        "anonymous",
+                        "unknown",
+                      ],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              statuses: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["status", "count"],
+                  properties: {
+                    status: {
+                      type: "string",
+                      enum: ["success", "failed"],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              modes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["mode", "count"],
+                  properties: {
+                    mode: { type: "string", enum: ["demo", "llm"] },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+            },
           },
         },
       },

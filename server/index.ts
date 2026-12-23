@@ -114,7 +114,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.48.0";
+const version = process.env.npm_package_version || "1.49.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1434,14 +1434,14 @@ app.get("/api/workspace/audit-log", requireOwner, async (req, res, next) => {
 
 // 📊 利用状況の集計（owner のみ）
 // 実行履歴を基にメンバー別・API キー別へ集計する。監査ログと同じく
-// AUTH_REQUIRED の有無によらず owner を要求し、期間で絞り込める。
+// AUTH_REQUIRED の有無によらず owner を要求し、条件で絞り込める。
 app.get("/api/workspace/usage", requireOwner, async (req, res, next) => {
   const query = usageQuerySchema.safeParse(req.query);
   if (!query.success)
     return res.status(400).json({
       error: {
         code: "INVALID_QUERY",
-        message: "集計期間を確認してください。",
+        message: "集計条件を確認してください。",
         issues: query.error.issues,
       },
       requestId: res.locals.requestId,

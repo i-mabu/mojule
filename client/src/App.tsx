@@ -155,6 +155,15 @@ import type {
   WebhookListFilters,
   WebhookListPeriod,
 } from "./webhook-list";
+import {
+  activeUsageListFilterCount,
+  emptyUsageListFilters,
+  usageListFilterError,
+  usageListPageSize,
+  usageListParams,
+  usageListPeriodRange,
+} from "./usage-list";
+import type { UsageListFilters, UsageListPeriod } from "./usage-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -367,6 +376,13 @@ type UsageSummary = {
   >;
   unattributed: UsageBucket & {
     byKind: Array<{ kind: string; total: number }>;
+  };
+  counts: {
+    members: { total: number; totalAll: number };
+    apiKeys: { total: number; totalAll: number };
+    actorKinds: Array<{ kind: string; count: number }>;
+    statuses: Array<{ status: string; count: number }>;
+    modes: Array<{ mode: string; count: number }>;
   };
 };
 type JobView = {
@@ -1055,11 +1071,19 @@ export default function App() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [totpMessage, setTotpMessage] = useState("");
   const [auditStatus, setAuditStatus] = useState("");
-  // 📊 利用状況の集計（期間指定と結果。owner のみ）。
-  const [usageFrom, setUsageFrom] = useState("");
-  const [usageTo, setUsageTo] = useState("");
+  // 📊 利用状況の集計（絞り込み条件と結果。owner のみ）。
+  // 初回は手動で取得し、一度取得した後は条件変更を自動で反映する。
+  const [usageFilters, setUsageFilters] =
+    useState<UsageListFilters>(emptyUsageListFilters);
+  const debouncedUsageFilters = useDebouncedValue(usageFilters, 300);
   const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [usageLoaded, setUsageLoaded] = useState(false);
+  const [usageLoadFailed, setUsageLoadFailed] = useState(false);
+  const [usageVisible, setUsageVisible] = useState(usageListPageSize);
+  const [usageLoadingMore, setUsageLoadingMore] = useState(false);
   const [usageStatus, setUsageStatus] = useState("");
+  const usageRequestRef = useRef(0);
+  const usageSkipNextAutoRef = useRef(false);
   // ⌨️ ショートカット一覧の表示状態と、閉じたときのフォーカス復帰先。
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const shortcutReturnFocus = useRef<HTMLElement | null>(null);
@@ -1212,6 +1236,16 @@ export default function App() {
     void refreshInvitations(debouncedInvitationFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [invitationsLoaded, connectionRefresh, debouncedInvitationFilters]);
+  useEffect(() => {
+    // 📌 利用状況は初回取得後だけ自動反映する。
+    if (!usageLoaded) return;
+    if (usageSkipNextAutoRef.current) {
+      usageSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshUsage(debouncedUsageFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usageLoaded, connectionRefresh, debouncedUsageFilters]);
 
   function addModule(moduleId: string) {
     // 🔑 採番は現在の編集状態に対して行う。外側の古い一覧で数えると、
@@ -2689,28 +2723,117 @@ export default function App() {
     }
   }
   // 📊 利用状況の集計取得。owner 以外はサーバーが 403 を返す。
-  async function refreshUsage() {
+  function updateUsageFilters(patch: Partial<UsageListFilters>) {
+    setUsageFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshUsage(filters = usageFilters) {
+    if (usageListFilterError(filters)) return;
+    const requestId = ++usageRequestRef.current;
     setUsageStatus("");
     try {
-      const params = new URLSearchParams();
-      if (usageFrom) params.set("from", new Date(usageFrom).toISOString());
-      if (usageTo) params.set("to", new Date(usageTo).toISOString());
-      const suffix = params.size ? `?${params}` : "";
-      const response = await fetch(`/api/workspace/usage${suffix}`);
+      const params = usageListParams(filters, { limit: 100, offset: 0 });
+      const response = await fetch(`/api/workspace/usage?${params}`);
       const data = await response.json();
+      if (requestId !== usageRequestRef.current) return;
       if (!response.ok)
         throw new Error(data.error?.message || t("利用状況を取得できませんでした"));
-      setUsage(data.usage || null);
+      const summary = (data.usage || null) as UsageSummary | null;
+      setUsage(summary);
+      setUsageVisible(usageListPageSize);
+      if (!usageLoaded) usageSkipNextAutoRef.current = true;
+      setUsageLoaded(true);
+      setUsageLoadFailed(false);
+      const entryTotal =
+        (summary?.counts.members.total || 0) +
+        (summary?.counts.apiKeys.total || 0);
+      const entryTotalAll =
+        (summary?.counts.members.totalAll || 0) +
+        (summary?.counts.apiKeys.totalAll || 0);
       setUsageStatus(
-        t("全 {count} 回の実行を集計しました", {
-          count: data.usage?.totals?.total || 0,
-        }),
+        t(
+          "{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件 · 全 {count} 回の実行を集計）",
+          {
+            shown: Math.min(
+              usageListPageSize,
+              (summary?.members.length || 0) + (summary?.apiKeys.length || 0),
+            ),
+            total: entryTotal,
+            totalAll: entryTotalAll,
+            count: summary?.totals.total || 0,
+          },
+        ),
       );
     } catch (cause) {
+      if (requestId !== usageRequestRef.current) return;
       setUsage(null);
+      setUsageLoadFailed(true);
       setUsageStatus(
         cause instanceof Error ? cause.message : t("利用状況の取得に失敗しました"),
       );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  // offset はメンバー・API キーの各一覧へ同じ値を適用する。
+  async function showMoreUsage() {
+    if (!usage) return;
+    const entryTotal =
+      usage.counts.members.total + usage.counts.apiKeys.total;
+    const fetched = usage.members.length + usage.apiKeys.length;
+    const nextVisible = usageVisible + usageListPageSize;
+    if (nextVisible <= fetched || fetched >= entryTotal) {
+      setUsageVisible(nextVisible);
+      setUsageStatus(
+        t(
+          "{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件 · 全 {count} 回の実行を集計）",
+          {
+            shown: Math.min(nextVisible, entryTotal),
+            total: entryTotal,
+            totalAll:
+              usage.counts.members.totalAll + usage.counts.apiKeys.totalAll,
+            count: usage.totals.total,
+          },
+        ),
+      );
+      return;
+    }
+    setUsageLoadingMore(true);
+    try {
+      const offset = Math.max(usage.members.length, usage.apiKeys.length);
+      const params = usageListParams(usageFilters, { limit: 100, offset });
+      const response = await fetch(`/api/workspace/usage?${params}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || t("利用状況を取得できませんでした"));
+      const summary = data.usage as UsageSummary;
+      setUsage((current) =>
+        current
+          ? {
+              ...summary,
+              members: [...current.members, ...summary.members],
+              apiKeys: [...current.apiKeys, ...summary.apiKeys],
+            }
+          : summary,
+      );
+      setUsageVisible(nextVisible);
+      setUsageStatus(
+        t(
+          "{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件 · 全 {count} 回の実行を集計）",
+          {
+            shown: Math.min(nextVisible, entryTotal),
+            total: entryTotal,
+            totalAll:
+              summary.counts.members.totalAll +
+              summary.counts.apiKeys.totalAll,
+            count: summary.totals.total,
+          },
+        ),
+      );
+    } catch (cause) {
+      setUsageStatus(
+        cause instanceof Error ? cause.message : t("利用状況の取得に失敗しました"),
+      );
+    } finally {
+      setUsageLoadingMore(false);
     }
   }
   // 📋 ジョブ履歴の取得。絞り込みはサーバー側で判定し、
@@ -5789,21 +5912,178 @@ export default function App() {
         </p>
         <div className="history-tools">
           <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("利用状況検索")}
+            placeholder={t("名前・接頭辞・ID・レシピ…")}
+            value={usageFilters.query}
+            onChange={(event) =>
+              updateUsageFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("利用状況の実行者で絞り込み")}
+            value={usageFilters.actorKind}
+            onChange={(event) =>
+              updateUsageFilters({ actorKind: event.target.value })
+            }
+          >
+            <option value="">{t("実行者すべて")}</option>
+            {(
+              [
+                "member",
+                "api_key",
+                "webhook",
+                "schedule",
+                "anonymous",
+                "unknown",
+              ] as const
+            ).map((kind) => {
+              const count = usage?.counts.actorKinds.find(
+                (entry) => entry.kind === kind,
+              )?.count;
+              const label =
+                kind === "member"
+                  ? t("メンバー")
+                  : kind === "api_key"
+                    ? t("APIキー")
+                    : kind === "webhook"
+                      ? "Webhook"
+                      : kind === "schedule"
+                        ? t("定期実行")
+                        : kind === "anonymous"
+                          ? t("未ログイン")
+                          : t("不明");
+              return (
+                <option key={kind} value={kind}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("利用状況の成否で絞り込み")}
+            value={usageFilters.status}
+            onChange={(event) =>
+              updateUsageFilters({ status: event.target.value })
+            }
+          >
+            <option value="">{t("成否すべて")}</option>
+            {(["success", "failed"] as const).map((status) => {
+              const count = usage?.counts.statuses.find(
+                (entry) => entry.status === status,
+              )?.count;
+              const label = status === "success" ? t("成功") : t("失敗");
+              return (
+                <option key={status} value={status}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("利用状況のモードで絞り込み")}
+            value={usageFilters.mode}
+            onChange={(event) =>
+              updateUsageFilters({ mode: event.target.value })
+            }
+          >
+            <option value="">{t("モードすべて")}</option>
+            {(["demo", "llm"] as const).map((mode) => {
+              const count = usage?.counts.modes.find(
+                (entry) => entry.mode === mode,
+              )?.count;
+              return (
+                <option key={mode} value={mode}>
+                  {count === undefined ? mode : `${mode} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("利用状況のレシピIDで絞り込み")}
+            placeholder={t("レシピID")}
+            value={usageFilters.recipeId}
+            onChange={(event) =>
+              updateUsageFilters({ recipeId: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("利用状況の並び順")}
+            value={usageFilters.sort}
+            onChange={(event) =>
+              updateUsageFilters({ sort: event.target.value })
+            }
+          >
+            <option value="total-desc">{t("回数の多い順")}</option>
+            <option value="total-asc">{t("回数の少ない順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="success-rate-desc">{t("成功率の高い順")}</option>
+            <option value="success-rate-asc">{t("成功率の低い順")}</option>
+            <option value="duration-desc">{t("平均所要時間の長い順")}</option>
+            <option value="duration-asc">{t("平均所要時間の短い順")}</option>
+            <option value="last-run-desc">{t("最終実行の新しい順")}</option>
+            <option value="last-run-asc">{t("最終実行の古い順")}</option>
+          </select>
+          <select
+            aria-label={t("利用状況の期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateUsageFilters(
+                usageListPeriodRange(event.target.value as UsageListPeriod),
+              );
+            }}
+          >
+            <option value="">{t("集計期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="past7">{t("過去7日")}</option>
+            <option value="past30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
             aria-label={t("集計開始日時")}
             type="datetime-local"
-            value={usageFrom}
-            onChange={(event) => setUsageFrom(event.target.value)}
+            value={usageFilters.from}
+            onChange={(event) =>
+              updateUsageFilters({ from: event.target.value })
+            }
           />
           <input
             aria-label={t("集計終了日時")}
             type="datetime-local"
-            value={usageTo}
-            onChange={(event) => setUsageTo(event.target.value)}
+            value={usageFilters.to}
+            onChange={(event) =>
+              updateUsageFilters({ to: event.target.value })
+            }
           />
-          <button type="button" className="secondary" onClick={refreshUsage}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void refreshUsage()}
+          >
             {t("利用状況を表示")}
           </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeUsageListFilterCount(usageFilters) === 0}
+            onClick={() => setUsageFilters(emptyUsageListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeUsageListFilterCount(usageFilters) > 0
+              ? ` (${activeUsageListFilterCount(usageFilters)})`
+              : ""}
+          </button>
         </div>
+        {usageListFilterError(usageFilters) && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
+          </p>
+        )}
         {usageStatus && <p className="marketplace-status" role="status">{usageStatus}</p>}
         {usage && (
           <div className="saved-grid">
@@ -5822,7 +6102,7 @@ export default function App() {
                 )}
               </span>
             </article>
-            {usage.members.map((member) => (
+            {usage.members.slice(0, usageVisible).map((member) => (
               <article key={member.userId} className="trigger-card">
                 <b>
                   {member.name}
@@ -5842,7 +6122,9 @@ export default function App() {
                 </span>
               </article>
             ))}
-            {usage.apiKeys.map((key) => (
+            {usage.apiKeys
+              .slice(0, Math.max(0, usageVisible - usage.members.length))
+              .map((key) => (
               <article key={key.apiKeyId} className="trigger-card">
                 <b>
                   {key.name}
@@ -5877,6 +6159,29 @@ export default function App() {
             )}
           </div>
         )}
+        {usageLoaded &&
+        !usageLoadFailed &&
+        usage &&
+        usage.members.length + usage.apiKeys.length === 0 &&
+        usage.unattributed.total === 0 ? (
+          <p className="empty-state">
+            {activeUsageListFilterCount(usageFilters) > 0
+              ? t("条件に合う利用状況はありません。")
+              : t("利用状況はまだありません。")}
+          </p>
+        ) : null}
+        {usage &&
+          usageVisible <
+            usage.counts.members.total + usage.counts.apiKeys.total && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={usageLoadingMore}
+              onClick={() => void showMoreUsage()}
+            >
+              {t("さらに表示")}
+            </button>
+          )}
       </section>
       <section className="saved-panel" aria-labelledby="audit-log-title">
         <div className="section-title">

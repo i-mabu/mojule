@@ -123,6 +123,8 @@ data/              実行時データ（Git / Docker イメージには含めな
 
 50. Webhook 一覧の絞り込みは `client/src/webhook-list.ts` の条件変換と `client/src/App.tsx` の WEBHOOK TRIGGERS パネル、`server/webhook-list.ts` の `searchWebhooks` が担う。API は `GET /api/recipes/:id/triggers` への任意クエリ追加（`q` / `status` / `usage` / `sort` / `createdFrom` / `createdTo` / `lastUsedFrom` / `lastUsedTo` / `limit` / `offset`）と応答項目追加（`total` / `totalAll` / `statuses` / `usages` 集計、既存の `triggers` は維持）だけの互換拡張とし、既定は従来どおり発行順、キーワード対象は ID・レシピ ID・名前・公開接頭辞・状態・利用有無とする。最終利用が記録されていないトリガーは `unused`（未利用）として扱い、最終利用の並びでは後ろへ置く。集計と全件数は絞り込み前の全件から数え、選択肢が絞り込みで消えないようにする。画面では対象レシピを選んで一度取得した後は条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。トークンの秘密値は一覧に含めず、保存データは不変。条件変換・画面接続と API は `test/webhook-list-filters.mjs`、実際の操作部品は E2E で固定する。
 
+51. 利用状況の集計の絞り込みは `client/src/usage-list.ts` の条件変換と `client/src/App.tsx` の USAGE パネル、`server/runs.ts` の `runs.usage` が担う。API は `GET /api/workspace/usage` への任意クエリ追加（`q` / `actorKind` / `status` / `mode` / `recipeId` / `sort` / `limit` / `offset`、既存の `from` / `to` は維持）と応答項目追加（`counts` 集計、既存の `period` / `totals` / `members` / `apiKeys` / `unattributed` は維持）だけの互換拡張とし、既定は従来どおり回数の多い順、キーワード対象はレシピ ID・実行者種別／ID／名前・公開接頭辞・ロール・成否・モードとする。条件は実行記録へ適用してから集計し、`limit` / `offset` はメンバー・API キーの各一覧へ適用する。選択肢用の集計と全件数は期間・ワークスペースだけを適用した全件から数え、選択肢が絞り込みで消えないようにする。画面では初回取得を手動にして owner 以外へ取得失敗を先回りして出さず、一度取得した後は条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可・ワークスペース境界の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。秘密値は集計に含めず、保存データは不変。条件変換・画面接続と API は `test/usage-list-filters.mjs`、実際の操作部品は E2E で固定する。
+
 ## レシピ実行エンジン
 
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。

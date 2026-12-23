@@ -229,6 +229,22 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("利用状況の集計の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "利用状況検索",
+      "利用状況の実行者で絞り込み",
+      "利用状況の成否で絞り込み",
+      "利用状況のモードで絞り込み",
+      "利用状況のレシピIDで絞り込み",
+      "利用状況の並び順",
+      "利用状況の期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

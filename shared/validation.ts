@@ -854,11 +854,35 @@ export const auditQuerySchema = z
   .strict()
   .refine(fromBeforeTo, { message: "from must be before to" });
 
-// 📊 利用状況の集計条件。期間だけを指定でき、未知パラメータは拒否する。
+// 📊 利用状況の集計条件。期間・キーワード・実行者種別・成否・
+// モード・レシピ・並び順・ページングを指定でき、未知パラメータは拒否する。
 export const usageQuerySchema = z
   .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    actorKind: z
+      .enum(["member", "api_key", "webhook", "schedule", "anonymous", "unknown"])
+      .optional(),
+    status: z.enum(["success", "failed"]).optional(),
+    mode: z.enum(["demo", "llm"]).optional(),
+    recipeId: z.string().trim().min(1).max(200).optional(),
+    sort: z
+      .enum([
+        "total-desc",
+        "total-asc",
+        "name-asc",
+        "name-desc",
+        "success-rate-desc",
+        "success-rate-asc",
+        "duration-desc",
+        "duration-asc",
+        "last-run-desc",
+        "last-run-asc",
+      ])
+      .optional(),
     from: isoDateTime.optional(),
     to: isoDateTime.optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
   .strict()
   .refine(fromBeforeTo, { message: "from must be before to" });
