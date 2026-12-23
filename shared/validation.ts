@@ -312,6 +312,60 @@ export const webhookListQuerySchema = z
     { message: "lastUsedFrom must be before lastUsedTo" },
   );
 
+// 🕘 レシピのバージョン履歴の絞り込み。q は版番号・名前・説明・タグ・
+// 使用モジュール・種別・復元元・現在／過去への部分一致、source / state /
+// moduleId / tag は完全一致、保存期間・版・ステップ数は範囲で絞る。
+// 未知のパラメータは 400 で拒否する。
+export const versionListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    source: z.enum(["save", "restore"]).optional(),
+    state: z.enum(["current", "past"]).optional(),
+    moduleId: moduleId.optional(),
+    tag: z.string().trim().min(1).max(MAX_RECIPE_TAG_LENGTH).optional(),
+    sort: z
+      .enum([
+        "version-desc",
+        "version-asc",
+        "saved-desc",
+        "saved-asc",
+        "name-asc",
+        "name-desc",
+        "steps-asc",
+        "steps-desc",
+        "current",
+      ])
+      .optional(),
+    savedFrom: isoDateTime.optional(),
+    savedTo: isoDateTime.optional(),
+    minVersion: z.coerce.number().int().min(1).max(1000000).optional(),
+    maxVersion: z.coerce.number().int().min(1).max(1000000).optional(),
+    minSteps: z.coerce.number().int().min(0).max(24).optional(),
+    maxSteps: z.coerce.number().int().min(0).max(24).optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
+  })
+  .strict()
+  .refine(
+    (query) =>
+      !query.savedFrom || !query.savedTo || query.savedFrom <= query.savedTo,
+    { message: "savedFrom must be before savedTo" },
+  )
+  .refine(
+    (query) =>
+      query.minVersion === undefined ||
+      query.maxVersion === undefined ||
+      query.minVersion <= query.maxVersion,
+    { message: "minVersion must not exceed maxVersion" },
+  )
+  .refine(
+    (query) =>
+      query.minSteps === undefined ||
+      query.maxSteps === undefined ||
+      query.minSteps <= query.maxSteps,
+    { message: "minSteps must not exceed maxSteps" },
+  );
+
 // 📄 レシピ複製。名前を指定しなければサーバー側で
 // 「元の名前 のコピー」として一意化する。
 export const recipeDuplicateSchema = z

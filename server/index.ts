@@ -60,6 +60,7 @@ import {
   totpSetupSchema,
   triggerCreateSchema,
   usageQuerySchema,
+  versionListQuerySchema,
   webhookListQuerySchema,
 } from "../shared/validation";
 import type { Recipe } from "../shared/module";
@@ -87,6 +88,7 @@ import { searchApiKeys } from "./api-keys";
 import { searchInvitations } from "./invitations";
 import { searchSchedules } from "./schedule-list";
 import { searchWebhooks } from "./webhook-list";
+import { searchVersions } from "./version-list";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
@@ -114,7 +116,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.49.0";
+const version = process.env.npm_package_version || "1.50.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1989,9 +1991,18 @@ app.delete("/api/recipes/:id", requireRole("owner"), async (req, res, next) => {
 // 過去の版の内容を新しい版として記録する（履歴自体は消さない）。
 app.get("/api/recipes/:id/versions", async (req, res, next) => {
   const id = recipeIdSchema.safeParse(req.params.id);
+  const query = versionListQuerySchema.safeParse(req.query);
   if (!id.success)
     return res.status(400).json({
       error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+      requestId: res.locals.requestId,
+    });
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "バージョン履歴の絞り込み条件を確認してください。",
+      },
       requestId: res.locals.requestId,
     });
   try {
@@ -2004,7 +2015,14 @@ app.get("/api/recipes/:id/versions", async (req, res, next) => {
         },
         requestId: res.locals.requestId,
       });
-    res.json(history);
+    // 📋 キーワード・種別・現在／過去・使用モジュール・タグ・保存期間・
+    // 版とステップ数の範囲で絞り込める。応答には従来の recipeId /
+    // currentVersion / versions に総数と集計を足す（互換維持）。
+    res.json({
+      recipeId: history.recipeId,
+      currentVersion: history.currentVersion,
+      ...searchVersions(history.versions, history.currentVersion, query.data),
+    });
   } catch (error) {
     next(error);
   }

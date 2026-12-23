@@ -130,6 +130,7 @@ try {
       "test/schedule-list-filters.mjs",
       "test/webhook-list-filters.mjs",
       "test/usage-list-filters.mjs",
+      "test/version-list-filters.mjs",
     ],
     {
       cwd: root,

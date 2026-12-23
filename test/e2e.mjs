@@ -245,6 +245,22 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("バージョン履歴の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "バージョン履歴検索",
+      "バージョン履歴の種別で絞り込み",
+      "バージョン履歴の現在・過去で絞り込み",
+      "バージョン履歴の使用モジュールで絞り込み",
+      "バージョン履歴のタグで絞り込み",
+      "バージョン履歴の並び順",
+      "バージョン履歴の保存期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

@@ -164,6 +164,15 @@ import {
   usageListPeriodRange,
 } from "./usage-list";
 import type { UsageListFilters, UsageListPeriod } from "./usage-list";
+import {
+  activeVersionListFilterCount,
+  emptyVersionListFilters,
+  versionListFilterError,
+  versionListPageSize,
+  versionListParams,
+  versionListPeriodRange,
+} from "./version-list";
+import type { VersionListFilters, VersionListPeriod } from "./version-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -961,6 +970,32 @@ export default function App() {
   const [versionRecipeId, setVersionRecipeId] = useState("");
   const [recipeVersions, setRecipeVersions] = useState<RecipeVersion[]>([]);
   const [currentVersion, setCurrentVersion] = useState(0);
+  // 🔎 バージョン履歴の絞り込み。対象レシピを選んで一度取得した後は
+  // 条件変更を自動で反映する。
+  const [versionFilters, setVersionFilters] =
+    useState<VersionListFilters>(emptyVersionListFilters);
+  const debouncedVersionFilters = useDebouncedValue(versionFilters, 300);
+  const [versionsLoaded, setVersionsLoaded] = useState(false);
+  const [versionsLoadFailed, setVersionsLoadFailed] = useState(false);
+  const [versionTotal, setVersionTotal] = useState(0);
+  const [versionTotalAll, setVersionTotalAll] = useState(0);
+  const [versionSourceCounts, setVersionSourceCounts] = useState<
+    Array<{ source: string; count: number }>
+  >([]);
+  const [versionStateCounts, setVersionStateCounts] = useState<
+    Array<{ state: string; count: number }>
+  >([]);
+  const [versionModuleCounts, setVersionModuleCounts] = useState<
+    Array<{ moduleId: string; count: number }>
+  >([]);
+  const [versionTagCounts, setVersionTagCounts] = useState<
+    Array<{ tag: string; count: number }>
+  >([]);
+  const [versionVisible, setVersionVisible] = useState(versionListPageSize);
+  const [versionLoadingMore, setVersionLoadingMore] = useState(false);
+  const [versionListStatus, setVersionListStatus] = useState("");
+  const versionRequestRef = useRef(0);
+  const versionSkipNextAutoRef = useRef(false);
   const [issuedTrigger, setIssuedTrigger] = useState<{
     token: string;
     path: string;
@@ -1226,6 +1261,16 @@ export default function App() {
     void refreshSchedules(scheduleRecipeId, debouncedScheduleFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedulesLoaded, connectionRefresh, debouncedScheduleFilters]);
+  useEffect(() => {
+    // 📌 バージョン履歴は対象レシピの初回取得後だけ自動反映する。
+    if (!versionsLoaded || !versionRecipeId) return;
+    if (versionSkipNextAutoRef.current) {
+      versionSkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshVersions(versionRecipeId, debouncedVersionFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [versionsLoaded, connectionRefresh, debouncedVersionFilters]);
   useEffect(() => {
     // 📌 招待一覧は初回取得後だけ自動反映する。
     if (!invitationsLoaded) return;
@@ -1587,27 +1632,126 @@ export default function App() {
   }
   // 🕘 版履歴の閲覧と復元。復元可否（owner / editor）はサーバー側で
   // 判定し、ここでは結果を表示するだけにする。
-  async function refreshVersions(recipeId: string) {
+  function updateVersionFilters(patch: Partial<VersionListFilters>) {
+    setVersionFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshVersions(
+    recipeId: string,
+    filters = versionFilters,
+  ) {
     if (!recipeId) {
+      versionRequestRef.current += 1;
       setRecipeVersions([]);
       setCurrentVersion(0);
+      setVersionsLoaded(false);
+      setVersionsLoadFailed(false);
+      setVersionTotal(0);
+      setVersionTotalAll(0);
+      setVersionSourceCounts([]);
+      setVersionStateCounts([]);
+      setVersionModuleCounts([]);
+      setVersionTagCounts([]);
+      setVersionVisible(versionListPageSize);
+      setVersionListStatus("");
       return;
     }
+    if (versionListFilterError(filters)) return;
+    const requestId = ++versionRequestRef.current;
+    setVersionListStatus("");
     try {
+      const params = versionListParams(filters, { limit: 100, offset: 0 });
       const response = await fetch(
-        `/api/recipes/${encodeURIComponent(recipeId)}/versions`,
+        `/api/recipes/${encodeURIComponent(recipeId)}/versions?${params}`,
       );
       const data = await response.json();
+      if (requestId !== versionRequestRef.current) return;
       if (!response.ok)
         throw new Error(data.error?.message || t("版履歴を読み込めませんでした"));
       setRecipeVersions(data.versions || []);
       setCurrentVersion(data.currentVersion || 0);
+      setVersionTotal(data.total ?? data.versions?.length ?? 0);
+      setVersionTotalAll(data.totalAll ?? data.total ?? 0);
+      setVersionSourceCounts(data.sources || []);
+      setVersionStateCounts(data.states || []);
+      setVersionModuleCounts(data.modules || []);
+      setVersionTagCounts(data.tags || []);
+      setVersionVisible(versionListPageSize);
+      if (!versionsLoaded) versionSkipNextAutoRef.current = true;
+      setVersionsLoaded(true);
+      setVersionsLoadFailed(false);
+      setVersionListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(versionListPageSize, data.versions?.length || 0),
+          total: data.total,
+          totalAll: data.totalAll,
+        }),
+      );
     } catch (cause) {
+      if (requestId !== versionRequestRef.current) return;
       setRecipeVersions([]);
       setCurrentVersion(0);
+      setVersionTotal(0);
+      setVersionsLoadFailed(true);
+      setVersionListStatus(
+        cause instanceof Error
+          ? cause.message
+          : t("版履歴の読込に失敗しました"),
+      );
       setError(
         cause instanceof Error ? cause.message : t("版履歴の読込に失敗しました"),
       );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  async function showMoreVersions() {
+    const nextVisible = versionVisible + versionListPageSize;
+    if (nextVisible <= recipeVersions.length || recipeVersions.length >= versionTotal) {
+      setVersionVisible(nextVisible);
+      setVersionListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, versionTotal),
+          total: versionTotal,
+          totalAll: versionTotalAll,
+        }),
+      );
+      return;
+    }
+    setVersionLoadingMore(true);
+    try {
+      const params = versionListParams(versionFilters, {
+        limit: 100,
+        offset: recipeVersions.length,
+      });
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(versionRecipeId)}/versions?${params}`,
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || t("版履歴を読み込めませんでした"));
+      setRecipeVersions((current) => [...current, ...(data.versions || [])]);
+      setCurrentVersion(data.currentVersion ?? currentVersion);
+      setVersionTotal(data.total ?? versionTotal);
+      setVersionTotalAll(data.totalAll ?? versionTotalAll);
+      setVersionSourceCounts(data.sources || versionSourceCounts);
+      setVersionStateCounts(data.states || versionStateCounts);
+      setVersionModuleCounts(data.modules || versionModuleCounts);
+      setVersionTagCounts(data.tags || versionTagCounts);
+      setVersionVisible(nextVisible);
+      setVersionListStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, data.total ?? versionTotal),
+          total: data.total ?? versionTotal,
+          totalAll: data.totalAll ?? versionTotalAll,
+        }),
+      );
+    } catch (cause) {
+      setVersionListStatus(
+        cause instanceof Error
+          ? cause.message
+          : t("版履歴の読込に失敗しました"),
+      );
+    } finally {
+      setVersionLoadingMore(false);
     }
   }
   async function restoreVersion(version: number) {
@@ -4523,7 +4667,7 @@ export default function App() {
       <section className="saved-panel" aria-labelledby="version-history-title">
         <div className="section-title">
           <h2 id="version-history-title">VERSION HISTORY</h2>
-          <b>{recipeVersions.length} versions</b>
+          <b>{versionTotalAll} versions</b>
         </div>
         <div className="history-tools">
           <select
@@ -4541,39 +4685,270 @@ export default function App() {
               </option>
             ))}
           </select>
-        </div>
-        {versionRecipeId && recipeVersions.length === 0 ? (
-          <p className="empty-state">{t("このレシピの版履歴はまだありません。")}</p>
-        ) : (
-          <div className="saved-grid">
-            {recipeVersions.map((entry) => (
-              <article key={entry.version} className="trigger-card">
-                <b>
-                  v{entry.version}
-                  {entry.version === currentVersion ? t("（現在）") : ""}
-                  {entry.source === "restore"
-                    ? t("（v{version} から復元）", {
-                        version: entry.restoredFromVersion ?? "",
-                      })
-                    : ""}
-                </b>
-                <small>
-                  {entry.recipe.name} · {entry.recipe.nodes.length} steps ·{" "}
-                  {new Date(entry.savedAt).toLocaleString(dateLocale)}
-                </small>
-                {entry.version !== currentVersion && (
-                  <button
-                    type="button"
-                    className="secondary"
-                    onClick={() => restoreVersion(entry.version)}
-                  >
-                    {t("この版へ復元")}
-                  </button>
-                )}
-              </article>
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("バージョン履歴検索")}
+            placeholder={t("版番号・名前・タグ・モジュール…")}
+            value={versionFilters.query}
+            onChange={(event) =>
+              updateVersionFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("バージョン履歴の種別で絞り込み")}
+            value={versionFilters.source}
+            onChange={(event) =>
+              updateVersionFilters({ source: event.target.value })
+            }
+          >
+            <option value="">{t("種別すべて")}</option>
+            {(["save", "restore"] as const).map((source) => {
+              const count = versionSourceCounts.find(
+                (entry) => entry.source === source,
+              )?.count;
+              const label = source === "save" ? t("通常保存") : t("復元");
+              return (
+                <option key={source} value={source}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の現在・過去で絞り込み")}
+            value={versionFilters.state}
+            onChange={(event) =>
+              updateVersionFilters({ state: event.target.value })
+            }
+          >
+            <option value="">{t("現在・過去すべて")}</option>
+            {(["current", "past"] as const).map((state) => {
+              const count = versionStateCounts.find(
+                (entry) => entry.state === state,
+              )?.count;
+              const label = state === "current" ? t("現在の版") : t("過去の版");
+              return (
+                <option key={state} value={state}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の使用モジュールで絞り込み")}
+            value={versionFilters.moduleId}
+            onChange={(event) =>
+              updateVersionFilters({ moduleId: event.target.value })
+            }
+          >
+            <option value="">{t("使用モジュールすべて")}</option>
+            {versionModuleCounts.map((entry) => (
+              <option key={entry.moduleId} value={entry.moduleId}>
+                {entry.moduleId} ({entry.count})
+              </option>
             ))}
-          </div>
+          </select>
+          <select
+            aria-label={t("バージョン履歴のタグで絞り込み")}
+            value={versionFilters.tag}
+            onChange={(event) =>
+              updateVersionFilters({ tag: event.target.value })
+            }
+          >
+            <option value="">{t("タグすべて")}</option>
+            {versionTagCounts.map((entry) => (
+              <option key={entry.tag} value={entry.tag}>
+                {entry.tag} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の並び順")}
+            value={versionFilters.sort}
+            onChange={(event) =>
+              updateVersionFilters({ sort: event.target.value })
+            }
+          >
+            <option value="version-desc">{t("版の新しい順")}</option>
+            <option value="version-asc">{t("版の古い順")}</option>
+            <option value="saved-desc">{t("保存の新しい順")}</option>
+            <option value="saved-asc">{t("保存の古い順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="steps-asc">{t("ステップの少ない順")}</option>
+            <option value="steps-desc">{t("ステップの多い順")}</option>
+            <option value="current">{t("現在の版を優先")}</option>
+          </select>
+          <select
+            aria-label={t("バージョン履歴の保存期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateVersionFilters(
+                versionListPeriodRange(
+                  event.target.value as VersionListPeriod,
+                ),
+              );
+            }}
+          >
+            <option value="">{t("保存期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="past7">{t("過去7日")}</option>
+            <option value="past30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("バージョン履歴保存開始日")}
+            type="date"
+            value={versionFilters.from}
+            onChange={(event) =>
+              updateVersionFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴保存終了日")}
+            type="date"
+            value={versionFilters.to}
+            onChange={(event) =>
+              updateVersionFilters({ to: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最小版")}
+            type="number"
+            min="1"
+            placeholder={t("最小版")}
+            value={versionFilters.minVersion}
+            onChange={(event) =>
+              updateVersionFilters({ minVersion: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大版")}
+            type="number"
+            min="1"
+            placeholder={t("最大版")}
+            value={versionFilters.maxVersion}
+            onChange={(event) =>
+              updateVersionFilters({ maxVersion: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最小ステップ数")}
+            type="number"
+            min="0"
+            max="24"
+            placeholder={t("最小ステップ")}
+            value={versionFilters.minSteps}
+            onChange={(event) =>
+              updateVersionFilters({ minSteps: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大ステップ数")}
+            type="number"
+            min="0"
+            max="24"
+            placeholder={t("最大ステップ")}
+            value={versionFilters.maxSteps}
+            onChange={(event) =>
+              updateVersionFilters({ maxSteps: event.target.value })
+            }
+          />
+          <button
+            type="button"
+            className="secondary"
+            disabled={!versionRecipeId}
+            onClick={() => void refreshVersions(versionRecipeId)}
+          >
+            {t("取得")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeVersionListFilterCount(versionFilters) === 0}
+            onClick={() => setVersionFilters(emptyVersionListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeVersionListFilterCount(versionFilters) > 0
+              ? ` (${activeVersionListFilterCount(versionFilters)})`
+              : ""}
+          </button>
+        </div>
+        {versionListFilterError(versionFilters) === "period" && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
+          </p>
         )}
+        {versionListFilterError(versionFilters) === "version" && (
+          <p className="empty-state" role="alert">
+            {t("最小版は最大版以下にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "steps" && (
+          <p className="empty-state" role="alert">
+            {t("最小ステップ数は最大ステップ数以下にしてください。")}
+          </p>
+        )}
+        {versionListStatus && (
+          <p className="marketplace-status" role="status">
+            {versionListStatus}
+          </p>
+        )}
+        {versionRecipeId &&
+        versionsLoaded &&
+        !versionsLoadFailed &&
+        recipeVersions.length === 0 ? (
+          <p className="empty-state">
+            {activeVersionListFilterCount(versionFilters) > 0
+              ? t("条件に合うバージョンはありません。")
+              : t("このレシピの版履歴はまだありません。")}
+          </p>
+        ) : recipeVersions.length > 0 ? (
+          <>
+            <div className="saved-grid">
+              {recipeVersions.slice(0, versionVisible).map((entry) => (
+                <article key={entry.version} className="trigger-card">
+                  <b>
+                    v{entry.version}
+                    {entry.version === currentVersion ? t("（現在）") : ""}
+                    {entry.source === "restore"
+                      ? t("（v{version} から復元）", {
+                          version: entry.restoredFromVersion ?? "",
+                        })
+                      : ""}
+                  </b>
+                  <small>
+                    {entry.recipe.name} · {entry.recipe.nodes.length} steps ·{" "}
+                    {new Date(entry.savedAt).toLocaleString(dateLocale)}
+                  </small>
+                  {entry.version !== currentVersion && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => restoreVersion(entry.version)}
+                    >
+                      {t("この版へ復元")}
+                    </button>
+                  )}
+                </article>
+              ))}
+            </div>
+            {versionVisible < versionTotal && (
+              <div className="history-tools">
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={versionLoadingMore}
+                  onClick={() => void showMoreVersions()}
+                >
+                  {versionLoadingMore ? t("読み込み中…") : t("さらに表示")}
+                </button>
+              </div>
+            )}
+          </>
+        ) : null}
       </section>
       <section className="saved-panel" aria-labelledby="webhook-triggers-title">
         <div className="section-title">
