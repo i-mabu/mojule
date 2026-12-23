@@ -91,6 +91,10 @@ describe("shortcuts", () => {
       shortcutAction(event({ code: "KeyL", altKey: true })),
       "toggle-locale",
     );
+    assert.equal(
+      shortcutAction(event({ code: "KeyD", altKey: true })),
+      "cycle-density",
+    );
   });
 
   it("入力中は通常入力を優先し、実行・保存だけを受け付ける", () => {
@@ -99,6 +103,7 @@ describe("shortcuts", () => {
       event({ key: "/", target: input }),
       event({ code: "KeyM", altKey: true, target: input }),
       event({ code: "KeyT", altKey: true, target: { tagName: "SELECT" } }),
+      event({ code: "KeyD", altKey: true, target: input }),
       event({
         code: "KeyL",
         altKey: true,

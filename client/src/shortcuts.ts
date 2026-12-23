@@ -12,6 +12,7 @@ export type ShortcutAction =
   | "focus-recipe-search"
   | "focus-history-search"
   | "toggle-theme"
+  | "cycle-density"
   | "toggle-locale"
   | "undo-recipe"
   | "redo-recipe";
@@ -113,6 +114,8 @@ export function shortcutAction(
         return "focus-history-search";
       case "KeyT":
         return "toggle-theme";
+      case "KeyD":
+        return "cycle-density";
       case "KeyL":
         return "toggle-locale";
       default:

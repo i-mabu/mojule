@@ -25,6 +25,10 @@ const english: Record<string, string> = {
   // 📌 共通・見出しまわり
   "表示言語": "Language",
   "テーマ": "Theme",
+  "表示密度": "Density",
+  "ゆったり": "Spacious",
+  "標準": "Standard",
+  "コンパクト": "Compact",
   "ショートカット": "Shortcuts",
   "キーボードショートカット": "Keyboard shortcuts",
   "ショートカット一覧を開く": "Open the shortcut list",
@@ -55,6 +59,7 @@ const english: Record<string, string> = {
   "保存済みレシピ検索へ移動": "Go to saved recipe search",
   "実行履歴検索へ移動": "Go to run history search",
   "テーマを切り替える": "Toggle the theme",
+  "表示密度を切り替える": "Cycle the display density",
   "表示言語を切り替える": "Toggle the display language",
   "ライト": "Light",
   "ダーク": "Dark",

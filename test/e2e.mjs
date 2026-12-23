@@ -402,6 +402,47 @@ describe("e2e", () => {
     assert.equal((await themeState()).theme, "light");
   });
 
+  it("表示密度をコンパクトへ切り替えられ、再読み込み後も保たれる", async () => {
+    const switchDensity = (value) =>
+      evaluate(`(() => {
+        const select = document.querySelector(".density-switch select");
+        if (!select) throw new Error("表示密度の切替が見つかりません");
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLSelectElement.prototype,
+          "value",
+        ).set;
+        setter.call(select, ${JSON.stringify(value)});
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        return select.value;
+      })()`);
+    const densityState = () =>
+      evaluate(`({
+        density: document.documentElement.dataset.density,
+        stored: window.localStorage.getItem("mojule.density"),
+        panelPadding: getComputedStyle(
+          document.querySelector(".history-panel"),
+        ).paddingTop,
+      })`);
+    assert.deepEqual(await densityState(), {
+      density: "standard",
+      stored: "standard",
+      panelPadding: "24px",
+    });
+    await switchDensity("compact");
+    assert.deepEqual(await densityState(), {
+      density: "compact",
+      stored: "compact",
+      panelPadding: "16px",
+    });
+    await send("Page.reload", { ignoreCache: true });
+    await waitForText("MODULE REGISTRY");
+    assert.equal((await densityState()).density, "compact");
+    await switchDensity("spacious");
+    assert.equal((await densityState()).panelPadding, "32px");
+    await switchDensity("standard");
+    assert.equal((await densityState()).density, "standard");
+  });
+
   it("コンソールエラーと失敗リクエストが無い", () => {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(failedResponses, []);

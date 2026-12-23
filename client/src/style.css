@@ -45,6 +45,25 @@
   --disabled-bg: #e5ebe4;
   --shadow: rgba(24, 33, 27, 0.16);
   --focus: #687e00;
+  /* 📏 表示密度（標準＝従来の余白） */
+  --shell-padding-top: 28px;
+  --shell-padding-bottom: 60px;
+  --hero-padding-top: 90px;
+  --hero-padding-bottom: 55px;
+  --hero-gap: 60px;
+  --panel-padding: 24px;
+  --panel-gap: 24px;
+  --section-title-margin: 18px;
+  --card-padding: 16px;
+  --card-gap: 12px;
+  --module-padding: 16px;
+  --input-padding: 10px 12px;
+  --button-padding: 13px 18px;
+  --switch-padding: 8px 10px;
+  --editor-node-padding: 10px 12px;
+  --answer-padding: 20px;
+  --recipe-padding: 24px;
+  --empty-padding: 22px;
 }
 
 /* 🌙 ダークテーマ（濃緑を基調に、文字と境界の対比を保つ） */
@@ -80,6 +99,50 @@
   --disabled-bg: #26352a;
   --shadow: rgba(0, 0, 0, 0.35);
   --focus: #d9f36a;
+}
+
+/* 📏 ゆったり（余白を広げる） */
+:root[data-density="spacious"] {
+  --shell-padding-top: 40px;
+  --shell-padding-bottom: 80px;
+  --hero-padding-top: 120px;
+  --hero-padding-bottom: 72px;
+  --hero-gap: 72px;
+  --panel-padding: 32px;
+  --panel-gap: 32px;
+  --section-title-margin: 24px;
+  --card-padding: 20px;
+  --card-gap: 16px;
+  --module-padding: 22px;
+  --input-padding: 13px 14px;
+  --button-padding: 16px 22px;
+  --switch-padding: 10px 12px;
+  --editor-node-padding: 14px 14px;
+  --answer-padding: 26px;
+  --recipe-padding: 32px;
+  --empty-padding: 30px;
+}
+
+/* 📏 コンパクト（余白を詰める。文字の大きさは変えない） */
+:root[data-density="compact"] {
+  --shell-padding-top: 16px;
+  --shell-padding-bottom: 36px;
+  --hero-padding-top: 40px;
+  --hero-padding-bottom: 32px;
+  --hero-gap: 32px;
+  --panel-padding: 16px;
+  --panel-gap: 16px;
+  --section-title-margin: 12px;
+  --card-padding: 12px;
+  --card-gap: 8px;
+  --module-padding: 10px;
+  --input-padding: 8px 10px;
+  --button-padding: 10px 14px;
+  --switch-padding: 6px 8px;
+  --editor-node-padding: 7px 10px;
+  --answer-padding: 14px;
+  --recipe-padding: 16px;
+  --empty-padding: 14px;
 }
 
 * {
@@ -128,7 +191,7 @@ button {
 .shell {
   width: min(1240px, calc(100% - 40px));
   margin: auto;
-  padding: 28px 0 60px;
+  padding: var(--shell-padding-top) 0 var(--shell-padding-bottom);
 }
 .topbar {
   display: flex;
@@ -158,7 +221,7 @@ button {
   color: var(--accent);
   font: 700 22px "DM Mono", monospace;
 }
-/* 🎛️ テーマと表示言語の切替 */
+/* 🎛️ テーマ・表示密度・表示言語の切替 */
 .display-switches {
   display: flex;
   flex-wrap: wrap;
@@ -167,7 +230,8 @@ button {
   gap: 8px 16px;
 }
 .locale-switch,
-.theme-switch {
+.theme-switch,
+.density-switch {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -176,8 +240,9 @@ button {
   font-weight: 700;
 }
 .locale-switch select,
-.theme-switch select {
-  padding: 8px 10px;
+.theme-switch select,
+.density-switch select {
+  padding: var(--switch-padding);
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface);
@@ -200,9 +265,9 @@ button {
 .hero {
   display: grid;
   grid-template-columns: 1.25fr 0.85fr;
-  gap: 60px;
+  gap: var(--hero-gap);
   align-items: end;
-  padding: 90px 0 55px;
+  padding: var(--hero-padding-top) 0 var(--hero-padding-bottom);
 }
 .eyebrow {
   color: var(--eyebrow);
@@ -226,7 +291,7 @@ h1 em {
   line-height: 1.75;
 }
 .recipe {
-  padding: 24px;
+  padding: var(--recipe-padding);
   border-radius: 24px;
   border: 1px solid var(--recipe-outline);
   background: var(--panel-dark);
@@ -272,14 +337,14 @@ h1 em {
 .workspace {
   display: grid;
   grid-template-columns: 0.9fr 1.1fr;
-  gap: 24px;
+  gap: var(--panel-gap);
 }
 aside,
 .runner,
 .history-panel,
 .saved-panel,
 .marketplace-panel {
-  padding: 24px;
+  padding: var(--panel-padding);
   border: 1px solid var(--border);
   border-radius: 24px;
   background: var(--surface);
@@ -288,7 +353,7 @@ aside,
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 18px;
+  margin-bottom: var(--section-title-margin);
   font: 700 12px "DM Mono", monospace;
   letter-spacing: 0.1em;
 }
@@ -299,7 +364,7 @@ aside,
   display: flex;
   justify-content: space-between;
   gap: 18px;
-  padding: 16px 0;
+  padding: var(--module-padding) 0;
   border-top: 1px solid var(--border-soft);
 }
 .module b {
@@ -372,7 +437,7 @@ aside,
 }
 .runner-actions button,
 .recipe-tools button {
-  padding: 13px 18px;
+  padding: var(--button-padding);
   border: 0;
   border-radius: 999px;
   background: var(--accent);
@@ -422,7 +487,7 @@ button:disabled {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
+  padding: var(--editor-node-padding);
   border: 1px solid var(--panel-dark-border);
   border-radius: 12px;
   background: var(--panel-dark-editor);
@@ -475,8 +540,8 @@ button:disabled {
    ✅ 実行結果
 */
 .answer {
-  margin-top: 24px;
-  padding: 20px;
+  margin-top: var(--panel-gap);
+  padding: var(--answer-padding);
   border-radius: 18px;
   background: var(--answer-bg);
   color: var(--answer-text);
@@ -531,20 +596,20 @@ button:disabled {
 .history-panel,
 .saved-panel,
 .marketplace-panel {
-  margin-top: 24px;
+  margin-top: var(--panel-gap);
 }
 .history-grid,
 .saved-grid,
 .marketplace-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: var(--card-gap);
 }
 .history-grid button,
 .saved-grid button {
   display: grid;
   gap: 6px;
-  padding: 16px;
+  padding: var(--card-padding);
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface-muted);
@@ -588,7 +653,7 @@ button:disabled {
 }
 .history-tools input,
 .history-tools select {
-  padding: 10px 12px;
+  padding: var(--input-padding);
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -628,7 +693,7 @@ button:disabled {
 }
 .empty-state {
   margin: 0;
-  padding: 22px;
+  padding: var(--empty-padding);
   border: 1px dashed var(--border-dashed);
   border-radius: 16px;
   color: var(--muted-soft);
@@ -637,7 +702,7 @@ button:disabled {
 .marketplace-panel > input {
   width: 100%;
   margin-bottom: 14px;
-  padding: 12px 14px;
+  padding: var(--input-padding);
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -646,7 +711,7 @@ button:disabled {
 .marketplace-grid article {
   display: grid;
   gap: 10px;
-  padding: 16px;
+  padding: var(--card-padding);
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface-muted);
@@ -714,7 +779,7 @@ footer {
   }
   .hero {
     gap: 28px;
-    padding-top: 55px;
+    padding-top: min(55px, var(--hero-padding-top));
   }
 }
 @media (max-width: 520px) {
@@ -736,7 +801,7 @@ footer {
   .history-panel,
   .saved-panel,
   .marketplace-panel {
-    padding: 18px;
+    padding: min(18px, var(--panel-padding));
   }
   .recipe-tools,
   .runner-actions {
@@ -755,7 +820,7 @@ footer {
 .trigger-card {
   display: grid;
   gap: 6px;
-  padding: 16px;
+  padding: var(--card-padding);
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface-muted);

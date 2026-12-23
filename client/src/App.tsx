@@ -7,6 +7,13 @@ import { initialLocale, localeStorageKey, translate } from "./i18n";
 import type { Locale } from "./i18n";
 import { applyTheme, initialTheme, themeStorageKey } from "./theme";
 import type { Theme } from "./theme";
+import {
+  applyDensity,
+  densityStorageKey,
+  initialDensity,
+  nextDensity,
+} from "./density";
+import type { Density } from "./density";
 import { shortcutAction } from "./shortcuts";
 import {
   createEditorHistory,
@@ -290,6 +297,17 @@ export default function App() {
       // 💾 保存できない環境でも表示の切替自体は効かせる。
     }
   }, [theme]);
+  // 📏 表示密度。既定は従来どおり標準で、選択はこのブラウザにだけ
+  // 保存する。API へは渡さず、画面側だけで完結させる。
+  const [density, setDensity] = useState<Density>(initialDensity);
+  useEffect(() => {
+    applyDensity(density);
+    try {
+      window.localStorage.setItem(densityStorageKey, density);
+    } catch {
+      // 💾 保存できない環境でも表示の切替自体は効かせる。
+    }
+  }, [density]);
   const [catalog, setCatalog] = useState<CatalogModule[]>(fallbackCatalog);
   const [marketplace, setMarketplace] =
     useState<CatalogModule[]>(fallbackCatalog);
@@ -1795,6 +1813,9 @@ export default function App() {
         case "toggle-theme":
           setTheme((current) => (current === "dark" ? "light" : "dark"));
           break;
+        case "cycle-density":
+          setDensity((current) => nextDensity(current));
+          break;
         case "toggle-locale":
           setLocale((current) => (current === "ja" ? "en" : "ja"));
           break;
@@ -1825,6 +1846,7 @@ export default function App() {
     { keys: "Alt + R", description: t("保存済みレシピ検索へ移動") },
     { keys: "Alt + H / /", description: t("実行履歴検索へ移動") },
     { keys: "Alt + T", description: t("テーマを切り替える") },
+    { keys: "Alt + D", description: t("表示密度を切り替える") },
     { keys: "Alt + L", description: t("表示言語を切り替える") },
   ];
 
@@ -1860,6 +1882,20 @@ export default function App() {
             >
               <option value="light">{t("ライト")}</option>
               <option value="dark">{t("ダーク")}</option>
+            </select>
+          </label>
+          <label className="density-switch">
+            {t("表示密度")}
+            <select
+              aria-label={t("表示密度")}
+              value={density}
+              onChange={(event) =>
+                setDensity(event.target.value as Density)
+              }
+            >
+              <option value="spacious">{t("ゆったり")}</option>
+              <option value="standard">{t("標準")}</option>
+              <option value="compact">{t("コンパクト")}</option>
             </select>
           </label>
           <label className="locale-switch">
