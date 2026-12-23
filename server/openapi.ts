@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.4.0",
+    version: "1.5.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -28,7 +28,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Service health (version, LLM mode, mail and external fetch status)",
+              "Service health (version, LLM mode, mail, external fetch, and external marketplace catalog status)",
           },
         },
       },
@@ -48,7 +48,17 @@ export const openapiDocument = {
           { name: "q", in: "query", schema: { type: "string" } },
           { name: "category", in: "query", schema: { type: "string" } },
         ],
-        responses: { "200": { description: "Searchable module catalog" } },
+        responses: {
+          "200": {
+            description:
+              "Searchable bundled catalog plus validated external catalog metadata when configured. External code is never fetched or executed; unavailable entries are metadata-only.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/MarketplaceResponse" },
+              },
+            },
+          },
+        },
       },
     },
     "/api/auth/register": {
@@ -485,6 +495,84 @@ export const openapiDocument = {
       Conflict: { description: "Resource conflict" },
     },
     schemas: {
+      MarketplaceModule: {
+        type: "object",
+        required: [
+          "id",
+          "name",
+          "version",
+          "category",
+          "description",
+          "author",
+          "license",
+          "repository",
+          "tags",
+          "inputs",
+          "outputs",
+          "source",
+          "available",
+        ],
+        properties: {
+          id: { type: "string" },
+          moduleId: {
+            type: "string",
+            description: "Mapped registered module ID, when available",
+          },
+          name: { type: "string" },
+          version: { type: "string" },
+          category: {
+            type: "string",
+            enum: [
+              "input",
+              "knowledge",
+              "reasoning",
+              "transform",
+              "control",
+              "output",
+            ],
+          },
+          description: { type: "string" },
+          author: { type: "string" },
+          license: { type: "string" },
+          repository: { type: "string", format: "uri" },
+          tags: { type: "array", items: { type: "string" } },
+          inputs: { type: "array", items: { type: "object" } },
+          outputs: { type: "array", items: { type: "object" } },
+          source: { type: "string", enum: ["bundled", "external"] },
+          available: {
+            type: "boolean",
+            description:
+              "True only when moduleId maps to a registered module that can be added to a recipe",
+          },
+        },
+      },
+      MarketplaceResponse: {
+        type: "object",
+        required: ["modules", "catalog"],
+        properties: {
+          modules: {
+            type: "array",
+            items: { $ref: "#/components/schemas/MarketplaceModule" },
+          },
+          catalog: {
+            type: "object",
+            required: ["external", "externalCount", "rejectedCount"],
+            properties: {
+              external: {
+                type: "string",
+                enum: ["disabled", "ok", "failed"],
+              },
+              externalCount: { type: "integer", minimum: 0 },
+              rejectedCount: { type: "integer", minimum: 0 },
+              fetchedAt: { type: "string", format: "date-time" },
+              source: {
+                type: "string",
+                description: "Catalog source URL without query or credentials",
+              },
+            },
+          },
+        },
+      },
       Register: {
         type: "object",
         required: ["email", "password", "name"],

@@ -6,10 +6,22 @@ import { FormEvent, useEffect, useState } from "react";
 
 type CatalogModule = {
   id: string;
+  moduleId?: string;
+  name?: string;
+  version?: string;
   category: string;
   description: string;
   author?: string;
   license?: string;
+  repository?: string;
+  tags?: string[];
+  source?: "bundled" | "external";
+  available?: boolean;
+};
+type MarketplaceStatus = {
+  external: "disabled" | "ok" | "failed";
+  externalCount: number;
+  rejectedCount: number;
 };
 type RecipeNode = {
   id: string;
@@ -96,6 +108,9 @@ export default function App() {
   const [marketplace, setMarketplace] =
     useState<CatalogModule[]>(fallbackCatalog);
   const [marketQuery, setMarketQuery] = useState("");
+  const [marketStatus, setMarketStatus] = useState<MarketplaceStatus | null>(
+    null,
+  );
   const [message, setMessage] = useState(
     "mojuleagentの考え方を一文で説明してください。",
   );
@@ -143,10 +158,15 @@ export default function App() {
     const query = marketQuery ? `?q=${encodeURIComponent(marketQuery)}` : "";
     fetch(`/api/marketplace${query}`, { signal: controller.signal })
       .then((response) => response.json())
-      .then((data) => setMarketplace(data.modules || []))
+      .then((data) => {
+        setMarketplace(data.modules || []);
+        setMarketStatus(data.catalog || null);
+      })
       .catch((cause) => {
-        if ((cause as Error).name !== "AbortError")
+        if ((cause as Error).name !== "AbortError") {
           setMarketplace(fallbackCatalog);
+          setMarketStatus(null);
+        }
       });
     return () => controller.abort();
   }, [marketQuery]);
@@ -803,21 +823,51 @@ export default function App() {
           value={marketQuery}
           onChange={(event) => setMarketQuery(event.target.value)}
         />
+        {marketStatus?.external === "ok" && (
+          <p className="marketplace-status">
+            外部カタログから {marketStatus.externalCount} 件を表示中
+            {marketStatus.rejectedCount > 0 &&
+              `（不正な ${marketStatus.rejectedCount} 件は取り込んでいません）`}
+            。外部項目はメタデータ表示のみで、コードは実行しません。
+          </p>
+        )}
+        {marketStatus?.external === "failed" && (
+          <p className="marketplace-status">
+            外部カタログを取得できなかったため、同梱カタログのみ表示しています。
+          </p>
+        )}
         <div className="marketplace-grid">
-          {marketplace.map((module) => (
-            <article key={module.id}>
-              <div>
-                <b>{module.id}</b>
-                <small>
-                  {module.author || "mojuleagent"} · {module.license || "MIT"}
-                </small>
-              </div>
-              <p>{module.description}</p>
-              <button type="button" onClick={() => addModule(module.id)}>
-                レシピに追加
-              </button>
-            </article>
-          ))}
+          {marketplace.map((module) => {
+            const available =
+              module.available !== false &&
+              Boolean(module.moduleId || module.source !== "external");
+            return (
+              <article key={`${module.source || "bundled"}:${module.id}`}>
+                <div>
+                  <b>{module.name || module.id}</b>
+                  <small>
+                    {module.source === "external" ? "外部" : "同梱"} ·{" "}
+                    {module.author || "mojuleagent"} · {module.license || "MIT"}
+                    {module.version ? ` · v${module.version}` : ""}
+                  </small>
+                </div>
+                <small className="marketplace-id">{module.id}</small>
+                <p>{module.description}</p>
+                {available ? (
+                  <button
+                    type="button"
+                    onClick={() => addModule(module.moduleId || module.id)}
+                  >
+                    レシピに追加
+                  </button>
+                ) : (
+                  <button type="button" disabled>
+                    メタデータのみ（未対応モジュール）
+                  </button>
+                )}
+              </article>
+            );
+          })}
         </div>
       </section>
       <footer>

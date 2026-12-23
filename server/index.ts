@@ -21,7 +21,10 @@ import {
   listModules,
   validateRecipe,
 } from "./modules";
-import { searchMarketplace } from "./marketplace";
+import {
+  marketplaceExternalEnabled,
+  searchMarketplace,
+} from "./marketplace";
 import {
   acceptInvitationSchema,
   apiKeySchema,
@@ -47,7 +50,7 @@ import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.4.0";
+const version = process.env.npm_package_version || "1.5.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -254,6 +257,7 @@ app.get("/api/health", (_req, res) =>
     mail: mailEnabled ? "enabled" : "disabled",
     fetch: fetchEnabled ? "enabled" : "disabled",
     fetchAllowedHostCount,
+    marketplaceExternal: marketplaceExternalEnabled ? "enabled" : "disabled",
   }),
 );
 app.get("/api/openapi.json", (_req, res) => res.json(openapiDocument));
@@ -619,14 +623,18 @@ app.delete(
 app.get("/api/modules", (_req, res) =>
   res.json({ modules: listModules(), recipe: defaultRecipe }),
 );
-app.get("/api/marketplace", (req, res) =>
-  res.json({
-    modules: searchMarketplace(
-      typeof req.query.q === "string" ? req.query.q : "",
-      typeof req.query.category === "string" ? req.query.category : "",
-    ),
-  }),
-);
+app.get("/api/marketplace", async (req, res, next) => {
+  try {
+    res.json(
+      await searchMarketplace(
+        typeof req.query.q === "string" ? req.query.q : "",
+        typeof req.query.category === "string" ? req.query.category : "",
+      ),
+    );
+  } catch (error) {
+    next(error);
+  }
+});
 
 // 📖 レシピ・実行履歴・ジョブ API
 // 🔒 この配下は AUTH_REQUIRED=true のとき一括で認証対象にする。

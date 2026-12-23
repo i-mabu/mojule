@@ -1,13 +1,30 @@
 // 🏪 マーケットプレイスのカタログ
-// 登録済みモジュールを配布メタデータ付きで公開する静的カタログ。
+// 同梱カタログに、環境変数で明示した場合だけ外部カタログを統合する。
+// 外部カタログは knowledge.fetch と同じ取得基盤（許可ドメイン制・
+// SSRF 対策・サイズ上限・タイムアウト）を通し、項目ごとに検証する。
+// 外部モジュールのコード取得・実行はせず、メタデータ表示と
+// 既存モジュールへの対応付けまでを行う。取得や検証に失敗した場合は
+// 同梱カタログだけで動作を続ける。
 // 検索は ID・名前・説明・作者・タグを対象にした部分一致で行う。
 
-import type { MarketplaceModule } from "../shared/marketplace";
+import { z } from "zod";
+import type {
+  MarketplaceCatalogStatus,
+  MarketplaceModule,
+  MarketplaceResponse,
+} from "../shared/marketplace";
+import { fetchExternalText } from "./fetch";
+import { listModules } from "./modules";
 
 const SAMPLES = "https://github.com/mojuleagent/mojule-sample-modules";
 const CORE = "https://github.com/mojuleagent/mojule";
 
-const catalog: MarketplaceModule[] = [
+type BundledModule = Omit<
+  MarketplaceModule,
+  "moduleId" | "source" | "available"
+>;
+
+const catalog: BundledModule[] = [
   {
     id: "input.message",
     name: "ユーザー入力",
@@ -158,19 +175,251 @@ const catalog: MarketplaceModule[] = [
   },
 ];
 
-export function searchMarketplace(query = "", category = "") {
+// 📌 外部カタログ設定。URL を明示したときだけ取得し、取得先ドメインは
+// MOJULE_FETCH_ALLOWED_HOSTS への明示も必要（取得基盤の許可リスト制）。
+const externalCatalogUrl = (
+  process.env.MOJULE_MARKETPLACE_CATALOG_URL || ""
+).trim();
+export const marketplaceExternalEnabled = externalCatalogUrl.length > 0;
+
+function boundedEnv(name: string, fallback: number, min: number, max: number) {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max)
+    throw new Error(`${name} must be an integer between ${min} and ${max}`);
+  return value;
+}
+
+// 🕒 外部カタログのキャッシュ保持時間。検索のたびに外部へ出ないための上限で、
+// 0 ならキャッシュしない。失敗結果は短時間だけ保持して再試行の間隔を空ける。
+const cacheTtlMs = boundedEnv(
+  "MOJULE_MARKETPLACE_CACHE_TTL_MS",
+  300_000,
+  0,
+  3_600_000,
+);
+const failureCacheTtlMs = Math.min(cacheTtlMs, 30_000);
+
+// ✅ 設定ミスは起動時に表面化させる。URL 自体はエラー文へ出さない
+// （クエリにトークンが入っている可能性があるため）。
+if (marketplaceExternalEnabled) {
+  let parsed: URL;
+  try {
+    parsed = new URL(externalCatalogUrl);
+  } catch {
+    throw new Error("MOJULE_MARKETPLACE_CATALOG_URL must be a valid URL");
+  }
+  if (!["http:", "https:"].includes(parsed.protocol))
+    throw new Error("MOJULE_MARKETPLACE_CATALOG_URL must use http or https");
+  if (parsed.username || parsed.password)
+    throw new Error(
+      "MOJULE_MARKETPLACE_CATALOG_URL must not contain credentials",
+    );
+  if (externalCatalogUrl.length > 2048)
+    throw new Error("MOJULE_MARKETPLACE_CATALOG_URL is too long");
+}
+
+// 🔎 外部カタログ形式（schemaVersion 1）。
+// 未知フィールドは項目ごと拒否し、コード配布に使える形へ広げない。
+const portSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[A-Za-z][A-Za-z0-9_-]*$/),
+    type: z.enum(["text", "json"]),
+    required: z.boolean().optional(),
+    description: z.string().trim().min(1).max(300),
+  })
+  .strict();
+
+const repositorySchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .refine((value) => {
+    try {
+      const parsed = new URL(value);
+      return (
+        ["http:", "https:"].includes(parsed.protocol) &&
+        !parsed.username &&
+        !parsed.password
+      );
+    } catch {
+      return false;
+    }
+  }, "repository must be an http/https URL without credentials");
+
+const externalModuleSchema = z
+  .object({
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/),
+    moduleId: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/)
+      .optional(),
+    name: z.string().trim().min(1).max(120),
+    version: z
+      .string()
+      .trim()
+      .max(64)
+      .regex(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/),
+    category: z.enum([
+      "input",
+      "knowledge",
+      "reasoning",
+      "transform",
+      "control",
+      "output",
+    ]),
+    description: z.string().trim().min(1).max(1000),
+    author: z.string().trim().min(1).max(120),
+    license: z.string().trim().min(1).max(64),
+    repository: repositorySchema,
+    tags: z
+      .array(z.string().trim().min(1).max(48))
+      .max(20)
+      .default([]),
+    inputs: z.array(portSchema).max(20).default([]),
+    outputs: z.array(portSchema).max(20).default([]),
+  })
+  .strict();
+
+const externalCatalogSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    modules: z.array(z.unknown()).max(200),
+  })
+  .strict();
+
+type ExternalCatalog = {
+  modules: MarketplaceModule[];
+  status: MarketplaceCatalogStatus;
+};
+
+let cachedExternal: { expiresAt: number; value: ExternalCatalog } | null =
+  null;
+let pendingExternal: Promise<ExternalCatalog> | null = null;
+
+function registeredModuleIds() {
+  return new Set(listModules().map((module) => module.id));
+}
+
+function bundledModules(): MarketplaceModule[] {
+  const registered = registeredModuleIds();
+  return catalog.map((item) => ({
+    ...item,
+    moduleId: item.id,
+    source: "bundled",
+    available: registered.has(item.id),
+  }));
+}
+
+// 🧹 検証を通った項目だけを取り込む。同梱 ID との衝突や外部カタログ内の
+// 重複は、同梱・先行項目を優先して後続を捨てる（なりすまし・上書き防止）。
+function parseExternalCatalog(
+  text: string,
+  source: string,
+): ExternalCatalog {
+  const parsed = externalCatalogSchema.safeParse(JSON.parse(text));
+  if (!parsed.success) throw new Error("外部カタログの形式が不正です");
+  const registered = registeredModuleIds();
+  const seen = new Set(catalog.map((item) => item.id));
+  const modules: MarketplaceModule[] = [];
+  let rejectedCount = 0;
+  for (const raw of parsed.data.modules) {
+    const item = externalModuleSchema.safeParse(raw);
+    if (!item.success || seen.has(item.data.id)) {
+      rejectedCount += 1;
+      continue;
+    }
+    seen.add(item.data.id);
+    modules.push({
+      ...item.data,
+      source: "external",
+      available: Boolean(
+        item.data.moduleId && registered.has(item.data.moduleId),
+      ),
+    });
+  }
+  return {
+    modules,
+    status: {
+      external: "ok",
+      externalCount: modules.length,
+      rejectedCount,
+      fetchedAt: new Date().toISOString(),
+      source,
+    },
+  };
+}
+
+async function loadExternalCatalog(): Promise<ExternalCatalog> {
+  if (!marketplaceExternalEnabled)
+    return {
+      modules: [],
+      status: { external: "disabled", externalCount: 0, rejectedCount: 0 },
+    };
+  const now = Date.now();
+  if (cachedExternal && cachedExternal.expiresAt > now)
+    return cachedExternal.value;
+  if (pendingExternal) return pendingExternal;
+  pendingExternal = (async () => {
+    try {
+      const fetched = await fetchExternalText(externalCatalogUrl);
+      const value = parseExternalCatalog(fetched.text, fetched.source);
+      cachedExternal = { expiresAt: Date.now() + cacheTtlMs, value };
+      return value;
+    } catch {
+      // 🛟 取得・形式の失敗では同梱カタログへ倒す。詳細や URL は返さない。
+      const value: ExternalCatalog = {
+        modules: [],
+        status: { external: "failed", externalCount: 0, rejectedCount: 0 },
+      };
+      cachedExternal = {
+        expiresAt: Date.now() + failureCacheTtlMs,
+        value,
+      };
+      return value;
+    } finally {
+      pendingExternal = null;
+    }
+  })();
+  return pendingExternal;
+}
+
+// 🏪 同梱＋外部を統合して検索する。外部取得が失敗しても例外にしない。
+export async function searchMarketplace(
+  query = "",
+  category = "",
+): Promise<MarketplaceResponse> {
+  const external = await loadExternalCatalog();
   const normalized = query.trim().toLowerCase();
-  return catalog.filter((item) => {
-    const matchesCategory = !category || item.category === category;
-    const haystack = [
-      item.id,
-      item.name,
-      item.description,
-      item.author,
-      ...item.tags,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return matchesCategory && (!normalized || haystack.includes(normalized));
-  });
+  const modules = [...bundledModules(), ...external.modules].filter(
+    (item) => {
+      const matchesCategory = !category || item.category === category;
+      const haystack = [
+        item.id,
+        item.moduleId || "",
+        item.name,
+        item.description,
+        item.author,
+        ...item.tags,
+      ]
+        .join(" ")
+        .toLowerCase();
+      return matchesCategory && (!normalized || haystack.includes(normalized));
+    },
+  );
+  return { modules, catalog: external.status };
 }

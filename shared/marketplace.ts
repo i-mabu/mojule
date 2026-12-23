@@ -1,11 +1,20 @@
 // 🏪 マーケットプレイスの型定義
 // カタログ項目はモジュールの Manifest に、配布情報（作者・ライセンス・
-// リポジトリ・タグ）を足した形で公開する。
+// リポジトリ・タグ）を足した形で公開する。外部カタログの項目は
+// メタデータ表示と既存モジュールへの対応付けだけを行い、
+// 外部コードの取得・実行はしない。
 
 import type { ModuleCategory, ModulePort } from "./module";
 
+// 📌 カタログ項目の出所。同梱はサーバー内蔵、外部は環境変数で
+// 明示したカタログ URL から検証を通して取り込んだ項目。
+export type MarketplaceSource = "bundled" | "external";
+
 export type MarketplaceModule = {
   id: string;
+  // 🔗 対応する既存モジュール ID。外部項目で未指定、または
+  // 未登録モジュールを指す場合はメタデータ表示のみになる。
+  moduleId?: string;
   name: string;
   version: string;
   category: ModuleCategory;
@@ -16,4 +25,21 @@ export type MarketplaceModule = {
   tags: string[];
   inputs: ModulePort[];
   outputs: ModulePort[];
+  source: MarketplaceSource;
+  // ✅ レシピへ追加できるか（対応モジュールが登録済みか）。
+  available: boolean;
+};
+
+// 📊 外部カタログの取得状態。URL のクエリや認証情報は含めない。
+export type MarketplaceCatalogStatus = {
+  external: "disabled" | "ok" | "failed";
+  externalCount: number;
+  rejectedCount: number;
+  fetchedAt?: string;
+  source?: string;
+};
+
+export type MarketplaceResponse = {
+  modules: MarketplaceModule[];
+  catalog: MarketplaceCatalogStatus;
 };

@@ -334,7 +334,12 @@ describe("エラー封筒と成功応答の形", () => {
       assert.equal(typeof module.author, "string");
       assert.equal(typeof module.license, "string");
       assert.ok(Array.isArray(module.tags));
+      assert.ok(["bundled", "external"].includes(module.source));
+      assert.equal(typeof module.available, "boolean");
     }
+    assert.ok(
+      ["disabled", "ok", "failed"].includes(marketplace.body.catalog.external),
+    );
     const ask = await api("/api/ask", {
       method: "POST",
       body: JSON.stringify({ message: "形の確認" }),

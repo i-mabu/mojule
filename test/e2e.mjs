@@ -45,7 +45,12 @@ async function waitForText(text, timeoutMs = 20_000) {
     if (found) return;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  throw new Error(`画面に「${text}」が現れませんでした`);
+  const bodyText = await evaluate(
+    "document.body ? document.body.innerText.slice(0, 2000) : ''",
+  ).catch(() => "");
+  throw new Error(
+    `画面に「${text}」が現れませんでした。画面抜粋:\n${bodyText}`,
+  );
 }
 
 before(async () => {
@@ -103,10 +108,14 @@ after(() => {
 
 describe("e2e", () => {
   it("モジュールレジストリが描画される", async () => {
-    await waitForText("7 modules");
+    // 📌 件数は API の実登録数に追随する（モジュール追加のたびに直さない）。
+    const modulesResponse = await fetch(`${base}/api/modules`);
+    const modulesData = await modulesResponse.json();
+    await waitForText(`${modulesData.modules.length} modules`);
     const text = await evaluate("document.body.innerText");
     assert.ok(text.includes("ai.respond"));
     assert.ok(text.includes("text.summarize"));
+    assert.ok(text.includes("knowledge.fetch"));
     const message = await evaluate(
       "document.querySelector('#message').value",
     );

@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.4.0 |
+| バージョン | 1.5.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -12,6 +12,7 @@
 ## 概要
 
 - **モジュールレジストリ**: 入力・知識・推論・変換・制御・出力の 9 モジュールを提供し、入力/出力ポートで接続を検証します。
+- **マーケットプレイス**: 同梱カタログに加え、`MOJULE_MARKETPLACE_CATALOG_URL` と許可ドメイン（`MOJULE_FETCH_ALLOWED_HOSTS`）を明示した場合だけ外部カタログ（`schemaVersion: 1` の JSON）を取得して統合します。項目ごとに検証し、不正項目や同梱 ID との衝突は取り込みません。外部モジュールのコード取得・実行はせず、既存モジュールへ対応付けられた項目だけレシピへ追加でき、未対応項目はメタデータ表示のみです。取得失敗時は同梱カタログのみで動作します。
 - **外部データ取得**: `knowledge.fetch` が許可ドメイン（`MOJULE_FETCH_ALLOWED_HOSTS`）の URL からテキストを取得して入力へ付加します。未設定なら無効で、プライベート宛て・認証情報入り URL・許可外へのリダイレクトは拒否します（SSRF 対策）。
 - **条件分岐**: `control.branch` が条件（contains / equals / matches 等）を評価し、真/偽で後段へ流すテキストを切り替えます。
 - **レシピビルダー**: ブラウザ上でモジュールを追加・並べ替えしてレシピを作成し、保存・再実行できます。
@@ -74,15 +75,17 @@ docker run -p 3000:3000 mojuleagent
 | `MOJULE_FETCH_MAX_BYTES` | `262144` | 外部データ取得の応答サイズ上限（1024–1048576） |
 | `MOJULE_FETCH_TIMEOUT_MS` | `10000` | 外部データ取得のタイムアウト（1000–30000） |
 | `MOJULE_FETCH_ALLOW_PRIVATE` | `false` | 開発・テスト専用。`true` でプライベート宛てと非標準ポートを許可（本番では使わない） |
+| `MOJULE_MARKETPLACE_CATALOG_URL` | - | 外部マーケットプレイスカタログの URL。未設定なら同梱カタログのみ。取得先ドメインは `MOJULE_FETCH_ALLOWED_HOSTS` への明示も必要 |
+| `MOJULE_MARKETPLACE_CACHE_TTL_MS` | `300000` | 外部カタログのキャッシュ保持時間（0–3600000、0 で無効） |
 
 `.env.example` に雛形があります。実行時データ（`data/` 配下）は Git と Docker イメージのどちらにも含めません。
 
 ## API の入口
 
-- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得の有効状態を含む）
+- `GET /api/health` — 死活確認（バージョン、LLM モード、メール／外部取得／外部カタログの有効状態を含む）
 - `GET /api/docs` — エンドポイント一覧（HTML）
 - `GET /api/openapi.json` — OpenAPI 3.1 契約
-- `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索
+- `GET /api/modules` / `GET /api/marketplace` — モジュール一覧と検索（マーケットプレイス応答は `modules` と外部カタログ状態 `catalog` を含む）
 - `POST /api/run` / `POST /api/ask` — 同期実行
 - `POST /api/jobs` — 非同期実行（`GET /api/jobs/:id/events` で SSE 進捗）
 - `/api/recipes` / `/api/runs` — レシピと実行履歴（`GET /api/runs?q=&recipeId=&status=&mode=&from=&to=&limit=&offset=` で検索、`GET /api/runs/stats` でレシピ単位の集計、`GET /api/runs/export?format=json|csv` で絞り込み結果をダウンロード）

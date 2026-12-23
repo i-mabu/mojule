@@ -99,6 +99,9 @@ describe("smoke", () => {
     assert.equal(status, 200);
     assert.equal(body.modules[0].id, "text.context");
     assert.equal(body.modules[0].license, "MIT");
+    assert.equal(body.modules[0].source, "bundled");
+    assert.equal(body.modules[0].available, true);
+    assert.equal(body.catalog.external, "disabled");
   });
 
   it("要約レシピが先頭の文から始まる結果を返す", async () => {
@@ -487,10 +490,11 @@ describe("smoke", () => {
     const spec = await api("/api/openapi.json");
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.1.0");
-    assert.equal(spec.body.info.version, "1.4.0");
+    assert.equal(spec.body.info.version, "1.5.0");
     const health = await api("/api/health");
-    assert.equal(health.body.version, "1.4.0");
+    assert.equal(health.body.version, "1.5.0");
     assert.equal(health.body.fetch, "disabled");
+    assert.equal(health.body.marketplaceExternal, "disabled");
     assert.ok(spec.body.paths["/api/jobs/{id}/events"]);
     const docs = await fetch(`${base}/api/docs`);
     assert.equal(docs.status, 200);

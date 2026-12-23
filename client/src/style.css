@@ -500,6 +500,21 @@ button:disabled {
   color: #d9f36a;
   font-weight: 800;
 }
+.marketplace-grid article button:disabled {
+  background: #e5ebe4;
+  color: #718077;
+  cursor: not-allowed;
+}
+.marketplace-status {
+  margin: 0 0 14px;
+  color: #5f6d63;
+  font-size: 13px;
+}
+.marketplace-id {
+  color: #718077;
+  font-family: "DM Mono", monospace;
+  font-size: 12px;
+}
 footer {
   padding: 34px 0 0;
   color: #718077;

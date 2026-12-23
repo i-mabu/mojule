@@ -9,7 +9,7 @@ client/            React 画面（レシピビルダー）
 server/
   index.ts         Express アプリ、全ルート、認証・RBAC・レート制限
   modules.ts       モジュールレジストリとレシピ実行エンジン
-  marketplace.ts   マーケットプレイスのカタログ検索
+  marketplace.ts   マーケットプレイスの同梱・外部カタログ統合と検索
   llm.ts           OpenAI 互換 LLM への接続（オプトイン）とデモ応答
   fetch.ts         外部データ取得（許可ドメイン制、SSRF 対策つき）
   mail.ts          招待メールの SMTP 配信（オプトイン、既定は無効）
@@ -37,7 +37,8 @@ data/              実行時データ（Git / Docker イメージには含めな
 4. 入力は zod スキーマで検証し、失敗は `{ error: { code, message }, requestId }` で返す。
 5. レシピ実行はモジュールを順に適用し、各ステップの入出力と所要時間を記録して履歴へ保存する。失敗した実行も `status: "failed"` とエラー文で残す（キャンセルと認証拒否は残さない）。
 6. 招待発行時はメール配信アダプター（`server/mail.ts`）が招待トークンをメールで届ける。既定は無効で、`MOJULE_MAIL_ENABLED=true` と SMTP 設定でのみ送信する（新規依存なし、Node 標準の net / tls による最小 SMTP クライアント。STARTTLS・AUTH LOGIN 対応）。送信失敗時も招待は成立し、応答の `mail.status` で状態を返す。本番ではトークンをレスポンスに含めない。
-7. 実行履歴はキーワード・レシピ・成否・モード・期間で検索でき（`GET /api/runs`、条件は zod で検証し未知パラメータは 400）、同じ条件でレシピ単位の集計（`GET /api/runs/stats`）と JSON / CSV エクスポート（`GET /api/runs/export`）が得られる。認可は `/api/runs` 配下の認証ガードに一括で任せる。
+7. マーケットプレイスは同梱カタログを正とし、`MOJULE_MARKETPLACE_CATALOG_URL` と許可ドメインを明示した場合だけ外部カタログを取得して統合する。取得は `server/fetch.ts` の許可ドメイン制・SSRF 対策・サイズ上限・タイムアウトを共用し、結果はキャッシュする（既定 5 分、同時取得は 1 本に集約）。カタログ形式は `schemaVersion: 1` の JSON で、項目ごとに厳格検証し、不正項目・未知フィールド・同梱 ID との衝突・重複は取り込まない。外部コードの取得・実行はせず、`moduleId` が登録済みモジュールへ対応付いた項目だけ `available: true` としてレシピへ追加でき、未対応項目はメタデータ表示のみ。取得・形式の失敗時は同梱カタログのみ返し、状態を応答の `catalog` に含める。
+8. 実行履歴はキーワード・レシピ・成否・モード・期間で検索でき（`GET /api/runs`、条件は zod で検証し未知パラメータは 400）、同じ条件でレシピ単位の集計（`GET /api/runs/stats`）と JSON / CSV エクスポート（`GET /api/runs/export`）が得られる。認可は `/api/runs` 配下の認証ガードに一括で任せる。
 
 ## レシピ実行エンジン
 

@@ -54,16 +54,21 @@ const dataDir = mkdtempSync(path.join(tmpdir(), "mojule-e2e-data-"));
 const profileDir = mkdtempSync(path.join(tmpdir(), "mojule-e2e-profile-"));
 const chromeLogPath = path.join(dataDir, "chrome.log");
 const chromeLogFd = openSync(chromeLogPath, "a");
+const serverLogPath = path.join(dataDir, "server.log");
+const serverLogFd = openSync(serverLogPath, "a");
 
 const server = spawn(process.execPath, [path.join(root, "dist", "index.js")], {
   cwd: root,
   detached: process.platform !== "win32",
-  stdio: "ignore",
+  stdio: ["ignore", serverLogFd, serverLogFd],
   env: {
     ...process.env,
     PORT: String(PORT),
     NODE_ENV: "production",
     MOJULE_LLM_ENABLED: "false",
+    MOJULE_MAIL_ENABLED: "false",
+    MOJULE_FETCH_ALLOWED_HOSTS: "",
+    MOJULE_MARKETPLACE_CATALOG_URL: "",
     RECIPES_FILE: path.join(dataDir, "recipes.json"),
     RUN_HISTORY_FILE: path.join(dataDir, "runs.json"),
     AUTH_FILE: path.join(dataDir, "auth.json"),
@@ -75,6 +80,10 @@ const chrome = spawn(
     "--headless=new",
     "--no-sandbox",
     "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--disable-extensions",
+    "--no-first-run",
+    "--remote-debugging-address=127.0.0.1",
     `--remote-debugging-port=${CDP_PORT}`,
     `--user-data-dir=${profileDir}`,
     "about:blank",
@@ -108,7 +117,13 @@ async function waitFor(url, attempts) {
 }
 
 try {
-  await waitFor(`${baseUrl}/api/health`, 120);
+  try {
+    await waitFor(`${baseUrl}/api/health`, 120);
+  } catch (error) {
+    const log = readFileSync(serverLogPath, "utf8").slice(-2000);
+    console.error(`サーバーの起動ログ:\n${log}`);
+    throw error;
+  }
   try {
     await waitFor(`http://127.0.0.1:${CDP_PORT}/json/version`, 240);
   } catch (error) {
