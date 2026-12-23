@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.17.0",
+    version: "1.18.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN.",
   },
@@ -28,7 +28,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, enabled schedule count, and run history retention policy runRetentionMax/runRetentionDays where 0 disables that limit)",
+              "Service health (version, LLM mode, mail, external fetch, external marketplace catalog, run notification status, enabled schedule count, run history retention policy runRetentionMax/runRetentionDays where 0 disables that limit, and session lifetime sessionTtlDays)",
           },
         },
       },
@@ -109,6 +109,83 @@ export const openapiDocument = {
             description:
               "Current user or null; when authenticated with a Bearer API key, apiKey contains the key id, name, prefix, and scopes",
           },
+        },
+      },
+    },
+    "/api/auth/sessions": {
+      get: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        responses: {
+          "200": {
+            description:
+              "Own live sessions, newest first, with sessionTtlDays. Cookie session only; API keys cannot manage sessions. Token digests are never included.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["sessions", "sessionTtlDays"],
+                  properties: {
+                    sessions: {
+                      type: "array",
+                      items: { $ref: "#/components/schemas/Session" },
+                    },
+                    sessionTtlDays: { type: "integer", minimum: 1, maximum: 365 },
+                  },
+                },
+              },
+            },
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/auth/sessions/revoke-others": {
+      post: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        responses: {
+          "200": {
+            description: "All other own sessions revoked; returns revoked count",
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+        },
+      },
+    },
+    "/api/auth/sessions/{id}": {
+      delete: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        responses: {
+          "200": {
+            description:
+              "Own session revoked. Revoking the current session also clears the cookie.",
+          },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/auth/password": {
+      post: {
+        tags: ["auth"],
+        security: [{ cookieSession: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/PasswordChange" },
+            },
+          },
+        },
+        responses: {
+          "200": {
+            description:
+              "Password changed after verifying the current password; all other sessions are revoked and revokedSessions reports how many",
+          },
+          "400": { description: "Invalid or unchanged password" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
         },
       },
     },
@@ -285,6 +362,8 @@ export const openapiDocument = {
                 "recipe.unpinned",
                 "recipe.exported",
                 "recipe.imported",
+                "session.revoked",
+                "member.password_changed",
               ],
             },
             description: "Filter by management action kind",
@@ -1112,6 +1191,38 @@ export const openapiDocument = {
         properties: {
           token: { type: "string" },
           password: { type: "string", minLength: 8 },
+        },
+      },
+      Session: {
+        type: "object",
+        required: [
+          "id",
+          "current",
+          "createdAt",
+          "lastUsedAt",
+          "expiresAt",
+          "userAgent",
+        ],
+        properties: {
+          id: { type: "string" },
+          current: { type: "boolean" },
+          createdAt: {
+            type: ["string", "null"],
+            format: "date-time",
+            description: "Null for sessions issued before session listing",
+          },
+          lastUsedAt: { type: ["string", "null"], format: "date-time" },
+          expiresAt: { type: "string", format: "date-time" },
+          userAgent: { type: ["string", "null"] },
+        },
+      },
+      PasswordChange: {
+        type: "object",
+        required: ["currentPassword", "newPassword"],
+        additionalProperties: false,
+        properties: {
+          currentPassword: { type: "string", minLength: 1, maxLength: 200 },
+          newPassword: { type: "string", minLength: 8, maxLength: 200 },
         },
       },
       Invitation: {

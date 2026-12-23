@@ -40,6 +40,7 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     MOJULE_SCHEDULE_TICK_MS: "250",
     MOJULE_RUN_RETENTION_MAX: "",
     MOJULE_RUN_RETENTION_DAYS: "",
+    MOJULE_SESSION_TTL_DAYS: "",
   },
 });
 
@@ -90,6 +91,7 @@ try {
       "test/recipe-transfer.mjs",
       "test/retention.mjs",
       "test/api-key-scopes.mjs",
+      "test/sessions.mjs",
     ],
     {
       cwd: root,

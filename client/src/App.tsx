@@ -132,6 +132,15 @@ const apiKeyScopeOptions: { scope: ApiKeyScope; label: string }[] = [
   { scope: "write", label: "書き込み（write、読み取り含む）" },
   { scope: "admin", label: "管理（admin、全権）" },
 ];
+// 🪪 自分のセッション（認可はサーバー側で判定し、API キーでは扱えない）。
+type SessionView = {
+  id: string;
+  current: boolean;
+  createdAt: string | null;
+  lastUsedAt: string | null;
+  expiresAt: string;
+  userAgent: string | null;
+};
 type AuditEntry = {
   id: string;
   createdAt: string;
@@ -260,6 +269,11 @@ export default function App() {
   const [issuedApiKey, setIssuedApiKey] = useState<string | null>(null);
   const [apiKeyStatus, setApiKeyStatus] = useState("");
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
+  // 🪪 セッション管理とパスワード変更（本人・Cookie セッションのみ）。
+  const [sessions, setSessions] = useState<SessionView[]>([]);
+  const [sessionStatus, setSessionStatus] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
   const [auditStatus, setAuditStatus] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -948,6 +962,84 @@ export default function App() {
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "APIキー失効に失敗しました",
+      );
+    }
+  }
+  // 🪪 自分のセッション一覧・失効とパスワード変更。
+  // 未ログインや API キー認証ではサーバーが 401 を返す。
+  async function refreshSessions() {
+    setSessionStatus("");
+    try {
+      const response = await fetch("/api/auth/sessions");
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "セッションを取得できませんでした");
+      setSessions(data.sessions || []);
+      setSessionStatus(
+        `有効期限は発行から ${data.sessionTtlDays} 日です（${data.sessions?.length || 0} 件）`,
+      );
+    } catch (cause) {
+      setSessions([]);
+      setSessionStatus(
+        cause instanceof Error ? cause.message : "セッション取得に失敗しました",
+      );
+    }
+  }
+  async function revokeSession(id: string) {
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/auth/sessions/${encodeURIComponent(id)}`,
+        { method: "DELETE" },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "セッションを失効できませんでした");
+      await refreshSessions();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "セッション失効に失敗しました",
+      );
+    }
+  }
+  async function revokeOtherSessions() {
+    setError("");
+    try {
+      const response = await fetch("/api/auth/sessions/revoke-others", {
+        method: "POST",
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "他のセッションを失効できませんでした");
+      await refreshSessions();
+      setSessionStatus(`他のセッション ${data.revoked} 件を失効しました`);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "セッション失効に失敗しました",
+      );
+    }
+  }
+  async function changePassword() {
+    if (!currentPassword || newPassword.length < 8) return;
+    setError("");
+    try {
+      const response = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "パスワードを変更できませんでした");
+      setCurrentPassword("");
+      setNewPassword("");
+      await refreshSessions();
+      setSessionStatus(
+        `パスワードを変更し、他のセッション ${data.revokedSessions} 件を失効しました`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "パスワード変更に失敗しました",
       );
     }
   }
@@ -1815,6 +1907,80 @@ export default function App() {
                     失効
                   </button>
                 )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>SESSIONS</span>
+          <b>login session only</b>
+        </div>
+        <p className="empty-state">
+          ログイン中の自分のセッションを確認・失効できます。
+          パスワードを変更すると、現在のセッション以外はすべて失効します。
+          API キーではセッション管理とパスワード変更はできません。
+        </p>
+        <div className="history-tools">
+          <button type="button" className="secondary" onClick={refreshSessions}>
+            セッションを表示
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            onClick={revokeOtherSessions}
+          >
+            他のセッションをすべて失効
+          </button>
+          <input
+            aria-label="現在のパスワード"
+            type="password"
+            placeholder="現在のパスワード"
+            value={currentPassword}
+            onChange={(event) => setCurrentPassword(event.target.value)}
+          />
+          <input
+            aria-label="新しいパスワード"
+            type="password"
+            placeholder="新しいパスワード（8 文字以上）"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={changePassword}
+            disabled={!currentPassword || newPassword.length < 8}
+          >
+            パスワードを変更
+          </button>
+        </div>
+        {sessionStatus && <p className="marketplace-status">{sessionStatus}</p>}
+        {sessions.length > 0 && (
+          <div className="saved-grid">
+            {sessions.map((session) => (
+              <article key={session.id} className="trigger-card">
+                <b>{session.current ? "現在のセッション" : "セッション"}</b>
+                <small>
+                  {session.userAgent || "User-Agent 不明"}
+                </small>
+                <span>
+                  {session.createdAt
+                    ? `発行 ${new Date(session.createdAt).toLocaleString("ja-JP")} · `
+                    : ""}
+                  {session.lastUsedAt
+                    ? `最終利用 ${new Date(session.lastUsedAt).toLocaleString("ja-JP")} · `
+                    : ""}
+                  有効期限 {new Date(session.expiresAt).toLocaleString("ja-JP")}
+                </span>
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => revokeSession(session.id)}
+                >
+                  失効
+                </button>
               </article>
             ))}
           </div>

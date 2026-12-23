@@ -25,7 +25,21 @@ export type { ApiKeyScope };
 const scrypt = promisify(nodeScrypt);
 const filePath =
   process.env.AUTH_FILE || path.resolve(process.cwd(), "data/auth.json");
-const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// 🕐 セッションの有効期限。既定 7 日で、環境変数で 1〜365 日へ
+// 変えられる。不正な値は設定ミスに気付けるよう起動時に止める
+// （保持上限と同じ扱い）。既存セッションの期限は遡って変えない。
+function sessionTtlDaysEnv() {
+  const raw = process.env.MOJULE_SESSION_TTL_DAYS;
+  if (raw === undefined || raw.trim() === "") return 7;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < 1 || value > 365)
+    throw new Error(
+      "MOJULE_SESSION_TTL_DAYS must be an integer between 1 and 365",
+    );
+  return value;
+}
+export const sessionTtlDays = sessionTtlDaysEnv();
+const SESSION_TTL_MS = sessionTtlDays * 24 * 60 * 60 * 1000;
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export type Role = "owner" | "editor" | "viewer";
@@ -38,7 +52,28 @@ export type User = {
   createdAt: string;
 };
 type StoredUser = User & { passwordHash: string; salt: string };
-type Session = { tokenHash: string; userId: string; expiresAt: string };
+type Session = {
+  tokenHash: string;
+  userId: string;
+  expiresAt: string;
+  // 🪪 一覧・失効で指すための公開 ID と発行・最終利用時刻。
+  // 導入前の既存セッションには無く、ID はダイジェスト先頭から
+  // 決定的に導く（生トークンの復元には使えない）。
+  id?: string;
+  createdAt?: string;
+  lastUsedAt?: string;
+  // 🌐 発行時の User-Agent（切り詰めて保存）。自分の端末の
+  // 見分け用で、認可の判定には使わない。
+  userAgent?: string;
+};
+export type PublicSession = {
+  id: string;
+  current: boolean;
+  createdAt: string | null;
+  lastUsedAt: string | null;
+  expiresAt: string;
+  userAgent: string | null;
+};
 type Invitation = {
   tokenHash: string;
   workspaceId: string;
@@ -115,15 +150,37 @@ function publicApiKey(key: ApiKey) {
   const { keyHash: _hash, ...safe } = key;
   return { ...safe, scopes: storedApiKeyScopes(key) };
 }
+function sessionId(session: Session) {
+  return session.id || session.tokenHash.slice(0, 16);
+}
+function publicSession(
+  session: Session,
+  currentTokenHash?: string,
+): PublicSession {
+  return {
+    id: sessionId(session),
+    current: session.tokenHash === currentTokenHash,
+    createdAt: session.createdAt || null,
+    lastUsedAt: session.lastUsedAt || null,
+    expiresAt: session.expiresAt,
+    userAgent: session.userAgent || null,
+  };
+}
+function isLive(session: Session) {
+  return new Date(session.expiresAt).getTime() > Date.now();
+}
 // 🕐 セッション発行時に期限切れを掃除し、ファイルの肥大化を防ぐ。
-function addSession(data: AuthData, user: StoredUser) {
+function addSession(data: AuthData, user: StoredUser, userAgent?: string) {
   const token = newToken();
-  data.sessions = data.sessions.filter(
-    (session) => new Date(session.expiresAt).getTime() > Date.now(),
-  );
+  const now = new Date().toISOString();
+  data.sessions = data.sessions.filter(isLive);
   data.sessions.push({
+    id: randomUUID(),
     tokenHash: hashOf(token),
     userId: user.id,
+    createdAt: now,
+    lastUsedAt: now,
+    ...(userAgent ? { userAgent: userAgent.slice(0, 200) } : {}),
     expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
   });
   return token;
@@ -153,7 +210,7 @@ function buildUser(
 }
 
 export const auth = {
-  register: (email: string, password: string, name: string) =>
+  register: (email: string, password: string, name: string, userAgent?: string) =>
     serialized(async () => {
       const data = await readData();
       const normalized = email.trim().toLowerCase();
@@ -172,11 +229,11 @@ export const auth = {
         name: `${user.name} workspace`,
         createdAt: user.createdAt,
       });
-      const token = addSession(data, user);
+      const token = addSession(data, user, userAgent);
       await writeData(data);
       return { user: publicUser(user), token };
     }),
-  login: (email: string, password: string) =>
+  login: (email: string, password: string, userAgent?: string) =>
     serialized(async () => {
       const data = await readData();
       // 🔐 未登録のメールでもダミー salt でハッシュ計算し、応答時間から
@@ -195,22 +252,119 @@ export const auth = {
       const matches =
         expected.length === actual.length && timingSafeEqual(expected, actual);
       if (!user || !matches) throw new Error("INVALID_CREDENTIALS");
-      const token = addSession(data, user);
+      const token = addSession(data, user, userAgent);
       await writeData(data);
       return { user: publicUser(user), token };
     }),
-  userFromToken: async (token?: string) => {
+  // 🪪 Cookie セッションそのものの解決。セッション管理・パスワード
+  // 変更は API キーでは行えないため、キー解決とは分けて持つ。
+  sessionFromToken: async (token?: string) => {
     if (!token) return null;
     const data = await readData();
+    const tokenHash = hashOf(token);
     const session = data.sessions.find(
-      (item) =>
-        item.tokenHash === hashOf(token) &&
-        new Date(item.expiresAt).getTime() > Date.now(),
+      (item) => item.tokenHash === tokenHash && isLive(item),
     );
     const user =
       session && data.users.find((item) => item.id === session.userId);
-    return user ? publicUser(user) : null;
+    if (!session || !user) return null;
+    // 💾 最終利用時刻の更新は API キーと同じく 1 時間以上古い
+    // 場合だけにし、毎リクエスト auth.json を書き換えない。
+    if (
+      !session.lastUsedAt ||
+      Date.now() - new Date(session.lastUsedAt).getTime() > 60 * 60 * 1000
+    ) {
+      void serialized(async () => {
+        const fresh = await readData();
+        const freshSession = fresh.sessions.find(
+          (item) => item.tokenHash === tokenHash && isLive(item),
+        );
+        if (!freshSession) return;
+        freshSession.lastUsedAt = new Date().toISOString();
+        await writeData(fresh);
+      }).catch(() => undefined);
+    }
+    return { user: publicUser(user), session: publicSession(session, tokenHash) };
   },
+  userFromToken: async (token?: string) =>
+    (await auth.sessionFromToken(token))?.user || null,
+  // 📋 自分の有効なセッションだけを新しい順に返す。
+  // トークンダイジェストは含めない。
+  listSessions: async (userId: string, currentToken?: string) => {
+    const data = await readData();
+    const currentHash = currentToken ? hashOf(currentToken) : undefined;
+    return data.sessions
+      .filter((session) => session.userId === userId && isLive(session))
+      .map((session) => publicSession(session, currentHash))
+      .sort((a, b) =>
+        (b.createdAt || b.expiresAt).localeCompare(a.createdAt || a.expiresAt),
+      );
+  },
+  // 🚪 自分のセッションを 1 件失効する。他人の ID は存在しない
+  // ものとして扱い、所有の有無を漏らさない。
+  revokeSession: (userId: string, id: string, currentToken?: string) =>
+    serialized(async () => {
+      const data = await readData();
+      const target = data.sessions.find(
+        (session) =>
+          session.userId === userId &&
+          isLive(session) &&
+          sessionId(session) === id,
+      );
+      if (!target) return null;
+      data.sessions = data.sessions.filter((session) => session !== target);
+      await writeData(data);
+      return {
+        current: Boolean(
+          currentToken && target.tokenHash === hashOf(currentToken),
+        ),
+      };
+    }),
+  // 🚪 現在のセッション以外をすべて失効する。
+  revokeOtherSessions: (userId: string, currentToken?: string) =>
+    serialized(async () => {
+      const data = await readData();
+      const currentHash = currentToken ? hashOf(currentToken) : undefined;
+      const before = data.sessions.length;
+      data.sessions = data.sessions.filter(
+        (session) =>
+          session.userId !== userId || session.tokenHash === currentHash,
+      );
+      const revoked = before - data.sessions.length;
+      if (revoked > 0) await writeData(data);
+      return revoked;
+    }),
+  // 🔑 パスワード変更。現在のパスワード確認を通った場合だけ
+  // ハッシュを差し替え、現在のセッション以外をすべて失効する。
+  changePassword: (
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    currentToken?: string,
+  ) =>
+    serialized(async () => {
+      const data = await readData();
+      const user = data.users.find((item) => item.id === userId);
+      if (!user) throw new Error("INVALID_CREDENTIALS");
+      const expected = Buffer.from(user.passwordHash, "hex");
+      const actual = Buffer.from(
+        await hashPassword(currentPassword, user.salt),
+        "hex",
+      );
+      const matches =
+        expected.length === actual.length && timingSafeEqual(expected, actual);
+      if (!matches) throw new Error("INVALID_CREDENTIALS");
+      user.salt = randomBytes(16).toString("hex");
+      user.passwordHash = await hashPassword(newPassword, user.salt);
+      const currentHash = currentToken ? hashOf(currentToken) : undefined;
+      const before = data.sessions.length;
+      data.sessions = data.sessions.filter(
+        (session) =>
+          session.userId !== userId || session.tokenHash === currentHash,
+      );
+      await writeData(data);
+      return { revokedSessions: before - data.sessions.length };
+    }),
   logout: (token?: string) =>
     serialized(async () => {
       if (!token) return;
@@ -277,7 +431,7 @@ export const auth = {
         token,
       };
     }),
-  acceptInvite: (token: string, password: string) =>
+  acceptInvite: (token: string, password: string, userAgent?: string) =>
     serialized(async () => {
       const data = await readData();
       const invitations = data.invitations || [];
@@ -301,7 +455,7 @@ export const auth = {
       data.invitations = invitations.filter(
         (_, itemIndex) => itemIndex !== index,
       );
-      const session = addSession(data, user);
+      const session = addSession(data, user, userAgent);
       await writeData(data);
       return { user: publicUser(user), token: session };
     }),

@@ -177,6 +177,19 @@ export const acceptInvitationSchema = z.object({
 export const roleUpdateSchema = z.object({
   role: z.enum(["editor", "viewer"]),
 });
+// 🪪 セッション ID は発行時の UUID か、旧セッションの導出 ID。
+export const sessionIdSchema = z
+  .string()
+  .min(1)
+  .max(80)
+  .regex(/^[A-Za-z0-9-]+$/);
+// 🔑 パスワード変更。現在のパスワード確認はサーバー側で行う。
+export const passwordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(200),
+    newPassword: z.string().min(8).max(200),
+  })
+  .strict();
 // 🔑 API キーのスコープ（権限範囲）。判定はサーバー側で一元化し、
 // 既存キー（スコープ未記録）は従来どおり全権として扱う。
 export const API_KEY_SCOPES = ["read", "run", "write", "admin"] as const;
@@ -374,6 +387,8 @@ export const auditQuerySchema = z
         "recipe.unpinned",
         "recipe.exported",
         "recipe.imported",
+        "session.revoked",
+        "member.password_changed",
       ])
       .optional(),
     limit: z.coerce.number().int().min(1).max(200).optional(),

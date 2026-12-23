@@ -32,6 +32,7 @@ import {
   backupRestoreQuerySchema,
   invitationSchema,
   loginSchema,
+  passwordChangeSchema,
   recipeDuplicateSchema,
   recipeIdSchema,
   recipeListQuerySchema,
@@ -44,6 +45,7 @@ import {
   runQuerySchema,
   runRequestSchema,
   scheduleCreateSchema,
+  sessionIdSchema,
   scheduleUpdateSchema,
   triggerCreateSchema,
 } from "../shared/validation";
@@ -57,7 +59,7 @@ import {
 } from "./schedules";
 import { runRetention, runs, runsToCsv } from "./runs";
 import { jobs, type JobProgress, type JobRecord } from "./jobs";
-import { auth, type ApiKeyScope, type User } from "./auth";
+import { auth, sessionTtlDays, type ApiKeyScope, type User } from "./auth";
 import { openapiDocument } from "./openapi";
 import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
@@ -75,7 +77,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.17.0";
+const version = process.env.npm_package_version || "1.18.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -258,7 +260,7 @@ function cookieOptions(maxAge: number) {
 function setSession(res: Response, token: string) {
   res.setHeader(
     "set-cookie",
-    `mojule_session=${token}; ${cookieOptions(7 * 24 * 60 * 60)}`,
+    `mojule_session=${token}; ${cookieOptions(sessionTtlDays * 24 * 60 * 60)}`,
   );
 }
 function requireUser(_req: Request, res: Response, next: NextFunction) {
@@ -429,6 +431,8 @@ app.get("/api/health", async (_req, res) =>
     // 🧹 実行履歴の保持ポリシー（0 はその上限の無効化）。
     runRetentionMax: runRetention.maxRuns,
     runRetentionDays: runRetention.retentionDays,
+    // 🪪 セッションの有効期限（日数）。
+    sessionTtlDays,
   }),
 );
 app.get("/api/openapi.json", (_req, res) => res.json(openapiDocument));
@@ -465,6 +469,7 @@ app.post("/api/auth/register", authRateLimit, async (req, res, next) => {
       parsed.data.email,
       parsed.data.password,
       parsed.data.name,
+      req.headers["user-agent"],
     );
     setSession(res, result.token);
     res.status(201).json({ user: result.user });
@@ -491,7 +496,11 @@ app.post("/api/auth/login", authRateLimit, async (req, res, next) => {
       requestId: res.locals.requestId,
     });
   try {
-    const result = await auth.login(parsed.data.email, parsed.data.password);
+    const result = await auth.login(
+      parsed.data.email,
+      parsed.data.password,
+      req.headers["user-agent"],
+    );
     setSession(res, result.token);
     res.json({ user: result.user });
   } catch (error) {
@@ -529,6 +538,7 @@ app.post("/api/auth/accept-invite", authRateLimit, async (req, res, next) => {
     const result = await auth.acceptInvite(
       parsed.data.token,
       parsed.data.password,
+      req.headers["user-agent"],
     );
     setSession(res, result.token);
     await audit.record(result.user, "member.joined", result.user.id, result.user.email);
@@ -560,6 +570,131 @@ app.get("/api/auth/me", (_req, res) =>
     ...(res.locals.apiKey ? { apiKey: res.locals.apiKey } : {}),
   }),
 );
+
+// 🪪 セッション管理とパスワード変更。Cookie セッションで認証した
+// 本人だけが対象で、API キーでは行えない（キー漏洩時にセッションを
+// 奪ったりパスワードを変えたりできないようにする）。
+async function requireSession(req: Request, res: Response) {
+  const token = sessionCookieValue(req);
+  const principal = await auth.sessionFromToken(token);
+  if (!principal) {
+    res.status(401).json({
+      error: { code: "AUTH_REQUIRED", message: "ログインが必要です。" },
+      requestId: res.locals.requestId,
+    });
+    return null;
+  }
+  return { ...principal, token };
+}
+app.get("/api/auth/sessions", async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    res.json({
+      sessions: await auth.listSessions(principal.user.id, principal.token),
+      sessionTtlDays,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+app.post("/api/auth/sessions/revoke-others", async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    const revoked = await auth.revokeOtherSessions(
+      principal.user.id,
+      principal.token,
+    );
+    if (revoked > 0)
+      await audit.record(
+        principal.user,
+        "session.revoked",
+        principal.user.id,
+        `他のセッション ${revoked} 件を失効`,
+      );
+    res.json({ revoked });
+  } catch (error) {
+    next(error);
+  }
+});
+app.delete("/api/auth/sessions/:id", async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    const id = sessionIdSchema.safeParse(req.params.id);
+    const revoked = id.success
+      ? await auth.revokeSession(principal.user.id, id.data, principal.token)
+      : null;
+    if (!revoked)
+      return res.status(404).json({
+        error: {
+          code: "SESSION_NOT_FOUND",
+          message: "セッションが見つかりません。",
+        },
+        requestId: res.locals.requestId,
+      });
+    await audit.record(
+      principal.user,
+      "session.revoked",
+      principal.user.id,
+      revoked.current ? "現在のセッションを失効" : "セッションを失効",
+    );
+    // 🍪 現在のセッションを失効したら Cookie も消す。
+    if (revoked.current)
+      res.setHeader("set-cookie", `mojule_session=; ${cookieOptions(0)}`);
+    res.json({ revoked: true, current: revoked.current });
+  } catch (error) {
+    next(error);
+  }
+});
+app.post("/api/auth/password", authRateLimit, async (req, res, next) => {
+  try {
+    const principal = await requireSession(req, res);
+    if (!principal) return;
+    const parsed = passwordChangeSchema.safeParse(req.body);
+    if (!parsed.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_PASSWORD",
+          message: "現在のパスワードと新しいパスワード（8 文字以上）を確認してください。",
+          issues: parsed.error.issues,
+        },
+        requestId: res.locals.requestId,
+      });
+    if (parsed.data.currentPassword === parsed.data.newPassword)
+      return res.status(400).json({
+        error: {
+          code: "PASSWORD_UNCHANGED",
+          message: "新しいパスワードが現在のパスワードと同じです。",
+        },
+        requestId: res.locals.requestId,
+      });
+    const result = await auth.changePassword(
+      principal.user.id,
+      parsed.data.currentPassword,
+      parsed.data.newPassword,
+      principal.token,
+    );
+    await audit.record(
+      principal.user,
+      "member.password_changed",
+      principal.user.id,
+      `他のセッション ${result.revokedSessions} 件を失効`,
+    );
+    res.json({ changed: true, revokedSessions: result.revokedSessions });
+  } catch (error) {
+    if (error instanceof Error && error.message === "INVALID_CREDENTIALS")
+      return res.status(401).json({
+        error: {
+          code: "INVALID_CREDENTIALS",
+          message: "現在のパスワードが正しくありません。",
+        },
+        requestId: res.locals.requestId,
+      });
+    next(error);
+  }
+});
 
 // 👥 ワークスペース API（常にログイン必須）
 app.get("/api/workspace", requireUser, async (_req, res, next) => {

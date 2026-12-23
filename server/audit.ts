@@ -35,6 +35,8 @@ export const AUDIT_ACTIONS = [
   "recipe.unpinned",
   "recipe.exported",
   "recipe.imported",
+  "session.revoked",
+  "member.password_changed",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 

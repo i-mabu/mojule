@@ -134,6 +134,16 @@ const probes = {
     (await api("/api/auth/accept-invite", { method: "POST", body: "{}" }))
       .status,
   "get /api/auth/me": async () => (await api("/api/auth/me")).status,
+  "get /api/auth/sessions": async () =>
+    (await api("/api/auth/sessions")).status,
+  "post /api/auth/sessions/revoke-others": async () =>
+    (await api("/api/auth/sessions/revoke-others", { method: "POST" }))
+      .status,
+  "delete /api/auth/sessions/{id}": async () =>
+    (await api("/api/auth/sessions/some-session", { method: "DELETE" }))
+      .status,
+  "post /api/auth/password": async () =>
+    (await api("/api/auth/password", { method: "POST", body: "{}" })).status,
   "get /api/workspace": async () => (await api("/api/workspace")).status,
   "get /api/workspace/members": async () =>
     (await api("/api/workspace/members")).status,
@@ -345,6 +355,10 @@ const expectedStatuses = {
   "post /api/auth/logout": 204,
   "post /api/auth/accept-invite": 400,
   "get /api/auth/me": 200,
+  "get /api/auth/sessions": 401,
+  "post /api/auth/sessions/revoke-others": 401,
+  "delete /api/auth/sessions/{id}": 401,
+  "post /api/auth/password": 401,
   "get /api/workspace": 401,
   "get /api/workspace/members": 401,
   "post /api/workspace/invitations": 401,
