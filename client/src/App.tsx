@@ -101,6 +101,15 @@ import {
   memberListPeriodRange,
 } from "./member-list";
 import type { MemberListFilters, MemberListPeriod } from "./member-list";
+import {
+  activeApiKeyListFilterCount,
+  apiKeyListFilterError,
+  apiKeyListPageSize,
+  apiKeyListParams,
+  apiKeyListPeriodRange,
+  emptyApiKeyListFilters,
+} from "./api-key-list";
+import type { ApiKeyListFilters, ApiKeyListPeriod } from "./api-key-list";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -839,6 +848,25 @@ export default function App() {
   const [apiKeyRateLimit, setApiKeyRateLimit] = useState("");
   const [issuedApiKey, setIssuedApiKey] = useState<string | null>(null);
   const [apiKeyStatus, setApiKeyStatus] = useState("");
+  // 🔎 APIキー一覧の絞り込み。初回は手動取得にし、owner 以外へ
+  // 取得失敗を先回りして出さない。
+  const [apiKeyFilters, setApiKeyFilters] =
+    useState<ApiKeyListFilters>(emptyApiKeyListFilters);
+  const debouncedApiKeyFilters = useDebouncedValue(apiKeyFilters, 300);
+  const [apiKeysLoaded, setApiKeysLoaded] = useState(false);
+  const [apiKeysLoadFailed, setApiKeysLoadFailed] = useState(false);
+  const [apiKeyTotal, setApiKeyTotal] = useState(0);
+  const [apiKeyTotalAll, setApiKeyTotalAll] = useState(0);
+  const [apiKeyScopeCounts, setApiKeyScopeCounts] = useState<
+    Array<{ scope: string; count: number }>
+  >([]);
+  const [apiKeyStatusCounts, setApiKeyStatusCounts] = useState<
+    Array<{ status: string; count: number }>
+  >([]);
+  const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
+  const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
+  const apiKeyRequestRef = useRef(0);
+  const apiKeySkipNextAutoRef = useRef(false);
   const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
   // 🔎 監査ログの検索条件（判定・絞り込みはサーバー側）。
   // 📌 初回は手動取得にし、owner 以外へ取得失敗を先回りして出さない。
@@ -982,6 +1010,16 @@ export default function App() {
     void refreshAuditLog(debouncedAuditFilters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auditLoaded, connectionRefresh, debouncedAuditFilters]);
+  useEffect(() => {
+    // 📌 APIキー一覧は初回取得後だけ自動反映する。
+    if (!apiKeysLoaded) return;
+    if (apiKeySkipNextAutoRef.current) {
+      apiKeySkipNextAutoRef.current = false;
+      return;
+    }
+    void refreshApiKeys(debouncedApiKeyFilters);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiKeysLoaded, connectionRefresh, debouncedApiKeyFilters]);
   useEffect(() => {
     // 📌 メンバー一覧は初回取得後だけ自動反映する。
     if (!membersLoaded) return;
@@ -1685,19 +1723,89 @@ export default function App() {
   }
   // 🔑 API キーの一覧・発行・失効。スコープ判定はサーバー側で行い、
   // 生のキーは発行直後だけ表示する。
-  async function refreshApiKeys() {
+  function updateApiKeyFilters(patch: Partial<ApiKeyListFilters>) {
+    setApiKeyFilters((current) => ({ ...current, ...patch }));
+  }
+  async function refreshApiKeys(filters = apiKeyFilters) {
+    if (apiKeyListFilterError(filters)) return;
+    const requestId = ++apiKeyRequestRef.current;
     setApiKeyStatus("");
     try {
-      const response = await fetch("/api/workspace/api-keys");
+      const params = apiKeyListParams(filters, { limit: 100, offset: 0 });
+      const response = await fetch(`/api/workspace/api-keys?${params}`);
       const data = await response.json();
+      if (requestId !== apiKeyRequestRef.current) return;
       if (!response.ok)
         throw new Error(data.error?.message || t("APIキーを取得できませんでした"));
       setApiKeys(data.keys || []);
+      setApiKeyTotal(data.total ?? data.keys?.length ?? 0);
+      setApiKeyTotalAll(data.totalAll ?? data.total ?? 0);
+      setApiKeyScopeCounts(data.scopes || []);
+      setApiKeyStatusCounts(data.statuses || []);
+      setApiKeyVisible(apiKeyListPageSize);
+      if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
+      setApiKeysLoaded(true);
+      setApiKeysLoadFailed(false);
+      setApiKeyStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(apiKeyListPageSize, data.keys?.length || 0),
+          total: data.total,
+          totalAll: data.totalAll,
+        }),
+      );
     } catch (cause) {
+      if (requestId !== apiKeyRequestRef.current) return;
       setApiKeys([]);
+      setApiKeyTotal(0);
+      setApiKeysLoadFailed(true);
       setApiKeyStatus(
         cause instanceof Error ? cause.message : t("APIキー取得に失敗しました"),
       );
+    }
+  }
+  // 📄 取得済みを広げ、足りなければ API の offset で次を読む。
+  async function showMoreApiKeys() {
+    const nextVisible = apiKeyVisible + apiKeyListPageSize;
+    if (nextVisible <= apiKeys.length || apiKeys.length >= apiKeyTotal) {
+      setApiKeyVisible(nextVisible);
+      setApiKeyStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, apiKeyTotal),
+          total: apiKeyTotal,
+          totalAll: apiKeyTotalAll,
+        }),
+      );
+      return;
+    }
+    setApiKeyLoadingMore(true);
+    try {
+      const params = apiKeyListParams(apiKeyFilters, {
+        limit: 100,
+        offset: apiKeys.length,
+      });
+      const response = await fetch(`/api/workspace/api-keys?${params}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || t("APIキーを取得できませんでした"));
+      setApiKeys((current) => [...current, ...(data.keys || [])]);
+      setApiKeyTotal(data.total ?? apiKeyTotal);
+      setApiKeyTotalAll(data.totalAll ?? apiKeyTotalAll);
+      setApiKeyScopeCounts(data.scopes || apiKeyScopeCounts);
+      setApiKeyStatusCounts(data.statuses || apiKeyStatusCounts);
+      setApiKeyVisible(nextVisible);
+      setApiKeyStatus(
+        t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
+          shown: Math.min(nextVisible, data.total ?? apiKeyTotal),
+          total: data.total ?? apiKeyTotal,
+          totalAll: data.totalAll ?? apiKeyTotalAll,
+        }),
+      );
+    } catch (cause) {
+      setApiKeyStatus(
+        cause instanceof Error ? cause.message : t("APIキー取得に失敗しました"),
+      );
+    } finally {
+      setApiKeyLoadingMore(false);
     }
   }
   async function createApiKey() {
@@ -3807,7 +3915,7 @@ export default function App() {
       <section className="saved-panel" aria-labelledby="api-keys-title">
         <div className="section-title">
           <h2 id="api-keys-title">API KEYS</h2>
-          <b>owner only</b>
+          <b>{apiKeyTotalAll} keys · owner only</b>
         </div>
         <p className="empty-state">
           {t("API キーごとにスコープ（権限範囲）を指定して発行できます。 読み取り（read）・実行（run）・書き込み（write）・管理（admin）の 4 種で、run / write は read を含み、admin は全権です。 スコープ未指定で発行した従来のキーは全権のままです。 レート制限（1 分あたりの回数、1〜10000）を指定したキーだけに キー単位の上限が付き、空欄と従来のキーは制限なしです。 生のキーは発行直後だけ表示されます。")}
@@ -3850,10 +3958,141 @@ export default function App() {
           >
             {t("発行")}
           </button>
-          <button type="button" className="secondary" onClick={refreshApiKeys}>
+          <button type="button" className="secondary" onClick={() => void refreshApiKeys()}>
             {t("一覧を表示")}
           </button>
         </div>
+        <div className="history-tools">
+          <input
+            type="search"
+            autoComplete="off"
+            aria-label={t("APIキー検索")}
+            placeholder={t("名前・接頭辞・ID・スコープ…")}
+            value={apiKeyFilters.query}
+            onChange={(event) =>
+              updateApiKeyFilters({ query: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("APIキーのスコープで絞り込み")}
+            value={apiKeyFilters.scope}
+            onChange={(event) =>
+              updateApiKeyFilters({ scope: event.target.value })
+            }
+          >
+            <option value="">{t("スコープすべて")}</option>
+            {apiKeyScopeOptions.map(({ scope }) => {
+              const count = apiKeyScopeCounts.find(
+                (entry) => entry.scope === scope,
+              )?.count;
+              return (
+                <option key={scope} value={scope}>
+                  {count === undefined ? scope : `${scope} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの状態で絞り込み")}
+            value={apiKeyFilters.status}
+            onChange={(event) =>
+              updateApiKeyFilters({ status: event.target.value })
+            }
+          >
+            <option value="">{t("状態すべて")}</option>
+            {(["active", "revoked"] as const).map((status) => {
+              const count = apiKeyStatusCounts.find(
+                (entry) => entry.status === status,
+              )?.count;
+              const label = status === "active" ? t("有効") : t("失効済み");
+              return (
+                <option key={status} value={status}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーのレート制限で絞り込み")}
+            value={apiKeyFilters.rateLimit}
+            onChange={(event) =>
+              updateApiKeyFilters({ rateLimit: event.target.value })
+            }
+          >
+            <option value="">{t("レート制限すべて")}</option>
+            <option value="limited">{t("レート制限あり")}</option>
+            <option value="unlimited">{t("レート制限なし")}</option>
+          </select>
+          <select
+            aria-label={t("APIキーの並び順")}
+            value={apiKeyFilters.sort}
+            onChange={(event) =>
+              updateApiKeyFilters({ sort: event.target.value })
+            }
+          >
+            <option value="created-asc">{t("発行の古い順")}</option>
+            <option value="created-desc">{t("発行の新しい順")}</option>
+            <option value="name-asc">{t("名前の昇順")}</option>
+            <option value="name-desc">{t("名前の降順")}</option>
+            <option value="last-used-desc">{t("最終利用の新しい順")}</option>
+            <option value="last-used-asc">{t("最終利用の古い順")}</option>
+          </select>
+          <select
+            aria-label={t("APIキーの発行期間プリセット")}
+            value=""
+            onChange={(event) => {
+              if (!event.target.value) return;
+              updateApiKeyFilters(
+                apiKeyListPeriodRange(event.target.value as ApiKeyListPeriod),
+              );
+            }}
+          >
+            <option value="">{t("発行期間プリセット")}</option>
+            <option value="today">{t("今日")}</option>
+            <option value="last7">{t("過去7日")}</option>
+            <option value="last30">{t("過去30日")}</option>
+            <option value="all">{t("期間すべて")}</option>
+          </select>
+          <input
+            aria-label={t("APIキー発行開始日")}
+            type="date"
+            value={apiKeyFilters.from}
+            onChange={(event) =>
+              updateApiKeyFilters({ from: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキー発行終了日")}
+            type="date"
+            value={apiKeyFilters.to}
+            onChange={(event) =>
+              updateApiKeyFilters({ to: event.target.value })
+            }
+          />
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => void refreshApiKeys()}
+          >
+            {t("APIキーを検索")}
+          </button>
+          <button
+            type="button"
+            className="secondary"
+            disabled={activeApiKeyListFilterCount(apiKeyFilters) === 0}
+            onClick={() => setApiKeyFilters(emptyApiKeyListFilters)}
+          >
+            {t("条件をクリア")}
+            {activeApiKeyListFilterCount(apiKeyFilters) > 0
+              ? ` (${activeApiKeyListFilterCount(apiKeyFilters)})`
+              : ""}
+          </button>
+        </div>
+        {apiKeyListFilterError(apiKeyFilters) && (
+          <p className="empty-state" role="alert">
+            {t("開始日は終了日以前にしてください。")}
+          </p>
+        )}
         {issuedApiKey && (
           <p className="marketplace-status" role="status">
             {t("発行しました（この表示だけです）: ")}{" "}
@@ -3861,9 +4100,16 @@ export default function App() {
           </p>
         )}
         {apiKeyStatus && <p className="marketplace-status" role="status">{apiKeyStatus}</p>}
-        {apiKeys.length > 0 && (
+        {apiKeysLoaded && !apiKeysLoadFailed && apiKeys.length === 0 ? (
+          <p className="empty-state">
+            {activeApiKeyListFilterCount(apiKeyFilters) > 0
+              ? t("条件に合うAPIキーはありません。")
+              : t("APIキーはまだありません。")}
+          </p>
+        ) : apiKeys.length > 0 ? (
+          <>
           <div className="saved-grid">
-            {apiKeys.map((key) => (
+            {apiKeys.slice(0, apiKeyVisible).map((key) => (
               <article key={key.id} className="trigger-card">
                 <b>{key.name}</b>
                 <small>
@@ -3903,7 +4149,20 @@ export default function App() {
               </article>
             ))}
           </div>
-        )}
+          {apiKeyVisible < apiKeyTotal && (
+            <div className="history-tools">
+              <button
+                type="button"
+                className="secondary"
+                disabled={apiKeyLoadingMore}
+                onClick={() => void showMoreApiKeys()}
+              >
+                {apiKeyLoadingMore ? t("読み込み中…") : t("さらに表示")}
+              </button>
+            </div>
+          )}
+          </>
+        ) : null}
       </section>
       <section className="saved-panel" aria-labelledby="sessions-title">
         <div className="section-title">

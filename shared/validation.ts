@@ -387,6 +387,38 @@ export const apiKeySchema = z
   })
   .strict();
 
+// 🔑 APIキー一覧の絞り込み。q は名前・公開接頭辞・ID・スコープへの
+// 部分一致、scope / status / rateLimit は完全一致、発行日時は範囲で絞る。
+export const apiKeyListQuerySchema = z
+  .object({
+    q: z.string().trim().min(1).max(200).optional(),
+    scope: z.enum(API_KEY_SCOPES).optional(),
+    status: z.enum(["active", "revoked"]).optional(),
+    rateLimit: z.enum(["limited", "unlimited"]).optional(),
+    sort: z
+      .enum([
+        "created-asc",
+        "created-desc",
+        "name-asc",
+        "name-desc",
+        "last-used-desc",
+        "last-used-asc",
+      ])
+      .optional(),
+    createdFrom: isoDateTime.optional(),
+    createdTo: isoDateTime.optional(),
+    limit: z.coerce.number().int().min(1).max(1000).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
+  })
+  .strict()
+  .refine(
+    (query) =>
+      !query.createdFrom ||
+      !query.createdTo ||
+      query.createdFrom <= query.createdTo,
+    { message: "createdFrom must be before createdTo" },
+  );
+
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、
 // トークン自体はサーバー側で生成する。
 export const triggerCreateSchema = z.object({

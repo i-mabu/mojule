@@ -157,6 +157,21 @@ describe("e2e", () => {
       assert.ok(labels.includes(label), label);
   });
 
+  it("APIキー一覧の絞り込み部品がある", async () => {
+    const labels = await evaluate(
+      "[...document.querySelectorAll('input, select')].map((el) => el.getAttribute('aria-label'))",
+    );
+    for (const label of [
+      "APIキー検索",
+      "APIキーのスコープで絞り込み",
+      "APIキーの状態で絞り込み",
+      "APIキーのレート制限で絞り込み",
+      "APIキーの並び順",
+      "APIキーの発行期間プリセット",
+    ])
+      assert.ok(labels.includes(label), label);
+  });
+
   it("本文へスキップでき、見出しと名前で画面を移動できる", async () => {
     // ♿ 最初の Tab でスキップリンクへ移り、Enter で本文へフォーカスする。
     await evaluate("document.activeElement?.blur()");

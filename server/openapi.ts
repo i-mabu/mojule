@@ -86,7 +86,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.43.0",
+    version: "1.44.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -596,25 +596,108 @@ export const openapiDocument = {
       get: {
         tags: ["workspace"],
         security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          { name: "q", in: "query", schema: { type: "string" } },
+          {
+            name: "scope",
+            in: "query",
+            schema: { $ref: "#/components/schemas/ApiKeyScope" },
+          },
+          {
+            name: "status",
+            in: "query",
+            schema: { type: "string", enum: ["active", "revoked"] },
+          },
+          {
+            name: "rateLimit",
+            in: "query",
+            schema: { type: "string", enum: ["limited", "unlimited"] },
+          },
+          {
+            name: "sort",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "created-asc",
+                "created-desc",
+                "name-asc",
+                "name-desc",
+                "last-used-desc",
+                "last-used-asc",
+              ],
+            },
+          },
+          {
+            name: "createdFrom",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "createdTo",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+          },
+          {
+            name: "limit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 1000 },
+          },
+          {
+            name: "offset",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+        ],
         responses: {
           "200": {
             description:
-              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer key needs the admin scope). Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null.",
+              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword, scope, status, rate-limit presence, and created period and sorted (default is created ascending), with total, totalAll, and per-scope and per-status counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
             content: {
               "application/json": {
                 schema: {
                   type: "object",
-                  required: ["keys"],
+                  required: ["keys", "total", "totalAll", "scopes", "statuses"],
                   properties: {
                     keys: {
                       type: "array",
                       items: { $ref: "#/components/schemas/ApiKey" },
+                    },
+                    total: { type: "integer", minimum: 0 },
+                    totalAll: { type: "integer", minimum: 0 },
+                    scopes: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["scope", "count"],
+                        properties: {
+                          scope: {
+                            $ref: "#/components/schemas/ApiKeyScope",
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    statuses: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["status", "count"],
+                        properties: {
+                          status: {
+                            type: "string",
+                            enum: ["active", "revoked"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
                     },
                   },
                 },
               },
             },
           },
+          "400": { description: "Invalid filter query" },
           "403": { $ref: "#/components/responses/Forbidden" },
         },
       },
