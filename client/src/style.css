@@ -920,3 +920,155 @@ footer {
     gap: 4px;
   }
 }
+
+/*
+   🖨️ 印刷向け表示
+   画面表示は変えず、印刷時だけ白地・1カラム・操作部品なしに整える。
+*/
+@page {
+  margin: 14mm;
+}
+@media print {
+  /* 🎨 テーマ・密度によらず、白地に黒文字で余白を詰める */
+  :root,
+  :root[data-theme="dark"],
+  :root[data-density="spacious"],
+  :root[data-density="compact"] {
+    color-scheme: light;
+    --bg: #fff;
+    --surface: #fff;
+    --surface-muted: #fff;
+    --surface-accent: #fff;
+    --text: #000;
+    --muted: #333;
+    --muted-soft: #444;
+    --muted-brand: #333;
+    --section-count: #444;
+    --border: #999;
+    --border-soft: #bbb;
+    --border-dashed: #999;
+    --accent: #fff;
+    --accent-ink: #000;
+    --accent-text: #000;
+    --accent-heading: #000;
+    --eyebrow: #333;
+    --panel-dark: #fff;
+    --panel-dark-text: #000;
+    --panel-dark-muted: #333;
+    --panel-dark-label: #000;
+    --panel-dark-count: #444;
+    --panel-dark-surface: #fff;
+    --panel-dark-surface-2: #fff;
+    --panel-dark-editor: #fff;
+    --panel-dark-border: #999;
+    --panel-outline: #999;
+    --recipe-outline: #999;
+    --panel-dark-soft-text: #000;
+    --panel-dark-small: #444;
+    --error: #000;
+    --answer-bg: #fff;
+    --answer-text: #000;
+    --answer-muted: #444;
+    --answer-step-bg: #fff;
+    --disabled-bg: #fff;
+    --shadow: transparent;
+    --focus: #000;
+    --shell-padding-top: 0;
+    --shell-padding-bottom: 0;
+    --hero-padding-top: 18px;
+    --hero-padding-bottom: 18px;
+    --hero-gap: 18px;
+    --panel-padding: 14px;
+    --panel-gap: 14px;
+    --section-title-margin: 10px;
+    --card-padding: 10px;
+    --card-gap: 8px;
+    --module-padding: 8px;
+    --input-padding: 6px 8px;
+    --button-padding: 6px 10px;
+    --switch-padding: 4px 6px;
+    --editor-node-padding: 6px 8px;
+    --answer-padding: 12px;
+    --recipe-padding: 14px;
+    --empty-padding: 12px;
+  }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-size: 10.5pt;
+    transition: none;
+  }
+  .shell {
+    width: auto;
+  }
+  /* 🚫 操作のための部品は紙に出さない（入力内容は残す） */
+  .display-switches,
+  .status,
+  .shortcut-backdrop,
+  .history-tools,
+  .runner-actions,
+  .draft-status,
+  .export-link,
+  button,
+  select {
+    display: none !important;
+  }
+  /* 🧱 2カラムを1カラムにし、見出しとカードの分断を避ける */
+  .hero,
+  .workspace,
+  .history-grid,
+  .saved-grid,
+  .marketplace-grid {
+    grid-template-columns: 1fr;
+  }
+  h1 {
+    margin: 8px 0 10px;
+    font-size: 30pt;
+  }
+  .lead {
+    max-width: none;
+    font-size: 12pt;
+  }
+  .recipe,
+  aside,
+  .runner,
+  .history-panel,
+  .saved-panel,
+  .marketplace-panel {
+    border-radius: 8px;
+    box-shadow: none;
+  }
+  .section-title,
+  h1,
+  h2 {
+    break-after: avoid;
+  }
+  .module,
+  .editor-node,
+  .step-list span,
+  .history-grid > *,
+  .saved-grid > *,
+  .marketplace-grid article,
+  .trigger-card {
+    break-inside: avoid;
+  }
+  /* ⌨️ 入力欄は枠だけ残し、中身が切れないようにする */
+  input,
+  textarea {
+    border: 1px solid var(--border) !important;
+    border-radius: 4px;
+    background: var(--surface) !important;
+    color: var(--text) !important;
+  }
+  textarea {
+    min-height: 0;
+    overflow: visible;
+  }
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  footer {
+    padding-top: 18px;
+  }
+}

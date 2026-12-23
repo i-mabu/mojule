@@ -443,6 +443,47 @@ describe("e2e", () => {
     assert.equal((await densityState()).density, "standard");
   });
 
+  it("印刷メディアでは白地・操作部品なし・1 カラムになる", async () => {
+    const printState = () =>
+      evaluate(`({
+        switches: getComputedStyle(
+          document.querySelector(".display-switches"),
+        ).display,
+        button: getComputedStyle(
+          document.querySelector(".runner-actions button"),
+        ).display,
+        background: getComputedStyle(document.body).backgroundColor,
+        heroColumns: getComputedStyle(document.querySelector(".hero"))
+          .gridTemplateColumns.split(" ").length,
+      })`);
+    // 📌 狭い画面では元から 1 カラムのため、広い画面で比べる。
+    await send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    // 📌 画面表示では切替もボタンも見え、ヒーローは 2 カラム。
+    const screen = await printState();
+    assert.notEqual(screen.switches, "none");
+    assert.notEqual(screen.button, "none");
+    assert.equal(screen.heroColumns, 2);
+    await send("Emulation.setEmulatedMedia", { media: "print" });
+    try {
+      assert.deepEqual(await printState(), {
+        switches: "none",
+        button: "none",
+        background: "rgb(255, 255, 255)",
+        heroColumns: 1,
+      });
+    } finally {
+      await send("Emulation.setEmulatedMedia", { media: "" });
+      await send("Emulation.clearDeviceMetricsOverride");
+    }
+    // 📌 印刷メディアを解除すると画面表示へ戻る。
+    assert.notEqual((await printState()).switches, "none");
+  });
+
   it("コンソールエラーと失敗リクエストが無い", () => {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(failedResponses, []);

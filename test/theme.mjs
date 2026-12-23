@@ -74,7 +74,9 @@ describe("theme", () => {
       assert.ok(light.has(name), `ライトに定義が無い変数: ${name}`);
     const withoutVariables = style
       .replace(/:root \{[^}]*\}/, "")
-      .replace(/:root\[data-theme="dark"\] \{[^}]*\}/, "");
+      .replace(/:root\[data-theme="dark"\] \{[^}]*\}/, "")
+      // 📌 印刷用パレットも変数ブロックとして扱う（決定 35）。
+      .replace(/:root,\s*:root\[data-theme="dark"\],[\s\S]*?\{[^}]*\}/, "");
     assert.ok(
       !/#[0-9a-fA-F]{3,6}\b/.test(withoutVariables),
       "変数ブロックの外に固定色が残っている",
