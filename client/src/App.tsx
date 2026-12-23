@@ -1035,6 +1035,14 @@ export default function App() {
   const [scheduleDueStateCounts, setScheduleDueStateCounts] = useState<
     Array<{ dueState: string; count: number }>
   >([]);
+  const [scheduleIntervalBandCounts, setScheduleIntervalBandCounts] =
+    useState<Array<{ band: string; count: number }>>([]);
+  const [scheduleRunPresenceCounts, setScheduleRunPresenceCounts] = useState<
+    Array<{ hasLastRun: boolean; count: number }>
+  >([]);
+  const [scheduleYearCounts, setScheduleYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
   const [scheduleVisible, setScheduleVisible] =
     useState(scheduleListPageSize);
   const [scheduleLoadingMore, setScheduleLoadingMore] = useState(false);
@@ -2186,6 +2194,9 @@ export default function App() {
       setScheduleLastStatusCounts([]);
       setScheduleErrorPresenceCounts([]);
       setScheduleDueStateCounts([]);
+      setScheduleIntervalBandCounts([]);
+      setScheduleRunPresenceCounts([]);
+      setScheduleYearCounts([]);
       setScheduleVisible(scheduleListPageSize);
       setScheduleListStatus("");
       return;
@@ -2211,6 +2222,9 @@ export default function App() {
       setScheduleLastStatusCounts(data.lastStatuses || []);
       setScheduleErrorPresenceCounts(data.errorPresence || []);
       setScheduleDueStateCounts(data.dueStates || []);
+      setScheduleIntervalBandCounts(data.intervalBands || []);
+      setScheduleRunPresenceCounts(data.runPresence || []);
+      setScheduleYearCounts(data.years || []);
       setScheduleVisible(scheduleListPageSize);
       if (!schedulesLoaded) scheduleSkipNextAutoRef.current = true;
       setSchedulesLoaded(true);
@@ -2278,6 +2292,13 @@ export default function App() {
         data.errorPresence || scheduleErrorPresenceCounts,
       );
       setScheduleDueStateCounts(data.dueStates || scheduleDueStateCounts);
+      setScheduleIntervalBandCounts(
+        data.intervalBands || scheduleIntervalBandCounts,
+      );
+      setScheduleRunPresenceCounts(
+        data.runPresence || scheduleRunPresenceCounts,
+      );
+      setScheduleYearCounts(data.years || scheduleYearCounts);
       setScheduleVisible(nextVisible);
       setScheduleListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -5182,6 +5203,12 @@ export default function App() {
             <option value="wait-asc">{t("待ち時間の短い順")}</option>
             <option value="message-asc">{t("入力の昇順")}</option>
             <option value="message-desc">{t("入力の降順")}</option>
+            <option value="disabled">{t("無効なもの優先")}</option>
+            <option value="overdue-first">{t("期限切れ優先")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="message-length-asc">{t("入力の短い順")}</option>
+            <option value="message-length-desc">{t("入力の長い順")}</option>
             <option value="stage">{t("進捗段階順")}</option>
           </select>
           <select
@@ -6903,6 +6930,134 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("スケジュールの除外期限状態で絞り込み")}
+            value={scheduleFilters.excludeDueState}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeDueState: event.target.value })
+            }
+          >
+            <option value="">{t("除外期限状態なし")}</option>
+            {(
+              [
+                ["overdue", t("期限切れ（有効）")],
+                ["upcoming", t("今後実行（有効）")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleDueStateCounts.find(
+                (entry) => entry.dueState === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの間隔帯で絞り込み")}
+            value={scheduleFilters.intervalBand}
+            onChange={(event) =>
+              updateScheduleFilters({ intervalBand: event.target.value })
+            }
+          >
+            <option value="">{t("間隔帯すべて")}</option>
+            {(
+              [
+                ["hourly", t("1時間以内ごと")],
+                ["daily", t("1日以内ごと")],
+                ["weekly", t("1日超ごと")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleIntervalBandCounts.find(
+                (entry) => entry.band === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外間隔帯で絞り込み")}
+            value={scheduleFilters.excludeIntervalBand}
+            onChange={(event) =>
+              updateScheduleFilters({
+                excludeIntervalBand: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外間隔帯なし")}</option>
+            {(
+              [
+                ["hourly", t("1時間以内ごと")],
+                ["daily", t("1日以内ごと")],
+                ["weekly", t("1日超ごと")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleIntervalBandCounts.find(
+                (entry) => entry.band === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの最終実行の有無で絞り込み")}
+            value={scheduleFilters.runPresence}
+            onChange={(event) =>
+              updateScheduleFilters({ runPresence: event.target.value })
+            }
+          >
+            <option value="">{t("最終実行の有無すべて")}</option>
+            {(
+              [
+                ["with", true, t("最終実行あり")],
+                ["without", false, t("最終実行なし")],
+              ] as const
+            ).map(([value, hasLastRun, label]) => {
+              const count = scheduleRunPresenceCounts.find(
+                (entry) => entry.hasLastRun === hasLastRun,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの登録年で絞り込み")}
+            value={scheduleFilters.createdYear}
+            onChange={(event) =>
+              updateScheduleFilters({ createdYear: event.target.value })
+            }
+          >
+            <option value="">{t("登録年すべて")}</option>
+            {scheduleYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外登録年で絞り込み")}
+            value={scheduleFilters.excludeCreatedYear}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeCreatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外登録年なし")}</option>
+            {scheduleYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("スケジュールの並び順")}
             value={scheduleFilters.sort}
             onChange={(event) =>
@@ -6947,6 +7102,50 @@ export default function App() {
             value={scheduleFilters.maxInterval}
             onChange={(event) =>
               updateScheduleFilters({ maxInterval: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュール名の文字数下限")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前 ≥ 文字")}
+            value={scheduleFilters.minNameLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュール名の文字数上限")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前 ≤ 文字")}
+            value={scheduleFilters.maxNameLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュール入力の文字数下限")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("入力 ≥ 文字")}
+            value={scheduleFilters.minMessageLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minMessageLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュール入力の文字数上限")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("入力 ≤ 文字")}
+            value={scheduleFilters.maxMessageLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxMessageLength: event.target.value })
             }
           />
           <select
@@ -7011,7 +7210,19 @@ export default function App() {
                 ? t("最終結果と除外最終結果は別のものにしてください。")
                 : scheduleListFilterError(scheduleFilters) === "due"
                   ? t("期限状態は有効なスケジュールだけが対象です。")
-                  : t("開始日は終了日以前にしてください。")}
+                  : scheduleListFilterError(scheduleFilters) === "band"
+                    ? t("間隔帯と除外間隔帯は別のものにしてください。")
+                    : scheduleListFilterError(scheduleFilters) === "year"
+                      ? t("登録年と除外登録年は別のものにしてください。")
+                      : scheduleListFilterError(scheduleFilters) ===
+                          "nameLength"
+                        ? t("名前の文字数下限は上限以下にしてください。")
+                        : scheduleListFilterError(scheduleFilters) ===
+                            "messageLength"
+                          ? t("入力の文字数下限は上限以下にしてください。")
+                          : scheduleListFilterError(scheduleFilters) === "run"
+                            ? t("最終実行なしと最終結果は両立しません。")
+                            : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {scheduleListStatus && (

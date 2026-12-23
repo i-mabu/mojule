@@ -149,6 +149,7 @@ try {
       "test/job-list-search.mjs",
       "test/job-list-search2.mjs",
       "test/schedule-list-search.mjs",
+      "test/schedule-list-search2.mjs",
       "test/webhook-list-search.mjs",
       "test/usage-list-search.mjs",
     ],

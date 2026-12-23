@@ -454,6 +454,20 @@ export const scheduleListQuerySchema = z
     hasError: booleanQuery.optional(),
     // ⏰ 期限の状態。有効なものだけが対象になる。
     dueState: z.enum(["overdue", "upcoming"]).optional(),
+    // 🚫 除外する期限状態。無効なものは残る。
+    excludeDueState: z.enum(["overdue", "upcoming"]).optional(),
+    // ⏱️ 間隔の帯とその除外。
+    intervalBand: z.enum(["hourly", "daily", "weekly"]).optional(),
+    excludeIntervalBand: z.enum(["hourly", "daily", "weekly"]).optional(),
+    // 🏃 最終実行の記録の有無。
+    hasLastRun: booleanQuery.optional(),
+    // 📅 登録年（UTC）とその除外。
+    createdYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeCreatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
+    maxMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
     sort: z
       .enum([
         "registered",
@@ -473,6 +487,12 @@ export const scheduleListQuerySchema = z
         "updated-asc",
         "message-asc",
         "message-desc",
+        "disabled",
+        "overdue-first",
+        "name-length-asc",
+        "name-length-desc",
+        "message-length-asc",
+        "message-length-desc",
       ])
       .optional(),
     minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
@@ -497,6 +517,43 @@ export const scheduleListQuerySchema = z
   .refine((query) => !query.dueState || query.enabled !== false, {
     message: "dueState requires enabled schedules",
   })
+  .refine(
+    (query) => !query.dueState || query.dueState !== query.excludeDueState,
+    { message: "dueState and excludeDueState must differ" },
+  )
+  .refine(
+    (query) =>
+      !query.intervalBand || query.intervalBand !== query.excludeIntervalBand,
+    { message: "intervalBand and excludeIntervalBand must differ" },
+  )
+  .refine(
+    (query) =>
+      query.createdYear === undefined ||
+      query.createdYear !== query.excludeCreatedYear,
+    { message: "createdYear and excludeCreatedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.hasLastRun !== false ||
+      (!query.lastRunFrom &&
+        !query.lastRunTo &&
+        (!query.lastStatus || query.lastStatus === "none")),
+    { message: "hasLastRun false conflicts with last-run filters" },
+  )
+  .refine(
+    (query) =>
+      query.minNameLength === undefined ||
+      query.maxNameLength === undefined ||
+      query.minNameLength <= query.maxNameLength,
+    { message: "minNameLength must not exceed maxNameLength" },
+  )
+  .refine(
+    (query) =>
+      query.minMessageLength === undefined ||
+      query.maxMessageLength === undefined ||
+      query.minMessageLength <= query.maxMessageLength,
+    { message: "minMessageLength must not exceed maxMessageLength" },
+  )
   .refine(
     (query) =>
       query.minIntervalMinutes === undefined ||

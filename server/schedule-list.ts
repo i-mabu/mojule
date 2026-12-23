@@ -24,6 +24,20 @@ export interface ScheduleListQuery {
   hasError?: boolean;
   // ⏰ 期限の状態。有効なものだけが対象で、無効なものはどちらでもない。
   dueState?: "overdue" | "upcoming";
+  // 🚫 除外する期限状態（無効なものは残る）。
+  excludeDueState?: "overdue" | "upcoming";
+  // ⏱️ 間隔の帯。1 時間以内／1 日以内／1 日超。
+  intervalBand?: "hourly" | "daily" | "weekly";
+  excludeIntervalBand?: "hourly" | "daily" | "weekly";
+  // 🏃 最終実行の記録の有無。
+  hasLastRun?: boolean;
+  // 📅 登録年（UTC）とその除外。
+  createdYear?: number;
+  excludeCreatedYear?: number;
+  minNameLength?: number;
+  maxNameLength?: number;
+  minMessageLength?: number;
+  maxMessageLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -41,7 +55,13 @@ export interface ScheduleListQuery {
     | "updated-desc"
     | "updated-asc"
     | "message-asc"
-    | "message-desc";
+    | "message-desc"
+    | "disabled"
+    | "overdue-first"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "message-length-asc"
+    | "message-length-desc";
   minIntervalMinutes?: number;
   maxIntervalMinutes?: number;
   nextFrom?: string;
@@ -85,6 +105,22 @@ function dueStateOf(
 ): "overdue" | "upcoming" | null {
   if (!schedule.enabled) return null;
   return Date.parse(schedule.nextRunAt) <= now ? "overdue" : "upcoming";
+}
+
+// ⏱️ 間隔の帯。1 時間以内／1 日以内（1 時間超）／1 日超。
+function intervalBandOf(
+  schedule: RecipeSchedule,
+): "hourly" | "daily" | "weekly" {
+  if (schedule.intervalMinutes <= 60) return "hourly";
+  if (schedule.intervalMinutes <= 1440) return "daily";
+  return "weekly";
+}
+
+const intervalBands = ["hourly", "daily", "weekly"] as const;
+
+// 🔤 文字数はコードポイント数で数える。
+function textLength(value: string): number {
+  return [...value].length;
 }
 
 // 🔎 キーワード対象の項目。match で種類を絞れるよう kind を付ける。
@@ -146,6 +182,51 @@ export function searchSchedules(
     )
       return false;
     if (query.dueState && dueStateOf(schedule, now) !== query.dueState)
+      return false;
+    if (
+      query.excludeDueState &&
+      dueStateOf(schedule, now) === query.excludeDueState
+    )
+      return false;
+    if (query.intervalBand && intervalBandOf(schedule) !== query.intervalBand)
+      return false;
+    if (
+      query.excludeIntervalBand &&
+      intervalBandOf(schedule) === query.excludeIntervalBand
+    )
+      return false;
+    if (
+      query.hasLastRun !== undefined &&
+      Boolean(schedule.lastRunAt) !== query.hasLastRun
+    )
+      return false;
+    const createdYear = new Date(schedule.createdAt).getUTCFullYear();
+    if (query.createdYear !== undefined && createdYear !== query.createdYear)
+      return false;
+    if (
+      query.excludeCreatedYear !== undefined &&
+      createdYear === query.excludeCreatedYear
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      textLength(schedule.name) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      textLength(schedule.name) > query.maxNameLength
+    )
+      return false;
+    if (
+      query.minMessageLength !== undefined &&
+      textLength(schedule.message) < query.minMessageLength
+    )
+      return false;
+    if (
+      query.maxMessageLength !== undefined &&
+      textLength(schedule.message) > query.maxMessageLength
+    )
       return false;
     if (
       query.minIntervalMinutes !== undefined &&
@@ -232,6 +313,42 @@ export function searchSchedules(
         return left.message.localeCompare(right.message, "ja");
       case "message-desc":
         return right.message.localeCompare(left.message, "ja");
+      case "disabled":
+        return (
+          Number(left.enabled) - Number(right.enabled) ||
+          left.nextRunAt.localeCompare(right.nextRunAt)
+        );
+      case "overdue-first": {
+        // ⏰ 期限切れ → 今後実行 → 無効の順。同点は次回の近い順。
+        const rank = (schedule: RecipeSchedule) => {
+          const state = dueStateOf(schedule, now);
+          return state === "overdue" ? 0 : state === "upcoming" ? 1 : 2;
+        };
+        return (
+          rank(left) - rank(right) ||
+          left.nextRunAt.localeCompare(right.nextRunAt)
+        );
+      }
+      case "name-length-asc":
+        return (
+          textLength(left.name) - textLength(right.name) ||
+          left.name.localeCompare(right.name, "ja")
+        );
+      case "name-length-desc":
+        return (
+          textLength(right.name) - textLength(left.name) ||
+          left.name.localeCompare(right.name, "ja")
+        );
+      case "message-length-asc":
+        return (
+          textLength(left.message) - textLength(right.message) ||
+          left.message.localeCompare(right.message, "ja")
+        );
+      case "message-length-desc":
+        return (
+          textLength(right.message) - textLength(left.message) ||
+          left.message.localeCompare(right.message, "ja")
+        );
       default:
         return 0;
     }
@@ -268,5 +385,31 @@ export function searchSchedules(
         (schedule) => dueStateOf(schedule, now) === dueState,
       ).length,
     })),
+    intervalBands: intervalBands.map((band) => ({
+      band,
+      count: schedules.filter((schedule) => intervalBandOf(schedule) === band)
+        .length,
+    })),
+    runPresence: [true, false].map((hasLastRun) => ({
+      hasLastRun,
+      count: schedules.filter(
+        (schedule) => Boolean(schedule.lastRunAt) === hasLastRun,
+      ).length,
+    })),
+    years: [
+      ...new Set(
+        schedules.map((schedule) =>
+          new Date(schedule.createdAt).getUTCFullYear(),
+        ),
+      ),
+    ]
+      .sort((left, right) => right - left)
+      .map((year) => ({
+        year,
+        count: schedules.filter(
+          (schedule) =>
+            new Date(schedule.createdAt).getUTCFullYear() === year,
+        ).length,
+      })),
   };
 }

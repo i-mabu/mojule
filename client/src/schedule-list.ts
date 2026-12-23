@@ -16,6 +16,20 @@ export interface ScheduleListFilters {
   errorPresence: string;
   // ⏰ 期限の状態（"" / overdue / upcoming）。
   dueState: string;
+  // 🚫 除外する期限状態（"" / overdue / upcoming）。
+  excludeDueState: string;
+  // ⏱️ 間隔の帯とその除外（"" / hourly / daily / weekly）。
+  intervalBand: string;
+  excludeIntervalBand: string;
+  // 🏃 最終実行の記録の有無（"" / with / without）。
+  runPresence: string;
+  // 📅 登録年とその除外（"" か年の文字列）。
+  createdYear: string;
+  excludeCreatedYear: string;
+  minNameLength: string;
+  maxNameLength: string;
+  minMessageLength: string;
+  maxMessageLength: string;
   sort: string;
   minInterval: string;
   maxInterval: string;
@@ -34,6 +48,16 @@ export const emptyScheduleListFilters: ScheduleListFilters = {
   excludeLastStatus: "",
   errorPresence: "",
   dueState: "",
+  excludeDueState: "",
+  intervalBand: "",
+  excludeIntervalBand: "",
+  runPresence: "",
+  createdYear: "",
+  excludeCreatedYear: "",
+  minNameLength: "",
+  maxNameLength: "",
+  minMessageLength: "",
+  maxMessageLength: "",
   sort: "registered",
   minInterval: "",
   maxInterval: "",
@@ -72,6 +96,14 @@ export function activeScheduleListFilterCount(
     filters.excludeLastStatus,
     filters.errorPresence,
     filters.dueState,
+    filters.excludeDueState,
+    filters.intervalBand,
+    filters.excludeIntervalBand,
+    filters.runPresence,
+    filters.createdYear,
+    filters.excludeCreatedYear,
+    filters.minNameLength || filters.maxNameLength,
+    filters.minMessageLength || filters.maxMessageLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.minInterval || filters.maxInterval,
     filters.from || filters.to,
@@ -81,12 +113,50 @@ export function activeScheduleListFilterCount(
 // ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
 export function scheduleListFilterError(
   filters: ScheduleListFilters,
-): "period" | "interval" | "status" | "due" | null {
+):
+  | "period"
+  | "interval"
+  | "status"
+  | "due"
+  | "band"
+  | "year"
+  | "nameLength"
+  | "messageLength"
+  | "run"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (filters.lastStatus && filters.lastStatus === filters.excludeLastStatus)
     return "status";
   if (filters.dueState && filters.enabled === "false") return "due";
+  if (filters.dueState && filters.dueState === filters.excludeDueState)
+    return "due";
+  if (
+    filters.intervalBand &&
+    filters.intervalBand === filters.excludeIntervalBand
+  )
+    return "band";
+  if (
+    filters.createdYear &&
+    filters.createdYear === filters.excludeCreatedYear
+  )
+    return "year";
+  if (
+    filters.runPresence === "without" &&
+    filters.lastStatus &&
+    filters.lastStatus !== "none"
+  )
+    return "run";
+  const rangeReversed = (min: string, max: string) =>
+    Boolean(min) &&
+    Boolean(max) &&
+    Number.isFinite(Number(min)) &&
+    Number.isFinite(Number(max)) &&
+    Number(min) > Number(max);
+  if (rangeReversed(filters.minNameLength, filters.maxNameLength))
+    return "nameLength";
+  if (rangeReversed(filters.minMessageLength, filters.maxMessageLength))
+    return "messageLength";
   const min = Number(filters.minInterval);
   const max = Number(filters.maxInterval);
   if (
@@ -116,6 +186,24 @@ export function scheduleListParams(
   if (filters.errorPresence)
     params.set("hasError", filters.errorPresence === "with" ? "true" : "false");
   if (filters.dueState) params.set("dueState", filters.dueState);
+  if (filters.excludeDueState)
+    params.set("excludeDueState", filters.excludeDueState);
+  if (filters.intervalBand) params.set("intervalBand", filters.intervalBand);
+  if (filters.excludeIntervalBand)
+    params.set("excludeIntervalBand", filters.excludeIntervalBand);
+  if (filters.runPresence)
+    params.set("hasLastRun", filters.runPresence === "with" ? "true" : "false");
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.minNameLength)
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength)
+    params.set("maxNameLength", filters.maxNameLength);
+  if (filters.minMessageLength)
+    params.set("minMessageLength", filters.minMessageLength);
+  if (filters.maxMessageLength)
+    params.set("maxMessageLength", filters.maxMessageLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.minInterval)
     params.set("minIntervalMinutes", filters.minInterval);
