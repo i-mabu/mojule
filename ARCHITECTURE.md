@@ -127,6 +127,8 @@ data/              実行時データ（Git / Docker イメージには含めな
 
 52. バージョン履歴の絞り込みは `client/src/version-list.ts` の条件変換と `client/src/App.tsx` の VERSION HISTORY パネル、`server/version-list.ts` の `searchVersions` が担う。API は `GET /api/recipes/:id/versions` への任意クエリ追加（`q` / `source` / `state` / `moduleId` / `tag` / `sort` / `savedFrom` / `savedTo` / `minVersion` / `maxVersion` / `minSteps` / `maxSteps` / `limit` / `offset`）と応答項目追加（`total` / `totalAll` / `sources` / `states` / `modules` / `tags` 集計、既存の `recipeId` / `currentVersion` / `versions` は維持）だけの互換拡張とし、既定は従来どおり版の新しい順、キーワード対象は版番号・レシピ ID／名前／説明・タグ・使用モジュール・種別・復元元・現在／過去とする。集計と全件数は絞り込み前の全件から数え、選択肢が絞り込みで消えないようにする。画面では対象レシピを選んで一度取得した後は条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。保存データは不変。条件変換・画面接続と API は `test/version-list-filters.mjs`、実際の操作部品は E2E で固定する。
 
+53. 実行履歴の検索拡充は `client/src/run-history.ts` の条件変換と `client/src/App.tsx` の RUN HISTORY パネル、`server/runs.ts` の `runs.list` / `applyFilter` が担う。API は `GET /api/runs`（集計・エクスポートと共有）への任意クエリ追加（`moduleId` / `minSteps` / `maxSteps` / `sort`、従来の `order` は維持し `sort` 指定時はそちらを優先）と応答項目追加（`totalAll` / `counts` 集計、既存の `runs` / `total` / `limit` / `offset` / `retention` は維持）だけの互換拡張とし、既定は従来どおり新しい順、キーワード対象には使用モジュール ID も含める。同じモジュールの複数ステップは件数集計で 1 件として数え、所要時間・ステップ数順は同点なら新しい順で安定させる。集計と全件数は絞り込み前の全件から数え、選択肢が絞り込みで消えないようにする。画面では条件変更を 300 ミリ秒のデバウンス後に自動反映し、有効な条件数つきクリアと表示件数／該当総数／全件数、8 件ずつの追加表示を出す。検証・絞り込み・認可の正本はサーバー側に置き、不正な条件・未知パラメータは 400 で返す。保存データは不変。条件変換・画面接続と API は `test/run-history-search.mjs`、実際の操作部品は E2E で固定する。
+
 ## レシピ実行エンジン
 
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。

@@ -131,6 +131,7 @@ try {
       "test/webhook-list-filters.mjs",
       "test/usage-list-filters.mjs",
       "test/version-list-filters.mjs",
+      "test/run-history-search.mjs",
     ],
     {
       cwd: root,

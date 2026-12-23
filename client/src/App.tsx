@@ -276,6 +276,16 @@ type RunRetention = {
     kept: number;
   } | null;
 };
+// 🔎 履歴の選択肢件数。絞り込み前の全件からサーバーが数える。
+type RunHistoryCounts = {
+  statuses: { status: string; count: number }[];
+  modes: { mode: string; count: number }[];
+  sources: { source: string; count: number }[];
+  actorKinds: { kind: string; count: number }[];
+  errorCodes: { errorCode: string; count: number }[];
+  recipes: { recipeId: string; count: number }[];
+  modules: { moduleId: string; count: number }[];
+};
 type RecipeStats = {
   recipeId: string;
   total: number;
@@ -882,6 +892,9 @@ export default function App() {
     useState<RunHistoryFilters>(emptyRunHistoryFilters);
   const debouncedRunFilters = useDebouncedValue(runFilters, 300);
   const [runHistoryTotal, setRunHistoryTotal] = useState(0);
+  const [runHistoryTotalAll, setRunHistoryTotalAll] = useState(0);
+  const [runHistoryCounts, setRunHistoryCounts] =
+    useState<RunHistoryCounts | null>(null);
   const [runHistoryVisible, setRunHistoryVisible] =
     useState(runHistoryPageSize);
   const [runHistoryLoadingMore, setRunHistoryLoadingMore] = useState(false);
@@ -1782,6 +1795,15 @@ export default function App() {
   function updateRunFilters(patch: Partial<RunHistoryFilters>) {
     setRunFilters((current) => ({ ...current, ...patch }));
   }
+  // 🔎 選択肢の件数表示。集計が届くまでは名前だけを出す。
+  function runCountLabel(
+    label: string,
+    entries: { count: number }[] | undefined,
+    index: number,
+  ) {
+    const count = entries?.[index]?.count;
+    return count === undefined ? label : `${label} (${count})`;
+  }
   async function refreshHistory(filters = runFilters) {
     if (runHistoryFilterError(filters)) return;
     const requestId = ++runHistoryRequestRef.current;
@@ -1802,6 +1824,8 @@ export default function App() {
       if (requestId !== runHistoryRequestRef.current) return;
       setRunHistory(history.runs || []);
       setRunHistoryTotal(history.total ?? history.runs?.length ?? 0);
+      setRunHistoryTotalAll(history.totalAll ?? history.total ?? 0);
+      if (history.counts) setRunHistoryCounts(history.counts);
       setRunHistoryVisible(runHistoryPageSize);
       setRunRetention(history.retention || null);
       setRunStats(stats.stats || []);
@@ -1830,6 +1854,8 @@ export default function App() {
       );
       setRunHistory((current) => [...current, ...(history.runs || [])]);
       setRunHistoryTotal(history.total ?? runHistoryTotal);
+      setRunHistoryTotalAll(history.totalAll ?? runHistoryTotalAll);
+      if (history.counts) setRunHistoryCounts(history.counts);
       setRunHistoryVisible(nextVisible);
     } catch {
       // 📌 追加取得に失敗しても、表示中の履歴はそのまま残す。
@@ -3846,7 +3872,7 @@ export default function App() {
           <h2 id="run-history-title">RUN HISTORY</h2>
           <b>
             {Math.min(runHistoryVisible, runHistory.length)} / {runHistoryTotal}{" "}
-            recent runs
+            / {runHistoryTotalAll} recent runs
           </b>
         </div>
         <div className="history-tools">
@@ -3871,11 +3897,17 @@ export default function App() {
               !allRecipes.some((recipe) => recipe.id === runFilters.recipeId) && (
                 <option value={runFilters.recipeId}>{runFilters.recipeId}</option>
               )}
-            {allRecipes.map((recipe) => (
-              <option key={recipe.id} value={recipe.id}>
-                {recipe.name} ({recipe.id})
-              </option>
-            ))}
+            {allRecipes.map((recipe) => {
+              const count = runHistoryCounts?.recipes.find(
+                (entry) => entry.recipeId === recipe.id,
+              )?.count;
+              return (
+                <option key={recipe.id} value={recipe.id}>
+                  {recipe.name} ({recipe.id})
+                  {count === undefined ? "" : ` (${count})`}
+                </option>
+              );
+            })}
           </select>
           <select
             aria-label={t("成否")}
@@ -3883,8 +3915,12 @@ export default function App() {
             onChange={(event) => updateRunFilters({ status: event.target.value })}
           >
             <option value="">{t("成否すべて")}</option>
-            <option value="success">{t("成功")}</option>
-            <option value="failed">{t("失敗")}</option>
+            <option value="success">
+              {runCountLabel(t("成功"), runHistoryCounts?.statuses, 0)}
+            </option>
+            <option value="failed">
+              {runCountLabel(t("失敗"), runHistoryCounts?.statuses, 1)}
+            </option>
           </select>
           <select
             aria-label={t("モード")}
@@ -3892,8 +3928,12 @@ export default function App() {
             onChange={(event) => updateRunFilters({ mode: event.target.value })}
           >
             <option value="">{t("モードすべて")}</option>
-            <option value="demo">{t("デモ")}</option>
-            <option value="llm">LLM</option>
+            <option value="demo">
+              {runCountLabel(t("デモ"), runHistoryCounts?.modes, 0)}
+            </option>
+            <option value="llm">
+              {runCountLabel("LLM", runHistoryCounts?.modes, 1)}
+            </option>
           </select>
           <select
             aria-label={t("実行者の種別")}
@@ -3903,12 +3943,24 @@ export default function App() {
             }
           >
             <option value="">{t("実行者すべて")}</option>
-            <option value="member">{t("メンバー")}</option>
-            <option value="api_key">{t("APIキー")}</option>
-            <option value="webhook">Webhook</option>
-            <option value="schedule">{t("定期実行")}</option>
-            <option value="anonymous">{t("未ログイン")}</option>
-            <option value="unknown">{t("不明（旧履歴）")}</option>
+            <option value="member">
+              {runCountLabel(t("メンバー"), runHistoryCounts?.actorKinds, 0)}
+            </option>
+            <option value="api_key">
+              {runCountLabel(t("APIキー"), runHistoryCounts?.actorKinds, 1)}
+            </option>
+            <option value="webhook">
+              {runCountLabel("Webhook", runHistoryCounts?.actorKinds, 2)}
+            </option>
+            <option value="schedule">
+              {runCountLabel(t("定期実行"), runHistoryCounts?.actorKinds, 3)}
+            </option>
+            <option value="anonymous">
+              {runCountLabel(t("未ログイン"), runHistoryCounts?.actorKinds, 4)}
+            </option>
+            <option value="unknown">
+              {runCountLabel(t("不明（旧履歴）"), runHistoryCounts?.actorKinds, 5)}
+            </option>
           </select>
           <input
             aria-label={t("実行者検索")}
@@ -3922,9 +3974,15 @@ export default function App() {
             onChange={(event) => updateRunFilters({ source: event.target.value })}
           >
             <option value="">{t("経路すべて")}</option>
-            <option value="direct">{t("通常実行")}</option>
-            <option value="webhook">Webhook</option>
-            <option value="schedule">{t("定期実行")}</option>
+            <option value="direct">
+              {runCountLabel(t("通常実行"), runHistoryCounts?.sources, 0)}
+            </option>
+            <option value="webhook">
+              {runCountLabel("Webhook", runHistoryCounts?.sources, 1)}
+            </option>
+            <option value="schedule">
+              {runCountLabel(t("定期実行"), runHistoryCounts?.sources, 2)}
+            </option>
           </select>
           <select
             aria-label={t("エラー種別")}
@@ -3934,8 +3992,12 @@ export default function App() {
             }
           >
             <option value="">{t("エラー種別すべて")}</option>
-            <option value="TIMEOUT">{t("タイムアウト")}</option>
-            <option value="CONCURRENCY_LIMIT">{t("同時実行上限")}</option>
+            <option value="TIMEOUT">
+              {runCountLabel(t("タイムアウト"), runHistoryCounts?.errorCodes, 0)}
+            </option>
+            <option value="CONCURRENCY_LIMIT">
+              {runCountLabel(t("同時実行上限"), runHistoryCounts?.errorCodes, 1)}
+            </option>
           </select>
           <input
             aria-label={t("レシピ版")}
@@ -3971,12 +4033,58 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("実行履歴の使用モジュールで絞り込み")}
+            value={runFilters.moduleId}
+            onChange={(event) =>
+              updateRunFilters({ moduleId: event.target.value })
+            }
+          >
+            <option value="">{t("使用モジュールすべて")}</option>
+            {runFilters.moduleId &&
+              !runHistoryCounts?.modules.some(
+                (entry) => entry.moduleId === runFilters.moduleId,
+              ) && (
+                <option value={runFilters.moduleId}>{runFilters.moduleId}</option>
+              )}
+            {(runHistoryCounts?.modules || []).map((entry) => (
+              <option key={entry.moduleId} value={entry.moduleId}>
+                {entry.moduleId} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("実行履歴のステップ数の下限")}
+            placeholder={t("ステップ ≥")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minSteps}
+            onChange={(event) =>
+              updateRunFilters({ minSteps: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴のステップ数の上限")}
+            placeholder={t("ステップ ≤")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxSteps}
+            onChange={(event) =>
+              updateRunFilters({ maxSteps: event.target.value })
+            }
+          />
+          <select
             aria-label={t("履歴の並び順")}
             value={runFilters.order}
             onChange={(event) => updateRunFilters({ order: event.target.value })}
           >
             <option value="newest">{t("新しい順")}</option>
             <option value="oldest">{t("古い順")}</option>
+            <option value="duration-desc">{t("所要時間の長い順")}</option>
+            <option value="duration-asc">{t("所要時間の短い順")}</option>
+            <option value="steps-desc">{t("ステップの多い順")}</option>
+            <option value="steps-asc">{t("ステップの少ない順")}</option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -4038,7 +4146,9 @@ export default function App() {
           <p className="empty-state" role="alert">
             {runHistoryFilterError(runFilters) === "period"
               ? t("開始日は終了日以前にしてください。")
-              : t("所要時間の下限は上限以下にしてください。")}
+              : runHistoryFilterError(runFilters) === "steps"
+                ? t("ステップ数の下限は上限以下にしてください。")
+                : t("所要時間の下限は上限以下にしてください。")}
           </p>
         )}
         {runRetention && (

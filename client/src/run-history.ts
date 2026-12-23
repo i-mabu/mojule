@@ -1,5 +1,5 @@
 // 📜 実行履歴の絞り込み条件
-// 画面の入力を既存の履歴 API のクエリへ変換するだけにし、
+// 画面の入力を履歴 API のクエリへ変換するだけにし、
 // 絞り込みと検証の正本はサーバー側に置く。API 契約は変えない。
 
 export interface RunHistoryFilters {
@@ -14,6 +14,9 @@ export interface RunHistoryFilters {
   recipeVersion: string;
   minDurationMs: string;
   maxDurationMs: string;
+  moduleId: string;
+  minSteps: string;
+  maxSteps: string;
   order: string;
   from: string;
   to: string;
@@ -34,6 +37,9 @@ export const emptyRunHistoryFilters: RunHistoryFilters = {
   recipeVersion: "",
   minDurationMs: "",
   maxDurationMs: "",
+  moduleId: "",
+  minSteps: "",
+  maxSteps: "",
   order: "newest",
   from: "",
   to: "",
@@ -74,6 +80,9 @@ export function activeRunHistoryFilterCount(
     filters.recipeVersion,
     filters.minDurationMs,
     filters.maxDurationMs,
+    filters.moduleId,
+    filters.minSteps,
+    filters.maxSteps,
     filters.order === "newest" ? "" : filters.order,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -83,7 +92,7 @@ export function activeRunHistoryFilterCount(
 // 値そのものの正しさはサーバー側の検証が正本。
 export function runHistoryFilterError(
   filters: RunHistoryFilters,
-): "period" | "duration" | null {
+): "period" | "duration" | "steps" | null {
   if (filters.from && filters.to && filters.from > filters.to) return "period";
   const min = Number(filters.minDurationMs);
   const max = Number(filters.maxDurationMs);
@@ -95,6 +104,16 @@ export function runHistoryFilterError(
     min > max
   )
     return "duration";
+  const minSteps = Number(filters.minSteps);
+  const maxSteps = Number(filters.maxSteps);
+  if (
+    filters.minSteps !== "" &&
+    filters.maxSteps !== "" &&
+    Number.isFinite(minSteps) &&
+    Number.isFinite(maxSteps) &&
+    minSteps > maxSteps
+  )
+    return "steps";
   return null;
 }
 
@@ -118,7 +137,17 @@ export function runHistoryParams(
     params.set("minDurationMs", filters.minDurationMs);
   if (filters.maxDurationMs)
     params.set("maxDurationMs", filters.maxDurationMs);
-  if (filters.order !== "newest") params.set("order", filters.order);
+  if (filters.moduleId) params.set("moduleId", filters.moduleId);
+  if (filters.minSteps) params.set("minSteps", filters.minSteps);
+  if (filters.maxSteps) params.set("maxSteps", filters.maxSteps);
+  // 🔃 所要時間・ステップ数順は sort、新旧は従来の order で送る。
+  if (
+    ["duration-desc", "duration-asc", "steps-desc", "steps-asc"].includes(
+      filters.order,
+    )
+  )
+    params.set("sort", filters.order);
+  else if (filters.order !== "newest") params.set("order", filters.order);
   if (filters.from)
     params.set("from", new Date(`${filters.from}T00:00:00`).toISOString());
   if (filters.to)

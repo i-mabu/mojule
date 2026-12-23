@@ -99,7 +99,13 @@ export type RunFilter = {
   recipeVersion?: number;
   minDurationMs?: number;
   maxDurationMs?: number;
+  // 🧩 使用モジュール（ステップに含まれるか）とステップ数の範囲。
+  moduleId?: string;
+  minSteps?: number;
+  maxSteps?: number;
   order?: "newest" | "oldest";
+  // 🔃 所要時間・ステップ数での並び替え。指定時は order より優先する。
+  sort?: "duration-desc" | "duration-asc" | "steps-desc" | "steps-asc";
   from?: string;
   to?: string;
   limit?: number;
@@ -268,6 +274,14 @@ function durationMsOf(record: RunRecord) {
     0,
   );
 }
+function stepsOf(record: RunRecord) {
+  return record.result?.steps || [];
+}
+// 🧩 実行で使われたモジュール。同じモジュールを複数回使っても
+// 件数集計では 1 件として数えるため、重複を取り除いて返す。
+function moduleIdsOf(record: RunRecord) {
+  return [...new Set(stepsOf(record).map((step) => step.moduleId))];
+}
 // 🔎 キーワードは入力・レシピ ID・出力・エラー文に加え、実行者・
 // 起動経路・エラー種別などの識別情報も対象にする。
 function matchesQuery(record: RunRecord, q: string) {
@@ -290,6 +304,7 @@ function matchesQuery(record: RunRecord, q: string) {
     actor.name || "",
     actor.prefix || "",
     actor.role || "",
+    ...moduleIdsOf(record),
     output,
   ]
     .join(" ")
@@ -351,14 +366,41 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
         filter.maxDurationMs === undefined ||
         durationMsOf(record) <= filter.maxDurationMs,
     )
+    .filter(
+      (record) =>
+        !filter.moduleId || moduleIdsOf(record).includes(filter.moduleId),
+    )
+    .filter(
+      (record) =>
+        filter.minSteps === undefined || stepsOf(record).length >= filter.minSteps,
+    )
+    .filter(
+      (record) =>
+        filter.maxSteps === undefined || stepsOf(record).length <= filter.maxSteps,
+    )
     .filter((record) => !filter.from || record.createdAt >= filter.from)
     .filter((record) => !filter.to || record.createdAt <= filter.to)
     .filter((record) => !filter.q || matchesQuery(record, filter.q))
-    .sort(
-      (a, b) =>
-        direction *
-        (a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)),
-    )
+    .sort((a, b) => {
+      // 🔃 所要時間・ステップ数順は同点なら新しい順で安定させる。
+      const newest =
+        b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+      switch (filter.sort) {
+        case "duration-desc":
+          return durationMsOf(b) - durationMsOf(a) || newest;
+        case "duration-asc":
+          return durationMsOf(a) - durationMsOf(b) || newest;
+        case "steps-desc":
+          return stepsOf(b).length - stepsOf(a).length || newest;
+        case "steps-asc":
+          return stepsOf(a).length - stepsOf(b).length || newest;
+        default:
+          return (
+            direction *
+            (a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+          );
+      }
+    })
     .map((record) => ({ ...record, status: statusOf(record) }));
 }
 
@@ -432,14 +474,76 @@ async function retentionInfo() {
   };
 }
 
+// 🔎 選択肢が絞り込みで消えないよう、件数集計は絞り込み前の
+// 全件（保持済み履歴）から数える。
+function runHistoryCounts(records: RunRecord[]) {
+  const countWhere = (matches: (record: RunRecord) => boolean) =>
+    records.filter(matches).length;
+  const tally = (keysOf: (record: RunRecord) => string[]) => {
+    const counts = new Map<string, number>();
+    for (const record of records)
+      for (const key of keysOf(record))
+        counts.set(key, (counts.get(key) || 0) + 1);
+    return [...counts.entries()]
+      .map(([key, count]) => ({ key, count }))
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  };
+  return {
+    statuses: (["success", "failed"] as RunStatus[]).map((status) => ({
+      status,
+      count: countWhere((record) => statusOf(record) === status),
+    })),
+    modes: (["demo", "llm"] as const).map((mode) => ({
+      mode,
+      count: countWhere(
+        (record) => (record.result?.mode === "llm" ? "llm" : "demo") === mode,
+      ),
+    })),
+    sources: (["direct", "webhook", "schedule"] as const).map((source) => ({
+      source,
+      count: countWhere((record) => sourceOf(record) === source),
+    })),
+    actorKinds: (
+      [
+        "member",
+        "api_key",
+        "webhook",
+        "schedule",
+        "anonymous",
+        "unknown",
+      ] as RunActorKind[]
+    ).map((kind) => ({
+      kind,
+      count: countWhere((record) => actorOf(record).kind === kind),
+    })),
+    errorCodes: (["TIMEOUT", "CONCURRENCY_LIMIT"] as const).map(
+      (errorCode) => ({
+        errorCode,
+        count: countWhere((record) => record.errorCode === errorCode),
+      }),
+    ),
+    recipes: tally((record) => [record.recipeId]).map(({ key, count }) => ({
+      recipeId: key,
+      count,
+    })),
+    modules: tally(moduleIdsOf).map(({ key, count }) => ({
+      moduleId: key,
+      count,
+    })),
+  };
+}
+
 export const runs = {
   list: async (filter: RunFilter = {}) => {
-    const filtered = applyFilter(await store.read(), filter);
+    const all = await store.read();
+    const filtered = applyFilter(all, filter);
     const offset = filter.offset || 0;
     const limit = filter.limit || DEFAULT_LIST_LIMIT;
     return {
       runs: filtered.slice(offset, offset + limit),
       total: filtered.length,
+      totalAll: all.length,
+      counts: runHistoryCounts(all),
       limit,
       offset,
       // 🧹 現在の保持ポリシーと整理の記録。画面表示にも使う。

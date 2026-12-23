@@ -9,7 +9,7 @@ const runSearchParameters = [
     in: "query",
     schema: { type: "string", maxLength: 200 },
     description:
-      "Keyword matched against message, recipe, output, error, actor, source, and identifiers",
+      "Keyword matched against message, recipe, output, error, actor, source, modules used, and identifiers",
   },
   { name: "recipeId", in: "query", schema: { type: "string" } },
   {
@@ -70,9 +70,35 @@ const runSearchParameters = [
     schema: { type: "integer", minimum: 0, maximum: 86400000 },
   },
   {
+    name: "moduleId",
+    in: "query",
+    schema: { type: "string", maxLength: 120 },
+    description: "Only runs whose steps used this module",
+  },
+  {
+    name: "minSteps",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 10000 },
+  },
+  {
+    name: "maxSteps",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 10000 },
+  },
+  {
     name: "order",
     in: "query",
     schema: { type: "string", enum: ["newest", "oldest"], default: "newest" },
+  },
+  {
+    name: "sort",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: ["duration-desc", "duration-asc", "steps-desc", "steps-asc"],
+    },
+    description:
+      "Sort by total duration or step count (ties newest first); takes precedence over order",
   },
   {
     name: "from",
@@ -86,7 +112,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.50.0",
+    version: "1.51.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1974,15 +2000,44 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Execution history searchable by keyword, recipe, status, mode, actor, entry point, error code, recipe version, duration, and period, with total count and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only.",
+              "Execution history searchable by keyword, recipe, status, mode, actor, entry point, error code, recipe version, duration, module used, step count, and period, sortable by recency, duration, or step count, with matching total, overall totalAll, per-choice counts computed before filtering, and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only.",
             content: {
               "application/json": {
                 schema: {
                   type: "object",
-                  required: ["runs", "total", "limit", "offset", "retention"],
+                  required: [
+                    "runs",
+                    "total",
+                    "totalAll",
+                    "counts",
+                    "limit",
+                    "offset",
+                    "retention",
+                  ],
                   properties: {
                     runs: { type: "array", items: { type: "object" } },
                     total: { type: "integer", minimum: 0 },
+                    totalAll: { type: "integer", minimum: 0 },
+                    counts: {
+                      type: "object",
+                      description:
+                        "Per-choice counts over all retained runs, before filtering",
+                      properties: {
+                        statuses: { type: "array", items: { type: "object" } },
+                        modes: { type: "array", items: { type: "object" } },
+                        sources: { type: "array", items: { type: "object" } },
+                        actorKinds: {
+                          type: "array",
+                          items: { type: "object" },
+                        },
+                        errorCodes: {
+                          type: "array",
+                          items: { type: "object" },
+                        },
+                        recipes: { type: "array", items: { type: "object" } },
+                        modules: { type: "array", items: { type: "object" } },
+                      },
+                    },
                     limit: { type: "integer", minimum: 1, maximum: 1000 },
                     offset: { type: "integer", minimum: 0 },
                     retention: { $ref: "#/components/schemas/RunRetention" },

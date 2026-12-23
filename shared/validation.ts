@@ -116,7 +116,14 @@ const runFilterShape = {
   recipeVersion: z.coerce.number().int().min(1).max(1000000).optional(),
   minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
   maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
+  // 🧩 使用モジュールとステップ数の範囲、所要時間・ステップ数順。
+  moduleId: moduleId.optional(),
+  minSteps: z.coerce.number().int().min(0).max(10000).optional(),
+  maxSteps: z.coerce.number().int().min(0).max(10000).optional(),
   order: z.enum(["newest", "oldest"]).optional(),
+  sort: z
+    .enum(["duration-desc", "duration-asc", "steps-desc", "steps-asc"])
+    .optional(),
   from: isoDateTime.optional(),
   to: isoDateTime.optional(),
   // 📄 保持上限（最大 1000 件）に合わせて 1 ページも 1000 件まで許す。
@@ -132,13 +139,18 @@ const durationRange = (query: {
   query.minDurationMs === undefined ||
   query.maxDurationMs === undefined ||
   query.minDurationMs <= query.maxDurationMs;
+const stepsRange = (query: { minSteps?: number; maxSteps?: number }) =>
+  query.minSteps === undefined ||
+  query.maxSteps === undefined ||
+  query.minSteps <= query.maxSteps;
 export const runQuerySchema = z
   .object(runFilterShape)
   .strict()
   .refine(fromBeforeTo, { message: "from must be before to" })
   .refine(durationRange, {
     message: "minDurationMs must not exceed maxDurationMs",
-  });
+  })
+  .refine(stepsRange, { message: "minSteps must not exceed maxSteps" });
 export const runExportQuerySchema = z
   .object({
     ...runFilterShape,
@@ -148,7 +160,8 @@ export const runExportQuerySchema = z
   .refine(fromBeforeTo, { message: "from must be before to" })
   .refine(durationRange, {
     message: "minDurationMs must not exceed maxDurationMs",
-  });
+  })
+  .refine(stepsRange, { message: "minSteps must not exceed maxSteps" });
 export const recipeSaveSchema = recipeSchema;
 
 // 📋 ジョブ一覧の絞り込み。q は ID・入力・レシピ・状態・エラー・
