@@ -1598,6 +1598,17 @@ export const memberListQuerySchema = z
     // 🔤 名前の文字数の範囲。
     minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🗓️ 参加月（UTC、1〜12）と除外参加月。
+    joinedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    excludeJoinedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    // 📧 メール全体と @ より前の文字数の範囲。
+    minEmailLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxEmailLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minLocalLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLocalLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🔐 権限区分（manager は owner/editor）と除外。
+    privilege: z.enum(["manager", "viewer"]).optional(),
+    excludePrivilege: z.enum(["manager", "viewer"]).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -1615,6 +1626,14 @@ export const memberListQuerySchema = z
         "name-length-desc",
         "email-length-asc",
         "email-length-desc",
+        "id-asc",
+        "id-desc",
+        "local-length-asc",
+        "local-length-desc",
+        "manager-first",
+        "viewer-first",
+        "joined-month-asc",
+        "joined-month-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -1648,6 +1667,46 @@ export const memberListQuerySchema = z
       query.maxNameLength === undefined ||
       query.minNameLength <= query.maxNameLength,
     { message: "minNameLength must not exceed maxNameLength" },
+  )
+  .refine(
+    (query) =>
+      query.joinedMonth === undefined ||
+      query.joinedMonth !== query.excludeJoinedMonth,
+    { message: "joinedMonth and excludeJoinedMonth must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minEmailLength === undefined ||
+      query.maxEmailLength === undefined ||
+      query.minEmailLength <= query.maxEmailLength,
+    { message: "minEmailLength must not exceed maxEmailLength" },
+  )
+  .refine(
+    (query) =>
+      query.minLocalLength === undefined ||
+      query.maxLocalLength === undefined ||
+      query.minLocalLength <= query.maxLocalLength,
+    { message: "minLocalLength must not exceed maxLocalLength" },
+  )
+  .refine(
+    (query) =>
+      !query.privilege || query.privilege !== query.excludePrivilege,
+    { message: "privilege and excludePrivilege must differ" },
+  )
+  // 🔐 ロールと権限区分の矛盾（manager は owner/editor のみ）。
+  .refine(
+    (query) =>
+      !query.role ||
+      !query.privilege ||
+      (query.privilege === "viewer") === (query.role === "viewer"),
+    { message: "role and privilege conflict" },
+  )
+  .refine(
+    (query) =>
+      !query.role ||
+      !query.excludePrivilege ||
+      (query.excludePrivilege === "viewer") !== (query.role === "viewer"),
+    { message: "role and excludePrivilege conflict" },
   );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。

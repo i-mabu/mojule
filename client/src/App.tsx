@@ -1216,6 +1216,12 @@ export default function App() {
   const [memberYearCounts, setMemberYearCounts] = useState<
     Array<{ year: number; count: number }>
   >([]);
+  const [memberMonthCounts, setMemberMonthCounts] = useState<
+    Array<{ month: number; count: number }>
+  >([]);
+  const [memberPrivilegeCounts, setMemberPrivilegeCounts] = useState<
+    Array<{ privilege: string; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -2956,6 +2962,8 @@ export default function App() {
       setMemberRoleCounts(data.roles || []);
       setMemberDomainCounts(data.domains || []);
       setMemberYearCounts(data.years || []);
+      setMemberMonthCounts(data.months || []);
+      setMemberPrivilegeCounts(data.privileges || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -3007,6 +3015,8 @@ export default function App() {
       setMemberRoleCounts(data.roles || memberRoleCounts);
       setMemberDomainCounts(data.domains || memberDomainCounts);
       setMemberYearCounts(data.years || memberYearCounts);
+      setMemberMonthCounts(data.months || memberMonthCounts);
+      setMemberPrivilegeCounts(data.privileges || memberPrivilegeCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -8894,7 +8904,7 @@ export default function App() {
           <b>{memberTotalAll} members</b>
         </div>
         <p className="empty-state">
-          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加期間で絞り込めます。")}
+          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・参加期間で絞り込めます。")}
         </p>
         <div className="history-tools">
           <input
@@ -9033,6 +9043,106 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("参加月で絞り込み")}
+            value={memberFilters.joinedMonth}
+            onChange={(event) =>
+              updateMemberFilters({ joinedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("参加月すべて")}</option>
+            {memberMonthCounts.map((entry) => (
+              <option key={entry.month} value={String(entry.month)}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外参加月で絞り込み")}
+            value={memberFilters.excludeJoinedMonth}
+            onChange={(event) =>
+              updateMemberFilters({ excludeJoinedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外参加月なし")}</option>
+            {memberMonthCounts.map((entry) => (
+              <option key={entry.month} value={String(entry.month)}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("メンバーのメールの最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("メールの最小文字数")}
+            value={memberFilters.minEmailLength}
+            onChange={(event) =>
+              updateMemberFilters({ minEmailLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのメールの最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("メールの最大文字数")}
+            value={memberFilters.maxEmailLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxEmailLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの@より前の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の最小文字数")}
+            value={memberFilters.minLocalLength}
+            onChange={(event) =>
+              updateMemberFilters({ minLocalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの@より前の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の最大文字数")}
+            value={memberFilters.maxLocalLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxLocalLength: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("権限区分で絞り込み")}
+            value={memberFilters.privilege}
+            onChange={(event) =>
+              updateMemberFilters({ privilege: event.target.value })
+            }
+          >
+            <option value="">{t("権限区分すべて")}</option>
+            {memberPrivilegeCounts.map((entry) => (
+              <option key={entry.privilege} value={entry.privilege}>
+                {entry.privilege}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外権限区分で絞り込み")}
+            value={memberFilters.excludePrivilege}
+            onChange={(event) =>
+              updateMemberFilters({ excludePrivilege: event.target.value })
+            }
+          >
+            <option value="">{t("除外権限区分なし")}</option>
+            {memberPrivilegeCounts.map((entry) => (
+              <option key={entry.privilege} value={entry.privilege}>
+                {entry.privilege}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -9054,6 +9164,14 @@ export default function App() {
             <option value="name-length-desc">{t("名前の長い順")}</option>
             <option value="email-length-asc">{t("メールの短い順")}</option>
             <option value="email-length-desc">{t("メールの長い順")}</option>
+            <option value="id-asc">{t("IDの昇順")}</option>
+            <option value="id-desc">{t("IDの降順")}</option>
+            <option value="local-length-asc">{t("@より前の短い順")}</option>
+            <option value="local-length-desc">{t("@より前の長い順")}</option>
+            <option value="manager-first">{t("管理側を優先")}</option>
+            <option value="viewer-first">{t("閲覧側を優先")}</option>
+            <option value="joined-month-asc">{t("参加月の早い順")}</option>
+            <option value="joined-month-desc">{t("参加月の遅い順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -9116,7 +9234,17 @@ export default function App() {
                   ? t("参加年と除外参加年は違うものにしてください。")
                   : memberListFilterError(memberFilters) === "nameLength"
                     ? t("名前の最小文字数は最大文字数以下にしてください。")
-                    : t("開始日は終了日以前にしてください。")}
+                    : memberListFilterError(memberFilters) === "month"
+                      ? t("参加月と除外参加月は違うものにしてください。")
+                      : memberListFilterError(memberFilters) === "emailLength"
+                        ? t("メールの最小文字数は最大文字数以下にしてください。")
+                        : memberListFilterError(memberFilters) ===
+                            "localLength"
+                          ? t("@より前の最小文字数は最大文字数以下にしてください。")
+                          : memberListFilterError(memberFilters) ===
+                              "privilege"
+                            ? t("権限区分・除外権限区分・ロールは矛盾しない組み合わせにしてください。")
+                            : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (

@@ -35,6 +35,17 @@ export interface MemberListQuery {
   // 🔤 名前の文字数（コードポイント数）の範囲。
   minNameLength?: number;
   maxNameLength?: number;
+  // 🗓️ 参加月（UTC、1〜12）の完全一致と除外。
+  joinedMonth?: number;
+  excludeJoinedMonth?: number;
+  // 📧 メール全体と @ より前の文字数（コードポイント数）の範囲。
+  minEmailLength?: number;
+  maxEmailLength?: number;
+  minLocalLength?: number;
+  maxLocalLength?: number;
+  // 🔐 権限区分（manager は owner/editor、viewer は viewer）と除外。
+  privilege?: "manager" | "viewer";
+  excludePrivilege?: "manager" | "viewer";
   sort?:
     | "joined-asc"
     | "joined-desc"
@@ -50,7 +61,15 @@ export interface MemberListQuery {
     | "name-length-asc"
     | "name-length-desc"
     | "email-length-asc"
-    | "email-length-desc";
+    | "email-length-desc"
+    | "id-asc"
+    | "id-desc"
+    | "local-length-asc"
+    | "local-length-desc"
+    | "manager-first"
+    | "viewer-first"
+    | "joined-month-asc"
+    | "joined-month-desc";
   joinedFrom?: string;
   joinedTo?: string;
   limit?: number;
@@ -82,6 +101,23 @@ function joinedYear(member: User): number | undefined {
 // 🔤 名前の文字数。絵文字なども 1 文字として数える。
 function nameLength(member: User): number {
   return [...member.name].length;
+}
+
+// 🗓️ 参加月（UTC、1〜12）。読めない日時は undefined にする。
+function joinedMonth(member: User): number | undefined {
+  const date = new Date(member.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMonth() + 1;
+}
+
+// 📧 @ より前の文字数。@ が無ければメール全体を数える。
+function localLength(member: User): number {
+  const at = member.email.lastIndexOf("@");
+  return [...(at < 0 ? member.email : member.email.slice(0, at))].length;
+}
+
+// 🔐 権限区分。owner/editor は管理側、viewer は閲覧側とする。
+function privilege(member: User): "manager" | "viewer" {
+  return member.role === "viewer" ? "viewer" : "manager";
 }
 
 // 🔎 キーワード対象の項目を集める。ドメインはメールとは別に数える。
@@ -126,6 +162,43 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     if (
       query.maxNameLength !== undefined &&
       nameLength(member) > query.maxNameLength
+    )
+      return false;
+    if (
+      query.joinedMonth !== undefined &&
+      joinedMonth(member) !== query.joinedMonth
+    )
+      return false;
+    if (
+      query.excludeJoinedMonth !== undefined &&
+      joinedMonth(member) === query.excludeJoinedMonth
+    )
+      return false;
+    if (
+      query.minEmailLength !== undefined &&
+      [...member.email].length < query.minEmailLength
+    )
+      return false;
+    if (
+      query.maxEmailLength !== undefined &&
+      [...member.email].length > query.maxEmailLength
+    )
+      return false;
+    if (
+      query.minLocalLength !== undefined &&
+      localLength(member) < query.minLocalLength
+    )
+      return false;
+    if (
+      query.maxLocalLength !== undefined &&
+      localLength(member) > query.maxLocalLength
+    )
+      return false;
+    if (query.privilege && privilege(member) !== query.privilege)
+      return false;
+    if (
+      query.excludePrivilege &&
+      privilege(member) === query.excludePrivilege
     )
       return false;
     if (query.joinedFrom && member.createdAt < query.joinedFrom) return false;
@@ -208,6 +281,36 @@ export function searchMembers(members: User[], query: MemberListQuery) {
           [...right.email].length - [...left.email].length ||
           byJoined(left, right)
         );
+      case "id-asc":
+        return left.id.localeCompare(right.id) || byJoined(left, right);
+      case "id-desc":
+        return right.id.localeCompare(left.id) || byJoined(left, right);
+      case "local-length-asc":
+        return localLength(left) - localLength(right) || byJoined(left, right);
+      case "local-length-desc":
+        return localLength(right) - localLength(left) || byJoined(left, right);
+      case "manager-first":
+        return (
+          (privilege(left) === "manager" ? 0 : 1) -
+            (privilege(right) === "manager" ? 0 : 1) ||
+          byJoined(left, right)
+        );
+      case "viewer-first":
+        return (
+          (privilege(left) === "viewer" ? 0 : 1) -
+            (privilege(right) === "viewer" ? 0 : 1) ||
+          byJoined(left, right)
+        );
+      case "joined-month-asc":
+        return (
+          (joinedMonth(left) ?? 13) - (joinedMonth(right) ?? 13) ||
+          byJoined(left, right)
+        );
+      case "joined-month-desc":
+        return (
+          (joinedMonth(right) ?? 0) - (joinedMonth(left) ?? 0) ||
+          byJoined(left, right)
+        );
       default:
         return byJoined(left, right);
     }
@@ -219,11 +322,15 @@ export function searchMembers(members: User[], query: MemberListQuery) {
       : sorted.slice(offset, offset + query.limit);
   const domainCounts = new Map<string, number>();
   const yearCounts = new Map<number, number>();
+  const monthCounts = new Map<number, number>();
   for (const member of members) {
     const value = emailDomain(member);
     if (value) domainCounts.set(value, (domainCounts.get(value) || 0) + 1);
     const year = joinedYear(member);
     if (year !== undefined) yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
+    const month = joinedMonth(member);
+    if (month !== undefined)
+      monthCounts.set(month, (monthCounts.get(month) || 0) + 1);
   }
   return {
     members: page,
@@ -242,5 +349,12 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     years: [...yearCounts.entries()]
       .map(([year, count]) => ({ year, count }))
       .sort((left, right) => right.year - left.year),
+    months: [...monthCounts.entries()]
+      .map(([month, count]) => ({ month, count }))
+      .sort((left, right) => left.month - right.month),
+    privileges: (["manager", "viewer"] as const).map((value) => ({
+      privilege: value,
+      count: members.filter((member) => privilege(member) === value).length,
+    })),
   };
 }

@@ -21,6 +21,17 @@ export interface MemberListFilters {
   // 🔤 名前の文字数の下限・上限（空欄は絞り込まない）。
   minNameLength: string;
   maxNameLength: string;
+  // 🗓️ 参加月と除外参加月（空欄は絞り込まない）。
+  joinedMonth: string;
+  excludeJoinedMonth: string;
+  // 📧 メール全体と @ より前の文字数の下限・上限。
+  minEmailLength: string;
+  maxEmailLength: string;
+  minLocalLength: string;
+  maxLocalLength: string;
+  // 🔐 権限区分（manager / viewer）と除外。
+  privilege: string;
+  excludePrivilege: string;
   sort: string;
   from: string;
   to: string;
@@ -40,6 +51,14 @@ export const emptyMemberListFilters: MemberListFilters = {
   excludeJoinedYear: "",
   minNameLength: "",
   maxNameLength: "",
+  joinedMonth: "",
+  excludeJoinedMonth: "",
+  minEmailLength: "",
+  maxEmailLength: "",
+  minLocalLength: "",
+  maxLocalLength: "",
+  privilege: "",
+  excludePrivilege: "",
   sort: "joined-asc",
   from: "",
   to: "",
@@ -78,6 +97,12 @@ export function activeMemberListFilterCount(
     filters.joinedYear,
     filters.excludeJoinedYear,
     filters.minNameLength || filters.maxNameLength,
+    filters.joinedMonth,
+    filters.excludeJoinedMonth,
+    filters.minEmailLength || filters.maxEmailLength,
+    filters.minLocalLength || filters.maxLocalLength,
+    filters.privilege,
+    filters.excludePrivilege,
     filters.sort === "joined-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -86,7 +111,17 @@ export function activeMemberListFilterCount(
 // ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function memberListFilterError(
   filters: MemberListFilters,
-): "period" | "role" | "domain" | "year" | "nameLength" | null {
+):
+  | "period"
+  | "role"
+  | "domain"
+  | "year"
+  | "nameLength"
+  | "month"
+  | "emailLength"
+  | "localLength"
+  | "privilege"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (filters.role && filters.role === filters.excludeRole) return "role";
@@ -103,6 +138,41 @@ export function memberListFilterError(
     Number(filters.minNameLength) > Number(filters.maxNameLength)
   )
     return "nameLength";
+  if (
+    filters.joinedMonth &&
+    filters.joinedMonth === filters.excludeJoinedMonth
+  )
+    return "month";
+  if (
+    filters.minEmailLength &&
+    filters.maxEmailLength &&
+    Number(filters.minEmailLength) > Number(filters.maxEmailLength)
+  )
+    return "emailLength";
+  if (
+    filters.minLocalLength &&
+    filters.maxLocalLength &&
+    Number(filters.minLocalLength) > Number(filters.maxLocalLength)
+  )
+    return "localLength";
+  if (
+    filters.privilege &&
+    filters.privilege === filters.excludePrivilege
+  )
+    return "privilege";
+  // 🔐 ロールと権限区分の矛盾（manager は owner/editor のみ）。
+  if (
+    filters.role &&
+    filters.privilege &&
+    (filters.privilege === "viewer") !== (filters.role === "viewer")
+  )
+    return "privilege";
+  if (
+    filters.role &&
+    filters.excludePrivilege &&
+    (filters.excludePrivilege === "viewer") === (filters.role === "viewer")
+  )
+    return "privilege";
   return null;
 }
 
@@ -124,6 +194,20 @@ export function memberListParams(
     params.set("excludeJoinedYear", filters.excludeJoinedYear);
   if (filters.minNameLength) params.set("minNameLength", filters.minNameLength);
   if (filters.maxNameLength) params.set("maxNameLength", filters.maxNameLength);
+  if (filters.joinedMonth) params.set("joinedMonth", filters.joinedMonth);
+  if (filters.excludeJoinedMonth)
+    params.set("excludeJoinedMonth", filters.excludeJoinedMonth);
+  if (filters.minEmailLength)
+    params.set("minEmailLength", filters.minEmailLength);
+  if (filters.maxEmailLength)
+    params.set("maxEmailLength", filters.maxEmailLength);
+  if (filters.minLocalLength)
+    params.set("minLocalLength", filters.minLocalLength);
+  if (filters.maxLocalLength)
+    params.set("maxLocalLength", filters.maxLocalLength);
+  if (filters.privilege) params.set("privilege", filters.privilege);
+  if (filters.excludePrivilege)
+    params.set("excludePrivilege", filters.excludePrivilege);
   if (filters.sort !== "joined-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(
