@@ -50,7 +50,7 @@ import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.5.0";
+const version = process.env.npm_package_version || "1.5.1";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1025,7 +1025,8 @@ if (process.env.NODE_ENV !== "production") {
 } else {
   const dist = path.resolve(process.cwd(), "dist/public");
   app.use(express.static(dist, { maxAge: "1h", index: "index.html" }));
-  app.get("*", (_req, res) => res.sendFile(path.join(dist, "index.html")));
+  // 💡 Express 5 のワイルドカード記法（旧 "*" は path-to-regexp v8 で不可）。
+  app.get("/*splat", (_req, res) => res.sendFile(path.join(dist, "index.html")));
 }
 
 // ⚠️ エラーハンドラ

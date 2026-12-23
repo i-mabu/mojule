@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## v1.5.1（2026-12-23）
+
+- CI アクションを Node 24 対応版へ更新し、Node 20 非推奨警告を解消した（#16）。actions/checkout v7、actions/setup-node v7、pnpm/action-setup v6、browser-actions/setup-chrome v2。
+- Dependabot PR を棚卸しして取り込んだ（#16）。minor/patch（@types/react、esbuild、tsx）とメジャーの express 5.3.0（ワイルドカード記法を `/*splat` へ追随）、typescript 7.1.2、@types/node 26.6.12。helmet 9.0.0 は Node 22+ 必須で Node 20 マトリクスと衝突するため保留し、Node 20 対応を切る判断と合わせて別途扱う。
+
 ## v1.5.0（2026-12-23）
 
 - マーケットプレイスの外部カタログ取得を追加した（#10）。既定は同梱カタログのみで、`MOJULE_MARKETPLACE_CATALOG_URL` と許可ドメイン（`MOJULE_FETCH_ALLOWED_HOSTS`）を明示した場合だけ、`knowledge.fetch` と同じ SSRF 対策・サイズ上限・タイムアウトを通して `schemaVersion: 1` の JSON カタログを取得する。項目ごとに厳格検証し、不正項目・未知フィールド・同梱 ID との衝突・重複は取り込まない。外部モジュールのコード取得・実行はせず、`moduleId` が登録済みモジュールへ対応付いた項目だけレシピへ追加でき、未対応項目はメタデータ表示のみになる。取得・形式の失敗時は同梱カタログのみで動作し、応答の `catalog`（`disabled` / `ok` / `failed`、外部件数、拒否件数）と画面表示で状態が分かる。キャッシュ（既定 5 分）と同時取得の集約つき。`GET /api/health` に `marketplaceExternal` を追加した。

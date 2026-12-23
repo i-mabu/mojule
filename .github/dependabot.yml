@@ -17,3 +17,7 @@ updates:
         update-types:
           - minor
           - patch
+    # 🪖 helmet 9 は Node 22+ 必須。Node 20 対応を切る判断までメジャー更新を止める（#16）。
+    ignore:
+      - dependency-name: helmet
+        update-types: ["version-update:semver-major"]
