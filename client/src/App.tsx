@@ -1159,6 +1159,9 @@ export default function App() {
   const [memberDomainCounts, setMemberDomainCounts] = useState<
     Array<{ domain: string; count: number }>
   >([]);
+  const [memberYearCounts, setMemberYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -2869,6 +2872,7 @@ export default function App() {
       setMemberTotalAll(data.totalAll ?? data.total ?? 0);
       setMemberRoleCounts(data.roles || []);
       setMemberDomainCounts(data.domains || []);
+      setMemberYearCounts(data.years || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -2919,6 +2923,7 @@ export default function App() {
       setMemberTotalAll(data.totalAll ?? memberTotalAll);
       setMemberRoleCounts(data.roles || memberRoleCounts);
       setMemberDomainCounts(data.domains || memberDomainCounts);
+      setMemberYearCounts(data.years || memberYearCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -7334,7 +7339,7 @@ export default function App() {
           <b>{memberTotalAll} members</b>
         </div>
         <p className="empty-state">
-          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・参加期間で絞り込めます。")}
+          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加期間で絞り込めます。")}
         </p>
         <div className="history-tools">
           <input
@@ -7409,6 +7414,70 @@ export default function App() {
             ))}
           </select>
           <select
+            aria-label={t("除外ドメインで絞り込み")}
+            value={memberFilters.excludeDomain}
+            onChange={(event) =>
+              updateMemberFilters({ excludeDomain: event.target.value })
+            }
+          >
+            <option value="">{t("除外ドメインなし")}</option>
+            {memberDomainCounts.map((entry) => (
+              <option key={entry.domain} value={entry.domain}>
+                {entry.domain}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("参加年で絞り込み")}
+            value={memberFilters.joinedYear}
+            onChange={(event) =>
+              updateMemberFilters({ joinedYear: event.target.value })
+            }
+          >
+            <option value="">{t("参加年すべて")}</option>
+            {memberYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {entry.year}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外参加年で絞り込み")}
+            value={memberFilters.excludeJoinedYear}
+            onChange={(event) =>
+              updateMemberFilters({ excludeJoinedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外参加年なし")}</option>
+            {memberYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {entry.year}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("メンバーの名前の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最小文字数")}
+            value={memberFilters.minNameLength}
+            onChange={(event) =>
+              updateMemberFilters({ minNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの名前の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最大文字数")}
+            value={memberFilters.maxNameLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxNameLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -7424,6 +7493,12 @@ export default function App() {
             <option value="email-desc">{t("メールの降順")}</option>
             <option value="role">{t("ロール順")}</option>
             <option value="role-desc">{t("ロール逆順")}</option>
+            <option value="domain-asc">{t("ドメインの昇順")}</option>
+            <option value="domain-desc">{t("ドメインの降順")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="email-length-asc">{t("メールの短い順")}</option>
+            <option value="email-length-desc">{t("メールの長い順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -7480,7 +7555,13 @@ export default function App() {
           <p className="empty-state" role="alert">
             {memberListFilterError(memberFilters) === "role"
               ? t("ロールと除外ロールは違うものにしてください。")
-              : t("開始日は終了日以前にしてください。")}
+              : memberListFilterError(memberFilters) === "domain"
+                ? t("ドメインと除外ドメインは違うものにしてください。")
+                : memberListFilterError(memberFilters) === "year"
+                  ? t("参加年と除外参加年は違うものにしてください。")
+                  : memberListFilterError(memberFilters) === "nameLength"
+                    ? t("名前の最小文字数は最大文字数以下にしてください。")
+                    : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (

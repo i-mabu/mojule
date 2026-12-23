@@ -1020,6 +1020,21 @@ export const memberListQuerySchema = z
       .max(253)
       .regex(/^[^@\s]+$/)
       .optional(),
+    // 🚫 除外ドメイン。domain と同じ形だけを受ける。
+    excludeDomain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .min(1)
+      .max(253)
+      .regex(/^[^@\s]+$/)
+      .optional(),
+    // 🗓️ 参加年（UTC）と除外参加年。
+    joinedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeJoinedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // 🔤 名前の文字数の範囲。
+    minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -1031,6 +1046,12 @@ export const memberListQuerySchema = z
         "email-desc",
         "role",
         "role-desc",
+        "domain-asc",
+        "domain-desc",
+        "name-length-asc",
+        "name-length-desc",
+        "email-length-asc",
+        "email-length-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -1048,7 +1069,23 @@ export const memberListQuerySchema = z
   )
   .refine((query) => !query.role || query.role !== query.excludeRole, {
     message: "role and excludeRole must differ",
-  });
+  })
+  .refine((query) => !query.domain || query.domain !== query.excludeDomain, {
+    message: "domain and excludeDomain must differ",
+  })
+  .refine(
+    (query) =>
+      query.joinedYear === undefined ||
+      query.joinedYear !== query.excludeJoinedYear,
+    { message: "joinedYear and excludeJoinedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minNameLength === undefined ||
+      query.maxNameLength === undefined ||
+      query.minNameLength <= query.maxNameLength,
+    { message: "minNameLength must not exceed maxNameLength" },
+  );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。
 export const recipePinSchema = z.object({ pinned: z.boolean() }).strict();

@@ -598,8 +598,30 @@ const english: Record<string, string> = {
   "カテゴリ順": "Category order",
   "IDの昇順": "ID ascending",
   "条件に合うモジュールはありません。": "No modules match the filters.",
-  "ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・参加期間で絞り込めます。":
-    "Filter workspace members by keyword (space-separated terms, -term to exclude), search target, role, excluded role, email domain, and joined period.",
+  "ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加期間で絞り込めます。":
+    "Filter workspace members by keyword (space-separated terms, -term to exclude), search target, role, excluded role, email domain, excluded domain, joined year, excluded joined year, name length, and joined period.",
+  "除外ドメインで絞り込み": "Filter by excluded domain",
+  "除外ドメインなし": "No excluded domain",
+  "参加年で絞り込み": "Filter by joined year",
+  "参加年すべて": "All joined years",
+  "除外参加年で絞り込み": "Filter by excluded joined year",
+  "除外参加年なし": "No excluded joined year",
+  "メンバーの名前の最小文字数": "Minimum member name length",
+  "メンバーの名前の最大文字数": "Maximum member name length",
+  "名前の最小文字数": "Min name length",
+  "名前の最大文字数": "Max name length",
+  "ドメインの昇順": "Domain ascending",
+  "ドメインの降順": "Domain descending",
+  "名前の短い順": "Shortest name first",
+  "名前の長い順": "Longest name first",
+  "メールの短い順": "Shortest email first",
+  "メールの長い順": "Longest email first",
+  "ドメインと除外ドメインは違うものにしてください。":
+    "Domain and excluded domain must differ.",
+  "参加年と除外参加年は違うものにしてください。":
+    "Joined year and excluded joined year must differ.",
+  "名前の最小文字数は最大文字数以下にしてください。":
+    "Minimum name length must not exceed maximum name length.",
   "メンバー検索": "Search members",
   "メンバー検索の対象": "Member search target",
   "メールだけ": "Email only",

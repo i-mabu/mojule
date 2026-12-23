@@ -13,6 +13,14 @@ export interface MemberListFilters {
   excludeRole: string;
   // 📧 メールドメインの完全一致。
   domain: string;
+  // 🚫 除外ドメイン（このドメインを除く）。
+  excludeDomain: string;
+  // 🗓️ 参加年と除外参加年（空欄は絞り込まない）。
+  joinedYear: string;
+  excludeJoinedYear: string;
+  // 🔤 名前の文字数の下限・上限（空欄は絞り込まない）。
+  minNameLength: string;
+  maxNameLength: string;
   sort: string;
   from: string;
   to: string;
@@ -27,6 +35,11 @@ export const emptyMemberListFilters: MemberListFilters = {
   role: "",
   excludeRole: "",
   domain: "",
+  excludeDomain: "",
+  joinedYear: "",
+  excludeJoinedYear: "",
+  minNameLength: "",
+  maxNameLength: "",
   sort: "joined-asc",
   from: "",
   to: "",
@@ -61,6 +74,10 @@ export function activeMemberListFilterCount(
     filters.role,
     filters.excludeRole,
     filters.domain,
+    filters.excludeDomain,
+    filters.joinedYear,
+    filters.excludeJoinedYear,
+    filters.minNameLength || filters.maxNameLength,
     filters.sort === "joined-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -69,10 +86,23 @@ export function activeMemberListFilterCount(
 // ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function memberListFilterError(
   filters: MemberListFilters,
-): "period" | "role" | null {
+): "period" | "role" | "domain" | "year" | "nameLength" | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (filters.role && filters.role === filters.excludeRole) return "role";
+  if (filters.domain && filters.domain === filters.excludeDomain)
+    return "domain";
+  if (
+    filters.joinedYear &&
+    filters.joinedYear === filters.excludeJoinedYear
+  )
+    return "year";
+  if (
+    filters.minNameLength &&
+    filters.maxNameLength &&
+    Number(filters.minNameLength) > Number(filters.maxNameLength)
+  )
+    return "nameLength";
   return null;
 }
 
@@ -88,6 +118,12 @@ export function memberListParams(
   if (filters.role) params.set("role", filters.role);
   if (filters.excludeRole) params.set("excludeRole", filters.excludeRole);
   if (filters.domain) params.set("domain", filters.domain);
+  if (filters.excludeDomain) params.set("excludeDomain", filters.excludeDomain);
+  if (filters.joinedYear) params.set("joinedYear", filters.joinedYear);
+  if (filters.excludeJoinedYear)
+    params.set("excludeJoinedYear", filters.excludeJoinedYear);
+  if (filters.minNameLength) params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength) params.set("maxNameLength", filters.maxNameLength);
   if (filters.sort !== "joined-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

@@ -27,6 +27,14 @@ export interface MemberListQuery {
   excludeRole?: User["role"];
   // 📧 メールドメインの完全一致（大文字小文字は区別しない）。
   domain?: string;
+  // 🚫 除外ドメイン（このドメインを除く）。
+  excludeDomain?: string;
+  // 🗓️ 参加年（UTC）の完全一致と除外。
+  joinedYear?: number;
+  excludeJoinedYear?: number;
+  // 🔤 名前の文字数（コードポイント数）の範囲。
+  minNameLength?: number;
+  maxNameLength?: number;
   sort?:
     | "joined-asc"
     | "joined-desc"
@@ -36,7 +44,13 @@ export interface MemberListQuery {
     | "email-asc"
     | "email-desc"
     | "role"
-    | "role-desc";
+    | "role-desc"
+    | "domain-asc"
+    | "domain-desc"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "email-length-asc"
+    | "email-length-desc";
   joinedFrom?: string;
   joinedTo?: string;
   limit?: number;
@@ -57,6 +71,17 @@ function compareText(left: string, right: string): number {
 function emailDomain(member: User): string {
   const at = member.email.lastIndexOf("@");
   return at < 0 ? "" : member.email.slice(at + 1).toLowerCase();
+}
+
+// 🗓️ 参加年（UTC）。読めない日時は undefined にする。
+function joinedYear(member: User): number | undefined {
+  const date = new Date(member.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCFullYear();
+}
+
+// 🔤 名前の文字数。絵文字なども 1 文字として数える。
+function nameLength(member: User): number {
+  return [...member.name].length;
 }
 
 // 🔎 キーワード対象の項目を集める。ドメインはメールとは別に数える。
@@ -80,10 +105,29 @@ export function searchMembers(members: User[], query: MemberListQuery) {
   const terms = parseKeywordTerms(query.q);
   const match = query.match || "all";
   const domain = query.domain?.trim().toLowerCase();
+  const excludeDomain = query.excludeDomain?.trim().toLowerCase();
   const filtered = members.filter((member) => {
     if (query.role && member.role !== query.role) return false;
     if (query.excludeRole && member.role === query.excludeRole) return false;
     if (domain && emailDomain(member) !== domain) return false;
+    if (excludeDomain && emailDomain(member) === excludeDomain) return false;
+    if (query.joinedYear !== undefined && joinedYear(member) !== query.joinedYear)
+      return false;
+    if (
+      query.excludeJoinedYear !== undefined &&
+      joinedYear(member) === query.excludeJoinedYear
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      nameLength(member) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      nameLength(member) > query.maxNameLength
+    )
+      return false;
     if (query.joinedFrom && member.createdAt < query.joinedFrom) return false;
     if (query.joinedTo && member.createdAt > query.joinedTo) return false;
     if (terms.length === 0) return true;
@@ -138,6 +182,32 @@ export function searchMembers(members: User[], query: MemberListQuery) {
           compareText(left.name, right.name) ||
           byJoined(left, right)
         );
+      case "domain-asc":
+        return (
+          compareText(emailDomain(left), emailDomain(right)) ||
+          compareText(left.email, right.email) ||
+          byJoined(left, right)
+        );
+      case "domain-desc":
+        return (
+          compareText(emailDomain(right), emailDomain(left)) ||
+          compareText(left.email, right.email) ||
+          byJoined(left, right)
+        );
+      case "name-length-asc":
+        return nameLength(left) - nameLength(right) || byJoined(left, right);
+      case "name-length-desc":
+        return nameLength(right) - nameLength(left) || byJoined(left, right);
+      case "email-length-asc":
+        return (
+          [...left.email].length - [...right.email].length ||
+          byJoined(left, right)
+        );
+      case "email-length-desc":
+        return (
+          [...right.email].length - [...left.email].length ||
+          byJoined(left, right)
+        );
       default:
         return byJoined(left, right);
     }
@@ -148,9 +218,12 @@ export function searchMembers(members: User[], query: MemberListQuery) {
       ? sorted.slice(offset)
       : sorted.slice(offset, offset + query.limit);
   const domainCounts = new Map<string, number>();
+  const yearCounts = new Map<number, number>();
   for (const member of members) {
     const value = emailDomain(member);
     if (value) domainCounts.set(value, (domainCounts.get(value) || 0) + 1);
+    const year = joinedYear(member);
+    if (year !== undefined) yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
   }
   return {
     members: page,
@@ -166,5 +239,8 @@ export function searchMembers(members: User[], query: MemberListQuery) {
         (left, right) =>
           right.count - left.count || compareText(left.domain, right.domain),
       ),
+    years: [...yearCounts.entries()]
+      .map(([year, count]) => ({ year, count }))
+      .sort((left, right) => right.year - left.year),
   };
 }
