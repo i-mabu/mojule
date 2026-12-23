@@ -118,6 +118,25 @@ const catalog: MarketplaceModule[] = [
     ],
     outputs: [{ name: "text", type: "text", description: "拡張入力" }],
   },
+  {
+    id: "control.branch",
+    name: "条件分岐",
+    version: "1.0.0",
+    category: "control",
+    description: "条件で真/偽を判定し、後段へ流すテキストを切り替えます。",
+    author: "mojuleagent",
+    license: "MIT",
+    repository: CORE,
+    tags: ["control", "branch", "condition"],
+    inputs: [
+      { name: "text", type: "text", required: true, description: "入力" },
+    ],
+    outputs: [
+      { name: "text", type: "text", description: "分岐後のテキスト" },
+      { name: "branch", type: "text", description: "true または false" },
+      { name: "matched", type: "json", description: "条件に一致したか" },
+    ],
+  },
 ];
 
 export function searchMarketplace(query = "", category = "") {

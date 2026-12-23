@@ -77,6 +77,7 @@ describe("smoke", () => {
         "text.summarize",
         "text.keyword-extract",
         "knowledge.glossary",
+        "control.branch",
       ],
     );
     assert.equal(body.recipe.nodes.length, 3);
@@ -333,6 +334,73 @@ describe("smoke", () => {
     });
     assert.equal(status, 200);
     assert.equal(body.output.markdown, "first sentence. second sentence.");
+  });
+
+  it("条件分岐が真/偽で後段へ流すテキストを切り替える", async () => {
+    const recipe = {
+      id: "branch-flow",
+      name: "Branch flow",
+      description: "条件分岐の確認用レシピ",
+      nodes: [
+        { id: "in", moduleId: "input.message" },
+        {
+          id: "branch",
+          moduleId: "control.branch",
+          config: {
+            operator: "contains",
+            value: "質問",
+            whenTrue: "質問です: {text}",
+            whenFalse: "通常です: {text}",
+          },
+        },
+        { id: "out", moduleId: "output.markdown" },
+      ],
+    };
+    const matched = await api("/api/run", {
+      method: "POST",
+      body: JSON.stringify({ message: "これは質問です", recipe }),
+    });
+    assert.equal(matched.status, 200);
+    assert.equal(matched.body.output.markdown, "質問です: これは質問です");
+    const branchStep = matched.body.steps.find(
+      (step) => step.moduleId === "control.branch",
+    );
+    assert.equal(branchStep.output.branch, "true");
+    assert.equal(branchStep.output.matched, true);
+    const unmatched = await api("/api/run", {
+      method: "POST",
+      body: JSON.stringify({ message: "ただの文です", recipe }),
+    });
+    assert.equal(unmatched.status, 200);
+    assert.equal(unmatched.body.output.markdown, "通常です: ただの文です");
+  });
+
+  it("条件分岐の不正な演算子は検証で弾かれる", async () => {
+    const { status, body } = await api("/api/recipes/validate", {
+      method: "POST",
+      body: JSON.stringify({
+        id: "bad-branch",
+        name: "Bad branch",
+        description: "不正な演算子の確認用",
+        nodes: [
+          { id: "in", moduleId: "input.message" },
+          {
+            id: "branch",
+            moduleId: "control.branch",
+            config: { operator: "nope", value: "x" },
+          },
+        ],
+      }),
+    });
+    assert.equal(status, 422);
+    assert.ok(body.issues.some((issue) => /branch operator/.test(issue)));
+  });
+
+  it("マーケットプレイスで条件分岐が検索できる", async () => {
+    const { status, body } = await api("/api/marketplace?q=branch");
+    assert.equal(status, 200);
+    assert.equal(body.modules[0].id, "control.branch");
+    assert.equal(body.modules[0].category, "control");
   });
 
   it("OpenAPI 契約とドキュメントページが取得できる", async () => {

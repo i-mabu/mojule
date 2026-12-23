@@ -8,7 +8,27 @@ export type ModuleCategory =
   | "knowledge"
   | "reasoning"
   | "transform"
+  | "control"
   | "output";
+
+// 🔀 条件分岐モジュール（control.branch）の設定。
+// 直列レシピの中で条件を評価し、真/偽で後段へ流すテキストを切り替える。
+// whenTrue / whenFalse は {text} を元のテキストに置き換えるテンプレートで、
+// 空文字なら元のテキストをそのまま流す。
+export type BranchOperator =
+  | "contains"
+  | "not-contains"
+  | "equals"
+  | "starts-with"
+  | "ends-with"
+  | "matches";
+
+export type BranchConfig = {
+  operator?: BranchOperator;
+  value?: string;
+  whenTrue?: string;
+  whenFalse?: string;
+};
 
 // 📦 モジュール間を受け渡す値。ポートの値は基本的にテキストだが、
 // 将来の JSON ポートに備えて構造化された値も許容する。

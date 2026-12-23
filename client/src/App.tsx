@@ -92,6 +92,12 @@ export default function App() {
   const [context, setContext] = useState(
     "このAIはモジュールを組み合わせて動作します。",
   );
+  // 🔀 条件分岐モジュールの設定（真/偽で流すテキストを切り替える）。
+  const [branchValue, setBranchValue] = useState("質問");
+  const [branchWhenTrue, setBranchWhenTrue] = useState(
+    "質問として丁寧に答えてください: {text}",
+  );
+  const [branchWhenFalse, setBranchWhenFalse] = useState("{text}");
   const [recipeName, setRecipeName] = useState("My first recipe");
   const [savedRecipes, setSavedRecipes] = useState<SavedRecipe[]>([]);
   const [runHistory, setRunHistory] = useState<RunSummary[]>([]);
@@ -154,6 +160,16 @@ export default function App() {
           id,
           moduleId,
           ...(moduleId === "text.context" ? { config: { context } } : {}),
+          ...(moduleId === "control.branch"
+            ? {
+                config: {
+                  operator: "contains",
+                  value: branchValue,
+                  whenTrue: branchWhenTrue,
+                  whenFalse: branchWhenFalse,
+                },
+              }
+            : {}),
         },
       ];
     });
@@ -197,7 +213,17 @@ export default function App() {
       nodes: nodes.map((node) =>
         node.moduleId === "text.context"
           ? { ...node, config: { context } }
-          : node,
+          : node.moduleId === "control.branch"
+            ? {
+                ...node,
+                config: {
+                  operator: "contains",
+                  value: branchValue,
+                  whenTrue: branchWhenTrue,
+                  whenFalse: branchWhenFalse,
+                },
+              }
+            : node,
       ),
     };
   }
@@ -236,6 +262,15 @@ export default function App() {
         (node) => node.moduleId === "text.context" && node.config?.context,
       )?.config?.context;
       if (savedContext) setContext(savedContext);
+      // 🔀 条件分岐の設定も復元する。
+      const savedBranch = (data.recipe.nodes as RecipeNode[]).find(
+        (node) => node.moduleId === "control.branch" && node.config,
+      )?.config;
+      if (savedBranch) {
+        if (savedBranch.value) setBranchValue(savedBranch.value);
+        if (savedBranch.whenTrue) setBranchWhenTrue(savedBranch.whenTrue);
+        if (savedBranch.whenFalse) setBranchWhenFalse(savedBranch.whenFalse);
+      }
       setResult(null);
     } catch (cause) {
       setError(
@@ -468,6 +503,30 @@ export default function App() {
               </div>
             ))}
           </div>
+          {nodes.some((node) => node.moduleId === "control.branch") && (
+            <>
+              <label htmlFor="branch-value">
+                条件分岐: 入力に含まれる文字列
+              </label>
+              <input
+                id="branch-value"
+                value={branchValue}
+                onChange={(event) => setBranchValue(event.target.value)}
+              />
+              <label htmlFor="branch-true">真のときに流すテキスト</label>
+              <input
+                id="branch-true"
+                value={branchWhenTrue}
+                onChange={(event) => setBranchWhenTrue(event.target.value)}
+              />
+              <label htmlFor="branch-false">偽のときに流すテキスト</label>
+              <input
+                id="branch-false"
+                value={branchWhenFalse}
+                onChange={(event) => setBranchWhenFalse(event.target.value)}
+              />
+            </>
+          )}
           {nodes.some((node) => node.moduleId === "text.context") && (
             <>
               <label htmlFor="context">知識モジュールのコンテキスト</label>

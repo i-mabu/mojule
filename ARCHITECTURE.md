@@ -39,6 +39,7 @@ data/              実行時データ（Git / Docker イメージには含めな
 
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。
 - 検証では「必須ポートが前段までの出力で満たされるか」を辿る。知識・変換カテゴリは `text` を引き継ぎ、`output.markdown` は answer / summary / keywords / text のいずれかを受け付ける。
+- `control.branch`（制御カテゴリ）は直列実行のまま条件分岐を担う。config の演算子（contains / not-contains / equals / starts-with / ends-with / matches）と値で入力テキストを評価し、`whenTrue` / `whenFalse` テンプレート（`{text}` 置換、空なら素通し）で後段へ流す `text` を切り替え、`branch`（"true"/"false"）と `matched` も出力する。グラフ実行へは作り替えず、設定の検証（演算子・型・正規表現の長さ上限）はレシピ検証時に行う。
 - `ai.respond` は LLM 有効時は OpenAI 互換 API を呼び、無効時はデモ応答を返す。実行結果の `mode` にどちらだったかを記録する。
 
 ## 非同期ジョブ

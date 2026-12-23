@@ -4,6 +4,8 @@
 // ポート接続の検証は実行前にも行い、不正なレシピは実行時に例外で弾く。
 
 import type {
+  BranchConfig,
+  BranchOperator,
   ModuleManifest,
   ModuleStep,
   ModuleValue,
@@ -176,7 +178,76 @@ const registry: RegisteredModule[] = [
       },
     }),
   },
+  {
+    manifest: {
+      id: "control.branch",
+      name: "条件分岐",
+      version: "1.0.0",
+      category: "control",
+      description:
+        "条件で真/偽を判定し、後段へ流すテキストを切り替えます。",
+      inputs: [
+        { name: "text", type: "text", required: true, description: "入力" },
+      ],
+      outputs: [
+        { name: "text", type: "text", description: "分岐後のテキスト" },
+        { name: "branch", type: "text", description: "true または false" },
+        { name: "matched", type: "json", description: "条件に一致したか" },
+      ],
+    },
+    run: async (input, config) => {
+      const text = asText(input.text);
+      const matched = evaluateBranch(text, config as BranchConfig);
+      const template = matched
+        ? (config as BranchConfig).whenTrue
+        : (config as BranchConfig).whenFalse;
+      return {
+        output: {
+          text:
+            typeof template === "string" && template !== ""
+              ? template.replaceAll("{text}", text)
+              : text,
+          branch: matched ? "true" : "false",
+          matched,
+        },
+      };
+    },
+  },
 ];
+
+// 🔀 条件分岐の評価。演算子と値は config で受け取り、
+// matches（正規表現）は長さ上限と例外処理で安全側に倒す。
+const branchOperators: BranchOperator[] = [
+  "contains",
+  "not-contains",
+  "equals",
+  "starts-with",
+  "ends-with",
+  "matches",
+];
+
+function evaluateBranch(text: string, config: BranchConfig): boolean {
+  const operator = config.operator ?? "contains";
+  const value = typeof config.value === "string" ? config.value : "";
+  switch (operator) {
+    case "contains":
+      return text.includes(value);
+    case "not-contains":
+      return !text.includes(value);
+    case "equals":
+      return text === value;
+    case "starts-with":
+      return text.startsWith(value);
+    case "ends-with":
+      return text.endsWith(value);
+    case "matches":
+      try {
+        return new RegExp(value).test(text);
+      } catch {
+        return false;
+      }
+  }
+}
 
 // 📋 標準レシピ: input.message → ai.respond → output.markdown
 export const defaultRecipe: Recipe = {
@@ -211,6 +282,28 @@ export function validateRecipe(recipe: Recipe): string[] {
     if (!module) issues.push(`unknown module: ${node.moduleId}`);
     if (node.config && JSON.stringify(node.config).length > 32_000)
       issues.push(`config too large: ${node.id}`);
+    // 🔀 条件分岐の設定は実行前に検証し、不正な演算子や長すぎる
+    // 正規表現を実行時まで持ち越さない。
+    if (node.moduleId === "control.branch") {
+      const config = (node.config ?? {}) as BranchConfig;
+      if (
+        config.operator !== undefined &&
+        !branchOperators.includes(config.operator)
+      )
+        issues.push(`${node.id}: unknown branch operator ${config.operator}`);
+      if (config.value !== undefined && typeof config.value !== "string")
+        issues.push(`${node.id}: branch value must be a string`);
+      if (
+        config.operator === "matches" &&
+        typeof config.value === "string" &&
+        config.value.length > 200
+      )
+        issues.push(`${node.id}: branch pattern too long`);
+      for (const key of ["whenTrue", "whenFalse"] as const) {
+        if (config[key] !== undefined && typeof config[key] !== "string")
+          issues.push(`${node.id}: branch ${key} must be a string`);
+      }
+    }
     if (!module) continue;
     for (const port of module.manifest.inputs.filter(
       (input) => input.required,
