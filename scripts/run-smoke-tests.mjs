@@ -143,6 +143,7 @@ try {
       "test/recipe-list-search3.mjs",
       "test/module-list-search.mjs",
       "test/module-list-search2.mjs",
+      "test/module-list-search3.mjs",
       "test/member-list-search.mjs",
       "test/member-list-search2.mjs",
       "test/api-key-list-search.mjs",

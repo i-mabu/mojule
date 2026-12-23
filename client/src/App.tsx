@@ -243,12 +243,16 @@ type RecipeListCounts = {
 type ModuleListCounts = {
   portTypes: { text: number; json: number };
   requiredInput: { with: number; without: number };
+  inputPortTypes: { text: number; json: number };
+  outputPortTypes: { text: number; json: number };
 };
 // 🔢 マーケットプレイスの選択肢の件数（絞り込み前の全件から数える）。
 type MarketplaceListCounts = {
   source: { bundled: number; external: number };
   available: { available: number; unavailable: number };
   tags: { with: number; without: number };
+  linked: { with: number; without: number };
+  requiredInput: { with: number; without: number };
 };
 type RecipeVersion = {
   version: number;
@@ -696,6 +700,9 @@ export default function App() {
   const [moduleCategories, setModuleCategories] = useState<
     { category: string; count: number }[]
   >([]);
+  const [moduleVersions, setModuleVersions] = useState<
+    { version: string; count: number }[]
+  >([]);
   const [moduleCounts, setModuleCounts] =
     useState<ModuleListCounts | null>(null);
   const [moduleTotal, setModuleTotal] = useState(0);
@@ -716,6 +723,9 @@ export default function App() {
   >([]);
   const [marketLicenses, setMarketLicenses] = useState<
     { license: string; count: number }[]
+  >([]);
+  const [marketVersions, setMarketVersions] = useState<
+    { version: string; count: number }[]
   >([]);
   const [marketCounts, setMarketCounts] =
     useState<MarketplaceListCounts | null>(null);
@@ -1289,6 +1299,7 @@ export default function App() {
       .then((data) => {
         setCatalog(data.modules || []);
         setModuleCategories(data.categories || []);
+        setModuleVersions(data.versions || []);
         setModuleCounts(data.counts || null);
         setModuleTotal(data.total ?? (data.modules || []).length);
         setModuleTotalAll(data.totalAll ?? data.total ?? 0);
@@ -1313,6 +1324,7 @@ export default function App() {
         setMarketTags(data.tags || []);
         setMarketAuthors(data.authors || []);
         setMarketLicenses(data.licenses || []);
+        setMarketVersions(data.versions || []);
         setMarketCounts(data.counts || null);
         setMarketTotal(data.total ?? (data.modules || []).length);
         setMarketTotalAll(data.totalAll ?? data.total ?? 0);
@@ -3830,6 +3842,166 @@ export default function App() {
                   : ""}
               </option>
             </select>
+            <select
+              aria-label={t("版で絞り込み")}
+              value={moduleFilters.version}
+              onChange={(event) =>
+                updateModuleFilters({ version: event.target.value })
+              }
+            >
+              <option value="">{t("版すべて")}</option>
+              {moduleVersions.map((entry) => (
+                <option key={entry.version} value={entry.version}>
+                  {entry.version}（{entry.count}）
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("除外版で絞り込み")}
+              value={moduleFilters.excludeVersion}
+              onChange={(event) =>
+                updateModuleFilters({ excludeVersion: event.target.value })
+              }
+            >
+              <option value="">{t("除外版なし")}</option>
+              {moduleVersions.map((entry) => (
+                <option key={entry.version} value={entry.version}>
+                  {entry.version}（{entry.count}）
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("入力ポート型で絞り込み")}
+              value={moduleFilters.inputPortType}
+              onChange={(event) =>
+                updateModuleFilters({ inputPortType: event.target.value })
+              }
+            >
+              <option value="">{t("入力ポート型すべて")}</option>
+              <option value="text">
+                text{moduleCounts ? `（${moduleCounts.inputPortTypes.text}）` : ""}
+              </option>
+              <option value="json">
+                json{moduleCounts ? `（${moduleCounts.inputPortTypes.json}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("除外入力ポート型で絞り込み")}
+              value={moduleFilters.excludeInputPortType}
+              onChange={(event) =>
+                updateModuleFilters({ excludeInputPortType: event.target.value })
+              }
+            >
+              <option value="">{t("除外入力ポート型なし")}</option>
+              <option value="text">
+                text{moduleCounts ? `（${moduleCounts.inputPortTypes.text}）` : ""}
+              </option>
+              <option value="json">
+                json{moduleCounts ? `（${moduleCounts.inputPortTypes.json}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("出力ポート型で絞り込み")}
+              value={moduleFilters.outputPortType}
+              onChange={(event) =>
+                updateModuleFilters({ outputPortType: event.target.value })
+              }
+            >
+              <option value="">{t("出力ポート型すべて")}</option>
+              <option value="text">
+                text{moduleCounts ? `（${moduleCounts.outputPortTypes.text}）` : ""}
+              </option>
+              <option value="json">
+                json{moduleCounts ? `（${moduleCounts.outputPortTypes.json}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("除外出力ポート型で絞り込み")}
+              value={moduleFilters.excludeOutputPortType}
+              onChange={(event) =>
+                updateModuleFilters({ excludeOutputPortType: event.target.value })
+              }
+            >
+              <option value="">{t("除外出力ポート型なし")}</option>
+              <option value="text">
+                text{moduleCounts ? `（${moduleCounts.outputPortTypes.text}）` : ""}
+              </option>
+              <option value="json">
+                json{moduleCounts ? `（${moduleCounts.outputPortTypes.json}）` : ""}
+              </option>
+            </select>
+            <input
+              aria-label={t("モジュールの最小必須入力数")}
+              placeholder={t("必須入力数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.minRequiredInputs}
+              onChange={(event) =>
+                updateModuleFilters({ minRequiredInputs: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大必須入力数")}
+              placeholder={t("必須入力数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.maxRequiredInputs}
+              onChange={(event) =>
+                updateModuleFilters({ maxRequiredInputs: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの名前の最小文字数")}
+              placeholder={t("名前文字数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.minNameLength}
+              onChange={(event) =>
+                updateModuleFilters({ minNameLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの名前の最大文字数")}
+              placeholder={t("名前文字数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.maxNameLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxNameLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの説明の最小文字数")}
+              placeholder={t("説明文字数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.minDescriptionLength}
+              onChange={(event) =>
+                updateModuleFilters({ minDescriptionLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの説明の最大文字数")}
+              placeholder={t("説明文字数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.maxDescriptionLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxDescriptionLength: event.target.value })
+              }
+            />
             <input
               aria-label={t("モジュールの最小ポート数")}
               placeholder={t("ポート数 ≥")}
@@ -3936,6 +4108,22 @@ export default function App() {
               <option value="category-desc">{t("カテゴリ逆順")}</option>
               <option value="version-asc">{t("版の小さい順")}</option>
               <option value="version-desc">{t("版の大きい順")}</option>
+              <option value="name-length-asc">{t("名前の短い順")}</option>
+              <option value="name-length-desc">{t("名前の長い順")}</option>
+              <option value="description-length-asc">
+                {t("説明の短い順")}
+              </option>
+              <option value="description-length-desc">
+                {t("説明の長い順")}
+              </option>
+              <option value="required-inputs-asc">
+                {t("必須入力の少ない順")}
+              </option>
+              <option value="required-inputs-desc">
+                {t("必須入力の多い順")}
+              </option>
+              <option value="required-first">{t("必須入力ありを優先")}</option>
+              <option value="optional-first">{t("必須入力なしを優先")}</option>
             </select>
             <button
               type="button"
@@ -10608,6 +10796,207 @@ export default function App() {
               {marketCounts ? `（${marketCounts.tags.without}）` : ""}
             </option>
           </select>
+          <select
+            aria-label={t("版で絞り込み")}
+            value={marketFilters.version}
+            onChange={(event) =>
+              updateMarketFilters({ version: event.target.value })
+            }
+          >
+            <option value="">{t("版すべて")}</option>
+            {marketVersions.map((entry) => (
+              <option key={entry.version} value={entry.version}>
+                {entry.version}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外版で絞り込み")}
+            value={marketFilters.excludeVersion}
+            onChange={(event) =>
+              updateMarketFilters({ excludeVersion: event.target.value })
+            }
+          >
+            <option value="">{t("除外版なし")}</option>
+            {marketVersions.map((entry) => (
+              <option key={entry.version} value={entry.version}>
+                {entry.version}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外出所で絞り込み")}
+            value={marketFilters.excludeSource}
+            onChange={(event) =>
+              updateMarketFilters({ excludeSource: event.target.value })
+            }
+          >
+            <option value="">{t("除外出所なし")}</option>
+            <option value="bundled">
+              {t("同梱")}
+              {marketCounts ? `（${marketCounts.source.bundled}）` : ""}
+            </option>
+            <option value="external">
+              {t("外部")}
+              {marketCounts ? `（${marketCounts.source.external}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("対応モジュールの有無")}
+            value={marketFilters.hasModuleId}
+            onChange={(event) =>
+              updateMarketFilters({ hasModuleId: event.target.value })
+            }
+          >
+            <option value="">{t("対応モジュールの有無すべて")}</option>
+            <option value="true">
+              {t("対応モジュールあり")}
+              {marketCounts ? `（${marketCounts.linked.with}）` : ""}
+            </option>
+            <option value="false">
+              {t("対応モジュールなし")}
+              {marketCounts ? `（${marketCounts.linked.without}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("必須入力ポートの有無")}
+            value={marketFilters.hasRequiredInput}
+            onChange={(event) =>
+              updateMarketFilters({ hasRequiredInput: event.target.value })
+            }
+          >
+            <option value="">{t("必須入力の有無すべて")}</option>
+            <option value="true">
+              {t("必須入力あり")}
+              {marketCounts ? `（${marketCounts.requiredInput.with}）` : ""}
+            </option>
+            <option value="false">
+              {t("必須入力なし")}
+              {marketCounts
+                ? `（${marketCounts.requiredInput.without}）`
+                : ""}
+            </option>
+          </select>
+          <input
+            aria-label={t("マーケットプレイスの最小入力ポート数")}
+            placeholder={t("入力ポート数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.minInputs}
+            onChange={(event) =>
+              updateMarketFilters({ minInputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大入力ポート数")}
+            placeholder={t("入力ポート数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.maxInputs}
+            onChange={(event) =>
+              updateMarketFilters({ maxInputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最小出力ポート数")}
+            placeholder={t("出力ポート数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.minOutputs}
+            onChange={(event) =>
+              updateMarketFilters({ minOutputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大出力ポート数")}
+            placeholder={t("出力ポート数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.maxOutputs}
+            onChange={(event) =>
+              updateMarketFilters({ maxOutputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最小必須入力数")}
+            placeholder={t("必須入力数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.minRequiredInputs}
+            onChange={(event) =>
+              updateMarketFilters({ minRequiredInputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大必須入力数")}
+            placeholder={t("必須入力数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.maxRequiredInputs}
+            onChange={(event) =>
+              updateMarketFilters({ maxRequiredInputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの名前の最小文字数")}
+            placeholder={t("名前文字数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minNameLength}
+            onChange={(event) =>
+              updateMarketFilters({ minNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの名前の最大文字数")}
+            placeholder={t("名前文字数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxNameLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの説明の最小文字数")}
+            placeholder={t("説明文字数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minDescriptionLength}
+            onChange={(event) =>
+              updateMarketFilters({ minDescriptionLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの説明の最大文字数")}
+            placeholder={t("説明文字数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxDescriptionLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxDescriptionLength: event.target.value })
+            }
+          />
           <input
             aria-label={t("マーケットプレイスの最小タグ数")}
             placeholder={t("タグ数 ≥")}
@@ -10681,6 +11070,36 @@ export default function App() {
             <option value="license-desc">{t("ライセンスの降順")}</option>
             <option value="version-asc">{t("版の小さい順")}</option>
             <option value="version-desc">{t("版の大きい順")}</option>
+            <option value="inputs-asc">{t("入力ポートの少ない順")}</option>
+            <option value="inputs-desc">{t("入力ポートの多い順")}</option>
+            <option value="outputs-asc">{t("出力ポートの少ない順")}</option>
+            <option value="outputs-desc">{t("出力ポートの多い順")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="description-length-asc">{t("説明の短い順")}</option>
+            <option value="description-length-desc">
+              {t("説明の長い順")}
+            </option>
+            <option value="required-inputs-asc">
+              {t("必須入力の少ない順")}
+            </option>
+            <option value="required-inputs-desc">
+              {t("必須入力の多い順")}
+            </option>
+            <option value="available-first">
+              {t("レシピに追加できるものを優先")}
+            </option>
+            <option value="unavailable-first">
+              {t("メタデータのみを優先")}
+            </option>
+            <option value="bundled-first">{t("同梱を優先")}</option>
+            <option value="external-first">{t("外部を優先")}</option>
+            <option value="linked-first">
+              {t("対応モジュールありを優先")}
+            </option>
+            <option value="unlinked-first">
+              {t("対応モジュールなしを優先")}
+            </option>
           </select>
           <button
             type="button"

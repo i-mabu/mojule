@@ -339,6 +339,21 @@ export type ModuleListQuery = {
   excludePortType?: "text" | "json";
   // 📌 必須入力ポートの有無。
   hasRequiredInput?: boolean;
+  // 🏷️ 版の完全一致と除外版。
+  version?: string;
+  excludeVersion?: string;
+  // 🔌 入力／出力ポート型と除外。
+  inputPortType?: "text" | "json";
+  excludeInputPortType?: "text" | "json";
+  outputPortType?: "text" | "json";
+  excludeOutputPortType?: "text" | "json";
+  // 🔢 必須入力ポート数と名前／説明文字数の範囲。
+  minRequiredInputs?: number;
+  maxRequiredInputs?: number;
+  minNameLength?: number;
+  maxNameLength?: number;
+  minDescriptionLength?: number;
+  maxDescriptionLength?: number;
   // 🔢 ポート総数（入力＋出力）の範囲。
   minPorts?: number;
   maxPorts?: number;
@@ -363,7 +378,15 @@ export type ModuleListQuery = {
     | "outputs-desc"
     | "category-desc"
     | "version-asc"
-    | "version-desc";
+    | "version-desc"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "description-length-asc"
+    | "description-length-desc"
+    | "required-inputs-asc"
+    | "required-inputs-desc"
+    | "required-first"
+    | "optional-first";
 };
 
 // 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
@@ -397,6 +420,10 @@ export function searchModules(query: ModuleListQuery = {}) {
     item.inputs.length + item.outputs.length;
   const hasRequiredInput = (item: ModuleManifest) =>
     item.inputs.some((port) => port.required);
+  const requiredCount = (item: ModuleManifest) =>
+    item.inputs.filter((port) => port.required).length;
+  // 🔤 文字数はコードポイント数で数える。
+  const textLength = (value: string) => [...value].length;
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
     if (query.excludeCategory && item.category === query.excludeCategory)
@@ -418,6 +445,59 @@ export function searchModules(query: ModuleListQuery = {}) {
     if (
       query.hasRequiredInput !== undefined &&
       hasRequiredInput(item) !== query.hasRequiredInput
+    )
+      return false;
+    if (query.version && item.version !== query.version) return false;
+    if (query.excludeVersion && item.version === query.excludeVersion)
+      return false;
+    if (
+      query.inputPortType &&
+      !item.inputs.some((port) => port.type === query.inputPortType)
+    )
+      return false;
+    if (
+      query.excludeInputPortType &&
+      item.inputs.some((port) => port.type === query.excludeInputPortType)
+    )
+      return false;
+    if (
+      query.outputPortType &&
+      !item.outputs.some((port) => port.type === query.outputPortType)
+    )
+      return false;
+    if (
+      query.excludeOutputPortType &&
+      item.outputs.some((port) => port.type === query.excludeOutputPortType)
+    )
+      return false;
+    if (
+      query.minRequiredInputs !== undefined &&
+      requiredCount(item) < query.minRequiredInputs
+    )
+      return false;
+    if (
+      query.maxRequiredInputs !== undefined &&
+      requiredCount(item) > query.maxRequiredInputs
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      textLength(item.name) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      textLength(item.name) > query.maxNameLength
+    )
+      return false;
+    if (
+      query.minDescriptionLength !== undefined &&
+      textLength(item.description) < query.minDescriptionLength
+    )
+      return false;
+    if (
+      query.maxDescriptionLength !== undefined &&
+      textLength(item.description) > query.maxDescriptionLength
     )
       return false;
     if (query.minPorts !== undefined && portCount(item) < query.minPorts)
@@ -512,10 +592,46 @@ export function searchModules(query: ModuleListQuery = {}) {
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
+  } else if (
+    query.sort === "name-length-asc" ||
+    query.sort === "name-length-desc" ||
+    query.sort === "description-length-asc" ||
+    query.sort === "description-length-desc" ||
+    query.sort === "required-inputs-asc" ||
+    query.sort === "required-inputs-desc"
+  ) {
+    const direction = query.sort.endsWith("-asc") ? 1 : -1;
+    const measure = (item: ModuleManifest) =>
+      query.sort?.startsWith("name-length")
+        ? textLength(item.name)
+        : query.sort?.startsWith("description-length")
+          ? textLength(item.description)
+          : requiredCount(item);
+    modules.sort(
+      (a, b) =>
+        direction * (measure(a) - measure(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (
+    query.sort === "required-first" ||
+    query.sort === "optional-first"
+  ) {
+    const rank = (item: ModuleManifest) =>
+      hasRequiredInput(item) === (query.sort === "required-first") ? 0 : 1;
+    modules.sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
   }
   const categoryCounts = new Map<string, number>();
-  for (const item of all)
+  const versionCounts = new Map<string, number>();
+  for (const item of all) {
     categoryCounts.set(item.category, (categoryCounts.get(item.category) || 0) + 1);
+    versionCounts.set(item.version, (versionCounts.get(item.version) || 0) + 1);
+  }
   return {
     modules,
     total: modules.length,
@@ -523,6 +639,11 @@ export function searchModules(query: ModuleListQuery = {}) {
     categories: [...categoryCounts.entries()]
       .map(([category, count]) => ({ category, count }))
       .sort((a, b) => a.category.localeCompare(b.category)),
+    versions: [...versionCounts.entries()]
+      .map(([version, count]) => ({ version, count }))
+      .sort((a, b) =>
+        a.version.localeCompare(b.version, undefined, { numeric: true }),
+      ),
     // 🔢 選択肢の件数は絞り込み前の全件から数える。
     counts: {
       portTypes: {
@@ -540,6 +661,22 @@ export function searchModules(query: ModuleListQuery = {}) {
       requiredInput: {
         with: all.filter(hasRequiredInput).length,
         without: all.filter((item) => !hasRequiredInput(item)).length,
+      },
+      inputPortTypes: {
+        text: all.filter((item) =>
+          item.inputs.some((port) => port.type === "text"),
+        ).length,
+        json: all.filter((item) =>
+          item.inputs.some((port) => port.type === "json"),
+        ).length,
+      },
+      outputPortTypes: {
+        text: all.filter((item) =>
+          item.outputs.some((port) => port.type === "text"),
+        ).length,
+        json: all.filter((item) =>
+          item.outputs.some((port) => port.type === "json"),
+        ).length,
       },
     },
   };

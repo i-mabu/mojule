@@ -18,6 +18,20 @@ export interface ModuleListFilters {
   excludePortType: string;
   // 📌 必須入力ポートの有無（"" / true / false）。
   hasRequiredInput: string;
+  // 🏷️ 版の完全一致と除外版。
+  version: string;
+  excludeVersion: string;
+  // 🔌 入力／出力ポート型と除外（"" / text / json）。
+  inputPortType: string;
+  excludeInputPortType: string;
+  outputPortType: string;
+  excludeOutputPortType: string;
+  minRequiredInputs: string;
+  maxRequiredInputs: string;
+  minNameLength: string;
+  maxNameLength: string;
+  minDescriptionLength: string;
+  maxDescriptionLength: string;
   minPorts: string;
   maxPorts: string;
   minInputs: string;
@@ -45,6 +59,25 @@ export interface MarketplaceListFilters {
   excludeLicense: string;
   // 🏷️ タグの有無（"" / true / false）。
   hasTags: string;
+  // 🏷️ 版の完全一致と除外版。
+  version: string;
+  excludeVersion: string;
+  // 🚫 除外出所（"" / bundled / external）。
+  excludeSource: string;
+  // 🔗 対応モジュールへの対応付けの有無（"" / true / false）。
+  hasModuleId: string;
+  // 📌 必須入力ポートの有無（"" / true / false）。
+  hasRequiredInput: string;
+  minInputs: string;
+  maxInputs: string;
+  minOutputs: string;
+  maxOutputs: string;
+  minRequiredInputs: string;
+  maxRequiredInputs: string;
+  minNameLength: string;
+  maxNameLength: string;
+  minDescriptionLength: string;
+  maxDescriptionLength: string;
   minTags: string;
   maxTags: string;
   minPorts: string;
@@ -61,6 +94,18 @@ export const emptyModuleListFilters: ModuleListFilters = {
   portType: "",
   excludePortType: "",
   hasRequiredInput: "",
+  version: "",
+  excludeVersion: "",
+  inputPortType: "",
+  excludeInputPortType: "",
+  outputPortType: "",
+  excludeOutputPortType: "",
+  minRequiredInputs: "",
+  maxRequiredInputs: "",
+  minNameLength: "",
+  maxNameLength: "",
+  minDescriptionLength: "",
+  maxDescriptionLength: "",
   minPorts: "",
   maxPorts: "",
   minInputs: "",
@@ -85,6 +130,21 @@ export const emptyMarketplaceListFilters: MarketplaceListFilters = {
   license: "",
   excludeLicense: "",
   hasTags: "",
+  version: "",
+  excludeVersion: "",
+  excludeSource: "",
+  hasModuleId: "",
+  hasRequiredInput: "",
+  minInputs: "",
+  maxInputs: "",
+  minOutputs: "",
+  maxOutputs: "",
+  minRequiredInputs: "",
+  maxRequiredInputs: "",
+  minNameLength: "",
+  maxNameLength: "",
+  minDescriptionLength: "",
+  maxDescriptionLength: "",
   minTags: "",
   maxTags: "",
   minPorts: "",
@@ -104,6 +164,18 @@ export function activeModuleListFilterCount(
     filters.portType,
     filters.excludePortType,
     filters.hasRequiredInput,
+    filters.version,
+    filters.excludeVersion,
+    filters.inputPortType,
+    filters.excludeInputPortType,
+    filters.outputPortType,
+    filters.excludeOutputPortType,
+    filters.minRequiredInputs,
+    filters.maxRequiredInputs,
+    filters.minNameLength,
+    filters.maxNameLength,
+    filters.minDescriptionLength,
+    filters.maxDescriptionLength,
     filters.minPorts,
     filters.maxPorts,
     filters.minInputs,
@@ -132,6 +204,21 @@ export function activeMarketplaceListFilterCount(
     filters.license,
     filters.excludeLicense,
     filters.hasTags,
+    filters.version,
+    filters.excludeVersion,
+    filters.excludeSource,
+    filters.hasModuleId,
+    filters.hasRequiredInput,
+    filters.minInputs,
+    filters.maxInputs,
+    filters.minOutputs,
+    filters.maxOutputs,
+    filters.minRequiredInputs,
+    filters.maxRequiredInputs,
+    filters.minNameLength,
+    filters.maxNameLength,
+    filters.minDescriptionLength,
+    filters.maxDescriptionLength,
     filters.minTags,
     filters.maxTags,
     filters.minPorts,
@@ -159,12 +246,34 @@ export function moduleListFilterError(
   if (rangeReversed(filters.minOutputs, filters.maxOutputs))
     return "outputs";
   if (
+    rangeReversed(filters.minRequiredInputs, filters.maxRequiredInputs) ||
+    rangeReversed(filters.minNameLength, filters.maxNameLength) ||
+    rangeReversed(
+      filters.minDescriptionLength,
+      filters.maxDescriptionLength,
+    )
+  )
+    return "ports";
+  if (
     (filters.category &&
       filters.excludeCategory &&
       filters.category === filters.excludeCategory) ||
     (filters.portType &&
       filters.excludePortType &&
-      filters.portType === filters.excludePortType)
+      filters.portType === filters.excludePortType) ||
+    (filters.version &&
+      filters.excludeVersion &&
+      filters.version === filters.excludeVersion) ||
+    (filters.inputPortType &&
+      filters.excludeInputPortType &&
+      filters.inputPortType === filters.excludeInputPortType) ||
+    (filters.outputPortType &&
+      filters.excludeOutputPortType &&
+      filters.outputPortType === filters.excludeOutputPortType) ||
+    (filters.hasRequiredInput === "false" &&
+      Number(filters.minRequiredInputs || 0) > 0) ||
+    (filters.hasRequiredInput === "true" &&
+      filters.maxRequiredInputs === "0")
   )
     return "overlap";
   return null;
@@ -175,6 +284,17 @@ export function marketplaceListFilterError(
 ): "tags" | "ports" | "overlap" | null {
   if (rangeReversed(filters.minTags, filters.maxTags)) return "tags";
   if (rangeReversed(filters.minPorts, filters.maxPorts)) return "ports";
+  if (
+    rangeReversed(filters.minInputs, filters.maxInputs) ||
+    rangeReversed(filters.minOutputs, filters.maxOutputs) ||
+    rangeReversed(filters.minRequiredInputs, filters.maxRequiredInputs) ||
+    rangeReversed(filters.minNameLength, filters.maxNameLength) ||
+    rangeReversed(
+      filters.minDescriptionLength,
+      filters.maxDescriptionLength,
+    )
+  )
+    return "ports";
   const excluded = new Set(
     filters.excludeTags.map((tag) => tag.toLowerCase()),
   );
@@ -191,7 +311,17 @@ export function marketplaceListFilterError(
     filters.tags.some((tag) => excluded.has(tag.toLowerCase())) ||
     (filters.hasTags === "false" &&
       (filters.tags.length > 0 || Number(filters.minTags || 0) > 0)) ||
-    (filters.hasTags === "true" && filters.maxTags === "0")
+    (filters.hasTags === "true" && filters.maxTags === "0") ||
+    (filters.version &&
+      filters.excludeVersion &&
+      filters.version === filters.excludeVersion) ||
+    (filters.source &&
+      filters.excludeSource &&
+      filters.source === filters.excludeSource) ||
+    (filters.hasRequiredInput === "false" &&
+      Number(filters.minRequiredInputs || 0) > 0) ||
+    (filters.hasRequiredInput === "true" &&
+      filters.maxRequiredInputs === "0")
   )
     return "overlap";
   return null;
@@ -213,6 +343,29 @@ export function moduleListParams(
     params.set("excludePortType", filters.excludePortType);
   if (filters.hasRequiredInput)
     params.set("hasRequiredInput", filters.hasRequiredInput);
+  if (filters.version) params.set("version", filters.version);
+  if (filters.excludeVersion)
+    params.set("excludeVersion", filters.excludeVersion);
+  if (filters.inputPortType)
+    params.set("inputPortType", filters.inputPortType);
+  if (filters.excludeInputPortType)
+    params.set("excludeInputPortType", filters.excludeInputPortType);
+  if (filters.outputPortType)
+    params.set("outputPortType", filters.outputPortType);
+  if (filters.excludeOutputPortType)
+    params.set("excludeOutputPortType", filters.excludeOutputPortType);
+  if (filters.minRequiredInputs !== "")
+    params.set("minRequiredInputs", filters.minRequiredInputs);
+  if (filters.maxRequiredInputs !== "")
+    params.set("maxRequiredInputs", filters.maxRequiredInputs);
+  if (filters.minNameLength !== "")
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength !== "")
+    params.set("maxNameLength", filters.maxNameLength);
+  if (filters.minDescriptionLength !== "")
+    params.set("minDescriptionLength", filters.minDescriptionLength);
+  if (filters.maxDescriptionLength !== "")
+    params.set("maxDescriptionLength", filters.maxDescriptionLength);
   if (filters.minPorts !== "") params.set("minPorts", filters.minPorts);
   if (filters.maxPorts !== "") params.set("maxPorts", filters.maxPorts);
   if (filters.minInputs !== "") params.set("minInputs", filters.minInputs);
@@ -246,6 +399,32 @@ export function marketplaceListParams(
   if (filters.excludeLicense)
     params.set("excludeLicense", filters.excludeLicense);
   if (filters.hasTags) params.set("hasTags", filters.hasTags);
+  if (filters.version) params.set("version", filters.version);
+  if (filters.excludeVersion)
+    params.set("excludeVersion", filters.excludeVersion);
+  if (filters.excludeSource)
+    params.set("excludeSource", filters.excludeSource);
+  if (filters.hasModuleId) params.set("hasModuleId", filters.hasModuleId);
+  if (filters.hasRequiredInput)
+    params.set("hasRequiredInput", filters.hasRequiredInput);
+  if (filters.minInputs !== "") params.set("minInputs", filters.minInputs);
+  if (filters.maxInputs !== "") params.set("maxInputs", filters.maxInputs);
+  if (filters.minOutputs !== "")
+    params.set("minOutputs", filters.minOutputs);
+  if (filters.maxOutputs !== "")
+    params.set("maxOutputs", filters.maxOutputs);
+  if (filters.minRequiredInputs !== "")
+    params.set("minRequiredInputs", filters.minRequiredInputs);
+  if (filters.maxRequiredInputs !== "")
+    params.set("maxRequiredInputs", filters.maxRequiredInputs);
+  if (filters.minNameLength !== "")
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength !== "")
+    params.set("maxNameLength", filters.maxNameLength);
+  if (filters.minDescriptionLength !== "")
+    params.set("minDescriptionLength", filters.minDescriptionLength);
+  if (filters.maxDescriptionLength !== "")
+    params.set("maxDescriptionLength", filters.maxDescriptionLength);
   if (filters.minTags !== "") params.set("minTags", filters.minTags);
   if (filters.maxTags !== "") params.set("maxTags", filters.maxTags);
   if (filters.minPorts !== "") params.set("minPorts", filters.minPorts);

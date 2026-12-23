@@ -51,9 +51,12 @@ export type MarketplaceResponse = {
   tags: { tag: string; count: number }[];
   authors: { author: string; count: number }[];
   licenses: { license: string; count: number }[];
+  versions: { version: string; count: number }[];
   counts: {
     source: { bundled: number; external: number };
     available: { available: number; unavailable: number };
     tags: { with: number; without: number };
+    linked: { with: number; without: number };
+    requiredInput: { with: number; without: number };
   };
 };

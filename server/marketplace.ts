@@ -435,6 +435,26 @@ export type MarketplaceListQuery = {
   excludeLicense?: string;
   // 🏷️ タグの有無。
   hasTags?: boolean;
+  // 🏷️ 版の完全一致と除外版。
+  version?: string;
+  excludeVersion?: string;
+  // 🚫 除外出所。
+  excludeSource?: MarketplaceModule["source"];
+  // 🔗 対応モジュールへの対応付けの有無。
+  hasModuleId?: boolean;
+  // 📌 必須入力ポートの有無。
+  hasRequiredInput?: boolean;
+  // 🔢 入力／出力・必須入力ポート数と名前／説明文字数の範囲。
+  minInputs?: number;
+  maxInputs?: number;
+  minOutputs?: number;
+  maxOutputs?: number;
+  minRequiredInputs?: number;
+  maxRequiredInputs?: number;
+  minNameLength?: number;
+  maxNameLength?: number;
+  minDescriptionLength?: number;
+  maxDescriptionLength?: number;
   // 🔢 タグ数とポート総数（入力＋出力）の範囲。
   minTags?: number;
   maxTags?: number;
@@ -458,7 +478,23 @@ export type MarketplaceListQuery = {
     | "license-asc"
     | "license-desc"
     | "version-asc"
-    | "version-desc";
+    | "version-desc"
+    | "inputs-asc"
+    | "inputs-desc"
+    | "outputs-asc"
+    | "outputs-desc"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "description-length-asc"
+    | "description-length-desc"
+    | "required-inputs-asc"
+    | "required-inputs-desc"
+    | "available-first"
+    | "unavailable-first"
+    | "bundled-first"
+    | "external-first"
+    | "linked-first"
+    | "unlinked-first";
 };
 
 // 🔎 キーワード対象の項目を集める。
@@ -502,11 +538,74 @@ export async function searchMarketplace(
   const excludedTags = (query.excludeTags || []).map((tag) =>
     tag.toLowerCase(),
   );
+  const requiredCount = (item: MarketplaceModule) =>
+    item.inputs.filter((port) => port.required).length;
+  // 🔤 文字数はコードポイント数で数える。
+  const textLength = (value: string) => [...value].length;
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
     if (query.excludeCategory && item.category === query.excludeCategory)
       return false;
     if (query.source && item.source !== query.source) return false;
+    if (query.excludeSource && item.source === query.excludeSource)
+      return false;
+    if (query.version && item.version !== query.version) return false;
+    if (query.excludeVersion && item.version === query.excludeVersion)
+      return false;
+    if (
+      query.hasModuleId !== undefined &&
+      Boolean(item.moduleId) !== query.hasModuleId
+    )
+      return false;
+    if (
+      query.hasRequiredInput !== undefined &&
+      requiredCount(item) > 0 !== query.hasRequiredInput
+    )
+      return false;
+    if (query.minInputs !== undefined && item.inputs.length < query.minInputs)
+      return false;
+    if (query.maxInputs !== undefined && item.inputs.length > query.maxInputs)
+      return false;
+    if (
+      query.minOutputs !== undefined &&
+      item.outputs.length < query.minOutputs
+    )
+      return false;
+    if (
+      query.maxOutputs !== undefined &&
+      item.outputs.length > query.maxOutputs
+    )
+      return false;
+    if (
+      query.minRequiredInputs !== undefined &&
+      requiredCount(item) < query.minRequiredInputs
+    )
+      return false;
+    if (
+      query.maxRequiredInputs !== undefined &&
+      requiredCount(item) > query.maxRequiredInputs
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      textLength(item.name) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      textLength(item.name) > query.maxNameLength
+    )
+      return false;
+    if (
+      query.minDescriptionLength !== undefined &&
+      textLength(item.description) < query.minDescriptionLength
+    )
+      return false;
+    if (
+      query.maxDescriptionLength !== undefined &&
+      textLength(item.description) > query.maxDescriptionLength
+    )
+      return false;
     if (query.available !== undefined && item.available !== query.available)
       return false;
     if (query.author && item.author !== query.author) return false;
@@ -613,11 +712,62 @@ export async function searchMarketplace(
           a.version.localeCompare(b.version, undefined, { numeric: true }) ||
         tie(a, b),
     );
+  } else if (
+    query.sort === "inputs-asc" ||
+    query.sort === "inputs-desc" ||
+    query.sort === "outputs-asc" ||
+    query.sort === "outputs-desc" ||
+    query.sort === "name-length-asc" ||
+    query.sort === "name-length-desc" ||
+    query.sort === "description-length-asc" ||
+    query.sort === "description-length-desc" ||
+    query.sort === "required-inputs-asc" ||
+    query.sort === "required-inputs-desc"
+  ) {
+    const direction = query.sort.endsWith("-asc") ? 1 : -1;
+    const measure = (item: MarketplaceModule) =>
+      query.sort?.startsWith("inputs-")
+        ? item.inputs.length
+        : query.sort?.startsWith("outputs-")
+          ? item.outputs.length
+          : query.sort?.startsWith("name-length")
+            ? textLength(item.name)
+            : query.sort?.startsWith("description-length")
+              ? textLength(item.description)
+              : requiredCount(item);
+    modules.sort(
+      (a, b) => direction * (measure(a) - measure(b)) || tie(a, b),
+    );
+  } else if (
+    query.sort === "available-first" ||
+    query.sort === "unavailable-first" ||
+    query.sort === "bundled-first" ||
+    query.sort === "external-first" ||
+    query.sort === "linked-first" ||
+    query.sort === "unlinked-first"
+  ) {
+    const preferred = (item: MarketplaceModule) =>
+      query.sort === "available-first"
+        ? item.available
+        : query.sort === "unavailable-first"
+          ? !item.available
+          : query.sort === "bundled-first"
+            ? item.source === "bundled"
+            : query.sort === "external-first"
+              ? item.source === "external"
+              : query.sort === "linked-first"
+                ? Boolean(item.moduleId)
+                : !item.moduleId;
+    modules.sort(
+      (a, b) =>
+        Number(preferred(b)) - Number(preferred(a)) || tie(a, b),
+    );
   }
   const categoryCounts = new Map<string, number>();
   const tagCounts = new Map<string, number>();
   const authorCounts = new Map<string, number>();
   const licenseCounts = new Map<string, number>();
+  const versionCounts = new Map<string, number>();
   for (const item of all) {
     categoryCounts.set(
       item.category,
@@ -630,6 +780,7 @@ export async function searchMarketplace(
       item.license,
       (licenseCounts.get(item.license) || 0) + 1,
     );
+    versionCounts.set(item.version, (versionCounts.get(item.version) || 0) + 1);
   }
   return {
     modules,
@@ -651,6 +802,11 @@ export async function searchMarketplace(
     licenses: [...licenseCounts.entries()]
       .map(([license, count]) => ({ license, count }))
       .sort((a, b) => b.count - a.count || a.license.localeCompare(b.license)),
+    versions: [...versionCounts.entries()]
+      .map(([version, count]) => ({ version, count }))
+      .sort((a, b) =>
+        a.version.localeCompare(b.version, undefined, { numeric: true }),
+      ),
     // 🔢 選択肢の件数は絞り込み前の全件から数える。
     counts: {
       source: {
@@ -664,6 +820,14 @@ export async function searchMarketplace(
       tags: {
         with: all.filter((item) => item.tags.length > 0).length,
         without: all.filter((item) => item.tags.length === 0).length,
+      },
+      linked: {
+        with: all.filter((item) => item.moduleId).length,
+        without: all.filter((item) => !item.moduleId).length,
+      },
+      requiredInput: {
+        with: all.filter((item) => requiredCount(item) > 0).length,
+        without: all.filter((item) => requiredCount(item) === 0).length,
       },
     },
   };
