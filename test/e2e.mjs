@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
+import { readFileSync } from "node:fs";
 
 const base = process.env.E2E_BASE_URL || "http://127.0.0.1:3100";
 const cdpPort = process.env.E2E_CDP_PORT || "9333";
@@ -639,7 +640,9 @@ describe("e2e", () => {
     assert.equal(swResponse.headers.get("cache-control"), "no-cache");
     assert.equal(swResponse.headers.get("service-worker-allowed"), "/");
     const swSource = await swResponse.text();
-    assert.match(swSource, /mojule-shell-1\.43.0-/);
+    // 📌 版数は package.json に追随し、更新のたびに直さない。
+    const { version } = JSON.parse(readFileSync("package.json", "utf8"));
+    assert.ok(swSource.includes(`mojule-shell-${version}-`));
     assert.ok(!swSource.includes("__PRECACHE_URLS__"));
     const registration = await evaluate(`(async () => {
       const ready = await navigator.serviceWorker.ready;
