@@ -239,6 +239,14 @@ const probes = {
         { method: "DELETE" },
       )
     ).status,
+  "get /api/recipes/{id}/versions": async () =>
+    (await api(`/api/recipes/${ctx.recipeId}/versions`)).status,
+  "post /api/recipes/{id}/versions/{version}/restore": async () =>
+    (
+      await api(`/api/recipes/${ctx.recipeId}/versions/1/restore`, {
+        method: "POST",
+      })
+    ).status,
   "post /api/recipes/{id}/run": async () =>
     (
       await api(`/api/recipes/${ctx.recipeId}/run`, {
@@ -327,6 +335,8 @@ const expectedStatuses = {
   "post /api/recipes/{id}/schedules": 201,
   "patch /api/recipes/{id}/schedules/{scheduleId}": 200,
   "delete /api/recipes/{id}/schedules/{scheduleId}": 200,
+  "get /api/recipes/{id}/versions": 200,
+  "post /api/recipes/{id}/versions/{version}/restore": 200,
   "post /api/recipes/{id}/run": 200,
   "delete /api/recipes/{id}": 204,
   "get /api/runs": 200,
@@ -546,6 +556,7 @@ describe("AUTH_REQUIRED モード", () => {
   it("未認証ではレシピ・履歴・ジョブへアクセスできない", async () => {
     for (const pathname of [
       "/api/recipes",
+      "/api/recipes/rbac-recipe/versions",
       "/api/runs",
       "/api/runs/stats",
       "/api/runs/export",
@@ -645,6 +656,14 @@ describe("AUTH_REQUIRED モード", () => {
       authBase,
     );
     assert.equal(editorSaved.status, 201);
+    // 🕘 復元は保存と同じく editor 以上。editor は復元できる。
+    const editorRestore = await api(
+      "/api/recipes/rbac-recipe/versions/1/restore",
+      { method: "POST", headers: { cookie: editorCookie } },
+      authBase,
+    );
+    assert.equal(editorRestore.status, 200);
+    assert.equal(editorRestore.body.recipe.version, 2);
     const editorDelete = await api(
       "/api/recipes/rbac-recipe",
       { method: "DELETE", headers: { cookie: editorCookie } },
@@ -684,6 +703,21 @@ describe("AUTH_REQUIRED モード", () => {
       authBase,
     );
     assert.equal(viewerCreate.status, 403);
+    // 🕘 版履歴の閲覧は viewer も可、復元は不可。
+    const viewerVersions = await api(
+      "/api/recipes/rbac-recipe/versions",
+      { headers: { cookie: viewerCookie } },
+      authBase,
+    );
+    assert.equal(viewerVersions.status, 200);
+    assert.equal(viewerVersions.body.currentVersion, 2);
+    const viewerRestore = await api(
+      "/api/recipes/rbac-recipe/versions/1/restore",
+      { method: "POST", headers: { cookie: viewerCookie } },
+      authBase,
+    );
+    assert.equal(viewerRestore.status, 403);
+    assert.equal(viewerRestore.body.error.code, "FORBIDDEN");
     const viewerRuns = await api(
       "/api/runs",
       { headers: { cookie: viewerCookie } },

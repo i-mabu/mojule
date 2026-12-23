@@ -27,6 +27,9 @@ export type RunRecord = {
   source?: "webhook" | "schedule";
   triggerId?: string;
   scheduleId?: string;
+  // 🕘 保存済みレシピの実行では、実行時点の版を残す。
+  // 未保存レシピの実行と旧レコードには付けない。
+  recipeVersion?: number;
   result: RecipeResult;
 };
 
@@ -161,6 +164,7 @@ export const runs = {
       source?: "webhook" | "schedule";
       triggerId?: string;
       scheduleId?: string;
+      recipeVersion?: number;
     } = {},
   ) =>
     store.serialized(async () => {
@@ -175,6 +179,9 @@ export const runs = {
         ...(outcome.source ? { source: outcome.source } : {}),
         ...(outcome.triggerId ? { triggerId: outcome.triggerId } : {}),
         ...(outcome.scheduleId ? { scheduleId: outcome.scheduleId } : {}),
+        ...(outcome.recipeVersion
+          ? { recipeVersion: outcome.recipeVersion }
+          : {}),
         result,
       };
       await store.write([record, ...records].slice(0, MAX_RUNS));
@@ -199,6 +206,7 @@ export function runsToCsv(records: RunRecord[]) {
     "id",
     "createdAt",
     "recipeId",
+    "recipeVersion",
     "status",
     "mode",
     "message",
@@ -213,6 +221,7 @@ export function runsToCsv(records: RunRecord[]) {
       record.id,
       record.createdAt,
       record.recipeId,
+      record.recipeVersion ?? "",
       statusOf(record),
       record.result?.mode || "",
       record.message,

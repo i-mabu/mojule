@@ -34,6 +34,15 @@ type SavedRecipe = {
   description: string;
   nodes: RecipeNode[];
   updatedAt?: string;
+  // 🕘 保存済みレシピの現在の版。
+  version?: number;
+};
+type RecipeVersion = {
+  version: number;
+  savedAt: string;
+  source: "save" | "restore";
+  restoredFromVersion?: number;
+  recipe: SavedRecipe;
 };
 type RunStep = {
   moduleId: string;
@@ -56,6 +65,8 @@ type RunSummary = {
   status?: "success" | "failed";
   error?: string;
   source?: "webhook" | "schedule";
+  // 🕘 保存済みレシピの実行では実行時点の版が残る。
+  recipeVersion?: number;
   result: RunResult;
 };
 type RecipeStats = {
@@ -168,6 +179,10 @@ export default function App() {
   const [scheduleMessage, setScheduleMessage] = useState("");
   const [scheduleInterval, setScheduleInterval] = useState("60");
   const [schedules, setSchedules] = useState<RecipeSchedule[]>([]);
+  // 🕘 バージョン履歴管理（対象レシピ・版一覧・現在の版）。
+  const [versionRecipeId, setVersionRecipeId] = useState("");
+  const [recipeVersions, setRecipeVersions] = useState<RecipeVersion[]>([]);
+  const [currentVersion, setCurrentVersion] = useState(0);
   const [issuedTrigger, setIssuedTrigger] = useState<{
     token: string;
     path: string;
@@ -322,6 +337,8 @@ export default function App() {
         data.recipe,
         ...current.filter((item) => item.id !== data.recipe.id),
       ]);
+      if (versionRecipeId === data.recipe.id)
+        await refreshVersions(data.recipe.id);
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "レシピ保存に失敗しました",
@@ -360,6 +377,52 @@ export default function App() {
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "レシピ読込に失敗しました",
+      );
+    }
+  }
+  // 🕘 版履歴の閲覧と復元。復元可否（owner / editor）はサーバー側で
+  // 判定し、ここでは結果を表示するだけにする。
+  async function refreshVersions(recipeId: string) {
+    if (!recipeId) {
+      setRecipeVersions([]);
+      setCurrentVersion(0);
+      return;
+    }
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(recipeId)}/versions`,
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "版履歴を読み込めませんでした");
+      setRecipeVersions(data.versions || []);
+      setCurrentVersion(data.currentVersion || 0);
+    } catch (cause) {
+      setRecipeVersions([]);
+      setCurrentVersion(0);
+      setError(
+        cause instanceof Error ? cause.message : "版履歴の読込に失敗しました",
+      );
+    }
+  }
+  async function restoreVersion(version: number) {
+    try {
+      const response = await fetch(
+        `/api/recipes/${encodeURIComponent(versionRecipeId)}/versions/${version}/restore`,
+        { method: "POST" },
+      );
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "復元できませんでした");
+      setSavedRecipes((current) => [
+        data.recipe,
+        ...current.filter((item) => item.id !== data.recipe.id),
+      ]);
+      await refreshVersions(versionRecipeId);
+      await loadRecipe(versionRecipeId);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "復元に失敗しました",
       );
     }
   }
@@ -989,6 +1052,7 @@ export default function App() {
                   {run.status === "failed" ? "（失敗）" : ""}
                   {run.source === "webhook" ? "（Webhook）" : ""}
                   {run.source === "schedule" ? "（定期実行）" : ""}
+                  {run.recipeVersion ? `（v${run.recipeVersion}）` : ""}
                 </b>
                 <small>
                   {new Date(run.createdAt).toLocaleString("ja-JP")} ·{" "}
@@ -1018,8 +1082,62 @@ export default function App() {
                 <b>{recipe.name}</b>
                 <small>
                   {recipe.nodes.length} steps · {recipe.id}
+                  {recipe.version ? ` · v${recipe.version}` : ""}
                 </small>
               </button>
+            ))}
+          </div>
+        )}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>VERSION HISTORY</span>
+          <b>{recipeVersions.length} versions</b>
+        </div>
+        <div className="history-tools">
+          <select
+            aria-label="版履歴対象レシピ"
+            value={versionRecipeId}
+            onChange={(event) => {
+              setVersionRecipeId(event.target.value);
+              void refreshVersions(event.target.value);
+            }}
+          >
+            <option value="">保存済みレシピを選択…</option>
+            {savedRecipes.map((recipe) => (
+              <option key={recipe.id} value={recipe.id}>
+                {recipe.name}（{recipe.id}）
+              </option>
+            ))}
+          </select>
+        </div>
+        {versionRecipeId && recipeVersions.length === 0 ? (
+          <p className="empty-state">このレシピの版履歴はまだありません。</p>
+        ) : (
+          <div className="saved-grid">
+            {recipeVersions.map((entry) => (
+              <article key={entry.version} className="trigger-card">
+                <b>
+                  v{entry.version}
+                  {entry.version === currentVersion ? "（現在）" : ""}
+                  {entry.source === "restore"
+                    ? `（v${entry.restoredFromVersion} から復元）`
+                    : ""}
+                </b>
+                <small>
+                  {entry.recipe.name} · {entry.recipe.nodes.length} steps ·{" "}
+                  {new Date(entry.savedAt).toLocaleString("ja-JP")}
+                </small>
+                {entry.version !== currentVersion && (
+                  <button
+                    type="button"
+                    className="secondary"
+                    onClick={() => restoreVersion(entry.version)}
+                  >
+                    この版へ復元
+                  </button>
+                )}
+              </article>
             ))}
           </div>
         )}

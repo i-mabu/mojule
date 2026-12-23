@@ -481,7 +481,7 @@ describe("smoke", () => {
     assert.equal(csv.status, 200);
     assert.match(csv.headers.get("content-type"), /text\/csv/);
     const text = await csv.text();
-    assert.ok(text.startsWith("id,createdAt,recipeId,status,mode,"));
+    assert.ok(text.startsWith("id,createdAt,recipeId,recipeVersion,status,mode,"));
     // 📌 数式インジェクション対策で先頭の = にはクォートが付く。
     assert.ok(text.includes(`"'=数式として解釈させない"`));
   });
@@ -490,9 +490,9 @@ describe("smoke", () => {
     const spec = await api("/api/openapi.json");
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.1.0");
-    assert.equal(spec.body.info.version, "1.7.0");
+    assert.equal(spec.body.info.version, "1.8.0");
     const health = await api("/api/health");
-    assert.equal(health.body.version, "1.7.0");
+    assert.equal(health.body.version, "1.8.0");
     assert.equal(health.body.fetch, "disabled");
     assert.equal(health.body.marketplaceExternal, "disabled");
     assert.equal(typeof health.body.schedulesEnabled, "number");

@@ -76,6 +76,7 @@ try {
       "test/marketplace.mjs",
       "test/webhook.mjs",
       "test/schedule.mjs",
+      "test/versions.mjs",
     ],
     {
       cwd: root,

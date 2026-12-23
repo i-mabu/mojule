@@ -52,6 +52,12 @@ export const runRequestSchema = z.object({
 
 export const recipeIdSchema = z.string().min(1).max(120).regex(recipeIdPattern);
 
+// 🕘 版番号は 1 以上の整数。パス文字列のまま検証し、数値へ変換して返す。
+export const recipeVersionSchema = z
+  .string()
+  .regex(/^[1-9]\d{0,9}$/)
+  .transform((value) => Number(value));
+
 // 📜 実行履歴の検索条件。クエリ文字列はすべて文字列で届くため、
 // 数値は coerce し、日時は ISO 形式として検証してから比較に使う。
 const isoDateTime = z

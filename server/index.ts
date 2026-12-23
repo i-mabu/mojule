@@ -32,6 +32,7 @@ import {
   loginSchema,
   recipeIdSchema,
   recipeSaveSchema,
+  recipeVersionSchema,
   registerSchema,
   roleUpdateSchema,
   runExportQuerySchema,
@@ -59,7 +60,7 @@ import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.7.0";
+const version = process.env.npm_package_version || "1.8.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -215,7 +216,9 @@ function validateRun(
 }
 
 async function executeAndRecord(
-  recipe: z.infer<typeof recipeSaveSchema>,
+  // 🕘 保存済みレシピには現在の版が付き、実行履歴へそのまま残す。
+  // 未保存レシピ（/api/run 等のインライン指定）には版が無い。
+  recipe: z.infer<typeof recipeSaveSchema> & { version?: number },
   message: string,
   progress?: (value: JobProgress) => void,
   signal?: AbortSignal,
@@ -244,6 +247,7 @@ async function executeAndRecord(
           status: "failed",
           error:
             error instanceof Error ? error.message : "実行に失敗しました",
+          recipeVersion: recipe.version,
           ...origin,
         },
       );
@@ -255,8 +259,16 @@ async function executeAndRecord(
     stage: "recording",
     message: "実行結果を保存しています",
   });
-  const record = await runs.create(recipe.id, message, result, origin);
-  return { ...result, runId: record.id, createdAt: record.createdAt };
+  const record = await runs.create(recipe.id, message, result, {
+    recipeVersion: recipe.version,
+    ...origin,
+  });
+  return {
+    ...result,
+    runId: record.id,
+    createdAt: record.createdAt,
+    ...(record.recipeVersion ? { recipeVersion: record.recipeVersion } : {}),
+  };
 }
 
 // 💚 ヘルスチェックと API ドキュメント
@@ -962,6 +974,70 @@ app.delete("/api/recipes/:id", requireRole("owner"), async (req, res, next) => {
     next(error);
   }
 });
+// 🕘 レシピのバージョン履歴と復元
+// 閲覧はレシピ取得と同じ扱い（AUTH_REQUIRED 時はログイン必須、
+// viewer も可）。復元は保存と同じく owner / editor のみで、
+// 過去の版の内容を新しい版として記録する（履歴自体は消さない）。
+app.get("/api/recipes/:id/versions", async (req, res, next) => {
+  const id = recipeIdSchema.safeParse(req.params.id);
+  if (!id.success)
+    return res.status(400).json({
+      error: { code: "INVALID_RECIPE_ID", message: "不正なレシピIDです。" },
+      requestId: res.locals.requestId,
+    });
+  try {
+    const history = await recipes.versions(id.data);
+    if (!history)
+      return res.status(404).json({
+        error: {
+          code: "RECIPE_NOT_FOUND",
+          message: "レシピが見つかりません。",
+        },
+        requestId: res.locals.requestId,
+      });
+    res.json(history);
+  } catch (error) {
+    next(error);
+  }
+});
+app.post(
+  "/api/recipes/:id/versions/:version/restore",
+  requireRole("owner", "editor"),
+  async (req, res, next) => {
+    const id = recipeIdSchema.safeParse(req.params.id);
+    const version = recipeVersionSchema.safeParse(req.params.version);
+    if (!id.success || !version.success)
+      return res.status(400).json({
+        error: {
+          code: "INVALID_REQUEST",
+          message: "レシピIDまたは版番号を確認してください。",
+        },
+        requestId: res.locals.requestId,
+      });
+    try {
+      const restored = await recipes.restore(id.data, version.data);
+      if (restored === "recipe-not-found")
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_NOT_FOUND",
+            message: "レシピが見つかりません。",
+          },
+          requestId: res.locals.requestId,
+        });
+      if (restored === "version-not-found")
+        return res.status(404).json({
+          error: {
+            code: "RECIPE_VERSION_NOT_FOUND",
+            message: "指定した版が見つかりません（保持上限で削除された可能性があります）。",
+          },
+          requestId: res.locals.requestId,
+        });
+      res.json({ recipe: restored });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 app.post("/api/recipes/:id/run", rateLimit, async (req, res, next) => {
   const id = recipeIdSchema.safeParse(req.params.id);
   const parsed = runRequestSchema.safeParse(req.body);

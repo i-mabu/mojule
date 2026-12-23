@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.7.0",
+    version: "1.8.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -283,6 +283,47 @@ export const openapiDocument = {
         tags: ["recipes"],
         parameters: [{ $ref: "#/components/parameters/Id" }],
         responses: { "204": { description: "Recipe deleted" } },
+      },
+    },
+    "/api/recipes/{id}/versions": {
+      get: {
+        tags: ["recipes"],
+        parameters: [{ $ref: "#/components/parameters/Id" }],
+        responses: {
+          "200": {
+            description:
+              "Recipe version history, newest first (latest 20 versions retained)",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/RecipeVersionHistory" },
+              },
+            },
+          },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
+      },
+    },
+    "/api/recipes/{id}/versions/{version}/restore": {
+      post: {
+        tags: ["recipes"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          { $ref: "#/components/parameters/Id" },
+          {
+            name: "version",
+            in: "path",
+            required: true,
+            schema: { type: "integer", minimum: 1 },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Restored as a new version (owner/editor only); history is kept",
+          },
+          "403": { $ref: "#/components/responses/Forbidden" },
+          "404": { $ref: "#/components/responses/NotFound" },
+        },
       },
     },
     "/api/recipes/{id}/run": {
@@ -827,6 +868,33 @@ export const openapiDocument = {
           nodes: {
             type: "array",
             items: { $ref: "#/components/schemas/RecipeNode" },
+          },
+          // 🕘 保存済みレシピの応答にだけ付く現在の版と日時。
+          version: { type: "integer", minimum: 1 },
+          createdAt: { type: "string", format: "date-time" },
+          updatedAt: { type: "string", format: "date-time" },
+        },
+      },
+      RecipeVersion: {
+        type: "object",
+        required: ["version", "savedAt", "source", "recipe"],
+        properties: {
+          version: { type: "integer", minimum: 1 },
+          savedAt: { type: "string", format: "date-time" },
+          source: { type: "string", enum: ["save", "restore"] },
+          restoredFromVersion: { type: "integer", minimum: 1 },
+          recipe: { $ref: "#/components/schemas/Recipe" },
+        },
+      },
+      RecipeVersionHistory: {
+        type: "object",
+        required: ["recipeId", "currentVersion", "versions"],
+        properties: {
+          recipeId: { type: "string" },
+          currentVersion: { type: "integer", minimum: 1 },
+          versions: {
+            type: "array",
+            items: { $ref: "#/components/schemas/RecipeVersion" },
           },
         },
       },
