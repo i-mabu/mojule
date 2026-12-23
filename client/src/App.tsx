@@ -39,6 +39,18 @@ import {
 import type { ConnectionEvent, ConnectionState } from "./connection";
 import { isStandaloneDisplay } from "./pwa";
 import type { BeforeInstallPromptEvent } from "./pwa";
+import {
+  currentNotificationPermission,
+  initialNotificationEnabled,
+  notificationStorageKey,
+  requestNotificationPermission,
+  shouldNotifyRun,
+  showRunNotification,
+} from "./notifications";
+import type {
+  BrowserNotificationPermission,
+  RunNotificationOutcome,
+} from "./notifications";
 
 // ⏳ 検索入力のデバウンス
 // 1 文字ごとの再取得を避け、入力が止まってから検索する。
@@ -329,6 +341,75 @@ export default function App() {
       // 💾 保存できない環境でも表示の切替自体は効かせる。
     }
   }, [density]);
+  // 🔔 実行完了のブラウザ通知。既定は無効で、許可した人だけに
+  // 画面を離れている間の完了・失敗・キャンセルを知らせる。
+  const [notificationsEnabled, setNotificationsEnabled] = useState(
+    () =>
+      initialNotificationEnabled() &&
+      currentNotificationPermission() === "granted",
+  );
+  const [notificationPermission, setNotificationPermission] =
+    useState<BrowserNotificationPermission>(currentNotificationPermission);
+  const notificationsEnabledRef = useRef(notificationsEnabled);
+  const localeRef = useRef(locale);
+  useEffect(() => {
+    notificationsEnabledRef.current = notificationsEnabled;
+    try {
+      window.localStorage.setItem(
+        notificationStorageKey,
+        String(notificationsEnabled),
+      );
+    } catch {
+      // 💾 保存できない環境でも今回の切替自体は効かせる。
+    }
+  }, [notificationsEnabled]);
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+  async function toggleNotifications() {
+    if (notificationsEnabled) {
+      setNotificationsEnabled(false);
+      return;
+    }
+    const permission = await requestNotificationPermission();
+    setNotificationPermission(permission);
+    setNotificationsEnabled(permission === "granted");
+  }
+  function notifyRun(outcome: RunNotificationOutcome, id?: string) {
+    if (
+      !shouldNotifyRun({
+        enabled: notificationsEnabledRef.current,
+        permission: currentNotificationPermission(),
+        visibilityState: document.visibilityState,
+        hasFocus: document.hasFocus(),
+      })
+    )
+      return;
+    const body =
+      outcome === "completed"
+        ? translate(localeRef.current, "レシピの実行が完了しました")
+        : outcome === "failed"
+          ? translate(localeRef.current, "レシピの実行が失敗しました")
+          : translate(localeRef.current, "レシピの実行がキャンセルされました");
+    void showRunNotification({
+      title: "mojuleagent",
+      body,
+      tag: id ? `mojule-run-${id}` : "mojule-run",
+    });
+  }
+  // 📌 同じジョブの終了を SSE とポーリングの両方で通知しない。
+  const notifiedJobIdsRef = useRef(new Set<string>());
+  function notifyJob(current: JobView) {
+    if (
+      current.status !== "completed" &&
+      current.status !== "failed" &&
+      current.status !== "cancelled"
+    )
+      return;
+    if (notifiedJobIdsRef.current.has(current.id)) return;
+    notifiedJobIdsRef.current.add(current.id);
+    notifyRun(current.status, current.id);
+  }
   // 📡 接続状態。切断中も編集と下書き保存は止めず、復帰は既存の
   // health 確認を通ってから知らせる。API 契約は変えない。
   const [connection, setConnection] = useState<ConnectionState>(() =>
@@ -1769,6 +1850,7 @@ export default function App() {
         );
       const current = data.job as JobView;
       setJob(current);
+      notifyJob(current);
       if (current.status === "completed" && current.result) {
         setResult(current.result);
         await refreshHistory();
@@ -1787,6 +1869,7 @@ export default function App() {
     source.onmessage = (event) => {
       const current = JSON.parse(event.data) as JobView;
       setJob(current);
+      notifyJob(current);
       if (current.status === "completed" && current.result) {
         setResult(current.result);
         source.close();
@@ -1817,6 +1900,7 @@ export default function App() {
       setJob(data.job);
       watchJob(data.job.id);
     } catch (cause) {
+      notifyRun("failed");
       setError(
         cause instanceof Error ? cause.message : t("非同期実行に失敗しました"),
       );
@@ -1841,8 +1925,10 @@ export default function App() {
       if (!response.ok)
         throw new Error(data.error?.message || t("レシピ実行に失敗しました"));
       setResult(data);
+      notifyRun("completed", data.runId);
       await refreshHistory();
     } catch (cause) {
+      notifyRun("failed");
       setError(cause instanceof Error ? cause.message : t("不明なエラーです"));
     } finally {
       setLoading(false);
@@ -1989,6 +2075,24 @@ export default function App() {
               {t("ホーム画面に追加")}
             </button>
           )}
+          <button
+            type="button"
+            className="shortcut-button"
+            aria-pressed={notificationsEnabled}
+            disabled={notificationPermission === "unsupported"}
+            title={t(
+              "画面を離れている間に実行が終わったらブラウザ通知で知らせます",
+            )}
+            onClick={() => void toggleNotifications()}
+          >
+            {notificationPermission === "unsupported"
+              ? t("完了通知は未対応")
+              : notificationPermission === "denied" && !notificationsEnabled
+                ? t("完了通知がブロックされています")
+                : notificationsEnabled
+                  ? t("完了通知オン")
+                  : t("完了通知を有効化")}
+          </button>
           <button
             type="button"
             className="shortcut-button"

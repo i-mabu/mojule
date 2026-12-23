@@ -610,7 +610,7 @@ describe("e2e", () => {
     assert.equal(swResponse.headers.get("cache-control"), "no-cache");
     assert.equal(swResponse.headers.get("service-worker-allowed"), "/");
     const swSource = await swResponse.text();
-    assert.match(swSource, /mojule-shell-1\.37\.0-/);
+    assert.match(swSource, /mojule-shell-1\.38\.0-/);
     assert.ok(!swSource.includes("__PRECACHE_URLS__"));
     const registration = await evaluate(`(async () => {
       const ready = await navigator.serviceWorker.ready;
@@ -624,6 +624,21 @@ describe("e2e", () => {
     assert.ok(registration.script.endsWith("/sw.js"), registration.script);
     assert.ok(registration.caches.length >= 1, registration.caches.join(","));
     assert.equal(registration.manifest, "/manifest.webmanifest");
+  });
+
+  it("実行完了通知は既定で無効になっている", async () => {
+    const state = await evaluate(`(() => {
+      const button = [...document.querySelectorAll(".display-switches button")]
+        .find((item) => item.textContent.includes("完了通知"));
+      return {
+        text: button?.textContent.trim() || "",
+        pressed: button?.getAttribute("aria-pressed") || "",
+        stored: localStorage.getItem("mojule.notifications"),
+      };
+    })()`);
+    assert.equal(state.pressed, "false");
+    assert.equal(state.stored, "false");
+    assert.match(state.text, /完了通知/);
   });
 
   it("コンソールエラーと失敗リクエストが無い", () => {

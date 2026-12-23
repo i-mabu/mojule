@@ -57,6 +57,27 @@ async function cacheFirst(request) {
   return response;
 }
 
+// 🔔 実行完了通知を押したら、開いている画面へ戻る。無ければ開く。
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then(async (clients) => {
+        const existing = clients.find(
+          (client) => new URL(client.url).origin === self.location.origin,
+        );
+        if (existing) {
+          if (existing.url !== target && "navigate" in existing)
+            await existing.navigate(target);
+          return existing.focus();
+        }
+        return self.clients.openWindow(target);
+      }),
+  );
+});
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET") return;

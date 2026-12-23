@@ -66,7 +66,9 @@ describe("i18n", () => {
       .split("\n")
       .filter((line) => !line.trim().startsWith("//"))
       .join("\n")
-      .replace(/(?<![\w.])t\(\s*"[^"]+"/g, "t(");
+      .replace(/(?<![\w.])t\(\s*"[^"]+"/g, "t(")
+      // 📌 通知文は完了時点の言語で訳すため translate を直接通す。
+      .replace(/translate\(localeRef\.current,\s*"[^"]+"/g, "translate(");
     for (const match of withoutComments.matchAll(/"([^"\n]+)"/g)) {
       if (japanese.test(match[1]))
         assert.ok(allowed.has(match[1]), `辞書を通らない文言: ${match[1]}`);

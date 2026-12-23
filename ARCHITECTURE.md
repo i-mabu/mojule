@@ -103,6 +103,8 @@ data/              実行時データ（Git / Docker イメージには含めな
 
 39. ホーム画面への追加は `client/public/manifest.webmanifest`・アイコン・`client/public/sw.js` と `client/src/pwa.ts` が担い、API 契約・保存データは変えない。Service Worker は本番ビルドでのみ登録し、オンライン時は画面遷移も含めてネットワーク優先（届かないときだけ控えの `index.html` を返す）として、オフラインキャッシュで古い画面を残さない。キャッシュ優先は内容ハッシュ付きの `/assets/*` だけとし、`/api/*` は常にネットワークへ通して応答を保存しない。キャッシュ名はビルド時（`vite.config.ts`）に版と内容ハッシュから決めてプリキャッシュ一覧と一緒に埋め、古い `mojule-shell-*` は有効化時に消す。配信ではマニフェストを `application/manifest+json`、`sw.js` を `no-cache` と `Service-Worker-Allowed: /` で返す。追加ボタンは `beforeinstallprompt` が来た場合だけ出し、standalone 表示では出さない。方針は `test/pwa.mjs`、配信ヘッダーと登録は E2E で固定する。
 
+40. 実行完了のブラウザ通知は `client/src/notifications.ts` の判定・表示と `client/src/App.tsx` の実行終了への組み込みが担い、画面側だけで完結させる。既定は無効で、通知許可を求めるのは利用者が「完了通知を有効化」を押したときだけとし、許可された場合だけ選択をブラウザの localStorage（`mojule.notifications`）へ保存する。通知するのは画面が非表示またはフォーカス外の場合だけとし、同期実行とバックグラウンドジョブの完了・失敗・キャンセルを対象にする（同じジョブの重複通知は防ぐ）。通知には入力内容・実行結果本文を入れず成否だけを出し、Service Worker（決定 39）経由を優先して通知クリックで画面へ戻す。未対応・拒否・表示失敗でも画面表示は止めない。API 契約・保存データは不変。方針は `test/notifications.mjs`、既定無効は E2E で固定する。
+
 ## レシピ実行エンジン
 
 - 各モジュールはマニフェスト（id / 名前 / カテゴリ / 入力ポート / 出力ポート）と実行関数を持つ。

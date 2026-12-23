@@ -37,6 +37,15 @@ const english: Record<string, string> = {
   "本文へスキップ": "Skip to main content",
   "表示設定": "Display settings",
   "ホーム画面に追加": "Add to Home Screen",
+  "完了通知を有効化": "Enable completion notifications",
+  "完了通知オン": "Completion notifications on",
+  "完了通知がブロックされています": "Completion notifications are blocked",
+  "完了通知は未対応": "Completion notifications unavailable",
+  "画面を離れている間に実行が終わったらブラウザ通知で知らせます":
+    "Notify in the browser when a run finishes while you are away from this screen",
+  "レシピの実行が完了しました": "Recipe run completed",
+  "レシピの実行が失敗しました": "Recipe run failed",
+  "レシピの実行がキャンセルされました": "Recipe run cancelled",
   "接続が切れています。編集と下書きの自動保存は続けられますが、保存・実行・一覧の更新は接続が戻るまでできません。":
     "You are offline. You can keep editing and drafts will still autosave, but saving, running, and refreshing lists need a connection.",
   "接続を確認しています…": "Checking the connection…",
