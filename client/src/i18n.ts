@@ -584,6 +584,51 @@ const english: Record<string, string> = {
     "Choose a different module to exclude.",
   "タグと除外タグは別のタグにしてください。":
     "Choose a different tag to exclude.",
+  "バージョン履歴の除外タイムアウト設定で絞り込み":
+    "Filter version history by excluded timeout setting",
+  "除外タイムアウトなし": "No excluded timeout setting",
+  "バージョン履歴の保存年で絞り込み":
+    "Filter version history by saved year",
+  "保存年すべて": "All saved years",
+  "バージョン履歴の除外保存年で絞り込み":
+    "Filter version history by excluded saved year",
+  "除外保存年なし": "No excluded saved year",
+  "説明の短い順": "Shortest description first",
+  "説明の長い順": "Longest description first",
+  "復元した版を優先": "Restored versions first",
+  "過去の版を優先": "Past versions first",
+  "バージョン履歴の最小モジュール数": "Version history minimum modules",
+  "バージョン履歴の最大モジュール数": "Version history maximum modules",
+  "最小モジュール数": "Min modules",
+  "最大モジュール数": "Max modules",
+  "バージョン履歴の最小タイムアウト秒":
+    "Version history minimum timeout seconds",
+  "バージョン履歴の最大タイムアウト秒":
+    "Version history maximum timeout seconds",
+  "最小タイムアウト秒": "Min timeout (sec)",
+  "最大タイムアウト秒": "Max timeout (sec)",
+  "バージョン履歴の最小名前文字数": "Version history minimum name length",
+  "バージョン履歴の最大名前文字数": "Version history maximum name length",
+  "最小名前文字数": "Min name length",
+  "最大名前文字数": "Max name length",
+  "バージョン履歴の最小説明文字数":
+    "Version history minimum description length",
+  "バージョン履歴の最大説明文字数":
+    "Version history maximum description length",
+  "最小説明文字数": "Min description length",
+  "最大説明文字数": "Max description length",
+  "タイムアウト設定と除外タイムアウト設定は別の設定にしてください。":
+    "Choose a different timeout setting to exclude.",
+  "保存年と除外保存年は別の年にしてください。":
+    "Choose a different saved year to exclude.",
+  "最小モジュール数は最大モジュール数以下にしてください。":
+    "The minimum modules must not exceed the maximum modules.",
+  "タイムアウト秒の範囲と設定を見直してください。":
+    "Check the timeout seconds range and setting.",
+  "最小名前文字数は最大名前文字数以下にしてください。":
+    "The minimum name length must not exceed the maximum name length.",
+  "説明文字数の範囲と説明の有無を見直してください。":
+    "Check the description length range and description presence.",
 
   // 📌 保存済みレシピ・版履歴
   "レシピ検索": "Search recipes",

@@ -16,8 +16,19 @@ export interface VersionListFilters {
   hasDescription: string;
   hasTags: string;
   timeout: string;
+  excludeTimeout: string;
+  savedYear: string;
+  excludeSavedYear: string;
   minTags: string;
   maxTags: string;
+  minModules: string;
+  maxModules: string;
+  minTimeoutSeconds: string;
+  maxTimeoutSeconds: string;
+  minNameLength: string;
+  maxNameLength: string;
+  minDescriptionLength: string;
+  maxDescriptionLength: string;
   sort: string;
   from: string;
   to: string;
@@ -44,8 +55,19 @@ export const emptyVersionListFilters: VersionListFilters = {
   hasDescription: "",
   hasTags: "",
   timeout: "",
+  excludeTimeout: "",
+  savedYear: "",
+  excludeSavedYear: "",
   minTags: "",
   maxTags: "",
+  minModules: "",
+  maxModules: "",
+  minTimeoutSeconds: "",
+  maxTimeoutSeconds: "",
+  minNameLength: "",
+  maxNameLength: "",
+  minDescriptionLength: "",
+  maxDescriptionLength: "",
   sort: "version-desc",
   from: "",
   to: "",
@@ -96,7 +118,14 @@ export function activeVersionListFilterCount(
     filters.hasDescription,
     filters.hasTags,
     filters.timeout,
+    filters.excludeTimeout,
+    filters.savedYear,
+    filters.excludeSavedYear,
     filters.minTags || filters.maxTags,
+    filters.minModules || filters.maxModules,
+    filters.minTimeoutSeconds || filters.maxTimeoutSeconds,
+    filters.minNameLength || filters.maxNameLength,
+    filters.minDescriptionLength || filters.maxDescriptionLength,
     filters.sort === "version-desc" ? "" : filters.sort,
     filters.from || filters.to,
     filters.minVersion || filters.maxVersion,
@@ -116,6 +145,12 @@ export function versionListFilterError(
   | "state"
   | "module"
   | "tag"
+  | "timeout"
+  | "year"
+  | "modules"
+  | "timeoutRange"
+  | "nameLength"
+  | "descriptionLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -148,6 +183,58 @@ export function versionListFilterError(
     filters.tag.toLowerCase() === filters.excludeTag.toLowerCase()
   )
     return "tag";
+  if (filters.timeout && filters.timeout === filters.excludeTimeout)
+    return "timeout";
+  if (filters.savedYear && filters.savedYear === filters.excludeSavedYear)
+    return "year";
+  if (
+    filters.minModules &&
+    filters.maxModules &&
+    Number(filters.minModules) > Number(filters.maxModules)
+  )
+    return "modules";
+  if (
+    filters.minTimeoutSeconds &&
+    filters.maxTimeoutSeconds &&
+    Number(filters.minTimeoutSeconds) > Number(filters.maxTimeoutSeconds)
+  )
+    return "timeoutRange";
+  if (
+    filters.timeout === "default" &&
+    (filters.minTimeoutSeconds || filters.maxTimeoutSeconds)
+  )
+    return "timeoutRange";
+  if (
+    filters.timeout === "unlimited" &&
+    filters.minTimeoutSeconds &&
+    Number(filters.minTimeoutSeconds) > 0
+  )
+    return "timeoutRange";
+  if (
+    filters.minNameLength &&
+    filters.maxNameLength &&
+    Number(filters.minNameLength) > Number(filters.maxNameLength)
+  )
+    return "nameLength";
+  if (
+    filters.minDescriptionLength &&
+    filters.maxDescriptionLength &&
+    Number(filters.minDescriptionLength) >
+      Number(filters.maxDescriptionLength)
+  )
+    return "descriptionLength";
+  if (
+    filters.hasDescription === "false" &&
+    filters.minDescriptionLength &&
+    Number(filters.minDescriptionLength) > 0
+  )
+    return "descriptionLength";
+  if (
+    filters.hasDescription === "true" &&
+    filters.maxDescriptionLength &&
+    Number(filters.maxDescriptionLength) === 0
+  )
+    return "descriptionLength";
   return null;
 }
 
@@ -173,8 +260,34 @@ export function versionListParams(
     params.set("hasDescription", filters.hasDescription);
   if (filters.hasTags) params.set("hasTags", filters.hasTags);
   if (filters.timeout) params.set("timeout", filters.timeout);
+  if (filters.excludeTimeout)
+    params.set("excludeTimeout", filters.excludeTimeout);
+  if (filters.savedYear) params.set("savedYear", filters.savedYear);
+  if (filters.excludeSavedYear)
+    params.set("excludeSavedYear", filters.excludeSavedYear);
   if (filters.minTags) params.set("minTags", filters.minTags);
   if (filters.maxTags) params.set("maxTags", filters.maxTags);
+  if (filters.minModules) params.set("minModules", filters.minModules);
+  if (filters.maxModules) params.set("maxModules", filters.maxModules);
+  // ⏱️ タイムアウト値は画面では秒、API ではミリ秒で受ける。
+  if (filters.minTimeoutSeconds)
+    params.set(
+      "minTimeoutMs",
+      String(Math.round(Number(filters.minTimeoutSeconds) * 1000)),
+    );
+  if (filters.maxTimeoutSeconds)
+    params.set(
+      "maxTimeoutMs",
+      String(Math.round(Number(filters.maxTimeoutSeconds) * 1000)),
+    );
+  if (filters.minNameLength)
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength)
+    params.set("maxNameLength", filters.maxNameLength);
+  if (filters.minDescriptionLength)
+    params.set("minDescriptionLength", filters.minDescriptionLength);
+  if (filters.maxDescriptionLength)
+    params.set("maxDescriptionLength", filters.maxDescriptionLength);
   if (filters.sort !== "version-desc") params.set("sort", filters.sort);
   if (filters.from)
     params.set("savedFrom", new Date(`${filters.from}T00:00:00`).toISOString());

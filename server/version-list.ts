@@ -40,8 +40,19 @@ export interface VersionListQuery {
   hasDescription?: boolean;
   hasTags?: boolean;
   timeout?: VersionTimeoutFilter;
+  excludeTimeout?: VersionTimeoutFilter;
+  savedYear?: number;
+  excludeSavedYear?: number;
   minTags?: number;
   maxTags?: number;
+  minModules?: number;
+  maxModules?: number;
+  minTimeoutMs?: number;
+  maxTimeoutMs?: number;
+  minNameLength?: number;
+  maxNameLength?: number;
+  minDescriptionLength?: number;
+  maxDescriptionLength?: number;
   sort?:
     | "relevance"
     | "version-desc"
@@ -56,7 +67,15 @@ export interface VersionListQuery {
     | "tags-asc"
     | "tags-desc"
     | "timeout-asc"
-    | "timeout-desc";
+    | "timeout-desc"
+    | "modules-asc"
+    | "modules-desc"
+    | "name-length-asc"
+    | "name-length-desc"
+    | "description-length-asc"
+    | "description-length-desc"
+    | "restored-first"
+    | "past-first";
   savedFrom?: string;
   savedTo?: string;
   minVersion?: number;
@@ -76,6 +95,21 @@ function stateOf(
   currentVersion: number,
 ): VersionStateFilter {
   return entry.version === currentVersion ? "current" : "past";
+}
+
+// 🗓️ 保存年は UTC の年で数える。
+function savedYearOf(entry: RecipeVersion): number {
+  return new Date(entry.savedAt).getUTCFullYear();
+}
+
+// 🧩 使用モジュール数は種類数で数える（同じモジュールの複数ノードは 1 件）。
+function moduleKindsOf(entry: RecipeVersion): number {
+  return new Set(entry.recipe.nodes.map((node) => node.moduleId)).size;
+}
+
+// 🔤 文字数はコードポイント数で数える。
+function codePointLength(value: string): number {
+  return [...value].length;
 }
 
 function timeoutOf(entry: RecipeVersion): VersionTimeoutFilter {
@@ -204,6 +238,59 @@ export function searchVersions(
     )
       return false;
     if (query.timeout && timeoutOf(entry) !== query.timeout) return false;
+    if (query.excludeTimeout && timeoutOf(entry) === query.excludeTimeout)
+      return false;
+    if (
+      query.savedYear !== undefined &&
+      savedYearOf(entry) !== query.savedYear
+    )
+      return false;
+    if (
+      query.excludeSavedYear !== undefined &&
+      savedYearOf(entry) === query.excludeSavedYear
+    )
+      return false;
+    if (
+      query.minModules !== undefined &&
+      moduleKindsOf(entry) < query.minModules
+    )
+      return false;
+    if (
+      query.maxModules !== undefined &&
+      moduleKindsOf(entry) > query.maxModules
+    )
+      return false;
+    // ⏱️ タイムアウト値の範囲は未指定（サーバー既定）を対象外にする。
+    if (
+      query.minTimeoutMs !== undefined &&
+      (recipe.timeoutMs === undefined || recipe.timeoutMs < query.minTimeoutMs)
+    )
+      return false;
+    if (
+      query.maxTimeoutMs !== undefined &&
+      (recipe.timeoutMs === undefined || recipe.timeoutMs > query.maxTimeoutMs)
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      codePointLength(recipe.name) < query.minNameLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      codePointLength(recipe.name) > query.maxNameLength
+    )
+      return false;
+    if (
+      query.minDescriptionLength !== undefined &&
+      codePointLength(recipe.description) < query.minDescriptionLength
+    )
+      return false;
+    if (
+      query.maxDescriptionLength !== undefined &&
+      codePointLength(recipe.description) > query.maxDescriptionLength
+    )
+      return false;
     if (
       query.minTags !== undefined &&
       (recipe.tags || []).length < query.minTags
@@ -291,6 +378,41 @@ export function searchVersions(
             : rightTimeout - leftTimeout) || tie(left, right)
         );
       }
+      case "modules-asc":
+        return moduleKindsOf(left) - moduleKindsOf(right) || tie(left, right);
+      case "modules-desc":
+        return moduleKindsOf(right) - moduleKindsOf(left) || tie(left, right);
+      case "name-length-asc":
+        return (
+          codePointLength(left.recipe.name) -
+            codePointLength(right.recipe.name) || tie(left, right)
+        );
+      case "name-length-desc":
+        return (
+          codePointLength(right.recipe.name) -
+            codePointLength(left.recipe.name) || tie(left, right)
+        );
+      case "description-length-asc":
+        return (
+          codePointLength(left.recipe.description) -
+            codePointLength(right.recipe.description) || tie(left, right)
+        );
+      case "description-length-desc":
+        return (
+          codePointLength(right.recipe.description) -
+            codePointLength(left.recipe.description) || tie(left, right)
+        );
+      case "restored-first":
+        return (
+          Number(left.source !== "restore") -
+            Number(right.source !== "restore") || tie(left, right)
+        );
+      case "past-first":
+        return (
+          Number(stateOf(left, currentVersion) !== "past") -
+            Number(stateOf(right, currentVersion) !== "past") ||
+          tie(left, right)
+        );
       default:
         return tie(left, right);
     }
@@ -302,6 +424,11 @@ export function searchVersions(
       : sorted.slice(offset, offset + query.limit);
   // 🧩 使用モジュール集計は版単位で数える（同じモジュールの
   // 複数ノードは 1 件）。タグ集計も絞り込み前の全件から数える。
+  const yearCounts = new Map<number, number>();
+  for (const entry of versions) {
+    const year = savedYearOf(entry);
+    yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
+  }
   const moduleCounts = new Map<string, number>();
   const tagCounts = new Map<string, { tag: string; count: number }>();
   for (const entry of versions) {
@@ -355,5 +482,8 @@ export function searchVersions(
       timeout,
       count: versions.filter((entry) => timeoutOf(entry) === timeout).length,
     })),
+    years: [...yearCounts.entries()]
+      .map(([year, count]) => ({ year, count }))
+      .sort((a, b) => b.year - a.year),
   };
 }

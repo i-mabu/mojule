@@ -777,8 +777,29 @@ export const versionListQuerySchema = z
     hasDescription: booleanQuery.optional(),
     hasTags: booleanQuery.optional(),
     timeout: z.enum(["default", "unlimited", "limited"]).optional(),
+    excludeTimeout: z.enum(["default", "unlimited", "limited"]).optional(),
+    savedYear: z.coerce.number().int().min(1970).max(9999).optional(),
+    excludeSavedYear: z.coerce.number().int().min(1970).max(9999).optional(),
     minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
+    minModules: z.coerce.number().int().min(0).max(24).optional(),
+    maxModules: z.coerce.number().int().min(0).max(24).optional(),
+    minTimeoutMs: z.coerce.number().int().min(0).max(3600000).optional(),
+    maxTimeoutMs: z.coerce.number().int().min(0).max(3600000).optional(),
+    minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minDescriptionLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .optional(),
+    maxDescriptionLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .optional(),
     sort: z
       .enum([
         "relevance",
@@ -795,6 +816,14 @@ export const versionListQuerySchema = z
         "tags-desc",
         "timeout-asc",
         "timeout-desc",
+        "modules-asc",
+        "modules-desc",
+        "name-length-asc",
+        "name-length-desc",
+        "description-length-asc",
+        "description-length-desc",
+        "restored-first",
+        "past-first",
       ])
       .optional(),
     savedFrom: isoDateTime.optional(),
@@ -849,6 +878,68 @@ export const versionListQuerySchema = z
       !query.excludeTag ||
       query.tag.toLowerCase() !== query.excludeTag.toLowerCase(),
     { message: "tag and excludeTag must differ" },
+  )
+  .refine(
+    (query) => !query.timeout || query.timeout !== query.excludeTimeout,
+    { message: "timeout and excludeTimeout must differ" },
+  )
+  .refine(
+    (query) =>
+      query.savedYear === undefined ||
+      query.savedYear !== query.excludeSavedYear,
+    { message: "savedYear and excludeSavedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minModules === undefined ||
+      query.maxModules === undefined ||
+      query.minModules <= query.maxModules,
+    { message: "minModules must not exceed maxModules" },
+  )
+  .refine(
+    (query) =>
+      query.minTimeoutMs === undefined ||
+      query.maxTimeoutMs === undefined ||
+      query.minTimeoutMs <= query.maxTimeoutMs,
+    { message: "minTimeoutMs must not exceed maxTimeoutMs" },
+  )
+  .refine(
+    (query) =>
+      query.minNameLength === undefined ||
+      query.maxNameLength === undefined ||
+      query.minNameLength <= query.maxNameLength,
+    { message: "minNameLength must not exceed maxNameLength" },
+  )
+  .refine(
+    (query) =>
+      query.minDescriptionLength === undefined ||
+      query.maxDescriptionLength === undefined ||
+      query.minDescriptionLength <= query.maxDescriptionLength,
+    {
+      message:
+        "minDescriptionLength must not exceed maxDescriptionLength",
+    },
+  )
+  .refine(
+    (query) =>
+      query.timeout !== "default" ||
+      (query.minTimeoutMs === undefined && query.maxTimeoutMs === undefined),
+    { message: "default timeout versions have no timeout value" },
+  )
+  .refine(
+    (query) =>
+      query.timeout !== "unlimited" ||
+      query.minTimeoutMs === undefined ||
+      query.minTimeoutMs === 0,
+    { message: "unlimited timeout versions have a zero timeout value" },
+  )
+  .refine(
+    (query) =>
+      (query.hasDescription !== false ||
+        query.minDescriptionLength === undefined ||
+        query.minDescriptionLength === 0) &&
+      (query.hasDescription !== true || query.maxDescriptionLength !== 0),
+    { message: "versions without descriptions cannot require one" },
   )
   .refine(
     (query) =>

@@ -1095,6 +1095,9 @@ export default function App() {
   const [versionTimeoutCounts, setVersionTimeoutCounts] = useState<
     Array<{ timeout: string; count: number }>
   >([]);
+  const [versionYearCounts, setVersionYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
   const [versionVisible, setVersionVisible] = useState(versionListPageSize);
   const [versionLoadingMore, setVersionLoadingMore] = useState(false);
   const [versionListStatus, setVersionListStatus] = useState("");
@@ -1798,6 +1801,7 @@ export default function App() {
       setVersionDescriptionCounts([]);
       setVersionTagPresenceCounts([]);
       setVersionTimeoutCounts([]);
+      setVersionYearCounts([]);
       setVersionVisible(versionListPageSize);
       setVersionListStatus("");
       return;
@@ -1825,6 +1829,7 @@ export default function App() {
       setVersionDescriptionCounts(data.descriptions || []);
       setVersionTagPresenceCounts(data.tagPresence || []);
       setVersionTimeoutCounts(data.timeouts || []);
+      setVersionYearCounts(data.years || []);
       setVersionVisible(versionListPageSize);
       if (!versionsLoaded) versionSkipNextAutoRef.current = true;
       setVersionsLoaded(true);
@@ -1893,6 +1898,7 @@ export default function App() {
         data.tagPresence || versionTagPresenceCounts,
       );
       setVersionTimeoutCounts(data.timeouts || versionTimeoutCounts);
+      setVersionYearCounts(data.years || versionYearCounts);
       setVersionVisible(nextVisible);
       setVersionListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -5539,6 +5545,18 @@ export default function App() {
             <option value="modules-desc">{t("使用モジュールの多い順")}</option>
             <option value="timeout-asc">{t("タイムアウトの短い順")}</option>
             <option value="timeout-desc">{t("タイムアウトの長い順")}</option>
+            <option value="modules-asc">{t("使用モジュールの少ない順")}</option>
+            <option value="modules-desc">{t("使用モジュールの多い順")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="description-length-asc">
+              {t("説明の短い順")}
+            </option>
+            <option value="description-length-desc">
+              {t("説明の長い順")}
+            </option>
+            <option value="restored-first">{t("復元した版を優先")}</option>
+            <option value="past-first">{t("過去の版を優先")}</option>
           </select>
           <select
             aria-label={t("更新期間のプリセット")}
@@ -6189,6 +6207,59 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("バージョン履歴の除外タイムアウト設定で絞り込み")}
+            value={versionFilters.excludeTimeout}
+            onChange={(event) =>
+              updateVersionFilters({ excludeTimeout: event.target.value })
+            }
+          >
+            <option value="">{t("除外タイムアウトなし")}</option>
+            {(["default", "unlimited", "limited"] as const).map((timeout) => {
+              const count = versionTimeoutCounts.find(
+                (entry) => entry.timeout === timeout,
+              )?.count;
+              const label =
+                timeout === "default"
+                  ? t("サーバー既定のみ")
+                  : timeout === "unlimited"
+                    ? t("タイムアウト無制限のみ")
+                    : t("タイムアウト指定あり");
+              return (
+                <option key={timeout} value={timeout}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の保存年で絞り込み")}
+            value={versionFilters.savedYear}
+            onChange={(event) =>
+              updateVersionFilters({ savedYear: event.target.value })
+            }
+          >
+            <option value="">{t("保存年すべて")}</option>
+            {versionYearCounts.map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の除外保存年で絞り込み")}
+            value={versionFilters.excludeSavedYear}
+            onChange={(event) =>
+              updateVersionFilters({ excludeSavedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外保存年なし")}</option>
+            {versionYearCounts.map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {entry.year} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("バージョン履歴の並び順")}
             value={versionFilters.sort}
             onChange={(event) =>
@@ -6308,6 +6379,92 @@ export default function App() {
               updateVersionFilters({ maxTags: event.target.value })
             }
           />
+          <input
+            aria-label={t("バージョン履歴の最小モジュール数")}
+            type="number"
+            min="0"
+            max="24"
+            placeholder={t("最小モジュール数")}
+            value={versionFilters.minModules}
+            onChange={(event) =>
+              updateVersionFilters({ minModules: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大モジュール数")}
+            type="number"
+            min="0"
+            max="24"
+            placeholder={t("最大モジュール数")}
+            value={versionFilters.maxModules}
+            onChange={(event) =>
+              updateVersionFilters({ maxModules: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最小タイムアウト秒")}
+            type="number"
+            min="0"
+            placeholder={t("最小タイムアウト秒")}
+            value={versionFilters.minTimeoutSeconds}
+            onChange={(event) =>
+              updateVersionFilters({ minTimeoutSeconds: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大タイムアウト秒")}
+            type="number"
+            min="0"
+            placeholder={t("最大タイムアウト秒")}
+            value={versionFilters.maxTimeoutSeconds}
+            onChange={(event) =>
+              updateVersionFilters({ maxTimeoutSeconds: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最小名前文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最小名前文字数")}
+            value={versionFilters.minNameLength}
+            onChange={(event) =>
+              updateVersionFilters({ minNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大名前文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最大名前文字数")}
+            value={versionFilters.maxNameLength}
+            onChange={(event) =>
+              updateVersionFilters({ maxNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最小説明文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最小説明文字数")}
+            value={versionFilters.minDescriptionLength}
+            onChange={(event) =>
+              updateVersionFilters({
+                minDescriptionLength: event.target.value,
+              })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大説明文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最大説明文字数")}
+            value={versionFilters.maxDescriptionLength}
+            onChange={(event) =>
+              updateVersionFilters({
+                maxDescriptionLength: event.target.value,
+              })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -6366,6 +6523,36 @@ export default function App() {
         {versionListFilterError(versionFilters) === "tag" && (
           <p className="empty-state" role="alert">
             {t("タグと除外タグは別のタグにしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "timeout" && (
+          <p className="empty-state" role="alert">
+            {t("タイムアウト設定と除外タイムアウト設定は別の設定にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "year" && (
+          <p className="empty-state" role="alert">
+            {t("保存年と除外保存年は別の年にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "modules" && (
+          <p className="empty-state" role="alert">
+            {t("最小モジュール数は最大モジュール数以下にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "timeoutRange" && (
+          <p className="empty-state" role="alert">
+            {t("タイムアウト秒の範囲と設定を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "nameLength" && (
+          <p className="empty-state" role="alert">
+            {t("最小名前文字数は最大名前文字数以下にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "descriptionLength" && (
+          <p className="empty-state" role="alert">
+            {t("説明文字数の範囲と説明の有無を見直してください。")}
           </p>
         )}
         {versionListStatus && (

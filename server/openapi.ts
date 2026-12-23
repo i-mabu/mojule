@@ -167,7 +167,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.73.0",
+    version: "1.74.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2387,6 +2387,24 @@ export const openapiDocument = {
             },
           },
           {
+            name: "excludeTimeout",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["default", "unlimited", "limited"],
+            },
+          },
+          {
+            name: "savedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1970, maximum: 9999 },
+          },
+          {
+            name: "excludeSavedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1970, maximum: 9999 },
+          },
+          {
             name: "minTags",
             in: "query",
             schema: { type: "integer", minimum: 0, maximum: 10 },
@@ -2395,6 +2413,46 @@ export const openapiDocument = {
             name: "maxTags",
             in: "query",
             schema: { type: "integer", minimum: 0, maximum: 10 },
+          },
+          {
+            name: "minModules",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 24 },
+          },
+          {
+            name: "maxModules",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 24 },
+          },
+          {
+            name: "minTimeoutMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 3600000 },
+          },
+          {
+            name: "maxTimeoutMs",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 3600000 },
+          },
+          {
+            name: "minNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minDescriptionLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxDescriptionLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
           {
             name: "sort",
@@ -2416,6 +2474,14 @@ export const openapiDocument = {
                 "tags-desc",
                 "timeout-asc",
                 "timeout-desc",
+                "modules-asc",
+                "modules-desc",
+                "name-length-asc",
+                "name-length-desc",
+                "description-length-asc",
+                "description-length-desc",
+                "restored-first",
+                "past-first",
               ],
             },
           },
@@ -2463,7 +2529,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Recipe version history (latest 20 versions retained) optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion; target selectable among version, name, description, tags, modules used, kind, current/past, restored-from version, and node settings, with recipe id included when searching everywhere), kind and excluded kind, current/past and excluded state, module used and excluded module, tag and excluded tag, description and tag presence, timeout setting, tag-count range, saved period, and version and step ranges and sorted (default is newest version first; relevance, tag-count, and timeout sorts available), with total, totalAll, and per-kind, per-state, per-module, per-tag, description-presence, tag-presence, and timeout counts computed before filtering.",
+              "Recipe version history (latest 20 versions retained) optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion; target selectable among version, name, description, tags, modules used, kind, current/past, restored-from version, and node settings, with recipe id included when searching everywhere), kind and excluded kind, current/past and excluded state, module used and excluded module, tag and excluded tag, description and tag presence, timeout setting and excluded timeout setting, saved year and excluded saved year, tag-count, module-kind-count, timeout-value, name-length, and description-length ranges, saved period, and version and step ranges and sorted (default is newest version first; relevance, tag-count, timeout, module-count, name-length, description-length, restored-first, and past-first sorts available), with total, totalAll, and per-kind, per-state, per-module, per-tag, description-presence, tag-presence, timeout, and saved-year counts computed before filtering. Saved year is the UTC year, lengths are code-point counts, and timeout-value ranges exclude versions without a timeout value.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/RecipeVersionHistory" },
@@ -4158,6 +4224,7 @@ export const openapiDocument = {
           "descriptions",
           "tagPresence",
           "timeouts",
+          "years",
         ],
         properties: {
           recipeId: { type: "string" },
@@ -4175,6 +4242,7 @@ export const openapiDocument = {
           descriptions: { type: "array", items: { type: "object" } },
           tagPresence: { type: "array", items: { type: "object" } },
           timeouts: { type: "array", items: { type: "object" } },
+          years: { type: "array", items: { type: "object" } },
         },
       },
       TriggerCreate: {

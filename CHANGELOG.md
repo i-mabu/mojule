@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## v1.74.0（2026-12-24）
+
+- バージョン履歴の検索をさらに使いやすくした（#86）。VERSION HISTORY パネルで従来の条件に加え、除外タイムアウト設定（件数つき）・保存年／除外保存年（件数つき）・使用モジュール種類数・タイムアウト秒（未指定は対象外）・名前／説明文字数の範囲で絞り込み、並び順に使用モジュールの少ない・多い順、名前／説明の短い・長い順、復元した版・過去の版を優先を追加した。保存年は UTC の年、使用モジュール数は種類数、文字数はコードポイント数で数える。条件変更の自動反映・保存期間プリセット・条件数つきクリア・表示件数／該当総数／全件数・8 件ずつの「さらに表示」は従来どおりで、逆転した範囲と、タイムアウト設定／保存年とその除外の重なり、タイムアウト設定・説明の有無との矛盾は送信前に画面で知らせる。条件変換は `client/src/version-list.ts` に分離したまま文言は英語表示にも追随する。API は `GET /api/recipes/:id/versions` へ任意クエリ（`excludeTimeout` / `savedYear` / `excludeSavedYear` / `minModules` / `maxModules` / `minTimeoutMs` / `maxTimeoutMs` / `minNameLength` / `maxNameLength` / `minDescriptionLength` / `maxDescriptionLength` と `sort` の追加値）と応答項目（`years` 集計、既存項目は維持）を追加するだけの互換拡張で、既定の並び（版の新しい順）と閲覧・復元の認可は変えていない。集計と全件数は絞り込み前の全件から数え、不正な条件・矛盾・未知パラメータは 400 で返す。保存データは変えていない。条件変換・画面接続と API の絞り込み・並び順・集計は `test/version-list-search2.mjs`、実際の操作部品は E2E で固定する。
+
 ## v1.73.0（2026-12-24）
 
 - 利用状況の検索をさらに使いやすくした（#85）。USAGE パネルで従来の条件に加え、除外成否・除外モード・除外レシピ・除外起動経路・除外モジュール（いずれも件数つき）、ロール・除外ロール（件数つき）、エラー文・レシピ版記録の有無（件数つき）、レシピ版、集計後の失敗数・成功率（%）・平均所要時間の範囲で絞り込み、並び順に成功の多い・少ない順、LLM／デモ実行の多い・少ない順を追加した。初回手動取得、取得後の条件変更の自動反映、期間プリセット、条件数つきクリア、表示件数／該当総数／全件数、8 件ずつの「さらに表示」は従来どおりで、逆転した範囲と条件・除外条件の重なり、エラー文なしとエラー種別、版記録なしとレシピ版の矛盾は送信前に画面で知らせる。条件変換は `client/src/usage-list.ts` に分離したまま文言は英語表示にも追随する。API は `GET /api/workspace/usage` へ任意クエリ（`excludeStatus` / `excludeMode` / `excludeRecipeId` / `excludeSource` / `excludeModuleId` / `role` / `excludeRole` / `hasError` / `hasRecipeVersion` / `recipeVersion` / `minFailed` / `maxFailed` / `minSuccessRate` / `maxSuccessRate` / `minAverageDurationMs` / `maxAverageDurationMs` と `sort` の追加値）と応答項目（`roles` / `errorPresence` / `versionPresence` 集計）を追加するだけの互換拡張で、既定の並び（回数の多い順）と owner 限定の認可・ワークスペース境界は変えていない。集計と全件数は期間・ワークスペースだけを適用した全件から数え、不正な条件・矛盾・未知パラメータは 400 で返す。秘密値は集計に含めず、保存データは変えていない。条件変換・画面接続と API の絞り込み・並び順・集計は `test/usage-list-search2.mjs`、実際の操作部品は E2E で固定する。
