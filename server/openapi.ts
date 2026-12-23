@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.10.0",
+    version: "1.11.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true.",
   },
@@ -220,6 +220,63 @@ export const openapiDocument = {
         security: [{ cookieSession: [] }],
         parameters: [{ $ref: "#/components/parameters/Id" }],
         responses: { "200": { description: "API key revoked" } },
+      },
+    },
+    "/api/workspace/audit-log": {
+      get: {
+        tags: ["workspace"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          {
+            name: "action",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member.invited",
+                "member.joined",
+                "member.role_changed",
+                "member.removed",
+                "api_key.created",
+                "api_key.revoked",
+                "trigger.created",
+                "trigger.revoked",
+                "schedule.created",
+                "schedule.updated",
+                "schedule.deleted",
+                "backup.exported",
+                "backup.restored",
+                "recipe.deleted",
+                "recipe.restored",
+              ],
+            },
+            description: "Filter by management action kind",
+          },
+          {
+            name: "limit",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 200 },
+          },
+          {
+            name: "offset",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Audit log of management actions, newest first (owner only). Only the latest 1000 entries are kept. Secrets such as tokens and passwords are never recorded.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/AuditLog" },
+              },
+            },
+          },
+          "400": { description: "Invalid query" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
       },
     },
     "/api/workspace/backup": {
@@ -1194,6 +1251,41 @@ export const openapiDocument = {
           imported: { type: "integer", minimum: 0 },
           overwritten: { type: "integer", minimum: 0 },
           skipped: { type: "integer", minimum: 0 },
+        },
+      },
+      AuditLog: {
+        type: "object",
+        required: ["entries", "total"],
+        properties: {
+          total: { type: "integer", minimum: 0 },
+          entries: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["id", "createdAt", "action", "actor", "workspaceId"],
+              properties: {
+                id: { type: "string" },
+                createdAt: { type: "string", format: "date-time" },
+                action: { type: "string" },
+                actor: {
+                  type: ["object", "null"],
+                  description:
+                    "Operator; null for unauthenticated local operations",
+                  properties: {
+                    id: { type: "string" },
+                    name: { type: "string" },
+                    role: {
+                      type: "string",
+                      enum: ["owner", "editor", "viewer"],
+                    },
+                  },
+                },
+                workspaceId: { type: ["string", "null"] },
+                target: { type: "string" },
+                detail: { type: "string" },
+              },
+            },
+          },
         },
       },
       RunRequest: {

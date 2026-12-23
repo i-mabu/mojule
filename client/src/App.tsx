@@ -98,6 +98,14 @@ type RecipeSchedule = {
   lastRunAt?: string;
   lastStatus?: "success" | "failed" | "skipped";
 };
+type AuditEntry = {
+  id: string;
+  createdAt: string;
+  action: string;
+  actor: { id: string; name: string; role: string } | null;
+  target?: string;
+  detail?: string;
+};
 type JobView = {
   id: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
@@ -191,6 +199,9 @@ export default function App() {
   const [backupMode, setBackupMode] = useState("skip");
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [backupStatus, setBackupStatus] = useState("");
+  // 📋 監査ログ（owner のみ。認可はサーバー側で判定し、403 はそのまま伝える）。
+  const [auditEntries, setAuditEntries] = useState<AuditEntry[]>([]);
+  const [auditStatus, setAuditStatus] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -683,6 +694,23 @@ export default function App() {
       await refreshHistory();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "復元に失敗しました");
+    }
+  }
+  // 📋 監査ログの取得。owner 以外はサーバーが 403 を返す。
+  async function refreshAuditLog() {
+    setAuditStatus("");
+    try {
+      const response = await fetch("/api/workspace/audit-log?limit=100");
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "監査ログを取得できませんでした");
+      setAuditEntries(data.entries || []);
+      setAuditStatus(`最新 ${data.entries?.length || 0} 件（全 ${data.total} 件）`);
+    } catch (cause) {
+      setAuditEntries([]);
+      setAuditStatus(
+        cause instanceof Error ? cause.message : "監査ログの取得に失敗しました",
+      );
     }
   }
   async function pollJob(id: string) {
@@ -1399,6 +1427,44 @@ export default function App() {
           </button>
         </div>
         {backupStatus && <p className="marketplace-status">{backupStatus}</p>}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>AUDIT LOG</span>
+          <b>owner only</b>
+        </div>
+        <p className="empty-state">
+          メンバー変更・招待、API キーと Webhook
+          トリガーの発行・失効、スケジュール変更、バックアップの書き出し・復元、
+          レシピの削除・復元を記録します（最新 1000
+          件まで）。トークンやパスワードは記録しません。
+        </p>
+        <div className="history-tools">
+          <button type="button" className="secondary" onClick={refreshAuditLog}>
+            監査ログを表示
+          </button>
+        </div>
+        {auditStatus && <p className="marketplace-status">{auditStatus}</p>}
+        {auditEntries.length > 0 && (
+          <div className="saved-grid">
+            {auditEntries.map((entry) => (
+              <article key={entry.id} className="trigger-card">
+                <b>{entry.action}</b>
+                <small>
+                  {new Date(entry.createdAt).toLocaleString("ja-JP")} ·{" "}
+                  {entry.actor
+                    ? `${entry.actor.name}（${entry.actor.role}）`
+                    : "ローカル操作"}
+                </small>
+                {(entry.target || entry.detail) && (
+                  <span>
+                    {[entry.target, entry.detail].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
       </section>
       <section className="marketplace-panel">
         <div className="section-title">

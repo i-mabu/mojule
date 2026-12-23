@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.10.0 |
+| バージョン | 1.11.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -26,6 +26,7 @@
 - **実行結果の Webhook 通知**: 既定は無効（外部接続なし）。`MOJULE_NOTIFY_WEBHOOK_URL` を明示すると、実行の失敗（`MOJULE_NOTIFY_EVENTS=all` で成功も）を JSON で POST します。本文は実行 ID・レシピ・成否・起動経路・エラー文（先頭 500 文字）だけで、入力・出力・秘密情報は含めません。`MOJULE_NOTIFY_WEBHOOK_SECRET` 設定時は HMAC-SHA256 署名（`x-mojule-signature`）を付けます。送信はベストエフォートで、失敗しても実行結果は壊れません。
 - **実行履歴の検索とエクスポート**: キーワード・レシピ・成否・モード・期間で絞り込み、レシピ単位の集計（回数・成功率・平均所要時間）を確認できます。絞り込み結果は JSON / CSV でダウンロードできます。失敗した実行も履歴に残ります（キャンセルと認証拒否は残りません）。
 - **ワークスペースのバックアップ／復元**: owner がレシピ（版履歴含む）・スケジュール・実行履歴・メンバー情報を JSON で書き出せます。パスワード・セッション・招待・API キー・Webhook トリガーは含めず、復元後も再発行が必要です。復元は項目ごとに検証し不正項目は取り込まず、既存 ID との衝突は `mode=skip`（既定、既存を残す）か `mode=overwrite`（置き換える）で選べます。取り込んだスケジュールは無効化された状態になり、メンバーは参照情報のためアカウントは復元されません。復元リクエストの上限は 5MB です。
+- **監査ログ**: メンバー変更・招待、API キーと Webhook トリガーの発行・失効、スケジュール変更、バックアップの書き出し・復元、レシピの削除・復元を記録します（最新 1000 件まで、古い記録から捨てます）。閲覧は owner のみ（`GET /api/workspace/audit-log`、操作種別で絞り込み可）で、トークンやパスワードは記録しません。保存先は `AUDIT_LOG_FILE`（既定 `./data/audit.json`）です。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
 
 ## クイックスタート
@@ -60,6 +61,7 @@ docker run -p 3000:3000 mojuleagent
 | `AUTH_FILE` | `./data/auth.json` | ユーザー・セッション・API キーの保存先 |
 | `WEBHOOK_TRIGGERS_FILE` | `./data/triggers.json` | Webhook トリガー（トークンハッシュ）の保存先 |
 | `SCHEDULES_FILE` | `./data/schedules.json` | 定期実行スケジュールの保存先 |
+| `AUDIT_LOG_FILE` | `./data/audit.json` | 監査ログの保存先（最新 1000 件） |
 | `MOJULE_SCHEDULE_TICK_MS` | `15000` | スケジュールの期限確認間隔（100–60000 ミリ秒） |
 | `AUTH_REQUIRED` | `false` | `true` で実行系を含む API に認証を必須化 |
 | `MOJULE_LLM_ENABLED` | `false` | `true` かつ API キー設定時に LLM へ接続 |

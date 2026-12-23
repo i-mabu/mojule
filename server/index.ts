@@ -27,6 +27,7 @@ import {
 } from "./marketplace";
 import {
   acceptInvitationSchema,
+  auditQuerySchema,
   apiKeySchema,
   backupRestoreQuerySchema,
   invitationSchema,
@@ -58,6 +59,7 @@ import { llmEnabled, llmFallbackCount, llmModel } from "./llm";
 import { mailEnabled, sendInvitationMail } from "./mail";
 import { fetchAllowedHostCount, fetchEnabled } from "./fetch";
 import { notifyEnabled, notifyEvents, notifyRun } from "./notify";
+import { audit, type AuditAction } from "./audit";
 import {
   BACKUP_MAX_BYTES,
   createWorkspaceBackup,
@@ -67,7 +69,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.10.0";
+const version = process.env.npm_package_version || "1.11.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -232,6 +234,22 @@ function requireOwner(_req: Request, res: Response, next: NextFunction) {
       requestId: res.locals.requestId,
     });
   next();
+}
+
+// 📋 監査ログへの記録。操作者とワークスペースはセッションから取り、
+// 秘密情報（トークン・パスワード）は target / detail に含めない。
+async function recordAudit(
+  res: Response,
+  action: AuditAction,
+  target?: string,
+  detail?: string,
+) {
+  await audit.record(
+    (res.locals.user as User | null) || null,
+    action,
+    target,
+    detail,
+  );
 }
 
 // ✅ 実行リクエストの検証と記録付き実行
@@ -433,6 +451,7 @@ app.post("/api/auth/accept-invite", authRateLimit, async (req, res, next) => {
       parsed.data.password,
     );
     setSession(res, result.token);
+    await audit.record(result.user, "member.joined", result.user.id, result.user.email);
     res.status(201).json({ user: result.user });
   } catch (error) {
     if (error instanceof Error && error.message === "INVITATION_NOT_FOUND")
@@ -522,6 +541,12 @@ app.post(
         token: invitation.token,
         workspaceName: stored?.name,
       });
+      await recordAudit(
+        res,
+        "member.invited",
+        invitation.email,
+        `${invitation.name}（${invitation.role}）`,
+      );
       // 🔐 招待トークンをレスポンスに含めるのは開発環境だけ。
       // 本番ではメール配信アダプター経由で渡すため、生トークンを残さない。
       res.status(201).json({
@@ -581,6 +606,12 @@ app.patch(
           },
           requestId: res.locals.requestId,
         });
+      await recordAudit(
+        res,
+        "member.role_changed",
+        member.id,
+        `${member.email} → ${member.role}`,
+      );
       res.json({ member });
     } catch (error) {
       if (
@@ -621,6 +652,7 @@ app.delete(
           },
           requestId: res.locals.requestId,
         });
+      await recordAudit(res, "member.removed", String(req.params.id));
       res.status(204).end();
     } catch (error) {
       next(error);
@@ -660,6 +692,7 @@ app.post(
         user.workspaceId,
         parsed.data.name,
       );
+      await recordAudit(res, "api_key.created", result.key.id, result.key.name);
       res.status(201).json(result);
     } catch (error) {
       next(error);
@@ -685,6 +718,7 @@ app.delete(
           },
           requestId: res.locals.requestId,
         });
+      await recordAudit(res, "api_key.revoked", key.id, key.name);
       res.json({ key });
     } catch (error) {
       next(error);
@@ -692,12 +726,34 @@ app.delete(
   },
 );
 
+// 📋 監査ログの閲覧（owner のみ）
+// 記録対象は管理操作だけ。AUTH_REQUIRED の有無によらず owner を要求する。
+app.get("/api/workspace/audit-log", requireOwner, async (req, res, next) => {
+  const query = auditQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "閲覧条件を確認してください。",
+        issues: query.error.issues,
+      },
+      requestId: res.locals.requestId,
+    });
+  try {
+    const user = res.locals.user as User;
+    res.json(await audit.list(user.workspaceId, query.data));
+  } catch (error) {
+    next(error);
+  }
+});
+
 // 💾 ワークスペースのバックアップ／復元（owner のみ）
 // 書き出しに秘密情報は含めず、復元は項目ごとに検証して取り込む。
 app.get("/api/workspace/backup", requireOwner, async (_req, res, next) => {
   try {
     const user = res.locals.user as User;
     const backup = await createWorkspaceBackup(user.workspaceId, version);
+    await recordAudit(res, "backup.exported", user.workspaceId);
     const stamp = new Date().toISOString().slice(0, 10).replaceAll("-", "");
     res.setHeader(
       "content-disposition",
@@ -736,6 +792,12 @@ app.post("/api/workspace/restore", requireOwner, async (req, res, next) => {
         },
         requestId: res.locals.requestId,
       });
+    await recordAudit(
+      res,
+      "backup.restored",
+      user.workspaceId,
+      `mode=${result.mode} recipes=${result.recipes.imported + result.recipes.overwritten} schedules=${result.schedules.imported + result.schedules.overwritten} runs=${result.runs.imported + result.runs.overwritten}`,
+    );
     res.json({ restore: result });
   } catch (error) {
     next(error);
@@ -1065,6 +1127,7 @@ app.delete("/api/recipes/:id", requireRole("owner"), async (req, res, next) => {
     // （旧トークン・旧スケジュールの復活防止）。
     await triggers.deleteForRecipe(id.data);
     await schedules.deleteForRecipe(id.data);
+    await recordAudit(res, "recipe.deleted", id.data);
     res.status(204).end();
   } catch (error) {
     next(error);
@@ -1128,6 +1191,12 @@ app.post(
           },
           requestId: res.locals.requestId,
         });
+      await recordAudit(
+        res,
+        "recipe.restored",
+        id.data,
+        `v${version.data} → v${restored.version}`,
+      );
       res.json({ recipe: restored });
     } catch (error) {
       next(error);
@@ -1215,6 +1284,12 @@ app.post(
           requestId: res.locals.requestId,
         });
       const result = await triggers.create(id.data, parsed.data.name);
+      await recordAudit(
+        res,
+        "trigger.created",
+        result.trigger.id,
+        `${id.data}: ${result.trigger.name}`,
+      );
       // 🔐 生トークンはこの応答で一度だけ返す（保存はハッシュのみ）。
       res.status(201).json({
         ...result,
@@ -1248,6 +1323,12 @@ app.delete(
           },
           requestId: res.locals.requestId,
         });
+      await recordAudit(
+        res,
+        "trigger.revoked",
+        trigger.id,
+        `${id.data}: ${trigger.name}`,
+      );
       res.json({ trigger });
     } catch (error) {
       next(error);
@@ -1319,9 +1400,14 @@ app.post(
           },
           requestId: res.locals.requestId,
         });
-      res
-        .status(201)
-        .json({ schedule: await schedules.create(id.data, parsed.data) });
+      const schedule = await schedules.create(id.data, parsed.data);
+      await recordAudit(
+        res,
+        "schedule.created",
+        schedule.id,
+        `${id.data}: ${schedule.name}（${schedule.intervalMinutes}分ごと）`,
+      );
+      res.status(201).json({ schedule });
     } catch (error) {
       next(error);
     }
@@ -1356,6 +1442,12 @@ app.patch(
           },
           requestId: res.locals.requestId,
         });
+      await recordAudit(
+        res,
+        "schedule.updated",
+        schedule.id,
+        `${id.data}: ${schedule.name}（${schedule.enabled ? "有効" : "無効"}・${schedule.intervalMinutes}分ごと）`,
+      );
       res.json({ schedule });
     } catch (error) {
       next(error);
@@ -1385,6 +1477,12 @@ app.delete(
           },
           requestId: res.locals.requestId,
         });
+      await recordAudit(
+        res,
+        "schedule.deleted",
+        schedule.id,
+        `${id.data}: ${schedule.name}`,
+      );
       res.json({ schedule });
     } catch (error) {
       next(error);

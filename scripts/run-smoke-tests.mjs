@@ -36,6 +36,7 @@ const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
     AUTH_FILE: path.join(dataDir, "auth.json"),
     WEBHOOK_TRIGGERS_FILE: path.join(dataDir, "triggers.json"),
     SCHEDULES_FILE: path.join(dataDir, "schedules.json"),
+    AUDIT_LOG_FILE: path.join(dataDir, "audit.json"),
     MOJULE_SCHEDULE_TICK_MS: "250",
   },
 });
@@ -80,6 +81,7 @@ try {
       "test/versions.mjs",
       "test/notify.mjs",
       "test/backup.mjs",
+      "test/audit.mjs",
     ],
     {
       cwd: root,

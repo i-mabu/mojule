@@ -251,3 +251,30 @@ export const workspaceBackupSchema = z
     excluded: z.array(z.string().max(80)).max(20).optional(),
   })
   .strict();
+
+// 📋 監査ログの閲覧条件。操作種別は server/audit.ts の一覧と一致させる。
+export const auditQuerySchema = z
+  .object({
+    action: z
+      .enum([
+        "member.invited",
+        "member.joined",
+        "member.role_changed",
+        "member.removed",
+        "api_key.created",
+        "api_key.revoked",
+        "trigger.created",
+        "trigger.revoked",
+        "schedule.created",
+        "schedule.updated",
+        "schedule.deleted",
+        "backup.exported",
+        "backup.restored",
+        "recipe.deleted",
+        "recipe.restored",
+      ])
+      .optional(),
+    limit: z.coerce.number().int().min(1).max(200).optional(),
+    offset: z.coerce.number().int().min(0).max(10000).optional(),
+  })
+  .strict();
