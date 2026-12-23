@@ -311,6 +311,26 @@ const english: Record<string, string> = {
   "スケジュールの最終結果で絞り込み": "Filter schedules by last result",
   "最終結果すべて": "All last results",
   "未実行": "Never run",
+  "スケジュールの検索対象": "Schedule search target",
+  "名前": "Name",
+  "最終結果": "Last result",
+  "エラー": "Error",
+  "有効状態": "Enabled state",
+  "スケジュールの除外最終結果で絞り込み":
+    "Filter schedules by excluded last result",
+  "除外最終結果なし": "No excluded last result",
+  "スケジュールのエラーの有無で絞り込み":
+    "Filter schedules by error presence",
+  "スケジュールの期限状態で絞り込み": "Filter schedules by due state",
+  "期限状態すべて": "All due states",
+  "期限切れ（有効）": "Overdue (enabled)",
+  "今後実行（有効）": "Upcoming (enabled)",
+  "入力の昇順": "Message ascending",
+  "入力の降順": "Message descending",
+  "最終結果と除外最終結果は別のものにしてください。":
+    "Choose a different last result to exclude.",
+  "期限状態は有効なスケジュールだけが対象です。":
+    "Due state only applies to enabled schedules.",
   "スケジュールの並び順": "Schedule sort order",
   "スケジュール登録順": "Registered order",
   "間隔の短い順": "Shortest interval first",

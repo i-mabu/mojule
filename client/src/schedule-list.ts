@@ -1,11 +1,21 @@
 // 📋 スケジュール一覧の絞り込み条件
 // 画面の入力をスケジュール一覧 API のクエリへ変換するだけにし、
 // 絞り込み・認可・検証の正本はサーバー側に置く。
+// キーワードは空白区切りの複数語・"引用句"・-語の除外として
+// サーバー側で解釈する。
 
 export interface ScheduleListFilters {
   query: string;
+  // 🔎 キーワードの対象（all / id / name / message / status / error / state）。
+  match: string;
   enabled: string;
   lastStatus: string;
+  // 🚫 除外する最終結果（この結果を除く）。
+  excludeLastStatus: string;
+  // ⚠️ エラーの有無（"" / with / without）。
+  errorPresence: string;
+  // ⏰ 期限の状態（"" / overdue / upcoming）。
+  dueState: string;
   sort: string;
   minInterval: string;
   maxInterval: string;
@@ -15,11 +25,15 @@ export interface ScheduleListFilters {
 
 export type ScheduleListPeriod = "all" | "today" | "next7" | "next30";
 
-// 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
+// 📌 初期条件。並び順と検索対象だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyScheduleListFilters: ScheduleListFilters = {
   query: "",
+  match: "all",
   enabled: "",
   lastStatus: "",
+  excludeLastStatus: "",
+  errorPresence: "",
+  dueState: "",
   sort: "registered",
   minInterval: "",
   maxInterval: "",
@@ -52,8 +66,12 @@ export function activeScheduleListFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.enabled,
     filters.lastStatus,
+    filters.excludeLastStatus,
+    filters.errorPresence,
+    filters.dueState,
     filters.sort === "registered" ? "" : filters.sort,
     filters.minInterval || filters.maxInterval,
     filters.from || filters.to,
@@ -63,9 +81,12 @@ export function activeScheduleListFilterCount(
 // ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
 export function scheduleListFilterError(
   filters: ScheduleListFilters,
-): "period" | "interval" | null {
+): "period" | "interval" | "status" | "due" | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
+  if (filters.lastStatus && filters.lastStatus === filters.excludeLastStatus)
+    return "status";
+  if (filters.dueState && filters.enabled === "false") return "due";
   const min = Number(filters.minInterval);
   const max = Number(filters.maxInterval);
   if (
@@ -80,15 +101,21 @@ export function scheduleListFilterError(
 }
 
 // 📤 スケジュール一覧 API のクエリへ変換する。
-// 空欄と既定の並び順は送らない。
+// 空欄と既定の並び順・検索対象は送らない。
 export function scheduleListParams(
   filters: ScheduleListFilters,
   page?: { limit: number; offset: number },
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match !== "all") params.set("match", filters.match);
   if (filters.enabled) params.set("enabled", filters.enabled);
   if (filters.lastStatus) params.set("lastStatus", filters.lastStatus);
+  if (filters.excludeLastStatus)
+    params.set("excludeLastStatus", filters.excludeLastStatus);
+  if (filters.errorPresence)
+    params.set("hasError", filters.errorPresence === "with" ? "true" : "false");
+  if (filters.dueState) params.set("dueState", filters.dueState);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.minInterval)
     params.set("minIntervalMinutes", filters.minInterval);

@@ -266,17 +266,31 @@ export const jobListQuerySchema = z
     { message: "minDurationMs must not exceed maxDurationMs" },
   );
 
-// 📋 スケジュール一覧の絞り込み。q は ID・名前・入力・レシピ ID・
-// 最終結果・エラーへの部分一致、enabled / lastStatus は完全一致、
-// 間隔・次回・最終実行は範囲で絞る。未知のパラメータは 400 で拒否する。
+// 📋 スケジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
+// -語の除外として ID・名前・入力・レシピ ID・最終結果・エラー・
+// 有効状態へ照合し、match で対象を選べる。enabled / lastStatus /
+// excludeLastStatus / hasError / dueState は完全一致、間隔・次回・
+// 最終実行・登録・更新は範囲で絞る。未知のパラメータは 400 で拒否する。
 export const scheduleListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    // 🔎 キーワードの対象。省略時はすべて。
+    match: z
+      .enum(["all", "id", "name", "message", "status", "error", "state"])
+      .optional(),
     enabled: z
       .enum(["true", "false"])
       .transform((value) => value === "true")
       .optional(),
     lastStatus: z.enum(["success", "failed", "skipped", "none"]).optional(),
+    // 🚫 除外する最終結果（この結果を除く）。
+    excludeLastStatus: z
+      .enum(["success", "failed", "skipped", "none"])
+      .optional(),
+    // ⚠️ エラーの有無。true / false の文字列だけを受け付ける。
+    hasError: booleanQuery.optional(),
+    // ⏰ 期限の状態。有効なものだけが対象になる。
+    dueState: z.enum(["overdue", "upcoming"]).optional(),
     sort: z
       .enum([
         "registered",
@@ -291,6 +305,11 @@ export const scheduleListQuerySchema = z
         "created-desc",
         "created-asc",
         "enabled",
+        "relevance",
+        "updated-desc",
+        "updated-asc",
+        "message-asc",
+        "message-desc",
       ])
       .optional(),
     minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
@@ -299,10 +318,22 @@ export const scheduleListQuerySchema = z
     nextTo: isoDateTime.optional(),
     lastRunFrom: isoDateTime.optional(),
     lastRunTo: isoDateTime.optional(),
+    createdFrom: isoDateTime.optional(),
+    createdTo: isoDateTime.optional(),
+    updatedFrom: isoDateTime.optional(),
+    updatedTo: isoDateTime.optional(),
     limit: z.coerce.number().int().min(1).max(1000).optional(),
     offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
   .strict()
+  .refine(
+    (query) =>
+      !query.lastStatus || query.lastStatus !== query.excludeLastStatus,
+    { message: "lastStatus and excludeLastStatus must differ" },
+  )
+  .refine((query) => !query.dueState || query.enabled !== false, {
+    message: "dueState requires enabled schedules",
+  })
   .refine(
     (query) =>
       query.minIntervalMinutes === undefined ||
@@ -320,6 +351,20 @@ export const scheduleListQuerySchema = z
       !query.lastRunTo ||
       query.lastRunFrom <= query.lastRunTo,
     { message: "lastRunFrom must be before lastRunTo" },
+  )
+  .refine(
+    (query) =>
+      !query.createdFrom ||
+      !query.createdTo ||
+      query.createdFrom <= query.createdTo,
+    { message: "createdFrom must be before createdTo" },
+  )
+  .refine(
+    (query) =>
+      !query.updatedFrom ||
+      !query.updatedTo ||
+      query.updatedFrom <= query.updatedTo,
+    { message: "updatedFrom must be before updatedTo" },
   );
 
 // 🪝 Webhook トリガー一覧の絞り込み。q は ID・名前・公開接頭辞・

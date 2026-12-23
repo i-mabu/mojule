@@ -1011,6 +1011,11 @@ export default function App() {
   const [scheduleLastStatusCounts, setScheduleLastStatusCounts] = useState<
     Array<{ status: string; count: number }>
   >([]);
+  const [scheduleErrorPresenceCounts, setScheduleErrorPresenceCounts] =
+    useState<Array<{ hasError: boolean; count: number }>>([]);
+  const [scheduleDueStateCounts, setScheduleDueStateCounts] = useState<
+    Array<{ dueState: string; count: number }>
+  >([]);
   const [scheduleVisible, setScheduleVisible] =
     useState(scheduleListPageSize);
   const [scheduleLoadingMore, setScheduleLoadingMore] = useState(false);
@@ -2127,6 +2132,8 @@ export default function App() {
       setScheduleTotalAll(0);
       setScheduleEnabledCounts([]);
       setScheduleLastStatusCounts([]);
+      setScheduleErrorPresenceCounts([]);
+      setScheduleDueStateCounts([]);
       setScheduleVisible(scheduleListPageSize);
       setScheduleListStatus("");
       return;
@@ -2150,6 +2157,8 @@ export default function App() {
       setScheduleTotalAll(data.totalAll ?? data.total ?? 0);
       setScheduleEnabledCounts(data.enabledStates || []);
       setScheduleLastStatusCounts(data.lastStatuses || []);
+      setScheduleErrorPresenceCounts(data.errorPresence || []);
+      setScheduleDueStateCounts(data.dueStates || []);
       setScheduleVisible(scheduleListPageSize);
       if (!schedulesLoaded) scheduleSkipNextAutoRef.current = true;
       setSchedulesLoaded(true);
@@ -2213,6 +2222,10 @@ export default function App() {
       setScheduleLastStatusCounts(
         data.lastStatuses || scheduleLastStatusCounts,
       );
+      setScheduleErrorPresenceCounts(
+        data.errorPresence || scheduleErrorPresenceCounts,
+      );
+      setScheduleDueStateCounts(data.dueStates || scheduleDueStateCounts);
       setScheduleVisible(nextVisible);
       setScheduleListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -5798,6 +5811,21 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("スケジュールの検索対象")}
+            value={scheduleFilters.match}
+            onChange={(event) =>
+              updateScheduleFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="id">ID</option>
+            <option value="name">{t("名前")}</option>
+            <option value="message">{t("入力")}</option>
+            <option value="status">{t("最終結果")}</option>
+            <option value="error">{t("エラー")}</option>
+            <option value="state">{t("有効状態")}</option>
+          </select>
+          <select
             aria-label={t("スケジュールの有効状態で絞り込み")}
             value={scheduleFilters.enabled}
             onChange={(event) =>
@@ -5847,6 +5875,83 @@ export default function App() {
             )}
           </select>
           <select
+            aria-label={t("スケジュールの除外最終結果で絞り込み")}
+            value={scheduleFilters.excludeLastStatus}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeLastStatus: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終結果なし")}</option>
+            {(["success", "failed", "skipped", "none"] as const).map(
+              (status) => {
+                const count = scheduleLastStatusCounts.find(
+                  (entry) => entry.status === status,
+                )?.count;
+                const label =
+                  status === "success"
+                    ? t("成功")
+                    : status === "failed"
+                      ? t("失敗")
+                      : status === "skipped"
+                        ? t("見送り")
+                        : t("未実行");
+                return (
+                  <option key={status} value={status}>
+                    {count === undefined ? label : `${label} (${count})`}
+                  </option>
+                );
+              },
+            )}
+          </select>
+          <select
+            aria-label={t("スケジュールのエラーの有無で絞り込み")}
+            value={scheduleFilters.errorPresence}
+            onChange={(event) =>
+              updateScheduleFilters({ errorPresence: event.target.value })
+            }
+          >
+            <option value="">{t("エラーの有無すべて")}</option>
+            {(
+              [
+                ["with", true, t("エラーあり")],
+                ["without", false, t("エラーなし")],
+              ] as const
+            ).map(([value, hasError, label]) => {
+              const count = scheduleErrorPresenceCounts.find(
+                (entry) => entry.hasError === hasError,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの期限状態で絞り込み")}
+            value={scheduleFilters.dueState}
+            onChange={(event) =>
+              updateScheduleFilters({ dueState: event.target.value })
+            }
+          >
+            <option value="">{t("期限状態すべて")}</option>
+            {(
+              [
+                ["overdue", t("期限切れ（有効）")],
+                ["upcoming", t("今後実行（有効）")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleDueStateCounts.find(
+                (entry) => entry.dueState === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
             aria-label={t("スケジュールの並び順")}
             value={scheduleFilters.sort}
             onChange={(event) =>
@@ -5865,6 +5970,11 @@ export default function App() {
             <option value="created-desc">{t("登録の新しい順")}</option>
             <option value="created-asc">{t("登録の古い順")}</option>
             <option value="enabled">{t("有効なもの優先")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
+            <option value="updated-desc">{t("更新の新しい順")}</option>
+            <option value="updated-asc">{t("更新の古い順")}</option>
+            <option value="message-asc">{t("入力の昇順")}</option>
+            <option value="message-desc">{t("入力の降順")}</option>
           </select>
           <input
             aria-label={t("間隔の下限（分）")}
@@ -5946,7 +6056,11 @@ export default function App() {
           <p className="empty-state" role="alert">
             {scheduleListFilterError(scheduleFilters) === "interval"
               ? t("間隔の下限は上限以下にしてください。")
-              : t("開始日は終了日以前にしてください。")}
+              : scheduleListFilterError(scheduleFilters) === "status"
+                ? t("最終結果と除外最終結果は別のものにしてください。")
+                : scheduleListFilterError(scheduleFilters) === "due"
+                  ? t("期限状態は有効なスケジュールだけが対象です。")
+                  : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {scheduleListStatus && (
