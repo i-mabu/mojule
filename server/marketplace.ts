@@ -15,6 +15,12 @@ import type {
 } from "../shared/marketplace";
 import { fetchExternalText } from "./fetch";
 import { listModules } from "./modules";
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+  type KeywordField,
+} from "./keyword-search";
 
 const SAMPLES = "https://github.com/mojuleagent/mojule-sample-modules";
 const CORE = "https://github.com/mojuleagent/mojule";
@@ -400,16 +406,72 @@ async function loadExternalCatalog(): Promise<ExternalCatalog> {
 
 // 🔎 マーケットプレイス一覧の絞り込み条件。検証は
 // shared/validation.ts が担う。
+export type MarketplaceListMatch =
+  | "all"
+  | "name"
+  | "description"
+  | "id"
+  | "category"
+  | "tag"
+  | "author";
 export type MarketplaceListQuery = {
   q?: string;
   category?: MarketplaceModule["category"];
+  // 🚫 除外カテゴリ（このカテゴリの項目を除く）。
+  excludeCategory?: MarketplaceModule["category"];
   tags?: string[];
+  // 🚫 除外タグ（いずれかを含む項目を除く）。
+  excludeTags?: string[];
   source?: MarketplaceModule["source"];
   available?: boolean;
-  sort?: "catalog" | "name-asc" | "name-desc" | "category" | "id-asc";
+  // 🔎 キーワードの対象。省略時はすべて（作者・ライセンス等を含む）。
+  match?: MarketplaceListMatch;
+  // ✍️ 作者の完全一致。
+  author?: string;
+  // 🏷️ タグの有無。
+  hasTags?: boolean;
+  sort?:
+    | "catalog"
+    | "relevance"
+    | "name-asc"
+    | "name-desc"
+    | "category"
+    | "id-asc"
+    | "id-desc"
+    | "author-asc"
+    | "author-desc"
+    | "tags-asc"
+    | "tags-desc";
 };
 
+// 🔎 キーワード対象の項目を集める。
+function marketplaceSearchFields(
+  item: MarketplaceModule,
+  match: MarketplaceListMatch,
+): KeywordField[] {
+  const all: KeywordField[] = [
+    { kind: "id", value: item.id.toLowerCase() },
+    ...(item.moduleId
+      ? [{ kind: "id", value: item.moduleId.toLowerCase() }]
+      : []),
+    { kind: "name", value: item.name.toLowerCase() },
+    { kind: "description", value: item.description.toLowerCase() },
+    { kind: "author", value: item.author.toLowerCase() },
+    { kind: "category", value: item.category.toLowerCase() },
+    ...item.tags.map((tag) => ({ kind: "tag", value: tag.toLowerCase() })),
+    // 📌 ライセンス・版・ポート名は「すべて」のときだけ対象にする。
+    { kind: "other", value: item.license.toLowerCase() },
+    { kind: "other", value: item.version.toLowerCase() },
+    ...[...item.inputs, ...item.outputs].map((port) => ({
+      kind: "other",
+      value: port.name.toLowerCase(),
+    })),
+  ];
+  return match === "all" ? all : all.filter((field) => field.kind === match);
+}
+
 // 🏪 同梱＋外部を統合して検索する。外部取得が失敗しても例外にしない。
+// キーワードは空白区切りの複数語・"引用句"・-語の除外として解釈する。
 // カテゴリ・タグ集計と全件数は絞り込み前の全件から数え、
 // 画面の選択肢が絞り込みで消えないようにする。
 export async function searchMarketplace(
@@ -417,33 +479,66 @@ export async function searchMarketplace(
 ): Promise<MarketplaceResponse> {
   const external = await loadExternalCatalog();
   const all = [...bundledModules(), ...external.modules];
-  const normalized = (query.q || "").trim().toLowerCase();
+  const terms = parseKeywordTerms(query.q);
+  const match = query.match || "all";
   const wantedTags = (query.tags || []).map((tag) => tag.toLowerCase());
+  const excludedTags = (query.excludeTags || []).map((tag) =>
+    tag.toLowerCase(),
+  );
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
+    if (query.excludeCategory && item.category === query.excludeCategory)
+      return false;
     if (query.source && item.source !== query.source) return false;
     if (query.available !== undefined && item.available !== query.available)
       return false;
-    if (wantedTags.length > 0) {
-      const owned = new Set(item.tags.map((tag) => tag.toLowerCase()));
-      if (!wantedTags.every((tag) => owned.has(tag))) return false;
-    }
-    if (!normalized) return true;
-    const haystack = [
-      item.id,
-      item.moduleId || "",
-      item.name,
-      item.description,
-      item.author,
-      item.category,
-      ...item.tags,
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(normalized);
+    if (query.author && item.author !== query.author) return false;
+    if (
+      query.hasTags !== undefined &&
+      item.tags.length > 0 !== query.hasTags
+    )
+      return false;
+    const owned = new Set(item.tags.map((tag) => tag.toLowerCase()));
+    if (!wantedTags.every((tag) => owned.has(tag))) return false;
+    if (excludedTags.some((tag) => owned.has(tag))) return false;
+    if (terms.length === 0) return true;
+    return keywordTermsMatch(marketplaceSearchFields(item, match), terms);
   });
   // ↕️ 既定はカタログ順（同梱→外部）のまま。名前順は ID で安定させる。
-  if (query.sort === "name-asc" || query.sort === "name-desc") {
+  // 関連度順は名前・ID・タグ・作者・カテゴリ・説明の順に一致を重く数え、
+  // 同点はカタログ順で安定させる。
+  const catalogOrder = new Map(
+    all.map((item, index) => [`${item.source}:${item.id}`, index]),
+  );
+  const byCatalog = (a: MarketplaceModule, b: MarketplaceModule) =>
+    (catalogOrder.get(`${a.source}:${a.id}`) ?? 0) -
+    (catalogOrder.get(`${b.source}:${b.id}`) ?? 0);
+  const tie = (a: MarketplaceModule, b: MarketplaceModule) =>
+    a.name.localeCompare(b.name, "ja") || a.id.localeCompare(b.id);
+  if (query.sort === "relevance") {
+    const weights = {
+      name: 40,
+      id: 25,
+      tag: 20,
+      author: 15,
+      category: 15,
+      description: 10,
+      other: 5,
+    };
+    modules.sort(
+      (a, b) =>
+        keywordRelevanceScore(
+          marketplaceSearchFields(b, match),
+          terms,
+          weights,
+        ) -
+          keywordRelevanceScore(
+            marketplaceSearchFields(a, match),
+            terms,
+            weights,
+          ) || byCatalog(a, b),
+    );
+  } else if (query.sort === "name-asc" || query.sort === "name-desc") {
     const direction = query.sort === "name-asc" ? 1 : -1;
     modules.sort(
       (a, b) =>
@@ -452,16 +547,25 @@ export async function searchMarketplace(
     );
   } else if (query.sort === "category") {
     modules.sort(
-      (a, b) =>
-        a.category.localeCompare(b.category) ||
-        a.name.localeCompare(b.name, "ja") ||
-        a.id.localeCompare(b.id),
+      (a, b) => a.category.localeCompare(b.category) || tie(a, b),
     );
-  } else if (query.sort === "id-asc") {
-    modules.sort((a, b) => a.id.localeCompare(b.id));
+  } else if (query.sort === "id-asc" || query.sort === "id-desc") {
+    const direction = query.sort === "id-asc" ? 1 : -1;
+    modules.sort((a, b) => direction * a.id.localeCompare(b.id));
+  } else if (query.sort === "author-asc" || query.sort === "author-desc") {
+    const direction = query.sort === "author-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) => direction * a.author.localeCompare(b.author) || tie(a, b),
+    );
+  } else if (query.sort === "tags-asc" || query.sort === "tags-desc") {
+    const direction = query.sort === "tags-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) => direction * (a.tags.length - b.tags.length) || tie(a, b),
+    );
   }
   const categoryCounts = new Map<string, number>();
   const tagCounts = new Map<string, number>();
+  const authorCounts = new Map<string, number>();
   for (const item of all) {
     categoryCounts.set(
       item.category,
@@ -469,6 +573,7 @@ export async function searchMarketplace(
     );
     for (const tag of item.tags)
       tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+    authorCounts.set(item.author, (authorCounts.get(item.author) || 0) + 1);
   }
   return {
     modules,
@@ -484,5 +589,23 @@ export async function searchMarketplace(
     tags: [...tagCounts.entries()]
       .map(([tag, count]) => ({ tag, count }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)),
+    authors: [...authorCounts.entries()]
+      .map(([author, count]) => ({ author, count }))
+      .sort((a, b) => b.count - a.count || a.author.localeCompare(b.author)),
+    // 🔢 選択肢の件数は絞り込み前の全件から数える。
+    counts: {
+      source: {
+        bundled: all.filter((item) => item.source === "bundled").length,
+        external: all.filter((item) => item.source === "external").length,
+      },
+      available: {
+        available: all.filter((item) => item.available).length,
+        unavailable: all.filter((item) => !item.available).length,
+      },
+      tags: {
+        with: all.filter((item) => item.tags.length > 0).length,
+        without: all.filter((item) => item.tags.length === 0).length,
+      },
+    },
   };
 }

@@ -15,6 +15,12 @@ import type {
 } from "../shared/module";
 import { answer } from "./llm";
 import { fetchExternalText, validateFetchUrl } from "./fetch";
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+  type KeywordField,
+} from "./keyword-search";
 
 type Handler = (
   input: Record<string, ModuleValue>,
@@ -313,35 +319,108 @@ export const listModules = (): ModuleManifest[] =>
   registry.map((item) => item.manifest);
 
 // 🔎 モジュール一覧の絞り込み条件。検証は shared/validation.ts が担う。
+export type ModuleListMatch =
+  | "all"
+  | "name"
+  | "description"
+  | "id"
+  | "category"
+  | "port";
 export type ModuleListQuery = {
   q?: string;
   category?: ModuleManifest["category"];
-  sort?: "registry" | "name-asc" | "name-desc" | "category" | "id-asc";
+  // 🚫 除外カテゴリ（このカテゴリのモジュールを除く）。
+  excludeCategory?: ModuleManifest["category"];
+  // 🔎 キーワードの対象。省略時はすべて（ポートの名前・説明・型を含む）。
+  match?: ModuleListMatch;
+  // 🔌 入力か出力にこの型のポートを持つものだけ。
+  portType?: "text" | "json";
+  // 📌 必須入力ポートの有無。
+  hasRequiredInput?: boolean;
+  // 🔢 ポート総数（入力＋出力）の範囲。
+  minPorts?: number;
+  maxPorts?: number;
+  sort?:
+    | "registry"
+    | "relevance"
+    | "name-asc"
+    | "name-desc"
+    | "category"
+    | "id-asc"
+    | "id-desc"
+    | "ports-asc"
+    | "ports-desc";
 };
 
-// 🧩 キーワード・カテゴリで絞り込み、並び替えて返す。
+// 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
+function moduleSearchFields(
+  item: ModuleManifest,
+  match: ModuleListMatch,
+): KeywordField[] {
+  const all: KeywordField[] = [
+    { kind: "id", value: item.id.toLowerCase() },
+    { kind: "name", value: item.name.toLowerCase() },
+    { kind: "description", value: item.description.toLowerCase() },
+    { kind: "category", value: item.category.toLowerCase() },
+    ...[...item.inputs, ...item.outputs].flatMap((port) => [
+      { kind: "port", value: port.name.toLowerCase() },
+      { kind: "port", value: port.description.toLowerCase() },
+      { kind: "port", value: port.type.toLowerCase() },
+    ]),
+  ];
+  return match === "all" ? all : all.filter((field) => field.kind === match);
+}
+
+// 🧩 キーワード・カテゴリ等で絞り込み、並び替えて返す。
+// キーワードは空白区切りの複数語・"引用句"・-語の除外として解釈する。
 // カテゴリ集計と全件数は絞り込み前の全件から数え、
 // 画面の選択肢が絞り込みで消えないようにする。
 export function searchModules(query: ModuleListQuery = {}) {
   const all = listModules();
-  const normalized = (query.q || "").trim().toLowerCase();
+  const terms = parseKeywordTerms(query.q);
+  const match = query.match || "all";
+  const portCount = (item: ModuleManifest) =>
+    item.inputs.length + item.outputs.length;
+  const hasRequiredInput = (item: ModuleManifest) =>
+    item.inputs.some((port) => port.required);
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
-    if (!normalized) return true;
-    const haystack = [
-      item.id,
-      item.name,
-      item.description,
-      item.category,
-      ...item.inputs.map((port) => port.name),
-      ...item.outputs.map((port) => port.name),
-    ]
-      .join(" ")
-      .toLowerCase();
-    return haystack.includes(normalized);
+    if (query.excludeCategory && item.category === query.excludeCategory)
+      return false;
+    if (
+      query.portType &&
+      ![...item.inputs, ...item.outputs].some(
+        (port) => port.type === query.portType,
+      )
+    )
+      return false;
+    if (
+      query.hasRequiredInput !== undefined &&
+      hasRequiredInput(item) !== query.hasRequiredInput
+    )
+      return false;
+    if (query.minPorts !== undefined && portCount(item) < query.minPorts)
+      return false;
+    if (query.maxPorts !== undefined && portCount(item) > query.maxPorts)
+      return false;
+    if (terms.length === 0) return true;
+    return keywordTermsMatch(moduleSearchFields(item, match), terms);
   });
   // ↕️ 既定はレジストリ登録順のまま。名前順は ID で安定させる。
-  if (query.sort === "name-asc" || query.sort === "name-desc") {
+  // 関連度順は名前・ID・カテゴリ・ポート・説明の順に一致を重く数え、
+  // 同点は登録順で安定させる。
+  const registryOrder = new Map(all.map((item, index) => [item.id, index]));
+  const byRegistry = (a: ModuleManifest, b: ModuleManifest) =>
+    (registryOrder.get(a.id) ?? 0) - (registryOrder.get(b.id) ?? 0);
+  if (query.sort === "relevance") {
+    const weights = { name: 40, id: 25, category: 20, port: 10, description: 15 };
+    modules.sort(
+      (a, b) =>
+        keywordRelevanceScore(moduleSearchFields(b, match), terms, weights) -
+          keywordRelevanceScore(moduleSearchFields(a, match), terms, weights) ||
+        byRegistry(a, b),
+    );
+  } else if (query.sort === "name-asc" || query.sort === "name-desc") {
     const direction = query.sort === "name-asc" ? 1 : -1;
     modules.sort(
       (a, b) =>
@@ -355,8 +434,17 @@ export function searchModules(query: ModuleListQuery = {}) {
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
-  } else if (query.sort === "id-asc") {
-    modules.sort((a, b) => a.id.localeCompare(b.id));
+  } else if (query.sort === "id-asc" || query.sort === "id-desc") {
+    const direction = query.sort === "id-asc" ? 1 : -1;
+    modules.sort((a, b) => direction * a.id.localeCompare(b.id));
+  } else if (query.sort === "ports-asc" || query.sort === "ports-desc") {
+    const direction = query.sort === "ports-asc" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (portCount(a) - portCount(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
   }
   const categoryCounts = new Map<string, number>();
   for (const item of all)
@@ -368,6 +456,25 @@ export function searchModules(query: ModuleListQuery = {}) {
     categories: [...categoryCounts.entries()]
       .map(([category, count]) => ({ category, count }))
       .sort((a, b) => a.category.localeCompare(b.category)),
+    // 🔢 選択肢の件数は絞り込み前の全件から数える。
+    counts: {
+      portTypes: {
+        text: all.filter((item) =>
+          [...item.inputs, ...item.outputs].some(
+            (port) => port.type === "text",
+          ),
+        ).length,
+        json: all.filter((item) =>
+          [...item.inputs, ...item.outputs].some(
+            (port) => port.type === "json",
+          ),
+        ).length,
+      },
+      requiredInput: {
+        with: all.filter(hasRequiredInput).length,
+        without: all.filter((item) => !hasRequiredInput(item)).length,
+      },
+    },
   };
 }
 

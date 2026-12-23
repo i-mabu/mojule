@@ -49,4 +49,10 @@ export type MarketplaceResponse = {
   // 絞り込み中も選択肢が消えない。
   categories: { category: ModuleCategory; count: number }[];
   tags: { tag: string; count: number }[];
+  authors: { author: string; count: number }[];
+  counts: {
+    source: { bundled: number; external: number };
+    available: { available: number; unavailable: number };
+    tags: { with: number; without: number };
+  };
 };

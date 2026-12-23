@@ -134,6 +134,7 @@ try {
       "test/run-history-search.mjs",
       "test/audit-log-search.mjs",
       "test/recipe-list-search.mjs",
+      "test/module-list-search.mjs",
     ],
     {
       cwd: root,

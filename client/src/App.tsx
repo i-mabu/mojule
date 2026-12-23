@@ -86,6 +86,7 @@ import {
   emptyMarketplaceListFilters,
   emptyModuleListFilters,
   marketplaceListParams,
+  moduleListFilterError,
   moduleListParams,
 } from "./module-list";
 import type {
@@ -230,6 +231,17 @@ type RecipeListCounts = {
   withDescription: number;
   withoutDescription: number;
   timeout: { set: number; unlimited: number; default: number };
+};
+// 🔢 モジュール一覧の選択肢の件数（絞り込み前の全件から数える）。
+type ModuleListCounts = {
+  portTypes: { text: number; json: number };
+  requiredInput: { with: number; without: number };
+};
+// 🔢 マーケットプレイスの選択肢の件数（絞り込み前の全件から数える）。
+type MarketplaceListCounts = {
+  source: { bundled: number; external: number };
+  available: { available: number; unavailable: number };
+  tags: { with: number; without: number };
 };
 type RecipeVersion = {
   version: number;
@@ -663,6 +675,8 @@ export default function App() {
   const [moduleCategories, setModuleCategories] = useState<
     { category: string; count: number }[]
   >([]);
+  const [moduleCounts, setModuleCounts] =
+    useState<ModuleListCounts | null>(null);
   const [moduleTotal, setModuleTotal] = useState(0);
   const [moduleTotalAll, setModuleTotalAll] = useState(0);
   const [marketplace, setMarketplace] =
@@ -676,6 +690,11 @@ export default function App() {
   const [marketTags, setMarketTags] = useState<
     { tag: string; count: number }[]
   >([]);
+  const [marketAuthors, setMarketAuthors] = useState<
+    { author: string; count: number }[]
+  >([]);
+  const [marketCounts, setMarketCounts] =
+    useState<MarketplaceListCounts | null>(null);
   const [marketTotal, setMarketTotal] = useState(0);
   const [marketTotalAll, setMarketTotalAll] = useState(0);
   const [marketStatus, setMarketStatus] = useState<MarketplaceStatus | null>(
@@ -1174,6 +1193,7 @@ export default function App() {
       .then((data) => {
         setCatalog(data.modules || []);
         setModuleCategories(data.categories || []);
+        setModuleCounts(data.counts || null);
         setModuleTotal(data.total ?? (data.modules || []).length);
         setModuleTotalAll(data.totalAll ?? data.total ?? 0);
       })
@@ -1195,6 +1215,8 @@ export default function App() {
         setMarketStatus(data.catalog || null);
         setMarketCategories(data.categories || []);
         setMarketTags(data.tags || []);
+        setMarketAuthors(data.authors || []);
+        setMarketCounts(data.counts || null);
         setMarketTotal(data.total ?? (data.modules || []).length);
         setMarketTotalAll(data.totalAll ?? data.total ?? 0);
       })
@@ -3548,6 +3570,20 @@ export default function App() {
               }
             />
             <select
+              aria-label={t("モジュール検索の対象")}
+              value={moduleFilters.match}
+              onChange={(event) =>
+                updateModuleFilters({ match: event.target.value })
+              }
+            >
+              <option value="all">{t("検索対象すべて")}</option>
+              <option value="name">{t("名前だけ")}</option>
+              <option value="description">{t("説明だけ")}</option>
+              <option value="id">{t("IDだけ")}</option>
+              <option value="category">{t("カテゴリだけ")}</option>
+              <option value="port">{t("ポートだけ")}</option>
+            </select>
+            <select
               aria-label={t("カテゴリで絞り込み")}
               value={moduleFilters.category}
               onChange={(event) =>
@@ -3562,24 +3598,78 @@ export default function App() {
               ))}
             </select>
             <select
-            aria-label={t("除外タグで絞り込み")}
-            multiple
-            value={recipeFilters.excludeTags}
-            onChange={(event) =>
-              updateRecipeFilters({
-                excludeTags: [...event.target.selectedOptions].map(
-                  (option) => option.value,
-                ),
-              })
-            }
-          >
-            {recipeTagCounts.map((entry) => (
-              <option key={entry.tag} value={entry.tag}>
-                {entry.tag}（{entry.count}）
+              aria-label={t("除外カテゴリで絞り込み")}
+              value={moduleFilters.excludeCategory}
+              onChange={(event) =>
+                updateModuleFilters({ excludeCategory: event.target.value })
+              }
+            >
+              <option value="">{t("除外カテゴリなし")}</option>
+              {moduleCategories.map((entry) => (
+                <option key={entry.category} value={entry.category}>
+                  {t(entry.category)}（{entry.count}）
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("ポート型で絞り込み")}
+              value={moduleFilters.portType}
+              onChange={(event) =>
+                updateModuleFilters({ portType: event.target.value })
+              }
+            >
+              <option value="">{t("ポート型すべて")}</option>
+              <option value="text">
+                text{moduleCounts ? `（${moduleCounts.portTypes.text}）` : ""}
               </option>
-            ))}
-          </select>
-          <label className="pinned-filter">
+              <option value="json">
+                json{moduleCounts ? `（${moduleCounts.portTypes.json}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("必須入力ポートの有無")}
+              value={moduleFilters.hasRequiredInput}
+              onChange={(event) =>
+                updateModuleFilters({ hasRequiredInput: event.target.value })
+              }
+            >
+              <option value="">{t("必須入力の有無すべて")}</option>
+              <option value="true">
+                {t("必須入力あり")}
+                {moduleCounts ? `（${moduleCounts.requiredInput.with}）` : ""}
+              </option>
+              <option value="false">
+                {t("必須入力なし")}
+                {moduleCounts
+                  ? `（${moduleCounts.requiredInput.without}）`
+                  : ""}
+              </option>
+            </select>
+            <input
+              aria-label={t("モジュールの最小ポート数")}
+              placeholder={t("ポート数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.minPorts}
+              onChange={(event) =>
+                updateModuleFilters({ minPorts: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大ポート数")}
+              placeholder={t("ポート数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.maxPorts}
+              onChange={(event) =>
+                updateModuleFilters({ maxPorts: event.target.value })
+              }
+            />
+            <label className="pinned-filter">
               <input
                 type="checkbox"
                 aria-label={t("編集中のモジュールだけ表示")}
@@ -3598,10 +3688,14 @@ export default function App() {
               }
             >
               <option value="registry">{t("登録順")}</option>
+              <option value="relevance">{t("関連度の高い順")}</option>
               <option value="name-asc">{t("名前の昇順")}</option>
               <option value="name-desc">{t("名前の降順")}</option>
               <option value="category">{t("カテゴリ順")}</option>
               <option value="id-asc">{t("IDの昇順")}</option>
+              <option value="id-desc">{t("IDの降順")}</option>
+              <option value="ports-asc">{t("ポートの少ない順")}</option>
+              <option value="ports-desc">{t("ポートの多い順")}</option>
             </select>
             <button
               type="button"
@@ -3615,6 +3709,11 @@ export default function App() {
                 : ""}
             </button>
           </div>
+          {moduleListFilterError(moduleFilters) && (
+            <p className="empty-state" role="alert">
+              {t("最小ポート数は最大ポート数以下にしてください。")}
+            </p>
+          )}
           <p className="history-stats" role="status">
             {t("表示 {visible} / 該当 {total} 件（全 {all} 件）", {
               visible: visibleCatalog.length,
@@ -4595,6 +4694,24 @@ export default function App() {
             onChange={(event) =>
               updateRecipeFilters({
                 tags: [...event.target.selectedOptions].map(
+                  (option) => option.value,
+                ),
+              })
+            }
+          >
+            {recipeTagCounts.map((entry) => (
+              <option key={entry.tag} value={entry.tag}>
+                {entry.tag}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外タグで絞り込み")}
+            multiple
+            value={recipeFilters.excludeTags}
+            onChange={(event) =>
+              updateRecipeFilters({
+                excludeTags: [...event.target.selectedOptions].map(
                   (option) => option.value,
                 ),
               })
@@ -7137,12 +7254,27 @@ export default function App() {
             type="search"
             autoComplete="off"
             aria-label={t("マーケットプレイス検索")}
-            placeholder={t("モジュールを検索…")}
+            placeholder={t("キーワードで検索（空白で複数語、-語で除外）")}
             value={marketFilters.query}
             onChange={(event) =>
               updateMarketFilters({ query: event.target.value })
             }
           />
+          <select
+            aria-label={t("マーケットプレイス検索の対象")}
+            value={marketFilters.match}
+            onChange={(event) =>
+              updateMarketFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="name">{t("名前だけ")}</option>
+            <option value="description">{t("説明だけ")}</option>
+            <option value="id">{t("IDだけ")}</option>
+            <option value="category">{t("カテゴリだけ")}</option>
+            <option value="tag">{t("タグだけ")}</option>
+            <option value="author">{t("作者だけ")}</option>
+          </select>
           <select
             aria-label={t("カテゴリで絞り込み")}
             value={marketFilters.category}
@@ -7151,6 +7283,20 @@ export default function App() {
             }
           >
             <option value="">{t("カテゴリすべて")}</option>
+            {marketCategories.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {t(entry.category)}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外カテゴリで絞り込み")}
+            value={marketFilters.excludeCategory}
+            onChange={(event) =>
+              updateMarketFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外カテゴリなし")}</option>
             {marketCategories.map((entry) => (
               <option key={entry.category} value={entry.category}>
                 {t(entry.category)}（{entry.count}）
@@ -7176,6 +7322,24 @@ export default function App() {
             ))}
           </select>
           <select
+            aria-label={t("除外タグで絞り込み")}
+            multiple
+            value={marketFilters.excludeTags}
+            onChange={(event) =>
+              updateMarketFilters({
+                excludeTags: [...event.target.selectedOptions].map(
+                  (option) => option.value,
+                ),
+              })
+            }
+          >
+            {marketTags.map((entry) => (
+              <option key={entry.tag} value={entry.tag}>
+                {entry.tag}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("出所で絞り込み")}
             value={marketFilters.source}
             onChange={(event) =>
@@ -7183,8 +7347,14 @@ export default function App() {
             }
           >
             <option value="">{t("出所すべて")}</option>
-            <option value="bundled">{t("同梱")}</option>
-            <option value="external">{t("外部")}</option>
+            <option value="bundled">
+              {t("同梱")}
+              {marketCounts ? `（${marketCounts.source.bundled}）` : ""}
+            </option>
+            <option value="external">
+              {t("外部")}
+              {marketCounts ? `（${marketCounts.source.external}）` : ""}
+            </option>
           </select>
           <select
             aria-label={t("追加可否で絞り込み")}
@@ -7194,8 +7364,47 @@ export default function App() {
             }
           >
             <option value="">{t("追加可否すべて")}</option>
-            <option value="true">{t("レシピに追加できるもの")}</option>
-            <option value="false">{t("メタデータのみ")}</option>
+            <option value="true">
+              {t("レシピに追加できるもの")}
+              {marketCounts ? `（${marketCounts.available.available}）` : ""}
+            </option>
+            <option value="false">
+              {t("メタデータのみ")}
+              {marketCounts
+                ? `（${marketCounts.available.unavailable}）`
+                : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("作者で絞り込み")}
+            value={marketFilters.author}
+            onChange={(event) =>
+              updateMarketFilters({ author: event.target.value })
+            }
+          >
+            <option value="">{t("作者すべて")}</option>
+            {marketAuthors.map((entry) => (
+              <option key={entry.author} value={entry.author}>
+                {entry.author}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("タグの有無")}
+            value={marketFilters.hasTags}
+            onChange={(event) =>
+              updateMarketFilters({ hasTags: event.target.value })
+            }
+          >
+            <option value="">{t("タグの有無すべて")}</option>
+            <option value="true">
+              {t("タグあり")}
+              {marketCounts ? `（${marketCounts.tags.with}）` : ""}
+            </option>
+            <option value="false">
+              {t("タグなし")}
+              {marketCounts ? `（${marketCounts.tags.without}）` : ""}
+            </option>
           </select>
           <select
             aria-label={t("モジュールの並び順")}
@@ -7205,10 +7414,16 @@ export default function App() {
             }
           >
             <option value="catalog">{t("カタログ順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
             <option value="name-asc">{t("名前の昇順")}</option>
             <option value="name-desc">{t("名前の降順")}</option>
             <option value="category">{t("カテゴリ順")}</option>
             <option value="id-asc">{t("IDの昇順")}</option>
+            <option value="id-desc">{t("IDの降順")}</option>
+            <option value="author-asc">{t("作者の昇順")}</option>
+            <option value="author-desc">{t("作者の降順")}</option>
+            <option value="tags-asc">{t("タグの少ない順")}</option>
+            <option value="tags-desc">{t("タグの多い順")}</option>
           </select>
           <button
             type="button"

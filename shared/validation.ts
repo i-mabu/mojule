@@ -492,8 +492,9 @@ export const recipeListQuerySchema = z
     { message: "minVersion must not exceed maxVersion" },
   );
 
-// 🧩 モジュール一覧の絞り込み。q は ID・名前・説明・カテゴリ・
-// ポート名への部分一致、category は完全一致。
+// 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
+// -語の除外として解釈し、対象は match で選べる。category /
+// excludeCategory は完全一致、ポート型・必須入力・ポート総数でも絞れる。
 export const moduleCategoryQuery = z.enum([
   "input",
   "knowledge",
@@ -506,26 +507,81 @@ export const moduleListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
     category: moduleCategoryQuery.optional(),
+    // 🚫 除外カテゴリ（このカテゴリを除く）。
+    excludeCategory: moduleCategoryQuery.optional(),
+    // 🔎 キーワードの対象。省略時はすべて（ポートを含む）。
+    match: z
+      .enum(["all", "name", "description", "id", "category", "port"])
+      .optional(),
+    // 🔌 入力か出力にこの型のポートを持つものだけ。
+    portType: z.enum(["text", "json"]).optional(),
+    // 📌 必須入力ポートの有無。
+    hasRequiredInput: booleanQuery.optional(),
+    // 🔢 ポート総数（入力＋出力）の範囲。
+    minPorts: z.coerce.number().int().min(0).max(100).optional(),
+    maxPorts: z.coerce.number().int().min(0).max(100).optional(),
     // ↕️ 並び順。省略時はレジストリ登録順。
     sort: z
-      .enum(["registry", "name-asc", "name-desc", "category", "id-asc"])
+      .enum([
+        "registry",
+        "relevance",
+        "name-asc",
+        "name-desc",
+        "category",
+        "id-asc",
+        "id-desc",
+        "ports-asc",
+        "ports-desc",
+      ])
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (query) =>
+      query.minPorts === undefined ||
+      query.maxPorts === undefined ||
+      query.minPorts <= query.maxPorts,
+    { message: "minPorts must not exceed maxPorts" },
+  );
 
-// 🏪 マーケットプレイス一覧の絞り込み。q は ID・名前・説明・作者・
-// タグ・カテゴリへの部分一致、tag は完全一致（複数指定はすべて含む）。
+// 🏪 マーケットプレイス一覧の絞り込み。q は空白区切りの複数語・
+// "引用句"・-語の除外として解釈し、対象は match で選べる。
+// tag / excludeTag は完全一致（複数指定はすべて含む／いずれかを含むと除く）。
 export const marketplaceListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
     category: moduleCategoryQuery.optional(),
+    // 🚫 除外カテゴリ（このカテゴリを除く）。
+    excludeCategory: moduleCategoryQuery.optional(),
     tag: recipeTagQuery.optional(),
+    // 🚫 除外タグ（いずれかを含む項目を除く）。
+    excludeTag: recipeTagQuery.optional(),
     // 📦 出所（同梱／外部）。
     source: z.enum(["bundled", "external"]).optional(),
     // ✅ レシピへ追加できる項目だけか、メタデータのみだけか。
     available: booleanQuery.optional(),
+    // 🔎 キーワードの対象。省略時はすべて（作者・ライセンス等を含む）。
+    match: z
+      .enum(["all", "name", "description", "id", "category", "tag", "author"])
+      .optional(),
+    // ✍️ 作者の完全一致。
+    author: z.string().trim().min(1).max(120).optional(),
+    // 🏷️ タグの有無。
+    hasTags: booleanQuery.optional(),
     sort: z
-      .enum(["catalog", "name-asc", "name-desc", "category", "id-asc"])
+      .enum([
+        "catalog",
+        "relevance",
+        "name-asc",
+        "name-desc",
+        "category",
+        "id-asc",
+        "id-desc",
+        "author-asc",
+        "author-desc",
+        "tags-asc",
+        "tags-desc",
+      ])
       .optional(),
   })
   .strict();
