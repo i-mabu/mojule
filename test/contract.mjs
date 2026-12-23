@@ -182,6 +182,8 @@ const probes = {
       .status,
   "get /api/workspace/audit-log": async () =>
     (await api("/api/workspace/audit-log")).status,
+  "get /api/workspace/usage": async () =>
+    (await api("/api/workspace/usage")).status,
   "get /api/workspace/backup": async () =>
     (await api("/api/workspace/backup")).status,
   "post /api/workspace/restore": async () =>
@@ -386,6 +388,7 @@ const expectedStatuses = {
   "post /api/workspace/api-keys": 401,
   "delete /api/workspace/api-keys/{id}": 401,
   "get /api/workspace/audit-log": 401,
+  "get /api/workspace/usage": 401,
   "get /api/workspace/backup": 401,
   "post /api/workspace/restore": 401,
   "get /api/modules": 200,
@@ -636,6 +639,7 @@ describe("AUTH_REQUIRED モード", () => {
       "/api/jobs",
       "/api/workspace/backup",
       "/api/workspace/audit-log",
+      "/api/workspace/usage",
       "/api/recipes/rbac-recipe/export",
     ]) {
       const result = await api(pathname, {}, authBase);

@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| バージョン | 1.22.0 |
+| バージョン | 1.23.0 |
 | 状態 | 再構築版（従来実装と同等の機能・互換性を維持） |
 | 稼働先 | ローカル / Docker（各自の環境で起動） |
 | 実装 | TypeScript / Express 4 / React 19 + Vite 7 / zod |
@@ -37,6 +37,7 @@
 - **実行履歴の保持上限**: 既定は最新 100 件まで・期間は無制限です。`MOJULE_RUN_RETENTION_MAX`（0–1000）と `MOJULE_RUN_RETENTION_DAYS`（0–3650 日）で変えられ、どちらも `0` でその上限を無効化できます（不正な値は起動時にエラー）。整理は記録時・バックアップ復元時・起動時に行い、消えた件数は履歴一覧の応答（`retention.totalPruned` / `lastPrune`）と画面、サーバーログ、履歴ファイル隣のメタファイル（`runs.json.meta.json`、中身は含みません）に残ります。
 - **ワークスペースのバックアップ／復元**: owner がレシピ（版履歴含む）・スケジュール・実行履歴・メンバー情報を JSON で書き出せます。パスワード・セッション・招待・API キー・Webhook トリガー・二要素認証の秘密鍵は含めず、復元後も再発行が必要です。復元は項目ごとに検証し不正項目は取り込まず、既存 ID との衝突は `mode=skip`（既定、既存を残す）か `mode=overwrite`（置き換える）で選べます。取り込んだスケジュールは無効化された状態になり、メンバーは参照情報のためアカウントは復元されません。復元リクエストの上限は 5MB です。
 - **監査ログ**: メンバー変更・招待、API キーと Webhook トリガーの発行・失効、スケジュール変更、バックアップの書き出し・復元、レシピの削除・復元・複製・ピン留め・書き出し・取り込み、セッション失効・パスワード変更・ログインロック・二要素認証の有効化／無効化／リカバリーコード再発行／使用を記録します（最新 1000 件まで、古い記録から捨てます）。閲覧は owner のみ（`GET /api/workspace/audit-log`、操作種別で絞り込み可）で、トークンやパスワードは記録しません。保存先は `AUDIT_LOG_FILE`（既定 `./data/audit.json`）です。
+- **利用状況の集計**: 実行履歴を基に、メンバー別・API キー別の利用状況（回数・成否・成功率・平均所要時間・モード内訳・最終実行時刻）を集計できます（画面の USAGE パネル、`GET /api/workspace/usage?from=&to=`、期間指定可）。閲覧は監査ログと同じく owner のみで、`AUTH_REQUIRED` の有無によらず判定します（API キーでは `admin` スコープが必要）。実行履歴には実行者の識別情報（メンバー／API キー／Webhook トリガー／定期実行／未ログインの区別と、ID・名前・公開接頭辞・ロール）だけが残り、トークン等の秘密情報は記録しません。API キー経由の実行はメンバーではなくキーへ帰属します。Webhook・定期実行・未ログイン・帰属不明（導入前の旧履歴）の実行は内訳として分けて表示し、集計は保持上限で整理された後の履歴が対象です。
 - **契約としての OpenAPI**: `GET /api/openapi.json` が API 契約そのもので、契約テストが実装との一致を保証します。
 
 ## クイックスタート
@@ -129,7 +130,7 @@ docker run -p 3000:3000 mojuleagent
 - `/api/recipes/:id/triggers` — Webhook トリガーの発行・一覧・失効（owner のみ）
 - `POST /api/webhooks/:id/run` — トリガートークン（Bearer か `x-mojule-trigger-token` ヘッダー）でレシピを起動
 - `/api/recipes/:id/schedules` — 定期実行スケジュールの登録・一覧・変更・削除（owner のみ）
-- `/api/auth/*` / `/api/workspace/*` — 認証とワークスペース管理（`GET /api/workspace/backup` と `POST /api/workspace/restore?mode=skip|overwrite` は owner のみ）
+- `/api/auth/*` / `/api/workspace/*` — 認証とワークスペース管理（`GET /api/workspace/backup`・`POST /api/workspace/restore?mode=skip|overwrite`・`GET /api/workspace/audit-log`・`GET /api/workspace/usage?from=&to=`（メンバー別・API キー別の利用状況集計）は owner のみ）
 
 エラーは `{ error: { code, message }, requestId }` の形式で統一されています。
 

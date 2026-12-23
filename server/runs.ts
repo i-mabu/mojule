@@ -5,7 +5,8 @@
 // 環境変数で変えられ、どちらも 0 で無効化できる。整理は記録時・
 // 復元時・起動時に行い、消えた件数はメタファイルとログに残す。
 // 詳細には各ステップの入出力を含む。検索・集計・エクスポートは
-// 同じ絞り込み条件を共有する。
+// 同じ絞り込み条件を共有する。実行者（メンバー・API キー等）の
+// 識別情報だけを履歴に残し、利用状況の集計に使う。
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -37,6 +38,30 @@ const DEFAULT_LIST_LIMIT = 100;
 // 📌 成否はレコードに持つ。status の無い旧レコードは、
 // 成功した実行だけを保存していた頃のものなので success として扱う。
 export type RunStatus = "success" | "failed";
+// 📊 実行者の識別情報。ID・名前・接頭辞などの公開情報だけを持ち、
+// トークン・パスワード等の秘密情報は含めない。名前は実行時点の
+// スナップショットで、削除・失効後も集計で追えるようにする。
+// actor の無い旧レコードは、起動経路（source）から分かる範囲だけ
+// 補い、それ以外は「不明」として集計する（推測で帰属させない）。
+export type RunActorKind =
+  | "member"
+  | "api_key"
+  | "webhook"
+  | "schedule"
+  | "anonymous"
+  | "unknown";
+export type RunActor = {
+  kind: RunActorKind;
+  id?: string;
+  name?: string;
+  // 🔑 API キー・Webhook トリガーの公開接頭辞（生の値ではない）。
+  prefix?: string;
+  // 👥 メンバー実行時のロール（実行時点）。
+  role?: string;
+  // 🏢 メンバー・API キーの所属ワークスペース。集計の閲覧時に
+  // 自分のワークスペース分だけへ絞るために使う。
+  workspaceId?: string;
+};
 export type RunRecord = {
   id: string;
   recipeId: string;
@@ -52,6 +77,8 @@ export type RunRecord = {
   // 🕘 保存済みレシピの実行では、実行時点の版を残す。
   // 未保存レシピの実行と旧レコードには付けない。
   recipeVersion?: number;
+  // 📊 実行者。導入前の旧レコードには付かない。
+  actor?: RunActor;
   result: RecipeResult;
 };
 
@@ -76,6 +103,39 @@ export type RecipeRunStats = {
   lastRunAt: string;
   averageDurationMs: number;
   modes: { demo: number; llm: number };
+};
+
+// 📊 利用状況の集計。メンバー別・API キー別に、回数・成否・
+// 成功率・平均所要時間・モード内訳・最終実行時刻を数える。
+export type UsageBucket = {
+  total: number;
+  success: number;
+  failed: number;
+  successRate: number;
+  averageDurationMs: number;
+  lastRunAt: string | null;
+  modes: { demo: number; llm: number };
+};
+export type MemberUsage = UsageBucket & {
+  userId: string;
+  name: string;
+  role: string | null;
+};
+export type ApiKeyUsage = UsageBucket & {
+  apiKeyId: string;
+  name: string;
+  prefix: string | null;
+};
+export type UsageSummary = {
+  period: { from: string | null; to: string | null };
+  totals: UsageBucket;
+  members: MemberUsage[];
+  apiKeys: ApiKeyUsage[];
+  // 📊 メンバー・API キーへ帰属しない実行（Webhook・定期実行・
+  // 未ログイン・帰属不明）の内訳。
+  unattributed: UsageBucket & {
+    byKind: Array<{ kind: RunActorKind; total: number }>;
+  };
 };
 
 const store = createJsonStore<RunRecord[]>(filePath, () => []);
@@ -185,6 +245,60 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     .map((record) => ({ ...record, status: statusOf(record) }));
 }
 
+// 📊 実行者の解決。actor が無い旧レコードは起動経路から分かる
+// 範囲だけ補い（Webhook・定期実行は対応 ID つき）、それ以外は
+// 不明とする。手編集等で形の違う actor が混ざっても集計を壊さず、
+// 不明として扱う。
+function actorOf(record: RunRecord): RunActor {
+  const actor = record.actor;
+  if (
+    actor &&
+    typeof actor === "object" &&
+    ["member", "api_key", "webhook", "schedule", "anonymous"].includes(
+      actor.kind,
+    )
+  )
+    return actor;
+  if (record.source === "webhook")
+    return { kind: "webhook", id: record.triggerId };
+  if (record.source === "schedule")
+    return { kind: "schedule", id: record.scheduleId };
+  return { kind: "unknown" };
+}
+
+type UsageAccumulator = UsageBucket & { duration: number };
+function newUsageBucket(): UsageAccumulator {
+  return {
+    total: 0,
+    success: 0,
+    failed: 0,
+    successRate: 0,
+    averageDurationMs: 0,
+    lastRunAt: null,
+    modes: { demo: 0, llm: 0 },
+    duration: 0,
+  };
+}
+function addToBucket(bucket: UsageAccumulator, record: RunRecord) {
+  bucket.total += 1;
+  bucket[statusOf(record)] += 1;
+  if (record.result?.mode === "llm") bucket.modes.llm += 1;
+  else bucket.modes.demo += 1;
+  bucket.duration += durationMsOf(record);
+  if (!bucket.lastRunAt || record.createdAt > bucket.lastRunAt)
+    bucket.lastRunAt = record.createdAt;
+}
+function finishBucket(bucket: UsageAccumulator): UsageBucket {
+  const { duration, ...rest } = bucket;
+  return {
+    ...rest,
+    successRate: bucket.total ? bucket.success / bucket.total : 0,
+    averageDurationMs: bucket.total
+      ? Math.round(duration / bucket.total)
+      : 0,
+  };
+}
+
 // 🧹 現在の保持ポリシーと、整理の累計・最後の整理の記録。
 async function retentionInfo() {
   let meta: RunRetentionMeta = { totalPruned: 0, lastPrune: null };
@@ -263,6 +377,90 @@ export const runs = {
       },
     };
   },
+  // 📊 利用状況の集計（メンバー別・API キー別）。期間で絞り込み、
+  // ワークスペースが記録された実行は閲覧者のワークスペース分だけを
+  // 数える（帰属不明・Webhook・定期実行・未ログインは従来の履歴と
+  // 同じく全体を対象にし、内訳を unattributed に分けて返す）。
+  usage: async (
+    workspaceId: string,
+    filter: { from?: string; to?: string } = {},
+  ): Promise<UsageSummary> => {
+    const records = (await store.read())
+      .filter((record) => !filter.from || record.createdAt >= filter.from)
+      .filter((record) => !filter.to || record.createdAt <= filter.to)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const totals = newUsageBucket();
+    const unattributed = newUsageBucket();
+    const byKind = new Map<RunActorKind, number>();
+    const members = new Map<
+      string,
+      UsageAccumulator & { name: string; role: string | null }
+    >();
+    const apiKeys = new Map<
+      string,
+      UsageAccumulator & { name: string; prefix: string | null }
+    >();
+    for (const record of records) {
+      const actor = actorOf(record);
+      // 🏢 他ワークスペースのメンバー・キーの実行は数えない。
+      if (actor.workspaceId && actor.workspaceId !== workspaceId) continue;
+      addToBucket(totals, record);
+      if (actor.kind === "member" && actor.id) {
+        // 👥 名前・ロールは新しい記録のスナップショットを優先する
+        // （records は新しい順のため、初回だけ採用する）。
+        const entry =
+          members.get(actor.id) ||
+          Object.assign(newUsageBucket(), {
+            name: actor.name || actor.id,
+            role: actor.role || null,
+          });
+        addToBucket(entry, record);
+        members.set(actor.id, entry);
+      } else if (actor.kind === "api_key" && actor.id) {
+        const entry =
+          apiKeys.get(actor.id) ||
+          Object.assign(newUsageBucket(), {
+            name: actor.name || actor.id,
+            prefix: actor.prefix || null,
+          });
+        addToBucket(entry, record);
+        apiKeys.set(actor.id, entry);
+      } else {
+        addToBucket(unattributed, record);
+        byKind.set(actor.kind, (byKind.get(actor.kind) || 0) + 1);
+      }
+    }
+    const byTotal = <T extends UsageBucket & { name: string }>(
+      a: T,
+      b: T,
+    ) => b.total - a.total || a.name.localeCompare(b.name);
+    return {
+      period: { from: filter.from || null, to: filter.to || null },
+      totals: finishBucket(totals),
+      members: [...members.entries()]
+        .map(([userId, entry]) => ({
+          userId,
+          name: entry.name,
+          role: entry.role,
+          ...finishBucket(entry),
+        }))
+        .sort(byTotal),
+      apiKeys: [...apiKeys.entries()]
+        .map(([apiKeyId, entry]) => ({
+          apiKeyId,
+          name: entry.name,
+          prefix: entry.prefix,
+          ...finishBucket(entry),
+        }))
+        .sort(byTotal),
+      unattributed: {
+        ...finishBucket(unattributed),
+        byKind: [...byKind.entries()]
+          .map(([kind, total]) => ({ kind, total }))
+          .sort((a, b) => b.total - a.total),
+      },
+    };
+  },
   get: async (id: string) => {
     const record = (await store.read()).find((item) => item.id === id);
     return record ? { ...record, status: statusOf(record) } : null;
@@ -278,6 +476,7 @@ export const runs = {
       triggerId?: string;
       scheduleId?: string;
       recipeVersion?: number;
+      actor?: RunActor;
     } = {},
   ) =>
     store.serialized(async () => {
@@ -295,6 +494,7 @@ export const runs = {
         ...(outcome.recipeVersion
           ? { recipeVersion: outcome.recipeVersion }
           : {}),
+        ...(outcome.actor ? { actor: outcome.actor } : {}),
         result,
       };
       const pruned = pruneRecords([record, ...records]);
@@ -383,6 +583,8 @@ export function runsToCsv(records: RunRecord[]) {
     "durationMs",
     "steps",
     "source",
+    "actorKind",
+    "actorName",
   ];
   const rows = records.map((record) =>
     [
@@ -398,6 +600,8 @@ export function runsToCsv(records: RunRecord[]) {
       durationMsOf(record),
       record.result?.steps?.length || 0,
       record.source || "",
+      actorOf(record).kind,
+      actorOf(record).name || "",
     ]
       .map(csvCell)
       .join(","),

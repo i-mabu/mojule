@@ -339,6 +339,26 @@ export const backupRunSchema = z
     triggerId: backupId.optional(),
     scheduleId: backupId.optional(),
     recipeVersion: z.number().int().min(1).max(1_000_000).optional(),
+    // 📊 実行者の識別情報（ID・名前・接頭辞のみ。秘密情報は含めない）。
+    // 持たない旧バックアップは帰属不明として取り込む。
+    actor: z
+      .object({
+        kind: z.enum([
+          "member",
+          "api_key",
+          "webhook",
+          "schedule",
+          "anonymous",
+          "unknown",
+        ]),
+        id: backupId.optional(),
+        name: z.string().min(1).max(160).optional(),
+        prefix: z.string().min(1).max(40).optional(),
+        role: z.enum(["owner", "editor", "viewer"]).optional(),
+        workspaceId: backupId.optional(),
+      })
+      .strict()
+      .optional(),
     result: z
       .object({
         output: z.record(z.string(), backupModuleValue),
@@ -435,3 +455,12 @@ export const auditQuerySchema = z
     offset: z.coerce.number().int().min(0).max(10000).optional(),
   })
   .strict();
+
+// 📊 利用状況の集計条件。期間だけを指定でき、未知パラメータは拒否する。
+export const usageQuerySchema = z
+  .object({
+    from: isoDateTime.optional(),
+    to: isoDateTime.optional(),
+  })
+  .strict()
+  .refine(fromBeforeTo, { message: "from must be before to" });

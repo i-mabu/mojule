@@ -12,6 +12,7 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import type { Recipe, RecipeResult } from "../shared/module";
+import type { RunActor } from "./runs";
 import { createJsonStore } from "./store";
 
 export type JobStatus =
@@ -45,6 +46,8 @@ export type JobRecord = {
   finishedAt?: string;
   progress: JobProgress;
   result?: RecipeResult & { runId?: string; createdAt?: string };
+  // 📊 投入した実行者（識別情報のみ）。実行履歴の集計へ引き継ぐ。
+  actor?: RunActor;
   error?: JobError;
   cancelRequested?: boolean;
 };
@@ -53,6 +56,8 @@ type Runner = (
   message: string,
   progress?: (value: JobProgress) => void,
   signal?: AbortSignal,
+  origin?: undefined,
+  actor?: RunActor,
 ) => Promise<RecipeResult & { runId?: string; createdAt?: string }>;
 type Listener = (job: JobRecord) => void;
 
@@ -225,6 +230,8 @@ async function start(job: JobRecord, runner: Runner) {
       job.message,
       (progress) => update(job, { progress }),
       controller.signal,
+      undefined,
+      job.actor,
     );
     if (job.cancelRequested)
       update(job, {
@@ -301,11 +308,12 @@ export const jobs = {
     }
     pruneAndPersist();
   },
-  enqueue(recipe: Recipe, message: string, runner: Runner) {
+  enqueue(recipe: Recipe, message: string, runner: Runner, actor?: RunActor) {
     const job: JobRecord = {
       id: randomUUID(),
       recipe,
       message,
+      ...(actor ? { actor } : {}),
       status: "queued",
       createdAt: new Date().toISOString(),
       progress: { percent: 0, stage: "queued", message: "実行待ちです" },
@@ -347,13 +355,14 @@ export const jobs = {
     }
     return snapshot(job);
   },
-  retry(id: string, runner: Runner) {
+  // 📊 再実行は再実行を依頼した実行者へ帰属させる。
+  retry(id: string, runner: Runner, actor?: RunActor) {
     const job = store.get(id);
     // 📋 再実行は終了済みジョブだけが対象。実行中・待機中を再投入すると
     // 同じレシピが二重に実行され、履歴も二重に残る。
     if (!job) return null;
     if (job.status === "queued" || job.status === "running") return null;
-    return jobs.enqueue(job.recipe, job.message, runner);
+    return jobs.enqueue(job.recipe, job.message, runner, actor);
   },
   subscribe(id: string, listener: Listener) {
     const set = listeners.get(id) || new Set<Listener>();

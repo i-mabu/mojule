@@ -102,6 +102,7 @@ try {
       "test/sessions.mjs",
       "test/login-lockout.mjs",
       "test/totp.mjs",
+      "test/usage.mjs",
     ],
     {
       cwd: root,

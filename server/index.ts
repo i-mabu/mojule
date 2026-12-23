@@ -52,6 +52,7 @@ import {
   totpEnableSchema,
   totpSetupSchema,
   triggerCreateSchema,
+  usageQuerySchema,
 } from "../shared/validation";
 import type { Recipe } from "../shared/module";
 import { recipes } from "./recipes";
@@ -61,7 +62,7 @@ import {
   startScheduleRunner,
   stopScheduleRunner,
 } from "./schedules";
-import { runRetention, runs, runsToCsv } from "./runs";
+import { runRetention, runs, runsToCsv, type RunActor } from "./runs";
 import { jobRetention, jobs, type JobProgress, type JobRecord } from "./jobs";
 import {
   auth,
@@ -89,7 +90,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.22.0";
+const version = process.env.npm_package_version || "1.23.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -433,6 +434,34 @@ function validateRun(
   return parsed.data;
 }
 
+// 📊 リクエストの実行者。API キー認証ではキーへ、セッション認証では
+// メンバーへ帰属させる（API キーの解決先ユーザーはワークスペースの
+// 代表であり実行者ではないため、メンバーとしては数えない）。
+// 識別情報だけを持ち、トークン等の秘密情報は含めない。
+function runActorFromResponse(res: Response): RunActor {
+  const apiKey = res.locals.apiKey as
+    | { id: string; name: string; prefix: string }
+    | undefined;
+  const user = res.locals.user as User | null;
+  if (apiKey)
+    return {
+      kind: "api_key",
+      id: apiKey.id,
+      name: apiKey.name,
+      prefix: apiKey.prefix,
+      workspaceId: user?.workspaceId,
+    };
+  if (user)
+    return {
+      kind: "member",
+      id: user.id,
+      name: user.name,
+      role: user.role,
+      workspaceId: user.workspaceId,
+    };
+  return { kind: "anonymous" };
+}
+
 async function executeAndRecord(
   // 🕘 保存済みレシピには現在の版が付き、実行履歴へそのまま残す。
   // 未保存レシピ（/api/run 等のインライン指定）には版が無い。
@@ -444,6 +473,8 @@ async function executeAndRecord(
   origin?:
     | { source: "webhook"; triggerId: string }
     | { source: "schedule"; scheduleId: string },
+  // 📊 実行者（メンバー・API キー・トリガー等）。利用状況の集計に使う。
+  actor?: RunActor,
 ) {
   progress?.({
     percent: 50,
@@ -467,6 +498,7 @@ async function executeAndRecord(
             error instanceof Error ? error.message : "実行に失敗しました",
           recipeVersion: recipe.version,
           ...origin,
+          actor,
         },
       );
       // 🔔 失敗通知は応答を遅らせないよう待たずに送る（ベストエフォート）。
@@ -483,6 +515,7 @@ async function executeAndRecord(
   const record = await runs.create(recipe.id, message, result, {
     recipeVersion: recipe.version,
     ...origin,
+    actor,
   });
   // 🔔 成功通知は MOJULE_NOTIFY_EVENTS=all のときだけ送られる。
   void notifyRun(record);
@@ -1271,6 +1304,28 @@ app.get("/api/workspace/audit-log", requireOwner, async (req, res, next) => {
   }
 });
 
+// 📊 利用状況の集計（owner のみ）
+// 実行履歴を基にメンバー別・API キー別へ集計する。監査ログと同じく
+// AUTH_REQUIRED の有無によらず owner を要求し、期間で絞り込める。
+app.get("/api/workspace/usage", requireOwner, async (req, res, next) => {
+  const query = usageQuerySchema.safeParse(req.query);
+  if (!query.success)
+    return res.status(400).json({
+      error: {
+        code: "INVALID_QUERY",
+        message: "集計期間を確認してください。",
+        issues: query.error.issues,
+      },
+      requestId: res.locals.requestId,
+    });
+  try {
+    const user = res.locals.user as User;
+    res.json({ usage: await runs.usage(user.workspaceId, query.data) });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // 💾 ワークスペースのバックアップ／復元（owner のみ）
 // 書き出しに秘密情報は含めず、復元は項目ごとに検証して取り込む。
 app.get("/api/workspace/backup", requireOwner, async (_req, res, next) => {
@@ -1538,6 +1593,7 @@ app.post("/api/jobs", rateLimit, (req, res) => {
     parsed.recipe || defaultRecipe,
     parsed.message,
     executeAndRecord,
+    runActorFromResponse(res),
   );
   res.status(202).json({ job });
 });
@@ -1565,7 +1621,11 @@ app.post("/api/jobs/:id/retry", rateLimit, (req, res) => {
       },
       requestId: res.locals.requestId,
     });
-  const job = jobs.retry(String(req.params.id), executeAndRecord);
+  const job = jobs.retry(
+    String(req.params.id),
+    executeAndRecord,
+    runActorFromResponse(res),
+  );
   if (!job)
     return res.status(409).json({
       error: {
@@ -1926,7 +1986,16 @@ app.post("/api/recipes/:id/run", rateLimit, async (req, res, next) => {
         },
         requestId: res.locals.requestId,
       });
-    res.json(await executeAndRecord(recipe, parsed.data.message));
+    res.json(
+      await executeAndRecord(
+        recipe,
+        parsed.data.message,
+        undefined,
+        undefined,
+        undefined,
+        runActorFromResponse(res),
+      ),
+    );
   } catch (error) {
     next(error);
   }
@@ -2238,10 +2307,19 @@ app.post("/api/webhooks/:id/run", rateLimit, async (req, res, next) => {
         requestId: res.locals.requestId,
       });
     res.json(
-      await executeAndRecord(recipe, message, undefined, undefined, {
-        source: "webhook",
-        triggerId: trigger.id,
-      }),
+      await executeAndRecord(
+        recipe,
+        message,
+        undefined,
+        undefined,
+        { source: "webhook", triggerId: trigger.id },
+        {
+          kind: "webhook",
+          id: trigger.id,
+          name: trigger.name,
+          prefix: trigger.prefix,
+        },
+      ),
     );
   } catch (error) {
     next(error);
@@ -2256,7 +2334,14 @@ app.post("/api/run", authRequired, rateLimit, async (req, res, next) => {
   if (!parsed) return;
   try {
     res.json(
-      await executeAndRecord(parsed.recipe || defaultRecipe, parsed.message),
+      await executeAndRecord(
+        parsed.recipe || defaultRecipe,
+        parsed.message,
+        undefined,
+        undefined,
+        undefined,
+        runActorFromResponse(res),
+      ),
     );
   } catch (error) {
     next(error);
@@ -2266,7 +2351,14 @@ app.post("/api/ask", authRequired, rateLimit, async (req, res, next) => {
   const parsed = validateRun(req, res);
   if (!parsed) return;
   try {
-    const result = await executeAndRecord(defaultRecipe, parsed.message);
+    const result = await executeAndRecord(
+      defaultRecipe,
+      parsed.message,
+      undefined,
+      undefined,
+      undefined,
+      runActorFromResponse(res),
+    );
     res.json({
       answer: result.output.markdown,
       mode: result.mode,
@@ -2366,10 +2458,14 @@ startScheduleRunner(async (schedule) => {
     await schedules.disable(schedule.id, "レシピが見つかりません");
     throw new Error("レシピが見つかりません");
   }
-  await executeAndRecord(recipe, schedule.message, undefined, undefined, {
-    source: "schedule",
-    scheduleId: schedule.id,
-  });
+  await executeAndRecord(
+    recipe,
+    schedule.message,
+    undefined,
+    undefined,
+    { source: "schedule", scheduleId: schedule.id },
+    { kind: "schedule", id: schedule.id, name: schedule.name },
+  );
 });
 
 function shutdown(signal: string) {

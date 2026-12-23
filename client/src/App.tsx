@@ -158,6 +158,29 @@ type AuditEntry = {
   target?: string;
   detail?: string;
 };
+// 📊 利用状況の集計（owner のみ。認可はサーバー側で判定）。
+type UsageBucket = {
+  total: number;
+  success: number;
+  failed: number;
+  successRate: number;
+  averageDurationMs: number;
+  lastRunAt: string | null;
+  modes: { demo: number; llm: number };
+};
+type UsageSummary = {
+  period: { from: string | null; to: string | null };
+  totals: UsageBucket;
+  members: Array<
+    UsageBucket & { userId: string; name: string; role: string | null }
+  >;
+  apiKeys: Array<
+    UsageBucket & { apiKeyId: string; name: string; prefix: string | null }
+  >;
+  unattributed: UsageBucket & {
+    byKind: Array<{ kind: string; total: number }>;
+  };
+};
 type JobView = {
   id: string;
   status: "queued" | "running" | "completed" | "failed" | "cancelled";
@@ -309,6 +332,11 @@ export default function App() {
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [totpMessage, setTotpMessage] = useState("");
   const [auditStatus, setAuditStatus] = useState("");
+  // 📊 利用状況の集計（期間指定と結果。owner のみ）。
+  const [usageFrom, setUsageFrom] = useState("");
+  const [usageTo, setUsageTo] = useState("");
+  const [usage, setUsage] = useState<UsageSummary | null>(null);
+  const [usageStatus, setUsageStatus] = useState("");
   const [result, setResult] = useState<RunResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -1209,6 +1237,29 @@ export default function App() {
       setAuditEntries([]);
       setAuditStatus(
         cause instanceof Error ? cause.message : "監査ログの取得に失敗しました",
+      );
+    }
+  }
+  // 📊 利用状況の集計取得。owner 以外はサーバーが 403 を返す。
+  async function refreshUsage() {
+    setUsageStatus("");
+    try {
+      const params = new URLSearchParams();
+      if (usageFrom) params.set("from", new Date(usageFrom).toISOString());
+      if (usageTo) params.set("to", new Date(usageTo).toISOString());
+      const suffix = params.size ? `?${params}` : "";
+      const response = await fetch(`/api/workspace/usage${suffix}`);
+      const data = await response.json();
+      if (!response.ok)
+        throw new Error(data.error?.message || "利用状況を取得できませんでした");
+      setUsage(data.usage || null);
+      setUsageStatus(
+        `全 ${data.usage?.totals?.total || 0} 回の実行を集計しました`,
+      );
+    } catch (cause) {
+      setUsage(null);
+      setUsageStatus(
+        cause instanceof Error ? cause.message : "利用状況の取得に失敗しました",
       );
     }
   }
@@ -2358,6 +2409,88 @@ export default function App() {
           </button>
         </div>
         {backupStatus && <p className="marketplace-status">{backupStatus}</p>}
+      </section>
+      <section className="saved-panel">
+        <div className="section-title">
+          <span>USAGE</span>
+          <b>owner only</b>
+        </div>
+        <p className="empty-state">
+          実行履歴を基に、メンバー別・API
+          キー別の利用状況（回数・成否・成功率・平均所要時間）を集計します。
+          期間を指定でき、Webhook・定期実行・未ログイン・帰属不明の実行は
+          内訳として分けて表示します。トークン等の秘密情報は記録しません。
+        </p>
+        <div className="history-tools">
+          <input
+            aria-label="集計開始日時"
+            type="datetime-local"
+            value={usageFrom}
+            onChange={(event) => setUsageFrom(event.target.value)}
+          />
+          <input
+            aria-label="集計終了日時"
+            type="datetime-local"
+            value={usageTo}
+            onChange={(event) => setUsageTo(event.target.value)}
+          />
+          <button type="button" className="secondary" onClick={refreshUsage}>
+            利用状況を表示
+          </button>
+        </div>
+        {usageStatus && <p className="marketplace-status">{usageStatus}</p>}
+        {usage && (
+          <div className="saved-grid">
+            <article className="trigger-card">
+              <b>全体</b>
+              <span>
+                {usage.totals.total} 回（成功 {usage.totals.success} / 失敗{" "}
+                {usage.totals.failed} · 成功率{" "}
+                {Math.round(usage.totals.successRate * 100)}% · 平均{" "}
+                {usage.totals.averageDurationMs}ms）
+              </span>
+            </article>
+            {usage.members.map((member) => (
+              <article key={member.userId} className="trigger-card">
+                <b>
+                  {member.name}
+                  {member.role ? `（${member.role}）` : ""}
+                </b>
+                <span>
+                  メンバー · {member.total} 回（成功 {member.success} / 失敗{" "}
+                  {member.failed} · 成功率{" "}
+                  {Math.round(member.successRate * 100)}% · 平均{" "}
+                  {member.averageDurationMs}ms）
+                </span>
+              </article>
+            ))}
+            {usage.apiKeys.map((key) => (
+              <article key={key.apiKeyId} className="trigger-card">
+                <b>
+                  {key.name}
+                  {key.prefix ? `（${key.prefix}…）` : ""}
+                </b>
+                <span>
+                  API キー · {key.total} 回（成功 {key.success} / 失敗{" "}
+                  {key.failed} · 成功率 {Math.round(key.successRate * 100)}%
+                  · 平均 {key.averageDurationMs}ms）
+                </span>
+              </article>
+            ))}
+            {usage.unattributed.total > 0 && (
+              <article className="trigger-card">
+                <b>帰属なし</b>
+                <span>
+                  {usage.unattributed.total} 回（
+                  {usage.unattributed.byKind
+                    .map((entry) => `${entry.kind} ${entry.total}`)
+                    .join(" · ")}
+                  ）
+                </span>
+              </article>
+            )}
+          </div>
+        )}
       </section>
       <section className="saved-panel">
         <div className="section-title">

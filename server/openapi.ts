@@ -6,7 +6,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.22.0",
+    version: "1.23.0",
     description:
       "Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -510,6 +510,46 @@ export const openapiDocument = {
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/AuditLog" },
+              },
+            },
+          },
+          "400": { description: "Invalid query" },
+          "401": { $ref: "#/components/responses/Unauthorized" },
+          "403": { $ref: "#/components/responses/Forbidden" },
+        },
+      },
+    },
+    "/api/workspace/usage": {
+      get: {
+        tags: ["workspace"],
+        security: [{ cookieSession: [] }, { bearerApiKey: [] }],
+        parameters: [
+          {
+            name: "from",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+            description: "Only count runs at or after this time",
+          },
+          {
+            name: "to",
+            in: "query",
+            schema: { type: "string", format: "date-time" },
+            description: "Only count runs at or before this time",
+          },
+        ],
+        responses: {
+          "200": {
+            description:
+              "Usage summary aggregated from run history, per member and per API key (owner only). Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["usage"],
+                  properties: {
+                    usage: { $ref: "#/components/schemas/UsageSummary" },
+                  },
+                },
               },
             },
           },
@@ -1882,6 +1922,198 @@ export const openapiDocument = {
                 detail: { type: "string" },
               },
             },
+          },
+        },
+      },
+      UsageSummary: {
+        type: "object",
+        required: ["period", "totals", "members", "apiKeys", "unattributed"],
+        properties: {
+          period: {
+            type: "object",
+            required: ["from", "to"],
+            properties: {
+              from: { type: ["string", "null"], format: "date-time" },
+              to: { type: ["string", "null"], format: "date-time" },
+            },
+          },
+          totals: {
+            type: "object",
+            required: [
+              "total",
+              "success",
+              "failed",
+              "successRate",
+              "averageDurationMs",
+              "lastRunAt",
+              "modes",
+            ],
+            properties: {
+              total: { type: "integer", minimum: 0 },
+              success: { type: "integer", minimum: 0 },
+              failed: { type: "integer", minimum: 0 },
+              successRate: { type: "number", minimum: 0, maximum: 1 },
+              averageDurationMs: { type: "integer", minimum: 0 },
+              lastRunAt: { type: ["string", "null"], format: "date-time" },
+              modes: {
+                type: "object",
+                required: ["demo", "llm"],
+                properties: {
+                  demo: { type: "integer", minimum: 0 },
+                  llm: { type: "integer", minimum: 0 },
+                },
+              },
+            },
+          },
+          members: {
+            type: "array",
+            items: {
+              allOf: [
+                {
+            type: "object",
+            required: [
+              "total",
+              "success",
+              "failed",
+              "successRate",
+              "averageDurationMs",
+              "lastRunAt",
+              "modes",
+            ],
+            properties: {
+              total: { type: "integer", minimum: 0 },
+              success: { type: "integer", minimum: 0 },
+              failed: { type: "integer", minimum: 0 },
+              successRate: { type: "number", minimum: 0, maximum: 1 },
+              averageDurationMs: { type: "integer", minimum: 0 },
+              lastRunAt: { type: ["string", "null"], format: "date-time" },
+              modes: {
+                type: "object",
+                required: ["demo", "llm"],
+                properties: {
+                  demo: { type: "integer", minimum: 0 },
+                  llm: { type: "integer", minimum: 0 },
+                },
+              },
+            },
+          },
+                {
+                  type: "object",
+                  required: ["userId", "name", "role"],
+                  properties: {
+                    userId: { type: "string" },
+                    name: { type: "string" },
+                    role: {
+                      type: ["string", "null"],
+                      enum: ["owner", "editor", "viewer", null],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+          apiKeys: {
+            type: "array",
+            items: {
+              allOf: [
+                {
+            type: "object",
+            required: [
+              "total",
+              "success",
+              "failed",
+              "successRate",
+              "averageDurationMs",
+              "lastRunAt",
+              "modes",
+            ],
+            properties: {
+              total: { type: "integer", minimum: 0 },
+              success: { type: "integer", minimum: 0 },
+              failed: { type: "integer", minimum: 0 },
+              successRate: { type: "number", minimum: 0, maximum: 1 },
+              averageDurationMs: { type: "integer", minimum: 0 },
+              lastRunAt: { type: ["string", "null"], format: "date-time" },
+              modes: {
+                type: "object",
+                required: ["demo", "llm"],
+                properties: {
+                  demo: { type: "integer", minimum: 0 },
+                  llm: { type: "integer", minimum: 0 },
+                },
+              },
+            },
+          },
+                {
+                  type: "object",
+                  required: ["apiKeyId", "name", "prefix"],
+                  properties: {
+                    apiKeyId: { type: "string" },
+                    name: { type: "string" },
+                    prefix: { type: ["string", "null"] },
+                  },
+                },
+              ],
+            },
+          },
+          unattributed: {
+            allOf: [
+              {
+            type: "object",
+            required: [
+              "total",
+              "success",
+              "failed",
+              "successRate",
+              "averageDurationMs",
+              "lastRunAt",
+              "modes",
+            ],
+            properties: {
+              total: { type: "integer", minimum: 0 },
+              success: { type: "integer", minimum: 0 },
+              failed: { type: "integer", minimum: 0 },
+              successRate: { type: "number", minimum: 0, maximum: 1 },
+              averageDurationMs: { type: "integer", minimum: 0 },
+              lastRunAt: { type: ["string", "null"], format: "date-time" },
+              modes: {
+                type: "object",
+                required: ["demo", "llm"],
+                properties: {
+                  demo: { type: "integer", minimum: 0 },
+                  llm: { type: "integer", minimum: 0 },
+                },
+              },
+            },
+          },
+              {
+                type: "object",
+                required: ["byKind"],
+                properties: {
+                  byKind: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["kind", "total"],
+                      properties: {
+                        kind: {
+                          type: "string",
+                          enum: [
+                            "member",
+                            "api_key",
+                            "webhook",
+                            "schedule",
+                            "anonymous",
+                            "unknown",
+                          ],
+                        },
+                        total: { type: "integer", minimum: 0 },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
           },
         },
       },
