@@ -1,11 +1,21 @@
 // ✉️ 招待一覧の絞り込み条件
 // 画面の入力を招待一覧 API のクエリへ変換するだけにし、
 // 絞り込み・認可・検証の正本はサーバー側に置く。秘密値は扱わない。
+// キーワードは空白区切りの複数語・"引用句"・-語の除外として
+// サーバー側で解釈する。
 
 export interface InvitationListFilters {
   query: string;
+  // 🔎 キーワードの対象（all / name / email / domain / role / status）。
+  match: string;
   role: string;
+  // 🚫 除外ロール（このロールを除く）。
+  excludeRole: string;
   status: string;
+  // 📧 メールドメインの完全一致。
+  domain: string;
+  // 🕒 発行日時の記録の有無（"" / recorded / missing）。
+  createdRecord: string;
   sort: string;
   from: string;
   to: string;
@@ -13,11 +23,15 @@ export interface InvitationListFilters {
 
 export type InvitationListPeriod = "all" | "today" | "last7" | "last30";
 
-// 📌 初期条件。並び順だけ既定値を持ち、それ以外は絞り込まない。
+// 📌 初期条件。並び順と検索対象だけ既定値を持ち、それ以外は絞り込まない。
 export const emptyInvitationListFilters: InvitationListFilters = {
   query: "",
+  match: "all",
   role: "",
+  excludeRole: "",
   status: "",
+  domain: "",
+  createdRecord: "",
   sort: "created-asc",
   from: "",
   to: "",
@@ -48,32 +62,45 @@ export function activeInvitationListFilterCount(
 ): number {
   return [
     filters.query.trim(),
+    filters.match === "all" ? "" : filters.match,
     filters.role,
+    filters.excludeRole,
     filters.status,
+    filters.domain,
+    filters.createdRecord,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
 }
 
-// ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
+// ⚠️ サーバーへ送る前に分かる逆転と矛盾だけを知らせる。
 export function invitationListFilterError(
   filters: InvitationListFilters,
-): "period" | null {
-  return filters.from && filters.to && filters.from > filters.to
-    ? "period"
-    : null;
+): "period" | "role" | null {
+  if (filters.from && filters.to && filters.from > filters.to)
+    return "period";
+  if (filters.role && filters.role === filters.excludeRole) return "role";
+  return null;
 }
 
 // 📤 招待一覧 API のクエリへ変換する。
-// 空欄と既定の並び順は送らない。
+// 空欄と既定の並び順・検索対象は送らない。
 export function invitationListParams(
   filters: InvitationListFilters,
   page?: { limit: number; offset: number },
 ): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.query.trim()) params.set("q", filters.query.trim());
+  if (filters.match !== "all") params.set("match", filters.match);
   if (filters.role) params.set("role", filters.role);
+  if (filters.excludeRole) params.set("excludeRole", filters.excludeRole);
   if (filters.status) params.set("status", filters.status);
+  if (filters.domain) params.set("domain", filters.domain);
+  if (filters.createdRecord)
+    params.set(
+      "hasCreated",
+      filters.createdRecord === "recorded" ? "true" : "false",
+    );
   if (filters.sort !== "created-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

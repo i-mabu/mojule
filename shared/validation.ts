@@ -672,13 +672,24 @@ export const invitationSchema = z.object({
   name: z.string().min(1).max(80),
   role: z.enum(["editor", "viewer"]),
 });
-// ✉️ 招待一覧の絞り込み。q は名前・メール・ロール・状態への
-// 部分一致、role / status は完全一致、発行・期限は範囲で絞る。
+// ✉️ 招待一覧の絞り込み。q は名前・メール・ドメイン・ロール・状態への
+// 複数語・引用句・除外語、role / status / domain は完全一致、
+// 発行・期限は範囲で絞る。
 export const invitationListQuerySchema = z
   .object({
     q: z.string().trim().min(1).max(200).optional(),
+    // 🔎 キーワードの対象。省略時はすべて。
+    match: z
+      .enum(["all", "name", "email", "domain", "role", "status"])
+      .optional(),
     role: z.enum(["editor", "viewer"]).optional(),
+    // 🚫 除外ロール（このロールを除く）。
+    excludeRole: z.enum(["editor", "viewer"]).optional(),
     status: z.enum(["active", "expired"]).optional(),
+    // 📧 メールドメインの完全一致。
+    domain: z.string().trim().min(1).max(240).optional(),
+    // 🕒 発行日時の記録の有無。true / false の文字列だけを受け付ける。
+    hasCreated: booleanQuery.optional(),
     sort: z
       .enum([
         "created-asc",
@@ -688,7 +699,10 @@ export const invitationListQuerySchema = z
         "name-asc",
         "name-desc",
         "email-asc",
+        "email-desc",
+        "relevance",
         "role",
+        "role-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -712,6 +726,14 @@ export const invitationListQuerySchema = z
       !query.expiresTo ||
       query.expiresFrom <= query.expiresTo,
     { message: "expiresFrom must be before expiresTo" },
+  )
+  .refine((query) => !query.role || query.role !== query.excludeRole, {
+    message: "role and excludeRole must differ",
+  })
+  .refine(
+    (query) =>
+      query.hasCreated !== false || (!query.createdFrom && !query.createdTo),
+    { message: "created period requires recorded invitations" },
   );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),

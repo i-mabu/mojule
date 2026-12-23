@@ -1149,6 +1149,12 @@ export default function App() {
   const [invitationStatusCounts, setInvitationStatusCounts] = useState<
     Array<{ status: string; count: number }>
   >([]);
+  const [invitationDomainCounts, setInvitationDomainCounts] = useState<
+    Array<{ domain: string; count: number }>
+  >([]);
+  const [invitationCreatedCounts, setInvitationCreatedCounts] = useState<
+    Array<{ record: string; count: number }>
+  >([]);
   const [invitationVisible, setInvitationVisible] =
     useState(invitationListPageSize);
   const [invitationLoadingMore, setInvitationLoadingMore] = useState(false);
@@ -2896,6 +2902,8 @@ export default function App() {
       setInvitationTotalAll(data.totalAll ?? data.total ?? 0);
       setInvitationRoleCounts(data.roles || []);
       setInvitationStatusCounts(data.statuses || []);
+      setInvitationDomainCounts(data.domains || []);
+      setInvitationCreatedCounts(data.createdRecords || []);
       setInvitationVisible(invitationListPageSize);
       if (!invitationsLoaded) invitationSkipNextAutoRef.current = true;
       setInvitationsLoaded(true);
@@ -2946,6 +2954,10 @@ export default function App() {
       setInvitationTotalAll(data.totalAll ?? invitationTotalAll);
       setInvitationRoleCounts(data.roles || invitationRoleCounts);
       setInvitationStatusCounts(data.statuses || invitationStatusCounts);
+      setInvitationDomainCounts(data.domains || invitationDomainCounts);
+      setInvitationCreatedCounts(
+        data.createdRecords || invitationCreatedCounts,
+      );
       setInvitationVisible(nextVisible);
       setInvitationStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -6620,19 +6632,33 @@ export default function App() {
           <b>{invitationTotalAll} invitations</b>
         </div>
         <p className="empty-state">
-          {t("未受諾と期限切れの招待を名前・メール・ロール・状態・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
+          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・メールドメイン・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
         </p>
         <div className="history-tools">
           <input
             type="search"
             autoComplete="off"
             aria-label={t("招待検索")}
-            placeholder={t("名前・メール・ロール・状態…")}
+            placeholder={t("キーワードで検索（空白で複数語、-語で除外）")}
             value={invitationFilters.query}
             onChange={(event) =>
               updateInvitationFilters({ query: event.target.value })
             }
           />
+          <select
+            aria-label={t("招待検索の対象")}
+            value={invitationFilters.match}
+            onChange={(event) =>
+              updateInvitationFilters({ match: event.target.value })
+            }
+          >
+            <option value="all">{t("検索対象すべて")}</option>
+            <option value="name">{t("名前だけ")}</option>
+            <option value="email">{t("メールだけ")}</option>
+            <option value="domain">{t("ドメインだけ")}</option>
+            <option value="role">{t("ロールだけ")}</option>
+            <option value="status">{t("状態だけ")}</option>
+          </select>
           <select
             aria-label={t("招待のロールで絞り込み")}
             value={invitationFilters.role}
@@ -6673,6 +6699,55 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("除外ロールで絞り込み")}
+            value={invitationFilters.excludeRole}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeRole: event.target.value })
+            }
+          >
+            <option value="">{t("除外ロールなし")}</option>
+            {invitationRoleCounts.map((entry) => (
+              <option key={entry.role} value={entry.role}>
+                {entry.role}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メールドメインで絞り込み")}
+            value={invitationFilters.domain}
+            onChange={(event) =>
+              updateInvitationFilters({ domain: event.target.value })
+            }
+          >
+            <option value="">{t("ドメインすべて")}</option>
+            {invitationDomainCounts.map((entry) => (
+              <option key={entry.domain} value={entry.domain}>
+                {entry.domain}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の発行日時の記録で絞り込み")}
+            value={invitationFilters.createdRecord}
+            onChange={(event) =>
+              updateInvitationFilters({ createdRecord: event.target.value })
+            }
+          >
+            <option value="">{t("発行日時の記録すべて")}</option>
+            {(["recorded", "missing"] as const).map((record) => {
+              const count = invitationCreatedCounts.find(
+                (entry) => entry.record === record,
+              )?.count;
+              const label =
+                record === "recorded" ? t("記録あり") : t("記録なし");
+              return (
+                <option key={record} value={record}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
             aria-label={t("招待の並び順")}
             value={invitationFilters.sort}
             onChange={(event) =>
@@ -6686,7 +6761,10 @@ export default function App() {
             <option value="name-asc">{t("名前の昇順")}</option>
             <option value="name-desc">{t("名前の降順")}</option>
             <option value="email-asc">{t("メールの昇順")}</option>
+            <option value="email-desc">{t("メールの降順")}</option>
+            <option value="relevance">{t("関連度の高い順")}</option>
             <option value="role">{t("ロール順")}</option>
+            <option value="role-desc">{t("ロール逆順")}</option>
           </select>
           <select
             aria-label={t("招待の発行期間プリセット")}
@@ -6743,7 +6821,9 @@ export default function App() {
         </div>
         {invitationListFilterError(invitationFilters) && (
           <p className="empty-state" role="alert">
-            {t("開始日は終了日以前にしてください。")}
+            {invitationListFilterError(invitationFilters) === "role"
+              ? t("ロールと除外ロールは違うものにしてください。")
+              : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {invitationStatus && (

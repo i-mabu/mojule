@@ -465,8 +465,14 @@ const english: Record<string, string> = {
   "条件に合うメンバーはいません。": "No members match the filters.",
   "メンバーはまだいません。": "No members yet.",
   "参加: {date}": "Joined: {date}",
-  "未受諾と期限切れの招待を名前・メール・ロール・状態・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
-    "Filter pending and expired invitations by name, email, role, status, and issued period (owner only). Invitation tokens are never shown.",
+  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・メールドメイン・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
+    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, email domain, issued-time record, and issued period (owner only). Invitation tokens are never shown.",
+  "招待検索の対象": "Invitation search target",
+  "状態だけ": "Status only",
+  "招待の発行日時の記録で絞り込み": "Filter invitations by issued-time record",
+  "発行日時の記録すべて": "Any issued-time record",
+  "記録あり": "Recorded",
+  "記録なし": "Not recorded",
   "招待検索": "Search invitations",
   "名前・メール・ロール・状態…": "Name, email, role, or status…",
   "招待のロールで絞り込み": "Filter invitations by role",

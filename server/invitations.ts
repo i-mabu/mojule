@@ -2,6 +2,13 @@
 // 認可とワークスペース境界は呼び出し側で済ませ、ここでは
 // 公開形の招待だけを検索・集計・並び替えする。秘密値は扱わない。
 
+import {
+  keywordRelevanceScore,
+  keywordTermsMatch,
+  parseKeywordTerms,
+  type KeywordField,
+} from "./keyword-search";
+
 export interface InvitationListItem {
   email: string;
   name: string;
@@ -12,10 +19,26 @@ export interface InvitationListItem {
   status: "active" | "expired";
 }
 
+export type InvitationListMatch =
+  | "all"
+  | "name"
+  | "email"
+  | "domain"
+  | "role"
+  | "status";
+
 export interface InvitationListQuery {
   q?: string;
+  // 🔎 キーワードの対象。省略時はすべて。
+  match?: InvitationListMatch;
   role?: "editor" | "viewer";
+  // 🚫 除外ロール（このロールを除く）。
+  excludeRole?: "editor" | "viewer";
   status?: "active" | "expired";
+  // 📧 メールドメインの完全一致（大文字小文字は区別しない）。
+  domain?: string;
+  // 🕒 発行日時の記録の有無。
+  hasCreated?: boolean;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -24,7 +47,10 @@ export interface InvitationListQuery {
     | "name-asc"
     | "name-desc"
     | "email-asc"
-    | "role";
+    | "email-desc"
+    | "relevance"
+    | "role"
+    | "role-desc";
   createdFrom?: string;
   createdTo?: string;
   expiresFrom?: string;
@@ -57,22 +83,44 @@ function compareCreated(
     : left.createdAt.localeCompare(right.createdAt);
 }
 
-// 🔎 キーワードは名前・メール・ロール・状態への部分一致。
+// 📧 メールアドレスの @ より後ろ。無ければ空文字。
+function invitationDomain(invitation: InvitationListItem): string {
+  const at = invitation.email.lastIndexOf("@");
+  return at < 0 ? "" : invitation.email.slice(at + 1).toLowerCase();
+}
+
+// 🔎 キーワード対象の項目を集める。
+function invitationSearchFields(
+  invitation: InvitationListItem,
+  match: InvitationListMatch,
+): KeywordField[] {
+  const all: KeywordField[] = [
+    { kind: "name", value: invitation.name.toLowerCase() },
+    { kind: "email", value: invitation.email.toLowerCase() },
+    { kind: "domain", value: invitationDomain(invitation) },
+    { kind: "role", value: invitation.role },
+    { kind: "status", value: invitation.status },
+  ];
+  return match === "all" ? all : all.filter((field) => field.kind === match);
+}
+
+// 🔎 キーワードは空白区切りの複数語・"引用句"・-語の除外として解釈する。
 // 集計と全件数は絞り込み前の全件から数え、選択肢を消さない。
 export function searchInvitations(
   invitations: InvitationListItem[],
   query: InvitationListQuery,
 ) {
-  const keyword = query.q?.trim().toLowerCase();
+  const terms = parseKeywordTerms(query.q);
+  const match = query.match || "all";
+  const domain = query.domain?.trim().toLowerCase();
   const filtered = invitations.filter((invitation) => {
-    if (
-      keyword &&
-      ![invitation.name, invitation.email, invitation.role, invitation.status]
-        .some((value) => value.toLowerCase().includes(keyword))
-    )
-      return false;
     if (query.role && invitation.role !== query.role) return false;
+    if (query.excludeRole && invitation.role === query.excludeRole)
+      return false;
     if (query.status && invitation.status !== query.status) return false;
+    if (domain && invitationDomain(invitation) !== domain) return false;
+    if (query.hasCreated === true && !invitation.createdAt) return false;
+    if (query.hasCreated === false && invitation.createdAt) return false;
     if (
       query.createdFrom &&
       (!invitation.createdAt || invitation.createdAt < query.createdFrom)
@@ -87,7 +135,8 @@ export function searchInvitations(
       return false;
     if (query.expiresTo && invitation.expiresAt > query.expiresTo)
       return false;
-    return true;
+    if (terms.length === 0) return true;
+    return keywordTermsMatch(invitationSearchFields(invitation, match), terms);
   });
   const sorted = [...filtered].sort((left, right) => {
     switch (query.sort) {
@@ -109,9 +158,32 @@ export function searchInvitations(
         );
       case "email-asc":
         return compareText(left.email, right.email);
+      case "email-desc":
+        return compareText(right.email, left.email);
+      case "relevance": {
+        // ⭐ 名前・メール・ドメイン・ロール・状態の順に重く数える。
+        const weights = { name: 50, email: 40, domain: 30, role: 20, status: 10 };
+        return (
+          keywordRelevanceScore(
+            invitationSearchFields(right, match),
+            terms,
+            weights,
+          ) -
+            keywordRelevanceScore(
+              invitationSearchFields(left, match),
+              terms,
+              weights,
+            ) || compareCreated(left, right, false)
+        );
+      }
       case "role":
         return (
           roleOrder[left.role] - roleOrder[right.role] ||
+          compareText(left.name, right.name)
+        );
+      case "role-desc":
+        return (
+          roleOrder[right.role] - roleOrder[left.role] ||
           compareText(left.name, right.name)
         );
       default:
@@ -136,6 +208,22 @@ export function searchInvitations(
       status,
       count: invitations.filter(
         (invitation) => invitation.status === status,
+      ).length,
+    })),
+    domains: [...new Set(invitations.map(invitationDomain).filter(Boolean))]
+      .sort()
+      .map((domain) => ({
+        domain,
+        count: invitations.filter(
+          (invitation) => invitationDomain(invitation) === domain,
+        ).length,
+      })),
+    createdRecords: (["recorded", "missing"] as const).map((record) => ({
+      record,
+      count: invitations.filter((invitation) =>
+        record === "recorded"
+          ? Boolean(invitation.createdAt)
+          : !invitation.createdAt,
       ).length,
     })),
   };
