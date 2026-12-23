@@ -10,6 +10,11 @@ const base = process.env.E2E_BASE_URL || "http://127.0.0.1:3100";
 const cdpPort = process.env.E2E_CDP_PORT || "9333";
 const cdpHttp = `http://127.0.0.1:${cdpPort}`;
 
+if (typeof WebSocket === "undefined")
+  throw new Error(
+    "WebSocket が利用できません。Node 20 では --experimental-websocket が必要です（scripts/run-e2e-tests.mjs 経由で実行してください）。",
+  );
+
 let socket;
 let nextId = 1;
 const pending = new Map();

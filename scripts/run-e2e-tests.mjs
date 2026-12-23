@@ -131,7 +131,15 @@ try {
     console.error(`Chrome の起動ログ:\n${log}`);
     throw error;
   }
-  execFileSync(process.execPath, ["--test", "test/e2e.mjs"], {
+  // 🌐 Node 20 では CDP 接続に使う WebSocket クライアントが
+  // 実験的フラグなしでは有効にならない（Node 22 以降は標準有効）。
+  const nodeMajor = Number(process.versions.node.split(".")[0]);
+  const testArgs = [
+    ...(nodeMajor < 22 ? ["--experimental-websocket"] : []),
+    "--test",
+    "test/e2e.mjs",
+  ];
+  execFileSync(process.execPath, testArgs, {
     cwd: root,
     stdio: "inherit",
     env: {
