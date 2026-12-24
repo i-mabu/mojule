@@ -3998,6 +3998,14 @@ export const recipeListQuerySchema = z
         "total-length-desc",
         "longest-length-asc",
         "longest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "created-hour-asc",
+        "created-hour-desc",
+        "updated-hour-asc",
+        "updated-hour-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -4197,6 +4205,72 @@ export const recipeListQuerySchema = z
     maxTotalLength: z.coerce.number().int().min(0).max(780).optional(),
     minLongestLength: z.coerce.number().int().min(0).max(500).optional(),
     maxLongestLength: z.coerce.number().int().min(0).max(500).optional(),
+    // 📌 拡張区分（詳細区分×タグの有無）とその除外。
+    extendedCategory: z
+      .enum([
+        "pinned-set-described-tagged",
+        "pinned-set-described-untagged",
+        "pinned-set-undescribed-tagged",
+        "pinned-set-undescribed-untagged",
+        "pinned-unlimited-described-tagged",
+        "pinned-unlimited-described-untagged",
+        "pinned-unlimited-undescribed-tagged",
+        "pinned-unlimited-undescribed-untagged",
+        "pinned-default-described-tagged",
+        "pinned-default-described-untagged",
+        "pinned-default-undescribed-tagged",
+        "pinned-default-undescribed-untagged",
+        "unpinned-set-described-tagged",
+        "unpinned-set-described-untagged",
+        "unpinned-set-undescribed-tagged",
+        "unpinned-set-undescribed-untagged",
+        "unpinned-unlimited-described-tagged",
+        "unpinned-unlimited-described-untagged",
+        "unpinned-unlimited-undescribed-tagged",
+        "unpinned-unlimited-undescribed-untagged",
+        "unpinned-default-described-tagged",
+        "unpinned-default-described-untagged",
+        "unpinned-default-undescribed-tagged",
+        "unpinned-default-undescribed-untagged",
+      ])
+      .optional(),
+    // 🚫 除外拡張区分。
+    excludeExtendedCategory: z
+      .enum([
+        "pinned-set-described-tagged",
+        "pinned-set-described-untagged",
+        "pinned-set-undescribed-tagged",
+        "pinned-set-undescribed-untagged",
+        "pinned-unlimited-described-tagged",
+        "pinned-unlimited-described-untagged",
+        "pinned-unlimited-undescribed-tagged",
+        "pinned-unlimited-undescribed-untagged",
+        "pinned-default-described-tagged",
+        "pinned-default-described-untagged",
+        "pinned-default-undescribed-tagged",
+        "pinned-default-undescribed-untagged",
+        "unpinned-set-described-tagged",
+        "unpinned-set-described-untagged",
+        "unpinned-set-undescribed-tagged",
+        "unpinned-set-undescribed-untagged",
+        "unpinned-unlimited-described-tagged",
+        "unpinned-unlimited-described-untagged",
+        "unpinned-unlimited-undescribed-tagged",
+        "unpinned-unlimited-undescribed-untagged",
+        "unpinned-default-described-tagged",
+        "unpinned-default-described-untagged",
+        "unpinned-default-undescribed-tagged",
+        "unpinned-default-undescribed-untagged",
+      ])
+      .optional(),
+    // 🗓️ 作成時・更新時とその除外（UTC の時）。
+    createdHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    updatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeUpdatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    // 🔤 名前・説明・ID の最短項目の文字数範囲（説明なしは 0 文字）。
+    minShortestLength: z.coerce.number().int().min(0).max(500).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(500).optional(),
   })
   .strict()
   .refine(
@@ -4557,6 +4631,122 @@ export const recipeListQuerySchema = z
       );
     },
     { message: "recipe detail category, day, or total length filters conflict" },
+  )
+  // 📌 拡張区分／作成時／更新時とその除外の重なり、拡張区分と
+  // 詳細区分・お気に入り・タイムアウト設定・状態区分・複合区分・
+  // 説明の有無・タグの有無・タグ条件・タイムアウト値範囲・
+  // 説明文字数、除外拡張区分が他の条件で固定される場合、
+  // 最短と個別・合計・最長の文字数範囲、逆転した範囲は矛盾する。
+  .refine(
+    (query) => {
+      const extended = query.extendedCategory;
+      const parts = extended?.split("-");
+      const pinned = parts?.[0] === "pinned";
+      const kind = parts?.[1];
+      const described = parts?.[2] === "described";
+      const tagged = parts?.[3] === "tagged";
+      const detail = parts ? parts.slice(0, 3).join("-") : undefined;
+      const mins = [
+        query.minNameLength,
+        query.minDescriptionLength,
+        query.minIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxDescriptionLength,
+        query.maxIdLength,
+      ];
+      // 🚫 除外拡張区分が他の条件で固定される場合は矛盾する。
+      const excludedParts = query.excludeExtendedCategory?.split("-");
+      const excludedFixed =
+        excludedParts !== undefined &&
+        (query.pinned === undefined ||
+          query.pinned === (excludedParts[0] === "pinned")) &&
+        (query.timeout === undefined || query.timeout === excludedParts[1]) &&
+        (query.hasDescription === undefined ||
+          query.hasDescription === (excludedParts[2] === "described")) &&
+        (query.hasTags === undefined ||
+          query.hasTags === (excludedParts[3] === "tagged")) &&
+        (query.detailCategory === undefined ||
+          query.detailCategory === excludedParts.slice(0, 3).join("-")) &&
+        (query.category === undefined ||
+          query.category === `${excludedParts[0]}-${excludedParts[1]}`) &&
+        (query.lifecycle === undefined ||
+          query.lifecycle ===
+            `${excludedParts[0]}-${
+              excludedParts[2] === "described"
+                ? "described"
+                : "undescribed"
+            }`) &&
+        query.pinned !== undefined &&
+        query.timeout !== undefined &&
+        query.hasDescription !== undefined &&
+        query.hasTags !== undefined;
+      return (
+        (!extended || extended !== query.excludeExtendedCategory) &&
+        (query.createdHour === undefined ||
+          query.createdHour !== query.excludeCreatedHour) &&
+        (query.updatedHour === undefined ||
+          query.updatedHour !== query.excludeUpdatedHour) &&
+        !excludedFixed &&
+        (!extended ||
+          !(
+            (pinned && query.pinned === false) ||
+            (!pinned && query.pinned === true) ||
+            (query.timeout !== undefined && query.timeout !== kind) ||
+            (query.detailCategory !== undefined &&
+              query.detailCategory !== detail) ||
+            (query.category !== undefined &&
+              query.category !== `${parts?.[0]}-${kind}`) ||
+            (query.lifecycle !== undefined &&
+              query.lifecycle !==
+                `${parts?.[0]}-${described ? "described" : "undescribed"}`) ||
+            (described && query.hasDescription === false) ||
+            (!described && query.hasDescription === true) ||
+            (tagged && query.hasTags === false) ||
+            (!tagged && query.hasTags === true) ||
+            (!tagged &&
+              ((query.tag || []).length > 0 ||
+                (query.minTags || 0) > 0 ||
+                (query.minLongestTagLength || 0) > 0 ||
+                (query.minTotalTagLength || 0) > 0)) ||
+            (tagged &&
+              (query.maxTags === 0 ||
+                query.maxLongestTagLength === 0 ||
+                query.maxTotalTagLength === 0)) ||
+            ((kind === "unlimited" || kind === "default") &&
+              (query.minTimeoutMs !== undefined ||
+                query.maxTimeoutMs !== undefined)) ||
+            (kind === "set" && query.maxTimeoutMs === 0) ||
+            (described && query.maxDescriptionLength === 0) ||
+            (!described && (query.minDescriptionLength || 0) > 0)
+          )) &&
+        (query.minShortestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minShortestLength <= query.maxShortestLength) &&
+        (query.maxShortestLength === undefined ||
+          !mins.every((value) => value !== undefined) ||
+          Math.min(...mins.map((value) => value ?? 0)) <=
+            query.maxShortestLength) &&
+        (query.minShortestLength === undefined ||
+          maxes.every(
+            (value) =>
+              value === undefined || query.minShortestLength! <= value,
+          )) &&
+        (query.minShortestLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minShortestLength * 3 <= query.maxTotalLength) &&
+        (query.minShortestLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minShortestLength <= query.maxLongestLength) &&
+        (!extended ||
+          described ||
+          (query.minShortestLength || 0) === 0) &&
+        (query.hasDescription !== false ||
+          (query.minShortestLength || 0) === 0)
+      );
+    },
+    { message: "recipe extended category, hour, or shortest length filters conflict" },
   );
 
 // 🧩 入出力の形区分と入力／出力／ポート総数などの条件の矛盾を判定する。

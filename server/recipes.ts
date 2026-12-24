@@ -199,7 +199,15 @@ export type RecipeListSort =
   | "total-length-asc"
   | "total-length-desc"
   | "longest-length-asc"
-  | "longest-length-desc";
+  | "longest-length-desc"
+  | "extended-category"
+  | "extended-category-desc"
+  | "created-hour-asc"
+  | "created-hour-desc"
+  | "updated-hour-asc"
+  | "updated-hour-desc"
+  | "shortest-length-asc"
+  | "shortest-length-desc";
 // 🔎 キーワードの対象。all はノード設定の文字列まで含む。
 export type RecipeListMatch =
   | "all"
@@ -370,6 +378,72 @@ function totalLength(recipe: StoredRecord): number {
 }
 function longestLength(recipe: StoredRecord): number {
   return Math.max(...itemLengths(recipe));
+}
+// 📌 拡張区分は詳細区分×タグの有無。順序は詳細区分の順に
+// タグありを先に並べる。
+export type RecipeExtendedCategory =
+  | "pinned-set-described-tagged"
+  | "pinned-set-described-untagged"
+  | "pinned-set-undescribed-tagged"
+  | "pinned-set-undescribed-untagged"
+  | "pinned-unlimited-described-tagged"
+  | "pinned-unlimited-described-untagged"
+  | "pinned-unlimited-undescribed-tagged"
+  | "pinned-unlimited-undescribed-untagged"
+  | "pinned-default-described-tagged"
+  | "pinned-default-described-untagged"
+  | "pinned-default-undescribed-tagged"
+  | "pinned-default-undescribed-untagged"
+  | "unpinned-set-described-tagged"
+  | "unpinned-set-described-untagged"
+  | "unpinned-set-undescribed-tagged"
+  | "unpinned-set-undescribed-untagged"
+  | "unpinned-unlimited-described-tagged"
+  | "unpinned-unlimited-described-untagged"
+  | "unpinned-unlimited-undescribed-tagged"
+  | "unpinned-unlimited-undescribed-untagged"
+  | "unpinned-default-described-tagged"
+  | "unpinned-default-described-untagged"
+  | "unpinned-default-undescribed-tagged"
+  | "unpinned-default-undescribed-untagged";
+const extendedCategoryOrder: RecipeExtendedCategory[] = [
+  "pinned-set-described-tagged",
+  "pinned-set-described-untagged",
+  "pinned-set-undescribed-tagged",
+  "pinned-set-undescribed-untagged",
+  "pinned-unlimited-described-tagged",
+  "pinned-unlimited-described-untagged",
+  "pinned-unlimited-undescribed-tagged",
+  "pinned-unlimited-undescribed-untagged",
+  "pinned-default-described-tagged",
+  "pinned-default-described-untagged",
+  "pinned-default-undescribed-tagged",
+  "pinned-default-undescribed-untagged",
+  "unpinned-set-described-tagged",
+  "unpinned-set-described-untagged",
+  "unpinned-set-undescribed-tagged",
+  "unpinned-set-undescribed-untagged",
+  "unpinned-unlimited-described-tagged",
+  "unpinned-unlimited-described-untagged",
+  "unpinned-unlimited-undescribed-tagged",
+  "unpinned-unlimited-undescribed-untagged",
+  "unpinned-default-described-tagged",
+  "unpinned-default-described-untagged",
+  "unpinned-default-undescribed-tagged",
+  "unpinned-default-undescribed-untagged",
+];
+function extendedCategoryOf(recipe: StoredRecord): RecipeExtendedCategory {
+  return `${detailCategoryOf(recipe)}-${
+    (recipe.tags || []).length > 0 ? "tagged" : "untagged"
+  }` as RecipeExtendedCategory;
+}
+// 🗓️ 作成・更新時は UTC の時で数える。
+function utcHour(value: string): number {
+  return new Date(value).getUTCHours();
+}
+// 🔢 最短項目は名前・説明・ID のうち最短（説明なしは 0 文字）。
+function shortestLength(recipe: StoredRecord): number {
+  return Math.min(...itemLengths(recipe));
 }
 function recipeComparator(
   sort: RecipeListSort = "pinned",
@@ -556,6 +630,27 @@ function recipeComparator(
       return (a, b) => longestLength(a) - longestLength(b) || tie(a, b);
     case "longest-length-desc":
       return (a, b) => longestLength(b) - longestLength(a) || tie(a, b);
+    case "extended-category":
+    case "extended-category-desc": {
+      const diff = (a: StoredRecord, b: StoredRecord) =>
+        extendedCategoryOrder.indexOf(extendedCategoryOf(a)) -
+        extendedCategoryOrder.indexOf(extendedCategoryOf(b));
+      return (a, b) =>
+        (sort === "extended-category" ? diff(a, b) : -diff(a, b)) ||
+        tie(a, b);
+    }
+    case "created-hour-asc":
+      return (a, b) => utcHour(a.createdAt) - utcHour(b.createdAt) || tie(a, b);
+    case "created-hour-desc":
+      return (a, b) => utcHour(b.createdAt) - utcHour(a.createdAt) || tie(a, b);
+    case "updated-hour-asc":
+      return (a, b) => utcHour(a.updatedAt) - utcHour(b.updatedAt) || tie(a, b);
+    case "updated-hour-desc":
+      return (a, b) => utcHour(b.updatedAt) - utcHour(a.updatedAt) || tie(a, b);
+    case "shortest-length-asc":
+      return (a, b) => shortestLength(a) - shortestLength(b) || tie(a, b);
+    case "shortest-length-desc":
+      return (a, b) => shortestLength(b) - shortestLength(a) || tie(a, b);
     default:
       return byPinnedThenUpdated;
   }
@@ -743,6 +838,14 @@ export const recipes = {
       maxTotalLength?: number;
       minLongestLength?: number;
       maxLongestLength?: number;
+      extendedCategory?: RecipeExtendedCategory;
+      excludeExtendedCategory?: RecipeExtendedCategory;
+      createdHour?: number;
+      excludeCreatedHour?: number;
+      updatedHour?: number;
+      excludeUpdatedHour?: number;
+      minShortestLength?: number;
+      maxShortestLength?: number;
     } = {},
   ) => {
     const all = (await store.read()).map(normalize);
@@ -1127,6 +1230,46 @@ export const recipes = {
           longestLength(recipe) > filter.maxLongestLength
         )
           return false;
+        if (
+          filter.extendedCategory !== undefined &&
+          extendedCategoryOf(recipe) !== filter.extendedCategory
+        )
+          return false;
+        if (
+          filter.excludeExtendedCategory !== undefined &&
+          extendedCategoryOf(recipe) === filter.excludeExtendedCategory
+        )
+          return false;
+        if (
+          filter.createdHour !== undefined &&
+          utcHour(recipe.createdAt) !== filter.createdHour
+        )
+          return false;
+        if (
+          filter.excludeCreatedHour !== undefined &&
+          utcHour(recipe.createdAt) === filter.excludeCreatedHour
+        )
+          return false;
+        if (
+          filter.updatedHour !== undefined &&
+          utcHour(recipe.updatedAt) !== filter.updatedHour
+        )
+          return false;
+        if (
+          filter.excludeUpdatedHour !== undefined &&
+          utcHour(recipe.updatedAt) === filter.excludeUpdatedHour
+        )
+          return false;
+        if (
+          filter.minShortestLength !== undefined &&
+          shortestLength(recipe) < filter.minShortestLength
+        )
+          return false;
+        if (
+          filter.maxShortestLength !== undefined &&
+          shortestLength(recipe) > filter.maxShortestLength
+        )
+          return false;
         if (terms.length === 0) return true;
         const fields = searchFields(recipe, match);
         return terms.every((term) =>
@@ -1188,6 +1331,17 @@ export const recipes = {
         .sort((a, b) => a.weekday - b.weekday);
     };
     // 🗓️ 日集計も絞り込み前の全件から数える。
+    // 🗓️ 時集計も絞り込み前の全件から数える。
+    const hourCounts = (pick: (recipe: StoredRecord) => string) => {
+      const byHour = new Map<number, number>();
+      for (const recipe of all) {
+        const hour = utcHour(pick(recipe));
+        byHour.set(hour, (byHour.get(hour) || 0) + 1);
+      }
+      return [...byHour.entries()]
+        .map(([hour, count]) => ({ hour, count }))
+        .sort((a, b) => a.hour - b.hour);
+    };
     const dayCounts = (pick: (recipe: StoredRecord) => string) => {
       const byDay = new Map<number, number>();
       for (const recipe of all) {
@@ -1299,6 +1453,16 @@ export const recipes = {
         days: {
           created: dayCounts((recipe) => recipe.createdAt),
           updated: dayCounts((recipe) => recipe.updatedAt),
+        },
+        extendedCategories: extendedCategoryOrder.map((value) => ({
+          value,
+          count: all.filter(
+            (recipe) => extendedCategoryOf(recipe) === value,
+          ).length,
+        })),
+        hours: {
+          created: hourCounts((recipe) => recipe.createdAt),
+          updated: hourCounts((recipe) => recipe.updatedAt),
         },
       },
       tags: [...counts.values()].sort(

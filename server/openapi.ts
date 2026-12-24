@@ -563,7 +563,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.24.0",
+    version: "2.25.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -5170,6 +5170,14 @@ export const openapiDocument = {
                 "total-length-desc",
                 "longest-length-asc",
                 "longest-length-desc",
+                "extended-category",
+                "extended-category-desc",
+                "created-hour-asc",
+                "created-hour-desc",
+                "updated-hour-asc",
+                "updated-hour-desc",
+                "shortest-length-asc",
+                "shortest-length-desc",
               ],
             },
             description:
@@ -5646,11 +5654,59 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 500 },
             description: "Maximum longest name/description/ID length in code points",
           },
+          {
+            name: "extendedCategory",
+            in: "query",
+            schema: { type: "string", enum: ["pinned-set-described-tagged", "pinned-set-described-untagged", "pinned-set-undescribed-tagged", "pinned-set-undescribed-untagged", "pinned-unlimited-described-tagged", "pinned-unlimited-described-untagged", "pinned-unlimited-undescribed-tagged", "pinned-unlimited-undescribed-untagged", "pinned-default-described-tagged", "pinned-default-described-untagged", "pinned-default-undescribed-tagged", "pinned-default-undescribed-untagged", "unpinned-set-described-tagged", "unpinned-set-described-untagged", "unpinned-set-undescribed-tagged", "unpinned-set-undescribed-untagged", "unpinned-unlimited-described-tagged", "unpinned-unlimited-described-untagged", "unpinned-unlimited-undescribed-tagged", "unpinned-unlimited-undescribed-untagged", "unpinned-default-described-tagged", "unpinned-default-described-untagged", "unpinned-default-undescribed-tagged", "unpinned-default-undescribed-untagged"] },
+            description: "Only recipes in this favorite/timeout/description/tags extended category",
+          },
+          {
+            name: "excludeExtendedCategory",
+            in: "query",
+            schema: { type: "string", enum: ["pinned-set-described-tagged", "pinned-set-described-untagged", "pinned-set-undescribed-tagged", "pinned-set-undescribed-untagged", "pinned-unlimited-described-tagged", "pinned-unlimited-described-untagged", "pinned-unlimited-undescribed-tagged", "pinned-unlimited-undescribed-untagged", "pinned-default-described-tagged", "pinned-default-described-untagged", "pinned-default-undescribed-tagged", "pinned-default-undescribed-untagged", "unpinned-set-described-tagged", "unpinned-set-described-untagged", "unpinned-set-undescribed-tagged", "unpinned-set-undescribed-untagged", "unpinned-unlimited-described-tagged", "unpinned-unlimited-described-untagged", "unpinned-unlimited-undescribed-tagged", "unpinned-unlimited-undescribed-untagged", "unpinned-default-described-tagged", "unpinned-default-described-untagged", "unpinned-default-undescribed-tagged", "unpinned-default-undescribed-untagged"] },
+            description: "Exclude recipes in this extended category",
+          },
+          {
+            name: "createdHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+            description: "Only recipes created in this UTC hour",
+          },
+          {
+            name: "excludeCreatedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+            description: "Exclude recipes created in this UTC hour",
+          },
+          {
+            name: "updatedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+            description: "Only recipes updated in this UTC hour",
+          },
+          {
+            name: "excludeUpdatedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+            description: "Exclude recipes updated in this UTC hour",
+          },
+          {
+            name: "minShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 500 },
+            description: "Minimum shortest name/description/ID length in code points; no description counts as 0",
+          },
+          {
+            name: "maxShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 500 },
+            description: "Maximum shortest name/description/ID length in code points; no description counts as 0",
+          },
         ],
         responses: {
           "200": {
             description:
-              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout/created and updated years/latest version source/module reuse/lifecycles/created and updated months/categories/created and updated year-months/created and updated weekdays/detail categories/created and updated days, taken before filtering). Years, months, year-months, weekdays, and days are UTC and lengths are code-point counts",
+              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout/created and updated years/latest version source/module reuse/lifecycles/created and updated months/categories/created and updated year-months/created and updated weekdays/detail categories/created and updated days/extended categories/created and updated hours, taken before filtering). Years, months, year-months, weekdays, days, and hours are UTC and lengths are code-point counts",
           },
           "400": { description: "Invalid search query" },
         },
