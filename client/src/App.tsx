@@ -1333,6 +1333,14 @@ export default function App() {
   const [apiKeyRevokedMonthCounts, setApiKeyRevokedMonthCounts] = useState<
     Array<{ month: string; count: number }>
   >([]);
+  const [apiKeyStateCategoryCounts, setApiKeyStateCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [apiKeyCreatedWeekdayCounts, setApiKeyCreatedWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [apiKeyCreatedDayCounts, setApiKeyCreatedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -2816,6 +2824,9 @@ export default function App() {
       setApiKeyCreatedMonthCounts(data.createdMonths || []);
       setApiKeyLastUsedMonthCounts(data.lastUsedMonths || []);
       setApiKeyRevokedMonthCounts(data.revokedMonths || []);
+      setApiKeyStateCategoryCounts(data.stateCategories || []);
+      setApiKeyCreatedWeekdayCounts(data.createdWeekdays || []);
+      setApiKeyCreatedDayCounts(data.createdDays || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -2885,6 +2896,13 @@ export default function App() {
       setApiKeyRevokedMonthCounts(
         data.revokedMonths || apiKeyRevokedMonthCounts,
       );
+      setApiKeyStateCategoryCounts(
+        data.stateCategories || apiKeyStateCategoryCounts,
+      );
+      setApiKeyCreatedWeekdayCounts(
+        data.createdWeekdays || apiKeyCreatedWeekdayCounts,
+      );
+      setApiKeyCreatedDayCounts(data.createdDays || apiKeyCreatedDayCounts);
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -11734,6 +11752,18 @@ export default function App() {
             <option value="prefix-length-desc">{t("接頭辞の長い順")}</option>
             <option value="id-length-asc">{t("IDの短い順")}</option>
             <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="state-category">{t("状態区分順")}</option>
+            <option value="state-category-desc">{t("状態区分逆順")}</option>
+            <option value="created-weekday-asc">{t("発行曜日の早い順")}</option>
+            <option value="created-weekday-desc">{t("発行曜日の遅い順")}</option>
+            <option value="created-day-asc">{t("発行日の早い順")}</option>
+            <option value="created-day-desc">{t("発行日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
+            <option value="scope-length-asc">{t("スコープ名合計の短い順")}</option>
+            <option value="scope-length-desc">{t("スコープ名合計の長い順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -12203,6 +12233,218 @@ export default function App() {
               updateApiKeyFilters({ maxIdLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("APIキーの状態区分で絞り込み")}
+            value={apiKeyFilters.stateCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ stateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("状態区分すべて")}</option>
+            {(
+              [
+                ["admin-used", t("管理者・利用あり")],
+                ["admin-unused", t("管理者・未使用")],
+                ["write-used", t("書き込み・利用あり")],
+                ["write-unused", t("書き込み・未使用")],
+                ["run-used", t("実行・利用あり")],
+                ["run-unused", t("実行・未使用")],
+                ["read-used", t("読み取り・利用あり")],
+                ["read-unused", t("読み取り・未使用")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyStateCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外状態区分で絞り込み")}
+            value={apiKeyFilters.excludeStateCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeStateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態区分なし")}</option>
+            {(
+              [
+                ["admin-used", t("管理者・利用あり")],
+                ["admin-unused", t("管理者・未使用")],
+                ["write-used", t("書き込み・利用あり")],
+                ["write-unused", t("書き込み・未使用")],
+                ["run-used", t("実行・利用あり")],
+                ["run-unused", t("実行・未使用")],
+                ["read-used", t("読み取り・利用あり")],
+                ["read-unused", t("読み取り・未使用")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyStateCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの発行曜日で絞り込み")}
+            value={apiKeyFilters.createdWeekday}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("発行曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = apiKeyCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外発行曜日で絞り込み")}
+            value={apiKeyFilters.excludeCreatedWeekday}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = apiKeyCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの発行日で絞り込み")}
+            value={apiKeyFilters.createdDay}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdDay: event.target.value })
+            }
+          >
+            <option value="">{t("発行日すべて")}</option>
+            {apiKeyCreatedDayCounts.map(({ day, count }) => (
+              <option key={day} value={String(day)}>
+                {`${day} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外発行日で絞り込み")}
+            value={apiKeyFilters.excludeCreatedDay}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行日なし")}</option>
+            {apiKeyCreatedDayCounts.map(({ day, count }) => (
+              <option key={day} value={String(day)}>
+                {`${day} (${count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("APIキーの名前と接頭辞の合計最小文字数")}
+            type="number"
+            min="0"
+            max="2000"
+            placeholder={t("合計の最小文字数")}
+            value={apiKeyFilters.minTotalLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前と接頭辞の合計最大文字数")}
+            type="number"
+            min="0"
+            max="2000"
+            placeholder={t("合計の最大文字数")}
+            value={apiKeyFilters.maxTotalLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの最長項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目の最小文字数")}
+            value={apiKeyFilters.minLongestLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの最長項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目の最大文字数")}
+            value={apiKeyFilters.maxLongestLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーのスコープ名合計の最小文字数")}
+            type="number"
+            min="0"
+            max="100"
+            placeholder={t("スコープ名合計の最小文字数")}
+            value={apiKeyFilters.minScopeLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minScopeLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーのスコープ名合計の最大文字数")}
+            type="number"
+            min="0"
+            max="100"
+            placeholder={t("スコープ名合計の最大文字数")}
+            value={apiKeyFilters.maxScopeLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxScopeLength: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -12264,7 +12506,31 @@ export default function App() {
                                               apiKeyFilters,
                                             ) === "idLength"
                                           ? t("IDの文字数の範囲を確認してください。")
-                                          : t("開始日は終了日以前にしてください。")}
+                                          : apiKeyListFilterError(
+                                                apiKeyFilters,
+                                              ) === "stateCategory"
+                                            ? t("状態区分と権限区分・利用有無・除外状態区分を確認してください。")
+                                            : apiKeyListFilterError(
+                                                  apiKeyFilters,
+                                                ) === "createdWeekday"
+                                              ? t("発行曜日と除外発行曜日を確認してください。")
+                                              : apiKeyListFilterError(
+                                                    apiKeyFilters,
+                                                  ) === "createdDay"
+                                                ? t("発行日と除外発行日・発行年月を確認してください。")
+                                                : apiKeyListFilterError(
+                                                      apiKeyFilters,
+                                                    ) === "totalLength"
+                                                  ? t("合計の文字数の範囲を確認してください。")
+                                                  : apiKeyListFilterError(
+                                                        apiKeyFilters,
+                                                      ) === "longestLength"
+                                                    ? t("最長項目の文字数の範囲を確認してください。")
+                                                    : apiKeyListFilterError(
+                                                          apiKeyFilters,
+                                                        ) === "scopeLength"
+                                                      ? t("スコープ名合計の文字数の範囲を確認してください。")
+                                                      : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {issuedApiKey && (

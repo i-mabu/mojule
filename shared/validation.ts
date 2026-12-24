@@ -4075,6 +4075,43 @@ export const apiKeyListQuerySchema = z
     maxPrefixLength: z.coerce.number().int().min(0).max(1000).optional(),
     minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧭 状態区分（権限区分×利用有無）と除外状態区分。
+    stateCategory: z
+      .enum([
+        "admin-used",
+        "admin-unused",
+        "write-used",
+        "write-unused",
+        "run-used",
+        "run-unused",
+        "read-used",
+        "read-unused",
+      ])
+      .optional(),
+    excludeStateCategory: z
+      .enum([
+        "admin-used",
+        "admin-unused",
+        "write-used",
+        "write-unused",
+        "run-used",
+        "run-unused",
+        "read-used",
+        "read-unused",
+      ])
+      .optional(),
+    // 🗓️ 発行曜日（UTC、0=日曜）・発行日（UTC）とその除外。
+    createdWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeCreatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    createdDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeCreatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    // 🔤 名前と接頭辞の合計／最長項目／スコープ名合計の文字数の範囲。
+    minTotalLength: z.coerce.number().int().min(0).max(2000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(2000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minScopeLength: z.coerce.number().int().min(0).max(100).optional(),
+    maxScopeLength: z.coerce.number().int().min(0).max(100).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -4110,6 +4147,18 @@ export const apiKeyListQuerySchema = z
         "prefix-length-desc",
         "id-length-asc",
         "id-length-desc",
+        "state-category",
+        "state-category-desc",
+        "created-weekday-asc",
+        "created-weekday-desc",
+        "created-day-asc",
+        "created-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
+        "scope-length-asc",
+        "scope-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -4309,6 +4358,121 @@ export const apiKeyListQuerySchema = z
       query.maxIdLength === undefined ||
       query.minIdLength <= query.maxIdLength,
     { message: "minIdLength must not exceed maxIdLength" },
+  )
+  .refine(
+    (query) =>
+      !query.stateCategory ||
+      query.stateCategory !== query.excludeStateCategory,
+    { message: "stateCategory and excludeStateCategory must differ" },
+  )
+  // 🧭 状態区分と権限区分・利用有無・複合区分（状態×利用）の矛盾。
+  .refine(
+    (query) => {
+      if (!query.stateCategory) return true;
+      const [access, usage] = query.stateCategory.split("-");
+      return (
+        (!query.access || query.access === access) &&
+        query.excludeAccess !== access &&
+        (query.hasLastUsed === undefined ||
+          usage === (query.hasLastUsed ? "used" : "unused")) &&
+        (!query.lifecycle || query.lifecycle.endsWith(`-${usage}`))
+      );
+    },
+    { message: "stateCategory conflicts with access or usage filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeStateCategory) return true;
+      const [access, usage] = query.excludeStateCategory.split("-");
+      return !(
+        query.access === access &&
+        query.hasLastUsed !== undefined &&
+        usage === (query.hasLastUsed ? "used" : "unused")
+      );
+    },
+    { message: "excludeStateCategory conflicts with access and usage filters" },
+  )
+  .refine(
+    (query) =>
+      (query.createdWeekday === undefined ||
+        query.createdWeekday !== query.excludeCreatedWeekday) &&
+      (query.createdDay === undefined ||
+        query.createdDay !== query.excludeCreatedDay),
+    { message: "created weekday/day and exclusion must differ" },
+  )
+  // 🗓️ 発行日と発行年月の矛盾（その月に無い日は拒否する）。
+  .refine(
+    (query) => {
+      if (query.createdDay === undefined || !query.createdMonth) return true;
+      const year = Number(query.createdMonth.slice(0, 4));
+      const month = Number(query.createdMonth.slice(5, 7));
+      const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      return query.createdDay <= daysInMonth;
+    },
+    { message: "createdDay conflicts with createdMonth" },
+  )
+  .refine(
+    (query) =>
+      (query.minTotalLength === undefined ||
+        query.maxTotalLength === undefined ||
+        query.minTotalLength <= query.maxTotalLength) &&
+      (query.minLongestLength === undefined ||
+        query.maxLongestLength === undefined ||
+        query.minLongestLength <= query.maxLongestLength) &&
+      (query.minScopeLength === undefined ||
+        query.maxScopeLength === undefined ||
+        query.minScopeLength <= query.maxScopeLength),
+    { message: "length range must not be reversed" },
+  )
+  // 🔤 合計・最長と個別の文字数範囲の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.maxTotalLength !== undefined &&
+        ((query.minNameLength ?? 0) > query.maxTotalLength ||
+          (query.minPrefixLength ?? 0) > query.maxTotalLength)
+      ) &&
+      !(
+        query.minTotalLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.maxPrefixLength !== undefined &&
+        query.minTotalLength > query.maxNameLength + query.maxPrefixLength
+      ) &&
+      !(
+        query.maxLongestLength !== undefined &&
+        ((query.minNameLength ?? 0) > query.maxLongestLength ||
+          (query.minPrefixLength ?? 0) > query.maxLongestLength ||
+          (query.minIdLength ?? 0) > query.maxLongestLength)
+      ) &&
+      !(
+        query.minLongestLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.maxPrefixLength !== undefined &&
+        query.maxIdLength !== undefined &&
+        query.minLongestLength >
+          Math.max(query.maxNameLength, query.maxPrefixLength, query.maxIdLength)
+      ) &&
+      !(
+        query.minTotalLength !== undefined &&
+        query.maxLongestLength !== undefined &&
+        query.minTotalLength > query.maxLongestLength * 2
+      ),
+    { message: "total/longest length conflicts with length filters" },
+  )
+  // 🔤 スコープ名合計とスコープ数の矛盾（1件は3〜5文字）。
+  .refine(
+    (query) =>
+      !(
+        query.maxScopes !== undefined &&
+        query.minScopeLength !== undefined &&
+        query.minScopeLength > query.maxScopes * 5
+      ) &&
+      !(
+        query.minScopes !== undefined &&
+        query.maxScopeLength !== undefined &&
+        query.maxScopeLength < query.minScopes * 3
+      ),
+    { message: "scope length conflicts with scope count filters" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

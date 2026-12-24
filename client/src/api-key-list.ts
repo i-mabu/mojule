@@ -62,6 +62,21 @@ export interface ApiKeyListFilters {
   maxPrefixLength: string;
   minIdLength: string;
   maxIdLength: string;
+  // 🧭 状態区分（権限区分×利用有無）と除外状態区分（空欄はすべて／なし）。
+  stateCategory: string;
+  excludeStateCategory: string;
+  // 🗓️ 発行曜日・発行日とその除外（空欄は指定なし）。
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  createdDay: string;
+  excludeCreatedDay: string;
+  // 🔤 名前と接頭辞の合計／最長項目／スコープ名合計の文字数の範囲。
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minScopeLength: string;
+  maxScopeLength: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -110,6 +125,18 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   maxPrefixLength: "",
   minIdLength: "",
   maxIdLength: "",
+  stateCategory: "",
+  excludeStateCategory: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
+  minScopeLength: "",
+  maxScopeLength: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -170,6 +197,15 @@ export function activeApiKeyListFilterCount(
     filters.excludeRevokedMonth,
     filters.minPrefixLength || filters.maxPrefixLength,
     filters.minIdLength || filters.maxIdLength,
+    filters.stateCategory,
+    filters.excludeStateCategory,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
+    filters.minScopeLength || filters.maxScopeLength,
   ].filter(Boolean).length;
 }
 
@@ -195,6 +231,12 @@ export function apiKeyListFilterError(
   | "revokedMonth"
   | "prefixLength"
   | "idLength"
+  | "stateCategory"
+  | "createdWeekday"
+  | "createdDay"
+  | "totalLength"
+  | "longestLength"
+  | "scopeLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -349,6 +391,116 @@ export function apiKeyListFilterError(
   if (rangeError(filters.minPrefixLength, filters.maxPrefixLength))
     return "prefixLength";
   if (rangeError(filters.minIdLength, filters.maxIdLength)) return "idLength";
+  if (
+    (filters.stateCategory &&
+      filters.stateCategory === filters.excludeStateCategory) ||
+    (filters.stateCategory &&
+      filters.access &&
+      filters.stateCategory.split("-")[0] !== filters.access) ||
+    (filters.stateCategory &&
+      filters.excludeAccess &&
+      filters.stateCategory.split("-")[0] === filters.excludeAccess) ||
+    (filters.stateCategory &&
+      filters.usage &&
+      filters.stateCategory.split("-")[1] !== filters.usage) ||
+    (filters.stateCategory &&
+      filters.lifecycle &&
+      !filters.lifecycle.endsWith(
+        `-${filters.stateCategory.split("-")[1]}`,
+      )) ||
+    (filters.excludeStateCategory &&
+      filters.access &&
+      filters.usage &&
+      filters.excludeStateCategory ===
+        `${filters.access}-${filters.usage}`)
+  )
+    return "stateCategory";
+  if (
+    filters.createdWeekday &&
+    filters.createdWeekday === filters.excludeCreatedWeekday
+  )
+    return "createdWeekday";
+  if (
+    (filters.createdDay &&
+      filters.createdDay === filters.excludeCreatedDay) ||
+    (filters.createdDay &&
+      filters.createdMonth &&
+      Number(filters.createdDay) >
+        new Date(
+          Date.UTC(
+            Number(filters.createdMonth.slice(0, 4)),
+            Number(filters.createdMonth.slice(5, 7)),
+            0,
+          ),
+        ).getUTCDate())
+  )
+    return "createdDay";
+  const totalRangeError = (minValue: string, maxValue: string) => {
+    const min = minValue ? Number(minValue) : null;
+    const max = maxValue ? Number(maxValue) : null;
+    return (
+      (min !== null && (!Number.isInteger(min) || min < 0 || min > 2000)) ||
+      (max !== null && (!Number.isInteger(max) || max < 0 || max > 2000)) ||
+      (min !== null && max !== null && min > max)
+    );
+  };
+  if (
+    totalRangeError(filters.minTotalLength, filters.maxTotalLength) ||
+    (filters.maxTotalLength &&
+      ((filters.minNameLength &&
+        Number(filters.minNameLength) > Number(filters.maxTotalLength)) ||
+        (filters.minPrefixLength &&
+          Number(filters.minPrefixLength) > Number(filters.maxTotalLength)))) ||
+    (filters.minTotalLength &&
+      filters.maxNameLength &&
+      filters.maxPrefixLength &&
+      Number(filters.minTotalLength) >
+        Number(filters.maxNameLength) + Number(filters.maxPrefixLength)) ||
+    (filters.minTotalLength &&
+      filters.maxLongestLength &&
+      Number(filters.minTotalLength) > Number(filters.maxLongestLength) * 2)
+  )
+    return "totalLength";
+  if (
+    rangeError(filters.minLongestLength, filters.maxLongestLength) ||
+    (filters.maxLongestLength &&
+      ((filters.minNameLength &&
+        Number(filters.minNameLength) > Number(filters.maxLongestLength)) ||
+        (filters.minPrefixLength &&
+          Number(filters.minPrefixLength) > Number(filters.maxLongestLength)) ||
+        (filters.minIdLength &&
+          Number(filters.minIdLength) > Number(filters.maxLongestLength)))) ||
+    (filters.minLongestLength &&
+      filters.maxNameLength &&
+      filters.maxPrefixLength &&
+      filters.maxIdLength &&
+      Number(filters.minLongestLength) >
+        Math.max(
+          Number(filters.maxNameLength),
+          Number(filters.maxPrefixLength),
+          Number(filters.maxIdLength),
+        ))
+  )
+    return "longestLength";
+  const scopeRangeError = (minValue: string, maxValue: string) => {
+    const min = minValue ? Number(minValue) : null;
+    const max = maxValue ? Number(maxValue) : null;
+    return (
+      (min !== null && (!Number.isInteger(min) || min < 0 || min > 100)) ||
+      (max !== null && (!Number.isInteger(max) || max < 0 || max > 100)) ||
+      (min !== null && max !== null && min > max)
+    );
+  };
+  if (
+    scopeRangeError(filters.minScopeLength, filters.maxScopeLength) ||
+    (filters.maxScopes &&
+      filters.minScopeLength &&
+      Number(filters.minScopeLength) > Number(filters.maxScopes) * 5) ||
+    (filters.minScopes &&
+      filters.maxScopeLength &&
+      Number(filters.maxScopeLength) < Number(filters.minScopes) * 3)
+  )
+    return "scopeLength";
   return null;
 }
 
@@ -437,6 +589,29 @@ export function apiKeyListParams(
     params.set("maxPrefixLength", filters.maxPrefixLength);
   if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
   if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.stateCategory)
+    params.set("stateCategory", filters.stateCategory);
+  if (filters.excludeStateCategory)
+    params.set("excludeStateCategory", filters.excludeStateCategory);
+  if (filters.createdWeekday)
+    params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday)
+    params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay)
+    params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.minTotalLength)
+    params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength)
+    params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength)
+    params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength)
+    params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.minScopeLength)
+    params.set("minScopeLength", filters.minScopeLength);
+  if (filters.maxScopeLength)
+    params.set("maxScopeLength", filters.maxScopeLength);
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

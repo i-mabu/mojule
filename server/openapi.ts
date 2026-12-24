@@ -380,7 +380,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.3.0",
+    version: "2.4.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2493,6 +2493,72 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "stateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["admin-used","admin-unused","write-used","write-unused","run-used","run-unused","read-used","read-unused"],
+            },
+          },
+          {
+            name: "excludeStateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["admin-used","admin-unused","write-used","write-unused","run-used","run-unused","read-used","read-unused"],
+            },
+          },
+          {
+            name: "createdWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeCreatedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "createdDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeCreatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "minTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 2000 },
+          },
+          {
+            name: "maxTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 2000 },
+          },
+          {
+            name: "minLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minScopeLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxScopeLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -2531,6 +2597,18 @@ export const openapiDocument = {
                 "prefix-length-desc",
                 "id-length-asc",
                 "id-length-desc",
+                "state-category",
+                "state-category-desc",
+                "created-weekday-asc",
+                "created-weekday-desc",
+                "created-day-asc",
+                "created-day-desc",
+                "total-length-asc",
+                "total-length-desc",
+                "longest-length-asc",
+                "longest-length-desc",
+                "scope-length-asc",
+                "scope-length-desc",
               ],
             },
           },
@@ -2558,7 +2636,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, created year and excluded created year (UTC), scope-count range, name-length range, revoked period, lifecycle (status combined with usage) and excluded lifecycle, access level (strongest granted scope) and excluded access level, last-used year and excluded last-used year, revoked year and excluded revoked year (UTC), category (status combined with rate-limit presence) and excluded category, created month and excluded created month, last-used month and excluded last-used month, revoked month and excluded revoked month (UTC, YYYY-MM), prefix-length and ID-length ranges, and created period and sorted (default is created ascending; relevance, rate-limit, scope-count, prefix, name-length, revoked/active-first, ID, revoked-date, lifecycle, access-level, category, created-month, prefix-length, and ID-length orders are also available, with unlimited, unused, and unrevoked keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, per-usage, per-created-year, per-lifecycle, per-access-level, per-last-used-year, per-revoked-year, per-category, per-created-month, per-last-used-month, and per-revoked-month counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
+              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, created year and excluded created year (UTC), scope-count range, name-length range, revoked period, lifecycle (status combined with usage) and excluded lifecycle, access level (strongest granted scope) and excluded access level, last-used year and excluded last-used year, revoked year and excluded revoked year (UTC), category (status combined with rate-limit presence) and excluded category, created month and excluded created month, last-used month and excluded last-used month, revoked month and excluded revoked month (UTC, YYYY-MM), prefix-length and ID-length ranges, state category (access level combined with usage) and excluded state category, created weekday and excluded created weekday, created day and excluded created day (UTC), combined name-and-prefix length, longest-field (name, prefix, or ID) length, and total scope-name length ranges, and created period and sorted (default is created ascending; relevance, rate-limit, scope-count, prefix, name-length, revoked/active-first, ID, revoked-date, lifecycle, access-level, category, created-month, prefix-length, ID-length, state-category, created-weekday, created-day, combined-length, longest-field-length, and total-scope-name-length orders are also available, with unlimited, unused, and unrevoked keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, per-usage, per-created-year, per-lifecycle, per-access-level, per-last-used-year, per-revoked-year, per-category, per-created-month, per-last-used-month, per-revoked-month, per-state-category, per-created-weekday, and per-created-day counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -2580,6 +2658,9 @@ export const openapiDocument = {
                     "createdMonths",
                     "lastUsedMonths",
                     "revokedMonths",
+                    "stateCategories",
+                    "createdWeekdays",
+                    "createdDays",
                   ],
                   properties: {
                     keys: {
@@ -2757,6 +2838,42 @@ export const openapiDocument = {
                         required: ["month", "count"],
                         properties: {
                           month: { type: "string" },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    stateCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["admin-used","admin-unused","write-used","write-unused","run-used","run-unused","read-used","read-unused"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdWeekdays: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["weekday", "count"],
+                        properties: {
+                          weekday: { type: "integer", minimum: 0, maximum: 6 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdDays: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["day", "count"],
+                        properties: {
+                          day: { type: "integer", minimum: 1, maximum: 31 },
                           count: { type: "integer", minimum: 0 },
                         },
                       },

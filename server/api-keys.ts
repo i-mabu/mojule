@@ -41,6 +41,17 @@ export type ApiKeyCategory =
   | "revoked-limited"
   | "revoked-unlimited";
 
+// 🧭 状態区分。権限区分（最も強いスコープ）と利用有無の組み合わせ。
+export type ApiKeyStateCategory =
+  | "admin-used"
+  | "admin-unused"
+  | "write-used"
+  | "write-unused"
+  | "run-used"
+  | "run-unused"
+  | "read-used"
+  | "read-unused";
+
 export const API_KEY_LIFECYCLES: ApiKeyLifecycle[] = [
   "active-used",
   "active-unused",
@@ -58,6 +69,16 @@ export const API_KEY_CATEGORIES: ApiKeyCategory[] = [
   "active-unlimited",
   "revoked-limited",
   "revoked-unlimited",
+];
+export const API_KEY_STATE_CATEGORIES: ApiKeyStateCategory[] = [
+  "admin-used",
+  "admin-unused",
+  "write-used",
+  "write-unused",
+  "run-used",
+  "run-unused",
+  "read-used",
+  "read-unused",
 ];
 
 export interface ApiKeyListQuery {
@@ -115,6 +136,22 @@ export interface ApiKeyListQuery {
   maxPrefixLength?: number;
   minIdLength?: number;
   maxIdLength?: number;
+  // 🧭 状態区分（権限区分×利用有無）と除外状態区分。
+  stateCategory?: ApiKeyStateCategory;
+  excludeStateCategory?: ApiKeyStateCategory;
+  // 🗓️ 発行曜日・発行日（UTC）とその除外。読めない日時は対象外。
+  createdWeekday?: number;
+  excludeCreatedWeekday?: number;
+  createdDay?: number;
+  excludeCreatedDay?: number;
+  // 🔤 名前と接頭辞の合計／最長項目（名前・接頭辞・ID）／
+  // スコープ名合計の文字数（コードポイント数）の範囲。
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minScopeLength?: number;
+  maxScopeLength?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -148,7 +185,19 @@ export interface ApiKeyListQuery {
     | "prefix-length-asc"
     | "prefix-length-desc"
     | "id-length-asc"
-    | "id-length-desc";
+    | "id-length-desc"
+    | "state-category"
+    | "state-category-desc"
+    | "created-weekday-asc"
+    | "created-weekday-desc"
+    | "created-day-asc"
+    | "created-day-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc"
+    | "scope-length-asc"
+    | "scope-length-desc";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
@@ -200,6 +249,38 @@ function accessOf(key: ApiKeyListItem): ApiKeyAccess {
 // 🔤 名前の文字数。絵文字なども 1 文字として数える。
 function nameLength(key: ApiKeyListItem): number {
   return [...key.name].length;
+}
+
+// 🧭 状態区分。権限区分と利用有無の組み合わせ。
+function stateCategoryOf(key: ApiKeyListItem): ApiKeyStateCategory {
+  return `${accessOf(key)}-${key.lastUsedAt ? "used" : "unused"}` as ApiKeyStateCategory;
+}
+
+// 🗓️ 発行曜日（UTC、0=日曜）。読めない日時は undefined にする。
+function createdWeekday(key: ApiKeyListItem): number | undefined {
+  const date = new Date(key.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDay();
+}
+
+// 🗓️ 発行日（UTC、1〜31）。読めない日時は undefined にする。
+function createdDay(key: ApiKeyListItem): number | undefined {
+  const date = new Date(key.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDate();
+}
+
+// 🔤 名前と接頭辞の合計文字数。
+function totalLength(key: ApiKeyListItem): number {
+  return nameLength(key) + [...key.prefix].length;
+}
+
+// 🔤 名前・接頭辞・ID のうち最長の文字数。
+function longestLength(key: ApiKeyListItem): number {
+  return Math.max(nameLength(key), [...key.prefix].length, [...key.id].length);
+}
+
+// 🔤 スコープ名の合計文字数。スコープなしは 0 文字。
+function scopeLength(key: ApiKeyListItem): number {
+  return key.scopes.reduce((sum, scope) => sum + [...scope].length, 0);
 }
 
 function compareText(left: string, right: string): number {
@@ -372,6 +453,66 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       [...key.id].length > query.maxIdLength
     )
       return false;
+    if (
+      query.stateCategory &&
+      stateCategoryOf(key) !== query.stateCategory
+    )
+      return false;
+    if (
+      query.excludeStateCategory &&
+      stateCategoryOf(key) === query.excludeStateCategory
+    )
+      return false;
+    if (
+      query.createdWeekday !== undefined &&
+      createdWeekday(key) !== query.createdWeekday
+    )
+      return false;
+    if (
+      query.excludeCreatedWeekday !== undefined &&
+      createdWeekday(key) === query.excludeCreatedWeekday
+    )
+      return false;
+    if (
+      query.createdDay !== undefined &&
+      createdDay(key) !== query.createdDay
+    )
+      return false;
+    if (
+      query.excludeCreatedDay !== undefined &&
+      createdDay(key) === query.excludeCreatedDay
+    )
+      return false;
+    if (
+      query.minTotalLength !== undefined &&
+      totalLength(key) < query.minTotalLength
+    )
+      return false;
+    if (
+      query.maxTotalLength !== undefined &&
+      totalLength(key) > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.minLongestLength !== undefined &&
+      longestLength(key) < query.minLongestLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      longestLength(key) > query.maxLongestLength
+    )
+      return false;
+    if (
+      query.minScopeLength !== undefined &&
+      scopeLength(key) < query.minScopeLength
+    )
+      return false;
+    if (
+      query.maxScopeLength !== undefined &&
+      scopeLength(key) > query.maxScopeLength
+    )
+      return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
     if (terms.length === 0) return true;
@@ -537,6 +678,66 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         return [...left.id].length - [...right.id].length || byCreated(left, right);
       case "id-length-desc":
         return [...right.id].length - [...left.id].length || byCreated(left, right);
+      case "state-category":
+        // 🧭 管理者・利用あり → 管理者・未使用 → 書き込み・利用あり →
+        // 書き込み・未使用 → 実行・利用あり → 実行・未使用 →
+        // 読み取り・利用あり → 読み取り・未使用の順。
+        return (
+          API_KEY_STATE_CATEGORIES.indexOf(stateCategoryOf(left)) -
+            API_KEY_STATE_CATEGORIES.indexOf(stateCategoryOf(right)) ||
+          byCreated(left, right)
+        );
+      case "state-category-desc":
+        return (
+          API_KEY_STATE_CATEGORIES.indexOf(stateCategoryOf(right)) -
+            API_KEY_STATE_CATEGORIES.indexOf(stateCategoryOf(left)) ||
+          byCreated(left, right)
+        );
+      case "created-weekday-asc":
+      case "created-weekday-desc": {
+        // 🗓️ 日時が読めないキーは向きによらず後ろへ置く。
+        const leftWeekday = createdWeekday(left);
+        const rightWeekday = createdWeekday(right);
+        if (leftWeekday === undefined && rightWeekday === undefined)
+          return byCreated(left, right);
+        if (leftWeekday === undefined) return 1;
+        if (rightWeekday === undefined) return -1;
+        return (
+          (query.sort === "created-weekday-asc"
+            ? leftWeekday - rightWeekday
+            : rightWeekday - leftWeekday) || byCreated(left, right)
+        );
+      }
+      case "created-day-asc":
+      case "created-day-desc": {
+        const leftDay = createdDay(left);
+        const rightDay = createdDay(right);
+        if (leftDay === undefined && rightDay === undefined)
+          return byCreated(left, right);
+        if (leftDay === undefined) return 1;
+        if (rightDay === undefined) return -1;
+        return (
+          (query.sort === "created-day-asc"
+            ? leftDay - rightDay
+            : rightDay - leftDay) || byCreated(left, right)
+        );
+      }
+      case "total-length-asc":
+        return totalLength(left) - totalLength(right) || byCreated(left, right);
+      case "total-length-desc":
+        return totalLength(right) - totalLength(left) || byCreated(left, right);
+      case "longest-length-asc":
+        return (
+          longestLength(left) - longestLength(right) || byCreated(left, right)
+        );
+      case "longest-length-desc":
+        return (
+          longestLength(right) - longestLength(left) || byCreated(left, right)
+        );
+      case "scope-length-asc":
+        return scopeLength(left) - scopeLength(right) || byCreated(left, right);
+      case "scope-length-desc":
+        return scopeLength(right) - scopeLength(left) || byCreated(left, right);
       default:
         return byCreated(left, right);
     }
@@ -636,5 +837,19 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
     createdMonths: toMonthCounts(createdMonthCounts),
     lastUsedMonths: toMonthCounts(lastUsedMonthCounts),
     revokedMonths: toMonthCounts(revokedMonthCounts),
+    stateCategories: API_KEY_STATE_CATEGORIES.map((category) => ({
+      category,
+      count: keys.filter((key) => stateCategoryOf(key) === category).length,
+    })),
+    createdWeekdays: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+      weekday,
+      count: keys.filter((key) => createdWeekday(key) === weekday).length,
+    })),
+    createdDays: [...new Set(keys.map(createdDay).filter((day) => day !== undefined))]
+      .sort((left, right) => left - right)
+      .map((day) => ({
+        day,
+        count: keys.filter((key) => createdDay(key) === day).length,
+      })),
   };
 }
