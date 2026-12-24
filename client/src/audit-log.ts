@@ -30,6 +30,20 @@ export interface AuditLogFilters {
   hasActor: string;
   minActorNameLength: string;
   maxActorNameLength: string;
+  // 📋 操作者区分（ロール×対象・補足のそろい具合）と記録年月・記録日（UTC）。
+  category: string;
+  excludeCategory: string;
+  createdYearMonth: string;
+  excludeCreatedYearMonth: string;
+  createdDay: string;
+  excludeCreatedDay: string;
+  // 🔢 記録ID・操作者ID・操作種別の文字数（操作者なしは 0）。
+  minIdLength: string;
+  maxIdLength: string;
+  minActorIdLength: string;
+  maxActorIdLength: string;
+  minActionLength: string;
+  maxActionLength: string;
   target: string;
   excludeTarget: string;
   detail: string;
@@ -104,6 +118,18 @@ export const emptyAuditLogFilters: AuditLogFilters = {
   hasActor: "",
   minActorNameLength: "",
   maxActorNameLength: "",
+  category: "",
+  excludeCategory: "",
+  createdYearMonth: "",
+  excludeCreatedYearMonth: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  minIdLength: "",
+  maxIdLength: "",
+  minActorIdLength: "",
+  maxActorIdLength: "",
+  minActionLength: "",
+  maxActionLength: "",
   target: "",
   excludeTarget: "",
   detail: "",
@@ -163,6 +189,15 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
     filters.excludeCreatedWeekday,
     filters.hasActor,
     filters.minActorNameLength || filters.maxActorNameLength,
+    filters.category,
+    filters.excludeCategory,
+    filters.createdYearMonth,
+    filters.excludeCreatedYearMonth,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.minIdLength || filters.maxIdLength,
+    filters.minActorIdLength || filters.maxActorIdLength,
+    filters.minActionLength || filters.maxActionLength,
     filters.target.trim(),
     filters.excludeTarget.trim(),
     filters.detail.trim(),
@@ -178,6 +213,53 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
 
 // ⚠️ サーバーへ送る前に分かる逆転だけを知らせる。
 // 値そのものの正しさはサーバー側の検証が正本。
+// 📋 操作者区分（ロール×対象・補足のそろい具合）と他の条件の矛盾を見る。
+function auditCategoryConflict(filters: AuditLogFilters): boolean {
+  if (!filters.category) return false;
+  const role = filters.category.slice(0, filters.category.lastIndexOf("-"));
+  const completeness = filters.category.slice(
+    filters.category.lastIndexOf("-") + 1,
+  );
+  if (filters.actorRole && filters.actorRole !== role) return true;
+  if (filters.excludeActorRole === role) return true;
+  if (
+    filters.recordKind &&
+    !filters.recordKind.endsWith(`-${completeness}`)
+  )
+    return true;
+  if (
+    completeness === "complete" &&
+    (filters.hasTarget === "no" || filters.hasDetail === "no")
+  )
+    return true;
+  if (
+    completeness === "bare" &&
+    (filters.hasTarget === "yes" ||
+      filters.hasDetail === "yes" ||
+      filters.target.trim() ||
+      filters.detail.trim())
+  )
+    return true;
+  if (
+    completeness === "partial" &&
+    ((filters.hasTarget === "yes" && filters.hasDetail === "yes") ||
+      (filters.hasTarget === "no" && filters.hasDetail === "no"))
+  )
+    return true;
+  if (role === "local")
+    return Boolean(
+      filters.hasActor === "yes" ||
+        filters.actor.trim() ||
+        Number(filters.minActorNameLength) > 0 ||
+        Number(filters.minActorIdLength) > 0,
+    );
+  return Boolean(
+    filters.hasActor === "no" ||
+      filters.maxActorNameLength === "0" ||
+      filters.maxActorIdLength === "0",
+  );
+}
+
 export function auditLogFilterError(
   filters: AuditLogFilters,
 ): "period" | "conflict" | null {
@@ -258,7 +340,45 @@ export function auditLogFilterError(
     (filters.minActorNameLength !== "" &&
       filters.maxActorNameLength !== "" &&
       Number(filters.minActorNameLength) >
-        Number(filters.maxActorNameLength));
+        Number(filters.maxActorNameLength)) ||
+    // 📋 操作者区分／記録年月／記録日とその除外の重なり、操作者区分と
+    // ロール・対象／補足の有無・複合区分・操作者の有無、記録年月と
+    // 記録年・記録月の矛盾、逆転した文字数範囲も知らせる。
+    (filters.category && filters.category === filters.excludeCategory) ||
+    (filters.createdYearMonth &&
+      filters.createdYearMonth === filters.excludeCreatedYearMonth) ||
+    (filters.createdDay &&
+      filters.createdDay === filters.excludeCreatedDay) ||
+    auditCategoryConflict(filters) ||
+    (filters.createdYearMonth &&
+      ((filters.createdYear &&
+        filters.createdYearMonth.slice(0, 4) !== filters.createdYear) ||
+        (filters.excludeCreatedYear &&
+          filters.createdYearMonth.slice(0, 4) ===
+            filters.excludeCreatedYear) ||
+        (filters.createdMonth &&
+          Number(filters.createdYearMonth.slice(5)) !==
+            Number(filters.createdMonth)) ||
+        (filters.excludeCreatedMonth &&
+          Number(filters.createdYearMonth.slice(5)) ===
+            Number(filters.excludeCreatedMonth)))) ||
+    (filters.hasActor === "no" && Number(filters.minActorIdLength) > 0) ||
+    (filters.hasActor === "yes" && filters.maxActorIdLength === "0") ||
+    (filters.minIdLength !== "" &&
+      filters.maxIdLength !== "" &&
+      Number(filters.minIdLength) > Number(filters.maxIdLength)) ||
+    (filters.minActorIdLength !== "" &&
+      filters.maxActorIdLength !== "" &&
+      Number(filters.minActorIdLength) >
+        Number(filters.maxActorIdLength)) ||
+    (filters.minActionLength !== "" &&
+      filters.maxActionLength !== "" &&
+      Number(filters.minActionLength) > Number(filters.maxActionLength)) ||
+    (filters.action &&
+      ((filters.minActionLength !== "" &&
+        Number(filters.minActionLength) > [...filters.action].length) ||
+        (filters.maxActionLength !== "" &&
+          Number(filters.maxActionLength) < [...filters.action].length)));
   return conflict ? "conflict" : null;
 }
 
@@ -301,6 +421,28 @@ export function auditLogParams(
     params.set("minActorNameLength", filters.minActorNameLength);
   if (filters.maxActorNameLength !== "")
     params.set("maxActorNameLength", filters.maxActorNameLength);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory)
+    params.set("excludeCategory", filters.excludeCategory);
+  if (filters.createdYearMonth)
+    params.set("createdYearMonth", filters.createdYearMonth);
+  if (filters.excludeCreatedYearMonth)
+    params.set("excludeCreatedYearMonth", filters.excludeCreatedYearMonth);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay)
+    params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.minIdLength !== "")
+    params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength !== "")
+    params.set("maxIdLength", filters.maxIdLength);
+  if (filters.minActorIdLength !== "")
+    params.set("minActorIdLength", filters.minActorIdLength);
+  if (filters.maxActorIdLength !== "")
+    params.set("maxActorIdLength", filters.maxActorIdLength);
+  if (filters.minActionLength !== "")
+    params.set("minActionLength", filters.minActionLength);
+  if (filters.maxActionLength !== "")
+    params.set("maxActionLength", filters.maxActionLength);
   if (filters.target.trim()) params.set("target", filters.target.trim());
   if (filters.excludeTarget.trim())
     params.set("excludeTarget", filters.excludeTarget.trim());

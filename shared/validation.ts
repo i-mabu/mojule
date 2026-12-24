@@ -4010,6 +4010,20 @@ const auditActorRoleSchema = z.enum([
   "viewer",
   "local",
 ]);
+const auditCategorySchema = z.enum([
+  "owner-complete",
+  "owner-partial",
+  "owner-bare",
+  "editor-complete",
+  "editor-partial",
+  "editor-bare",
+  "viewer-complete",
+  "viewer-partial",
+  "viewer-bare",
+  "local-complete",
+  "local-partial",
+  "local-bare",
+]);
 const auditRecordKindSchema = z.enum([
   "workspace-complete",
   "workspace-partial",
@@ -4018,6 +4032,72 @@ const auditRecordKindSchema = z.enum([
   "local-partial",
   "local-bare",
 ]);
+// 📋 操作者区分（ロール×対象・補足のそろい具合）と他の条件が矛盾しないかを見る。
+function auditCategoryAgrees(
+  category: string | undefined,
+  query: {
+    actorRole?: string;
+    excludeActorRole?: string;
+    recordKind?: string;
+    hasTarget?: string;
+    hasDetail?: string;
+    target?: string;
+    detail?: string;
+    hasActor?: string;
+    actor?: string;
+    actorId?: string;
+    minActorNameLength?: number;
+    maxActorNameLength?: number;
+    minActorIdLength?: number;
+    maxActorIdLength?: number;
+  },
+): boolean {
+  if (!category) return true;
+  const role = category.slice(0, category.lastIndexOf("-"));
+  const completeness = category.slice(category.lastIndexOf("-") + 1);
+  if (query.actorRole && query.actorRole !== role) return false;
+  if (query.excludeActorRole === role) return false;
+  if (
+    query.recordKind &&
+    !query.recordKind.endsWith(`-${completeness}`)
+  )
+    return false;
+  if (
+    completeness === "complete" &&
+    (query.hasTarget === "no" || query.hasDetail === "no")
+  )
+    return false;
+  if (
+    completeness === "bare" &&
+    (query.hasTarget === "yes" ||
+      query.hasDetail === "yes" ||
+      query.target ||
+      query.detail)
+  )
+    return false;
+  if (
+    completeness === "partial" &&
+    ((query.hasTarget === "yes" && query.hasDetail === "yes") ||
+      (query.hasTarget === "no" && query.hasDetail === "no"))
+  )
+    return false;
+  if (role === "local") {
+    if (
+      query.hasActor === "yes" ||
+      query.actor ||
+      query.actorId ||
+      (query.minActorNameLength ?? 0) > 0 ||
+      (query.minActorIdLength ?? 0) > 0
+    )
+      return false;
+  } else if (
+    query.hasActor === "no" ||
+    query.maxActorNameLength === 0 ||
+    query.maxActorIdLength === 0
+  )
+    return false;
+  return true;
+}
 export const auditQuerySchema = z
   .object({
     // 🔎 複数語・引用句・除外語のキーワード。対象は match で選べる。
@@ -4049,6 +4129,26 @@ export const auditQuerySchema = z
     hasActor: z.enum(["yes", "no"]).optional(),
     minActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 📋 操作者区分（ロール×対象・補足のそろい具合）と記録年月・記録日（UTC）。
+    category: auditCategorySchema.optional(),
+    excludeCategory: auditCategorySchema.optional(),
+    createdYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    excludeCreatedYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    createdDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeCreatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    // 🔢 記録ID・操作者ID・操作種別の文字数範囲（操作者なしは 0）。
+    minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minActorIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxActorIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minActionLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxActionLength: z.coerce.number().int().min(0).max(1000).optional(),
     target: z.string().trim().min(1).max(200).optional(),
     excludeTarget: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
@@ -4088,6 +4188,18 @@ export const auditQuerySchema = z
         "actor-length-desc",
         "id-asc",
         "id-desc",
+        "category",
+        "category-desc",
+        "created-year-month-asc",
+        "created-year-month-desc",
+        "created-day-asc",
+        "created-day-desc",
+        "id-length-asc",
+        "id-length-desc",
+        "actor-id-length-asc",
+        "actor-id-length-desc",
+        "action-length-asc",
+        "action-length-desc",
       ])
       .optional(),
     action: auditActionSchema.optional(),
@@ -4153,7 +4265,48 @@ export const auditQuerySchema = z
       !(query.hasActor === "yes" && (query.actorRole === "local" || query.maxActorNameLength === 0)) &&
       (query.minActorNameLength === undefined ||
         query.maxActorNameLength === undefined ||
-        query.minActorNameLength <= query.maxActorNameLength),
+        query.minActorNameLength <= query.maxActorNameLength) &&
+      // 📋 操作者区分／記録年月／記録日とその除外の重なり、操作者区分と
+      // ロール・対象／補足の有無・複合区分・操作者の有無、記録年月と
+      // 記録年・記録月の矛盾、逆転した文字数範囲は 400 にする。
+      (!query.category || query.category !== query.excludeCategory) &&
+      (!query.createdYearMonth ||
+        query.createdYearMonth !== query.excludeCreatedYearMonth) &&
+      (query.createdDay === undefined ||
+        query.createdDay !== query.excludeCreatedDay) &&
+      auditCategoryAgrees(query.category, query) &&
+      (!query.createdYearMonth ||
+        ((query.createdYear === undefined ||
+          Number(query.createdYearMonth.slice(0, 4)) === query.createdYear) &&
+          (query.excludeCreatedYear === undefined ||
+            Number(query.createdYearMonth.slice(0, 4)) !==
+              query.excludeCreatedYear) &&
+          (query.createdMonth === undefined ||
+            Number(query.createdYearMonth.slice(5)) === query.createdMonth) &&
+          (query.excludeCreatedMonth === undefined ||
+            Number(query.createdYearMonth.slice(5)) !==
+              query.excludeCreatedMonth))) &&
+      !(query.hasActor === "no" && (query.minActorIdLength ?? 0) > 0) &&
+      !(query.hasActor === "yes" && query.maxActorIdLength === 0) &&
+      (query.minIdLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minIdLength <= query.maxIdLength) &&
+      (query.minActorIdLength === undefined ||
+        query.maxActorIdLength === undefined ||
+        query.minActorIdLength <= query.maxActorIdLength) &&
+      (query.minActionLength === undefined ||
+        query.maxActionLength === undefined ||
+        query.minActionLength <= query.maxActionLength) &&
+      (!query.action ||
+        ((query.minActionLength === undefined ||
+          query.minActionLength <= [...query.action].length) &&
+          (query.maxActionLength === undefined ||
+            query.maxActionLength >= [...query.action].length))) &&
+      (!query.actorId ||
+        ((query.minActorIdLength === undefined ||
+          query.minActorIdLength <= [...query.actorId].length) &&
+          (query.maxActorIdLength === undefined ||
+            query.maxActorIdLength >= [...query.actorId].length))),
     { message: "conflicting audit log filters" },
   );
 

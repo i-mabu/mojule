@@ -1324,6 +1324,9 @@ export default function App() {
     months: Array<{ month: number; count: number }>;
     weekdays: Array<{ weekday: number; count: number }>;
     actorPresence: Array<{ value: string; count: number }>;
+    categories: Array<{ value: string; count: number }>;
+    yearMonths: Array<{ yearMonth: string; count: number }>;
+    days: Array<{ day: number; count: number }>;
   } | null>(null);
   const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
@@ -14178,6 +14181,224 @@ export default function App() {
               updateAuditFilters({ maxActorNameLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("監査ログの操作者区分")}
+            value={auditFilters.category}
+            onChange={(event) =>
+              updateAuditFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("操作者区分すべて")}</option>
+            {(
+              [
+                ["owner-complete", `owner・${t("対象と補足あり")}`],
+                ["owner-partial", `owner・${t("対象か補足のみ")}`],
+                ["owner-bare", `owner・${t("対象と補足なし")}`],
+                ["editor-complete", `editor・${t("対象と補足あり")}`],
+                ["editor-partial", `editor・${t("対象か補足のみ")}`],
+                ["editor-bare", `editor・${t("対象と補足なし")}`],
+                ["viewer-complete", `viewer・${t("対象と補足あり")}`],
+                ["viewer-partial", `viewer・${t("対象か補足のみ")}`],
+                ["viewer-bare", `viewer・${t("対象と補足なし")}`],
+                ["local-complete", `${t("ローカル操作")}・${t("対象と補足あり")}`],
+                ["local-partial", `${t("ローカル操作")}・${t("対象か補足のみ")}`],
+                ["local-bare", `${t("ローカル操作")}・${t("対象と補足なし")}`],
+              ] as const
+            ).map(([value, label]) => {
+              const count = auditCounts?.categories.find((entry) => entry.value === value)?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの除外操作者区分")}
+            value={auditFilters.excludeCategory}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外操作者区分なし")}</option>
+            {(
+              [
+                ["owner-complete", `owner・${t("対象と補足あり")}`],
+                ["owner-partial", `owner・${t("対象か補足のみ")}`],
+                ["owner-bare", `owner・${t("対象と補足なし")}`],
+                ["editor-complete", `editor・${t("対象と補足あり")}`],
+                ["editor-partial", `editor・${t("対象か補足のみ")}`],
+                ["editor-bare", `editor・${t("対象と補足なし")}`],
+                ["viewer-complete", `viewer・${t("対象と補足あり")}`],
+                ["viewer-partial", `viewer・${t("対象か補足のみ")}`],
+                ["viewer-bare", `viewer・${t("対象と補足なし")}`],
+                ["local-complete", `${t("ローカル操作")}・${t("対象と補足あり")}`],
+                ["local-partial", `${t("ローカル操作")}・${t("対象か補足のみ")}`],
+                ["local-bare", `${t("ローカル操作")}・${t("対象と補足なし")}`],
+              ] as const
+            ).map(([value, label]) => {
+              const count = auditCounts?.categories.find((entry) => entry.value === value)?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの記録年月")}
+            value={auditFilters.createdYearMonth}
+            onChange={(event) =>
+              updateAuditFilters({ createdYearMonth: event.target.value })
+            }
+          >
+            <option value="">{t("記録年月すべて")}</option>
+            {auditFilters.createdYearMonth &&
+              !(auditCounts?.yearMonths || []).some(
+                (entry) => entry.yearMonth === auditFilters.createdYearMonth,
+              ) && (
+                <option value={auditFilters.createdYearMonth}>
+                  {auditFilters.createdYearMonth}
+                </option>
+              )}
+            {(auditCounts?.yearMonths || []).map((entry) => (
+              <option key={entry.yearMonth} value={entry.yearMonth}>
+                {entry.yearMonth} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの除外記録年月")}
+            value={auditFilters.excludeCreatedYearMonth}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCreatedYearMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録年月なし")}</option>
+            {auditFilters.excludeCreatedYearMonth &&
+              !(auditCounts?.yearMonths || []).some(
+                (entry) => entry.yearMonth === auditFilters.excludeCreatedYearMonth,
+              ) && (
+                <option value={auditFilters.excludeCreatedYearMonth}>
+                  {auditFilters.excludeCreatedYearMonth}
+                </option>
+              )}
+            {(auditCounts?.yearMonths || []).map((entry) => (
+              <option key={entry.yearMonth} value={entry.yearMonth}>
+                {entry.yearMonth} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの記録日")}
+            value={auditFilters.createdDay}
+            onChange={(event) =>
+              updateAuditFilters({ createdDay: event.target.value })
+            }
+          >
+            <option value="">{t("記録日すべて")}</option>
+            {auditFilters.createdDay &&
+              !(auditCounts?.days || []).some(
+                (entry) => String(entry.day) === auditFilters.createdDay,
+              ) && (
+                <option value={auditFilters.createdDay}>
+                  {t("{day}日", { day: auditFilters.createdDay })}
+                </option>
+              )}
+            {(auditCounts?.days || []).map((entry) => (
+              <option key={entry.day} value={entry.day}>
+                {t("{day}日", { day: entry.day })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの除外記録日")}
+            value={auditFilters.excludeCreatedDay}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCreatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録日なし")}</option>
+            {auditFilters.excludeCreatedDay &&
+              !(auditCounts?.days || []).some(
+                (entry) => String(entry.day) === auditFilters.excludeCreatedDay,
+              ) && (
+                <option value={auditFilters.excludeCreatedDay}>
+                  {t("{day}日", { day: auditFilters.excludeCreatedDay })}
+                </option>
+              )}
+            {(auditCounts?.days || []).map((entry) => (
+              <option key={entry.day} value={entry.day}>
+                {t("{day}日", { day: entry.day })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("監査ログの記録ID文字数下限")}
+            placeholder={t("記録ID ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minIdLength}
+            onChange={(event) =>
+              updateAuditFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの記録ID文字数上限")}
+            placeholder={t("記録ID ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxIdLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの操作者ID文字数下限")}
+            placeholder={t("操作者ID ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minActorIdLength}
+            onChange={(event) =>
+              updateAuditFilters({ minActorIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの操作者ID文字数上限")}
+            placeholder={t("操作者ID ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxActorIdLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxActorIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの操作種別文字数下限")}
+            placeholder={t("操作種別 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minActionLength}
+            onChange={(event) =>
+              updateAuditFilters({ minActionLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの操作種別文字数上限")}
+            placeholder={t("操作種別 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxActionLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxActionLength: event.target.value })
+            }
+          />
           <input
             type="search"
             autoComplete="off"
@@ -14331,6 +14552,18 @@ export default function App() {
             <option value="actor-length-desc">{t("操作者名の長い順")}</option>
             <option value="id-asc">{t("記録IDの昇順")}</option>
             <option value="id-desc">{t("記録IDの降順")}</option>
+            <option value="category">{t("操作者区分順")}</option>
+            <option value="category-desc">{t("操作者区分逆順")}</option>
+            <option value="created-year-month-asc">{t("記録年月の古い順")}</option>
+            <option value="created-year-month-desc">{t("記録年月の新しい順")}</option>
+            <option value="created-day-asc">{t("記録日の早い順")}</option>
+            <option value="created-day-desc">{t("記録日の遅い順")}</option>
+            <option value="id-length-asc">{t("記録IDの短い順")}</option>
+            <option value="id-length-desc">{t("記録IDの長い順")}</option>
+            <option value="actor-id-length-asc">{t("操作者IDの短い順")}</option>
+            <option value="actor-id-length-desc">{t("操作者IDの長い順")}</option>
+            <option value="action-length-asc">{t("操作種別の短い順")}</option>
+            <option value="action-length-desc">{t("操作種別の長い順")}</option>
           </select>
           <select
             aria-label={t("監査ログの期間プリセット")}

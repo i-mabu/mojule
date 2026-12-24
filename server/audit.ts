@@ -130,6 +130,20 @@ export type AuditFilter = {
   hasActor?: "yes" | "no";
   minActorNameLength?: number;
   maxActorNameLength?: number;
+  // 📋 操作者区分（ロール×対象・補足のそろい具合）と記録年月・記録日（UTC）。
+  category?: string;
+  excludeCategory?: string;
+  createdYearMonth?: string;
+  excludeCreatedYearMonth?: string;
+  createdDay?: number;
+  excludeCreatedDay?: number;
+  // 🔢 記録ID・操作者ID・操作種別の文字数（操作者なしは 0）。
+  minIdLength?: number;
+  maxIdLength?: number;
+  minActorIdLength?: number;
+  maxActorIdLength?: number;
+  minActionLength?: number;
+  maxActionLength?: number;
   target?: string;
   excludeTarget?: string;
   detail?: string;
@@ -164,7 +178,19 @@ export type AuditFilter = {
     | "actor-length-asc"
     | "actor-length-desc"
     | "id-asc"
-    | "id-desc";
+    | "id-desc"
+    | "category"
+    | "category-desc"
+    | "created-year-month-asc"
+    | "created-year-month-desc"
+    | "created-day-asc"
+    | "created-day-desc"
+    | "id-length-asc"
+    | "id-length-desc"
+    | "actor-id-length-asc"
+    | "actor-id-length-desc"
+    | "action-length-asc"
+    | "action-length-desc";
   limit?: number;
   offset?: number;
 };
@@ -203,6 +229,32 @@ export const audit = {
             ? "partial"
             : "bare"
       }`;
+    // 📋 操作者区分はロール（操作者なしは local）と対象・補足のそろい具合。
+    const completenessOf = (entry: AuditEntry) =>
+      entry.target && entry.detail
+        ? "complete"
+        : entry.target || entry.detail
+          ? "partial"
+          : "bare";
+    const categoryOf = (entry: AuditEntry) =>
+      `${entry.actor?.role ?? "local"}-${completenessOf(entry)}`;
+    const categoryOrder = ["owner", "editor", "viewer", "local"].flatMap(
+      (role) =>
+        ["complete", "partial", "bare"].map(
+          (completeness) => `${role}-${completeness}`,
+        ),
+    );
+    // 🗓️ 記録年月・記録日は UTC。日時が読めない記録は対象外にする。
+    const createdYearMonthOf = (entry: AuditEntry) => {
+      const date = new Date(entry.createdAt);
+      return Number.isNaN(date.getTime())
+        ? null
+        : `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    };
+    const createdDayOf = (entry: AuditEntry) => {
+      const date = new Date(entry.createdAt);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCDate();
+    };
     const recordKindOrder = [
       "workspace-complete",
       "workspace-partial",
@@ -275,6 +327,26 @@ export const audit = {
           value === "yes" ? Boolean(entry.actor) : !entry.actor,
         ).length,
       })),
+      categories: categoryOrder.map((value) => ({
+        value,
+        count: visible.filter((entry) => categoryOf(entry) === value).length,
+      })),
+      yearMonths: tally(
+        visible.flatMap((entry) => {
+          const yearMonth = createdYearMonthOf(entry);
+          return yearMonth ? [yearMonth] : [];
+        }),
+      )
+        .map(({ key, count }) => ({ yearMonth: key, count }))
+        .sort((a, b) => b.yearMonth.localeCompare(a.yearMonth)),
+      days: tally(
+        visible.flatMap((entry) => {
+          const day = createdDayOf(entry);
+          return day === null ? [] : [String(day)];
+        }),
+      )
+        .map(({ key, count }) => ({ day: Number(key), count }))
+        .sort((a, b) => a.day - b.day),
     };
     // 🔎 キーワードは複数語・引用句・除外語として解釈し、対象を選べる。
     const terms = parseKeywordTerms(filter.q);
@@ -392,6 +464,64 @@ export const audit = {
         (entry) =>
           filter.maxActorNameLength === undefined ||
           [...(entry.actor?.name ?? "")].length <= filter.maxActorNameLength,
+      )
+      .filter(
+        (entry) => !filter.category || categoryOf(entry) === filter.category,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeCategory ||
+          categoryOf(entry) !== filter.excludeCategory,
+      )
+      .filter(
+        (entry) =>
+          !filter.createdYearMonth ||
+          createdYearMonthOf(entry) === filter.createdYearMonth,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeCreatedYearMonth ||
+          createdYearMonthOf(entry) !== filter.excludeCreatedYearMonth,
+      )
+      .filter(
+        (entry) =>
+          filter.createdDay === undefined ||
+          createdDayOf(entry) === filter.createdDay,
+      )
+      .filter(
+        (entry) =>
+          filter.excludeCreatedDay === undefined ||
+          createdDayOf(entry) !== filter.excludeCreatedDay,
+      )
+      .filter(
+        (entry) =>
+          filter.minIdLength === undefined ||
+          [...entry.id].length >= filter.minIdLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxIdLength === undefined ||
+          [...entry.id].length <= filter.maxIdLength,
+      )
+      .filter(
+        (entry) =>
+          filter.minActorIdLength === undefined ||
+          [...(entry.actor?.id ?? "")].length >= filter.minActorIdLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxActorIdLength === undefined ||
+          [...(entry.actor?.id ?? "")].length <= filter.maxActorIdLength,
+      )
+      .filter(
+        (entry) =>
+          filter.minActionLength === undefined ||
+          [...entry.action].length >= filter.minActionLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxActionLength === undefined ||
+          [...entry.action].length <= filter.maxActionLength,
       )
       .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
@@ -577,6 +707,56 @@ export const audit = {
           return a.id.localeCompare(b.id) || newest;
         if (filter.sort === "id-desc")
           return b.id.localeCompare(a.id) || newest;
+        if (filter.sort === "category" || filter.sort === "category-desc") {
+          const byCategory =
+            categoryOrder.indexOf(categoryOf(a)) -
+            categoryOrder.indexOf(categoryOf(b));
+          return (filter.sort === "category" ? byCategory : -byCategory) || newest;
+        }
+        if (
+          filter.sort === "created-year-month-asc" ||
+          filter.sort === "created-year-month-desc"
+        ) {
+          // 🗓️ 日時が読めない記録は向きによらず後ろへ置く。
+          const aYearMonth = createdYearMonthOf(a);
+          const bYearMonth = createdYearMonthOf(b);
+          if (!aYearMonth || !bYearMonth)
+            return aYearMonth ? -1 : bYearMonth ? 1 : newest;
+          const byYearMonth = aYearMonth.localeCompare(bYearMonth);
+          return (
+            (filter.sort === "created-year-month-asc"
+              ? byYearMonth
+              : -byYearMonth) || newest
+          );
+        }
+        if (
+          filter.sort === "created-day-asc" ||
+          filter.sort === "created-day-desc"
+        ) {
+          const aDay = createdDayOf(a);
+          const bDay = createdDayOf(b);
+          if (aDay === null || bDay === null)
+            return aDay !== null ? -1 : bDay !== null ? 1 : newest;
+          const byDay = aDay - bDay;
+          return (filter.sort === "created-day-asc" ? byDay : -byDay) || newest;
+        }
+        if (
+          filter.sort === "id-length-asc" ||
+          filter.sort === "id-length-desc" ||
+          filter.sort === "actor-id-length-asc" ||
+          filter.sort === "actor-id-length-desc" ||
+          filter.sort === "action-length-asc" ||
+          filter.sort === "action-length-desc"
+        ) {
+          const lengthOf = (entry: AuditEntry) =>
+            filter.sort?.startsWith("actor-id")
+              ? [...(entry.actor?.id ?? "")].length
+              : filter.sort?.startsWith("action")
+                ? [...entry.action].length
+                : [...entry.id].length;
+          const byLength = lengthOf(a) - lengthOf(b);
+          return (filter.sort.endsWith("-asc") ? byLength : -byLength) || newest;
+        }
         if (filter.sort === "workspace-first" || filter.sort === "local-first") {
           const rank = (entry: AuditEntry) =>
             entry.workspaceId === null ? 1 : 0;

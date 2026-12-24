@@ -380,7 +380,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.99.0",
+    version: "2.0.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2793,6 +2793,110 @@ export const openapiDocument = {
               "Maximum operator name length in code points (no operator counts as 0)",
           },
           {
+            name: "category",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "owner-complete",
+                "owner-partial",
+                "owner-bare",
+                "editor-complete",
+                "editor-partial",
+                "editor-bare",
+                "viewer-complete",
+                "viewer-partial",
+                "viewer-bare",
+                "local-complete",
+                "local-partial",
+                "local-bare",
+              ],
+            },
+            description: "Operator category combining operator role (local means no signed-in operator) and target/detail completeness",
+          },
+          {
+            name: "excludeCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "owner-complete",
+                "owner-partial",
+                "owner-bare",
+                "editor-complete",
+                "editor-partial",
+                "editor-bare",
+                "viewer-complete",
+                "viewer-partial",
+                "viewer-bare",
+                "local-complete",
+                "local-partial",
+                "local-bare",
+              ],
+            },
+            description: "Operator category to exclude",
+          },
+          {
+            name: "createdYearMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+            description: "Entry year and month in UTC (YYYY-MM)",
+          },
+          {
+            name: "excludeCreatedYearMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+            description: "Entry year and month in UTC to exclude (YYYY-MM)",
+          },
+          {
+            name: "createdDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+            description: "Entry day of month in UTC",
+          },
+          {
+            name: "excludeCreatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+            description: "Entry day of month in UTC to exclude",
+          },
+          {
+            name: "minIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Minimum entry id length in code points",
+          },
+          {
+            name: "maxIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Maximum entry id length in code points",
+          },
+          {
+            name: "minActorIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Minimum operator id length in code points (no operator counts as 0)",
+          },
+          {
+            name: "maxActorIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Maximum operator id length in code points (no operator counts as 0)",
+          },
+          {
+            name: "minActionLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Minimum action name length in code points",
+          },
+          {
+            name: "maxActionLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Maximum action name length in code points",
+          },
+          {
             name: "target",
             in: "query",
             schema: { type: "string", maxLength: 200 },
@@ -2902,10 +3006,22 @@ export const openapiDocument = {
                 "actor-length-desc",
                 "id-asc",
                 "id-desc",
+                "category",
+                "category-desc",
+                "created-year-month-asc",
+                "created-year-month-desc",
+                "created-day-asc",
+                "created-day-desc",
+                "id-length-asc",
+                "id-length-desc",
+                "actor-id-length-asc",
+                "actor-id-length-desc",
+                "action-length-asc",
+                "action-length-desc",
               ],
             },
             description:
-              "Sort by relevance, action, actor name (local operations last), target or detail (entries without one last), target/detail length, record scope, combined record kind, actor name length, or entry id; takes precedence over order, ties fall back to newest first",
+              "Sort by relevance, action, actor name (local operations last), target or detail (entries without one last), target/detail length, record scope, combined record kind, actor name length, entry id, operator category, entry year-month or day (unreadable dates last), or entry id, operator id, or action length; takes precedence over order, ties fall back to newest first",
           },
           {
             name: "action",
@@ -2995,7 +3111,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Audit log of management actions (owner only), searchable by multi-term keyword with match target, operator, action or action group and their exclusions, record scope and its exclusion, entry year and its exclusion, combined record kind and its exclusion, entry month/weekday and their exclusions, operator presence and operator name length range, target, detail and their excluded keywords, target/detail length ranges, target/detail presence, and period; newest first by default, or sorted by relevance, action, actor name, target, detail, target/detail length, record scope, combined record kind, actor name length, or entry id. The response also carries totalAll and per-option counts (including record scopes, entry years, record kinds, entry months/weekdays, and operator presence) counted before filtering. Conflicting filter/exclusion combinations are rejected with 400. Only the latest 1000 entries are kept, and search covers retained entries only. Secrets such as tokens and passwords are never recorded.",
+              "Audit log of management actions (owner only), searchable by multi-term keyword with match target, operator, action or action group and their exclusions, record scope and its exclusion, entry year and its exclusion, combined record kind and its exclusion, entry month/weekday and their exclusions, operator presence and operator name length range, operator category and its exclusion, entry year-month/day and their exclusions, entry id, operator id, and action length ranges, target, detail and their excluded keywords, target/detail length ranges, target/detail presence, and period; newest first by default, or sorted by relevance, action, actor name, target, detail, target/detail length, record scope, combined record kind, actor name length, entry id, operator category, entry year-month or day, or entry id, operator id, or action length. The response also carries totalAll and per-option counts (including record scopes, entry years, record kinds, entry months/weekdays, operator presence, operator categories, and entry year-months/days) counted before filtering. Conflicting filter/exclusion combinations are rejected with 400. Only the latest 1000 entries are kept, and search covers retained entries only. Secrets such as tokens and passwords are never recorded.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/AuditLog" },
@@ -7070,6 +7186,52 @@ export const openapiDocument = {
                   type: "object",
                   properties: {
                     value: { type: "string", enum: ["yes", "no"] },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              categories: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    value: {
+                      type: "string",
+                      enum: [
+                        "owner-complete",
+                        "owner-partial",
+                        "owner-bare",
+                        "editor-complete",
+                        "editor-partial",
+                        "editor-bare",
+                        "viewer-complete",
+                        "viewer-partial",
+                        "viewer-bare",
+                        "local-complete",
+                        "local-partial",
+                        "local-bare",
+                      ],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              yearMonths: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    yearMonth: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              days: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    day: { type: "integer", minimum: 1, maximum: 31 },
                     count: { type: "integer", minimum: 0 },
                   },
                 },
