@@ -216,6 +216,30 @@ const english: Record<string, string> = {
   "実行履歴の除外実行年で絞り込み":
     "Filter run history by excluded run year",
   "除外実行年なし": "No excluded run year",
+  "実行履歴の複合区分で絞り込み": "Filter run history by combined state",
+  "実行履歴の除外複合区分で絞り込み":
+    "Filter run history by excluded combined state",
+  "成功・デモ": "Success, demo",
+  "成功・LLM": "Success, LLM",
+  "失敗・デモ": "Failed, demo",
+  "失敗・LLM": "Failed, LLM",
+  "実行履歴の実行月で絞り込み": "Filter run history by run month",
+  "実行月すべて": "All run months",
+  "実行履歴の除外実行月で絞り込み":
+    "Filter run history by excluded run month",
+  "除外実行月なし": "No excluded run month",
+  "実行履歴の出力文字数下限": "Minimum run history output length",
+  "出力 ≥ 文字": "Output ≥ chars",
+  "実行履歴の出力文字数上限": "Maximum run history output length",
+  "出力 ≤ 文字": "Output ≤ chars",
+  "実行履歴のエラー文字数下限": "Minimum run history error length",
+  "実行履歴のエラー文字数上限": "Maximum run history error length",
+  "出力の短い順": "Shortest output first",
+  "出力の長い順": "Longest output first",
+  "出力の文字数下限は上限以下にしてください。":
+    "Minimum output length must not exceed the maximum.",
+  "エラーの文字数下限は上限以下にしてください。":
+    "Minimum error length must not exceed the maximum.",
   "実行履歴の入力文字数下限": "Minimum run history message length",
   "実行履歴の入力文字数上限": "Maximum run history message length",
   "実行履歴の除外モジュールで絞り込み":

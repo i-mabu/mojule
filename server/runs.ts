@@ -123,6 +123,15 @@ export type RunFilter = {
   excludeRole?: string;
   createdYear?: number;
   excludeCreatedYear?: number;
+  // 📊 成否×モードの複合区分・実行月（UTC）・出力／エラー文字数の範囲。
+  resultKind?: RunResultKind;
+  excludeResultKind?: RunResultKind;
+  createdMonth?: number;
+  excludeCreatedMonth?: number;
+  minOutputLength?: number;
+  maxOutputLength?: number;
+  minErrorLength?: number;
+  maxErrorLength?: number;
   minMessageLength?: number;
   maxMessageLength?: number;
   // ⚠️ エラー文・レシピ版の記録の有無。
@@ -155,12 +164,28 @@ export type RunFilter = {
     | "message-length-asc"
     | "message-length-desc"
     | "modules-asc"
-    | "modules-desc";
+    | "modules-desc"
+    | "result-kind"
+    | "result-kind-desc"
+    | "output-length-asc"
+    | "output-length-desc"
+    | "error-length-asc"
+    | "error-length-desc"
+    | "id-asc"
+    | "id-desc";
   from?: string;
   to?: string;
   limit?: number;
   offset?: number;
 };
+
+// 📊 成否×モードの複合区分。順序は成功・デモ→成功・LLM→
+// 失敗・デモ→失敗・LLM とする。
+export type RunResultKind =
+  | "success-demo"
+  | "success-llm"
+  | "failed-demo"
+  | "failed-llm";
 
 export type RecipeRunStats = {
   recipeId: string;
@@ -412,6 +437,32 @@ function createdYearOf(record: RunRecord) {
 function messageLengthOf(record: RunRecord) {
   return [...(record.message || "")].length;
 }
+// 📊 成否×モードの複合区分。モード判定は件数集計とそろえ、
+// llm 以外はデモとして扱う。
+function resultKindOf(record: RunRecord): RunResultKind {
+  const mode = record.result?.mode === "llm" ? "llm" : "demo";
+  return `${statusOf(record)}-${mode}` as RunResultKind;
+}
+const resultKindRank = (record: RunRecord) =>
+  ["success-demo", "success-llm", "failed-demo", "failed-llm"].indexOf(
+    resultKindOf(record),
+  );
+// 🗓️ 実行月は UTC の月。日時として読めない旧レコードは対象外。
+function createdMonthOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  return Number.isNaN(created) ? null : new Date(created).getUTCMonth() + 1;
+}
+// 🔤 出力の文字数は、キーワード検索と同じく出力値をつないだ
+// 文字列のコードポイント数。エラーが無い実行は 0 文字。
+function outputLengthOf(record: RunRecord) {
+  const output = Object.values(record.result?.output || {})
+    .map((value) => (typeof value === "string" ? value : JSON.stringify(value)))
+    .join(" ");
+  return [...output].length;
+}
+function errorLengthOf(record: RunRecord) {
+  return [...(record.error || "")].length;
+}
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
 // 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
 // 各種 ID も拾う（従来の対象を落とさない）。
@@ -568,6 +619,45 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter(
       (record) =>
+        !filter.resultKind || resultKindOf(record) === filter.resultKind,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeResultKind ||
+        resultKindOf(record) !== filter.excludeResultKind,
+    )
+    .filter(
+      (record) =>
+        filter.createdMonth === undefined ||
+        createdMonthOf(record) === filter.createdMonth,
+    )
+    .filter(
+      (record) =>
+        filter.excludeCreatedMonth === undefined ||
+        createdMonthOf(record) !== filter.excludeCreatedMonth,
+    )
+    .filter(
+      (record) =>
+        filter.minOutputLength === undefined ||
+        outputLengthOf(record) >= filter.minOutputLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxOutputLength === undefined ||
+        outputLengthOf(record) <= filter.maxOutputLength,
+    )
+    .filter(
+      (record) =>
+        filter.minErrorLength === undefined ||
+        errorLengthOf(record) >= filter.minErrorLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxErrorLength === undefined ||
+        errorLengthOf(record) <= filter.maxErrorLength,
+    )
+    .filter(
+      (record) =>
         filter.minMessageLength === undefined ||
         messageLengthOf(record) >= filter.minMessageLength,
     )
@@ -680,6 +770,22 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
           return moduleIdsOf(a).length - moduleIdsOf(b).length || newest;
         case "modules-desc":
           return moduleIdsOf(b).length - moduleIdsOf(a).length || newest;
+        case "result-kind":
+          return resultKindRank(a) - resultKindRank(b) || newest;
+        case "result-kind-desc":
+          return resultKindRank(b) - resultKindRank(a) || newest;
+        case "output-length-asc":
+          return outputLengthOf(a) - outputLengthOf(b) || newest;
+        case "output-length-desc":
+          return outputLengthOf(b) - outputLengthOf(a) || newest;
+        case "error-length-asc":
+          return errorLengthOf(a) - errorLengthOf(b) || newest;
+        case "error-length-desc":
+          return errorLengthOf(b) - errorLengthOf(a) || newest;
+        case "id-asc":
+          return a.id.localeCompare(b.id) || newest;
+        case "id-desc":
+          return b.id.localeCompare(a.id) || newest;
         default:
           return (
             direction *
@@ -838,6 +944,19 @@ function runHistoryCounts(records: RunRecord[]) {
     })
       .map(({ key, count }) => ({ year: Number(key), count }))
       .sort((a, b) => b.year - a.year),
+    // 📊 複合区分・実行月の集計。月は記録がある実行だけ数える。
+    resultKinds: (
+      ["success-demo", "success-llm", "failed-demo", "failed-llm"] as const
+    ).map((resultKind) => ({
+      resultKind,
+      count: countWhere((record) => resultKindOf(record) === resultKind),
+    })),
+    months: tally((record) => {
+      const month = createdMonthOf(record);
+      return month === null ? [] : [String(month)];
+    })
+      .map(({ key, count }) => ({ month: Number(key), count }))
+      .sort((a, b) => a.month - b.month),
   };
 }
 

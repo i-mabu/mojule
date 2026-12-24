@@ -111,6 +111,56 @@ const runSearchParameters = [
     schema: { type: "integer", minimum: 1970, maximum: 9999 },
   },
   {
+    name: "resultKind",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: ["success-demo", "success-llm", "failed-demo", "failed-llm"],
+    },
+    description: "Combined status and mode",
+  },
+  {
+    name: "excludeResultKind",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: ["success-demo", "success-llm", "failed-demo", "failed-llm"],
+    },
+  },
+  {
+    name: "createdMonth",
+    in: "query",
+    schema: { type: "integer", minimum: 1, maximum: 12 },
+    description: "Run month in UTC",
+  },
+  {
+    name: "excludeCreatedMonth",
+    in: "query",
+    schema: { type: "integer", minimum: 1, maximum: 12 },
+  },
+  {
+    name: "minOutputLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 1000000 },
+    description: "Output length in code points",
+  },
+  {
+    name: "maxOutputLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 1000000 },
+  },
+  {
+    name: "minErrorLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 1000000 },
+    description: "Error length in code points; no error counts as 0",
+  },
+  {
+    name: "maxErrorLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 1000000 },
+  },
+  {
     name: "minMessageLength",
     in: "query",
     schema: { type: "integer", minimum: 0, maximum: 12000 },
@@ -207,10 +257,18 @@ const runSearchParameters = [
         "message-length-desc",
         "modules-asc",
         "modules-desc",
+        "result-kind",
+        "result-kind-desc",
+        "output-length-asc",
+        "output-length-desc",
+        "error-length-asc",
+        "error-length-desc",
+        "id-asc",
+        "id-desc",
       ],
     },
     description:
-      "Sort by keyword relevance, total duration, step count, recipe id, recorded recipe version (runs without a version last), failed/success first, input length, or distinct module kinds (ties newest first); takes precedence over order",
+      "Sort by keyword relevance, total duration, step count, recipe id, recorded recipe version (runs without a version last), failed/success first, input length, distinct module kinds, combined status/mode, output length, error length, or id (ties newest first); takes precedence over order",
   },
   {
     name: "from",
@@ -224,7 +282,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.86.0",
+    version: "1.87.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -4222,7 +4280,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Execution history searchable by keyword (space-separated terms, quoted phrases, -term exclusions, with a selectable target), recipe, status and excluded status, mode and excluded mode, actor and excluded actor kind, entry point and excluded entry point, error code and excluded error code, actor role and excluded role, run year and excluded year, input length, error presence, recorded recipe version presence and value, duration, module used and excluded module, distinct module kinds, step count, and period, sortable by recency, relevance, duration, step count, recipe, or recorded version, with matching total, overall totalAll, per-choice counts computed before filtering, and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only. Contradictory filter/exclusion combinations return 400.",
+              "Execution history searchable by keyword (space-separated terms, quoted phrases, -term exclusions, with a selectable target), recipe, status and excluded status, mode and excluded mode, actor and excluded actor kind, entry point and excluded entry point, error code and excluded error code, actor role and excluded role, run year and excluded year, combined status/mode and its exclusion, run month and excluded month, output and error length, input length, error presence, recorded recipe version presence and value, duration, module used and excluded module, distinct module kinds, step count, and period, sortable by recency, relevance, duration, step count, recipe, or recorded version, with matching total, overall totalAll, per-choice counts computed before filtering, and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only. Contradictory filter/exclusion combinations return 400.",
             content: {
               "application/json": {
                 schema: {
@@ -4266,6 +4324,13 @@ export const openapiDocument = {
                           type: "array",
                           items: { type: "object" },
                         },
+                        roles: { type: "array", items: { type: "object" } },
+                        years: { type: "array", items: { type: "object" } },
+                        resultKinds: {
+                          type: "array",
+                          items: { type: "object" },
+                        },
+                        months: { type: "array", items: { type: "object" } },
                       },
                     },
                     limit: { type: "integer", minimum: 1, maximum: 1000 },

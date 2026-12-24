@@ -22,6 +22,14 @@ export interface RunHistoryFilters {
   excludeRole: string;
   createdYear: string;
   excludeCreatedYear: string;
+  resultKind: string;
+  excludeResultKind: string;
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  minOutputLength: string;
+  maxOutputLength: string;
+  minErrorLength: string;
+  maxErrorLength: string;
   minMessageLength: string;
   maxMessageLength: string;
   hasError: string;
@@ -63,6 +71,14 @@ export const emptyRunHistoryFilters: RunHistoryFilters = {
   excludeRole: "",
   createdYear: "",
   excludeCreatedYear: "",
+  resultKind: "",
+  excludeResultKind: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  minOutputLength: "",
+  maxOutputLength: "",
+  minErrorLength: "",
+  maxErrorLength: "",
   minMessageLength: "",
   maxMessageLength: "",
   hasError: "",
@@ -124,6 +140,14 @@ export function activeRunHistoryFilterCount(
     filters.excludeRole,
     filters.createdYear,
     filters.excludeCreatedYear,
+    filters.resultKind,
+    filters.excludeResultKind,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.minOutputLength,
+    filters.maxOutputLength,
+    filters.minErrorLength,
+    filters.maxErrorLength,
     filters.minMessageLength,
     filters.maxMessageLength,
     filters.hasError,
@@ -146,7 +170,16 @@ export function activeRunHistoryFilterCount(
 // 値そのものの正しさはサーバー側の検証が正本。
 export function runHistoryFilterError(
   filters: RunHistoryFilters,
-): "period" | "duration" | "steps" | "messageLength" | "modules" | "overlap" | null {
+):
+  | "period"
+  | "duration"
+  | "steps"
+  | "messageLength"
+  | "modules"
+  | "outputLength"
+  | "errorLength"
+  | "overlap"
+  | null {
   // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせ。
   if (
     (filters.status && filters.status === filters.excludeStatus) ||
@@ -161,7 +194,22 @@ export function runHistoryFilterError(
       filters.createdYear === filters.excludeCreatedYear) ||
     (filters.hasError === "false" && filters.errorCode) ||
     (filters.hasError === "false" && filters.excludeErrorCode) ||
-    (filters.hasRecipeVersion === "false" && filters.recipeVersion)
+    (filters.hasRecipeVersion === "false" && filters.recipeVersion) ||
+    (filters.resultKind &&
+      filters.resultKind === filters.excludeResultKind) ||
+    (filters.createdMonth &&
+      filters.createdMonth === filters.excludeCreatedMonth) ||
+    // 📊 複合区分は成否・モードの条件と矛盾しないこと。
+    (filters.resultKind &&
+      ((filters.status &&
+        !filters.resultKind.startsWith(`${filters.status}-`)) ||
+        (filters.mode && !filters.resultKind.endsWith(`-${filters.mode}`)) ||
+        (filters.excludeStatus &&
+          filters.resultKind.startsWith(`${filters.excludeStatus}-`)) ||
+        (filters.excludeMode &&
+          filters.resultKind.endsWith(`-${filters.excludeMode}`)))) ||
+    (filters.hasError === "false" && Number(filters.minErrorLength) > 0) ||
+    (filters.hasError === "true" && filters.maxErrorLength === "0")
   )
     return "overlap";
   if (filters.from && filters.to && filters.from > filters.to) return "period";
@@ -205,6 +253,26 @@ export function runHistoryFilterError(
     minSteps > maxSteps
   )
     return "steps";
+  const minOutputLength = Number(filters.minOutputLength);
+  const maxOutputLength = Number(filters.maxOutputLength);
+  if (
+    filters.minOutputLength !== "" &&
+    filters.maxOutputLength !== "" &&
+    Number.isFinite(minOutputLength) &&
+    Number.isFinite(maxOutputLength) &&
+    minOutputLength > maxOutputLength
+  )
+    return "outputLength";
+  const minErrorLength = Number(filters.minErrorLength);
+  const maxErrorLength = Number(filters.maxErrorLength);
+  if (
+    filters.minErrorLength !== "" &&
+    filters.maxErrorLength !== "" &&
+    Number.isFinite(minErrorLength) &&
+    Number.isFinite(maxErrorLength) &&
+    minErrorLength > maxErrorLength
+  )
+    return "errorLength";
   return null;
 }
 
@@ -240,6 +308,20 @@ export function runHistoryParams(
   if (filters.createdYear) params.set("createdYear", filters.createdYear);
   if (filters.excludeCreatedYear)
     params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.resultKind) params.set("resultKind", filters.resultKind);
+  if (filters.excludeResultKind)
+    params.set("excludeResultKind", filters.excludeResultKind);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.minOutputLength)
+    params.set("minOutputLength", filters.minOutputLength);
+  if (filters.maxOutputLength)
+    params.set("maxOutputLength", filters.maxOutputLength);
+  if (filters.minErrorLength)
+    params.set("minErrorLength", filters.minErrorLength);
+  if (filters.maxErrorLength)
+    params.set("maxErrorLength", filters.maxErrorLength);
   if (filters.minMessageLength)
     params.set("minMessageLength", filters.minMessageLength);
   if (filters.maxMessageLength)
@@ -279,6 +361,14 @@ export function runHistoryParams(
       "message-length-desc",
       "modules-asc",
       "modules-desc",
+      "result-kind",
+      "result-kind-desc",
+      "output-length-asc",
+      "output-length-desc",
+      "error-length-asc",
+      "error-length-desc",
+      "id-asc",
+      "id-desc",
     ].includes(filters.order)
   )
     params.set("sort", filters.order);

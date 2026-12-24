@@ -322,6 +322,8 @@ type RunHistoryCounts = {
   versionPresence: { hasRecipeVersion: boolean; count: number }[];
   roles: { role: string; count: number }[];
   years: { year: number; count: number }[];
+  resultKinds: { resultKind: string; count: number }[];
+  months: { month: number; count: number }[];
 };
 type RecipeStats = {
   recipeId: string;
@@ -4915,6 +4917,93 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("実行履歴の複合区分で絞り込み")}
+            value={runFilters.resultKind}
+            onChange={(event) =>
+              updateRunFilters({ resultKind: event.target.value })
+            }
+          >
+            <option value="">{t("複合区分すべて")}</option>
+            <option value="success-demo">
+              {runCountLabel(t("成功・デモ"), runHistoryCounts?.resultKinds, 0)}
+            </option>
+            <option value="success-llm">
+              {runCountLabel(t("成功・LLM"), runHistoryCounts?.resultKinds, 1)}
+            </option>
+            <option value="failed-demo">
+              {runCountLabel(t("失敗・デモ"), runHistoryCounts?.resultKinds, 2)}
+            </option>
+            <option value="failed-llm">
+              {runCountLabel(t("失敗・LLM"), runHistoryCounts?.resultKinds, 3)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の除外複合区分で絞り込み")}
+            value={runFilters.excludeResultKind}
+            onChange={(event) =>
+              updateRunFilters({ excludeResultKind: event.target.value })
+            }
+          >
+            <option value="">{t("除外複合区分なし")}</option>
+            <option value="success-demo">
+              {runCountLabel(t("成功・デモ"), runHistoryCounts?.resultKinds, 0)}
+            </option>
+            <option value="success-llm">
+              {runCountLabel(t("成功・LLM"), runHistoryCounts?.resultKinds, 1)}
+            </option>
+            <option value="failed-demo">
+              {runCountLabel(t("失敗・デモ"), runHistoryCounts?.resultKinds, 2)}
+            </option>
+            <option value="failed-llm">
+              {runCountLabel(t("失敗・LLM"), runHistoryCounts?.resultKinds, 3)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の実行月で絞り込み")}
+            value={runFilters.createdMonth}
+            onChange={(event) =>
+              updateRunFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("実行月すべて")}</option>
+            {runFilters.createdMonth &&
+              !runHistoryCounts?.months.some(
+                (entry) => String(entry.month) === runFilters.createdMonth,
+              ) && (
+                <option value={runFilters.createdMonth}>
+                  {t("{month}月", { month: runFilters.createdMonth })}
+                </option>
+              )}
+            {(runHistoryCounts?.months || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {t("{month}月", { month: entry.month })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行月で絞り込み")}
+            value={runFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateRunFilters({ excludeCreatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行月なし")}</option>
+            {runFilters.excludeCreatedMonth &&
+              !runHistoryCounts?.months.some(
+                (entry) =>
+                  String(entry.month) === runFilters.excludeCreatedMonth,
+              ) && (
+                <option value={runFilters.excludeCreatedMonth}>
+                  {t("{month}月", { month: runFilters.excludeCreatedMonth })}
+                </option>
+              )}
+            {(runHistoryCounts?.months || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {t("{month}月", { month: entry.month })} ({entry.count})
+              </option>
+            ))}
+          </select>
           <input
             aria-label={t("実行履歴の入力文字数下限")}
             placeholder={t("入力 ≥ 文字")}
@@ -4935,6 +5024,50 @@ export default function App() {
             value={runFilters.maxMessageLength}
             onChange={(event) =>
               updateRunFilters({ maxMessageLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の出力文字数下限")}
+            placeholder={t("出力 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minOutputLength}
+            onChange={(event) =>
+              updateRunFilters({ minOutputLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の出力文字数上限")}
+            placeholder={t("出力 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxOutputLength}
+            onChange={(event) =>
+              updateRunFilters({ maxOutputLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴のエラー文字数下限")}
+            placeholder={t("エラー ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minErrorLength}
+            onChange={(event) =>
+              updateRunFilters({ minErrorLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴のエラー文字数上限")}
+            placeholder={t("エラー ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxErrorLength}
+            onChange={(event) =>
+              updateRunFilters({ maxErrorLength: event.target.value })
             }
           />
           <select
@@ -5113,6 +5246,14 @@ export default function App() {
             <option value="modules-desc">
               {t("使用モジュールの多い順")}
             </option>
+            <option value="result-kind">{t("複合区分順")}</option>
+            <option value="result-kind-desc">{t("複合区分逆順")}</option>
+            <option value="output-length-asc">{t("出力の短い順")}</option>
+            <option value="output-length-desc">{t("出力の長い順")}</option>
+            <option value="error-length-asc">{t("エラーの短い順")}</option>
+            <option value="error-length-desc">{t("エラーの長い順")}</option>
+            <option value="id-asc">{t("IDの昇順")}</option>
+            <option value="id-desc">{t("IDの降順")}</option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -5180,6 +5321,10 @@ export default function App() {
                   ? t("入力の文字数下限は上限以下にしてください。")
                   : runHistoryFilterError(runFilters) === "modules"
                     ? t("使用モジュール種類数の下限は上限以下にしてください。")
+                    : runHistoryFilterError(runFilters) === "outputLength"
+                      ? t("出力の文字数下限は上限以下にしてください。")
+                      : runHistoryFilterError(runFilters) === "errorLength"
+                        ? t("エラーの文字数下限は上限以下にしてください。")
                 : runHistoryFilterError(runFilters) === "overlap"
                   ? t("条件と除外条件は別のものにしてください。")
                   : t("所要時間の下限は上限以下にしてください。")}

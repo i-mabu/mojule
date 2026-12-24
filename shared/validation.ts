@@ -144,6 +144,21 @@ const runFilterShape = {
   // 🗓️ 実行年（UTC）とその除外。
   createdYear: z.coerce.number().int().min(1970).max(9999).optional(),
   excludeCreatedYear: z.coerce.number().int().min(1970).max(9999).optional(),
+  // 📊 成否×モードの複合区分とその除外、実行月（UTC）とその除外。
+  resultKind: z
+    .enum(["success-demo", "success-llm", "failed-demo", "failed-llm"])
+    .optional(),
+  excludeResultKind: z
+    .enum(["success-demo", "success-llm", "failed-demo", "failed-llm"])
+    .optional(),
+  createdMonth: z.coerce.number().int().min(1).max(12).optional(),
+  excludeCreatedMonth: z.coerce.number().int().min(1).max(12).optional(),
+  // 🔤 出力・エラー文の文字数（コードポイント数）の範囲。
+  // エラーが無い実行は 0 文字として数える。
+  minOutputLength: z.coerce.number().int().min(0).max(1000000).optional(),
+  maxOutputLength: z.coerce.number().int().min(0).max(1000000).optional(),
+  minErrorLength: z.coerce.number().int().min(0).max(1000000).optional(),
+  maxErrorLength: z.coerce.number().int().min(0).max(1000000).optional(),
   // 🔤 入力の文字数（コードポイント数）の範囲。
   minMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
   maxMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
@@ -179,6 +194,14 @@ const runFilterShape = {
       "message-length-desc",
       "modules-asc",
       "modules-desc",
+      "result-kind",
+      "result-kind-desc",
+      "output-length-asc",
+      "output-length-desc",
+      "error-length-asc",
+      "error-length-desc",
+      "id-asc",
+      "id-desc",
     ])
     .optional(),
   from: isoDateTime.optional(),
@@ -211,6 +234,20 @@ const modulesRange = (query: { minModules?: number; maxModules?: number }) =>
   query.minModules === undefined ||
   query.maxModules === undefined ||
   query.minModules <= query.maxModules;
+const outputLengthRange = (query: {
+  minOutputLength?: number;
+  maxOutputLength?: number;
+}) =>
+  query.minOutputLength === undefined ||
+  query.maxOutputLength === undefined ||
+  query.minOutputLength <= query.maxOutputLength;
+const errorLengthRange = (query: {
+  minErrorLength?: number;
+  maxErrorLength?: number;
+}) =>
+  query.minErrorLength === undefined ||
+  query.maxErrorLength === undefined ||
+  query.minErrorLength <= query.maxErrorLength;
 // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
 const runFilterConsistent = (query: {
   status?: string;
@@ -231,6 +268,12 @@ const runFilterConsistent = (query: {
   excludeRole?: string;
   createdYear?: number;
   excludeCreatedYear?: number;
+  resultKind?: string;
+  excludeResultKind?: string;
+  createdMonth?: number;
+  excludeCreatedMonth?: number;
+  minErrorLength?: number;
+  maxErrorLength?: number;
   hasError?: boolean;
   recipeVersion?: number;
   hasRecipeVersion?: boolean;
@@ -247,7 +290,20 @@ const runFilterConsistent = (query: {
         query.createdYear !== query.excludeCreatedYear) &&
       !(query.hasError === false && query.errorCode) &&
       !(query.hasError === false && query.excludeErrorCode) &&
-      !(query.hasRecipeVersion === false && query.recipeVersion !== undefined)
+      !(query.hasRecipeVersion === false && query.recipeVersion !== undefined) &&
+      (!query.resultKind || query.resultKind !== query.excludeResultKind) &&
+      (query.createdMonth === undefined ||
+        query.createdMonth !== query.excludeCreatedMonth) &&
+      // 📊 複合区分は成否・モードの条件と矛盾しないこと。
+      (!query.resultKind ||
+        ((!query.status || query.resultKind.startsWith(`${query.status}-`)) &&
+          (!query.mode || query.resultKind.endsWith(`-${query.mode}`)) &&
+          (!query.excludeStatus ||
+            !query.resultKind.startsWith(`${query.excludeStatus}-`)) &&
+          (!query.excludeMode ||
+            !query.resultKind.endsWith(`-${query.excludeMode}`)))) &&
+      !(query.hasError === false && (query.minErrorLength ?? 0) > 0) &&
+      !(query.hasError === true && query.maxErrorLength === 0)
     : false;
 export const runQuerySchema = z
   .object(runFilterShape)
@@ -261,6 +317,12 @@ export const runQuerySchema = z
     message: "minMessageLength must not exceed maxMessageLength",
   })
   .refine(modulesRange, { message: "minModules must not exceed maxModules" })
+  .refine(outputLengthRange, {
+    message: "minOutputLength must not exceed maxOutputLength",
+  })
+  .refine(errorLengthRange, {
+    message: "minErrorLength must not exceed maxErrorLength",
+  })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
   });
@@ -279,6 +341,12 @@ export const runExportQuerySchema = z
     message: "minMessageLength must not exceed maxMessageLength",
   })
   .refine(modulesRange, { message: "minModules must not exceed maxModules" })
+  .refine(outputLengthRange, {
+    message: "minOutputLength must not exceed maxOutputLength",
+  })
+  .refine(errorLengthRange, {
+    message: "minErrorLength must not exceed maxErrorLength",
+  })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
   });
