@@ -2305,6 +2305,16 @@ export const versionListQuerySchema = z
     maxModuleIdLength: z.coerce.number().int().min(0).max(200).optional(),
     minConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
     maxConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
+    detailCategory: z.enum(["current-save-default", "current-save-unlimited", "current-save-limited", "current-restore-default", "current-restore-unlimited", "current-restore-limited", "past-save-default", "past-save-unlimited", "past-save-limited", "past-restore-default", "past-restore-unlimited", "past-restore-limited"]).optional(),
+    excludeDetailCategory: z.enum(["current-save-default", "current-save-unlimited", "current-save-limited", "current-restore-default", "current-restore-unlimited", "current-restore-limited", "past-save-default", "past-save-unlimited", "past-save-limited", "past-restore-default", "past-restore-unlimited", "past-restore-limited"]).optional(),
+    savedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeSavedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    savedDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeSavedDay: z.coerce.number().int().min(1).max(31).optional(),
+    minTotalLength: z.coerce.number().int().min(0).max(200000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(200000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(100000).optional(),
     minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     minModules: z.coerce.number().int().min(0).max(24).optional(),
@@ -2367,6 +2377,16 @@ export const versionListQuerySchema = z
         "module-id-length-desc",
         "config-length-asc",
         "config-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "saved-weekday-asc",
+        "saved-weekday-desc",
+        "saved-day-asc",
+        "saved-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
       ])
       .optional(),
     savedFrom: isoDateTime.optional(),
@@ -2630,6 +2650,121 @@ export const versionListQuerySchema = z
       query.minConfigLength === undefined ||
       query.minConfigLength === 0,
     { message: "versions without configured nodes have no config length" },
+  )
+  .refine(
+    (query) =>
+      !query.detailCategory ||
+      query.detailCategory !== query.excludeDetailCategory,
+    { message: "detailCategory and excludeDetailCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🧭 詳細状態区分は現在／過去・種別・タイムアウト設定・複合区分・状態区分と食い違わないようにする。
+      if (!query.detailCategory) return true;
+      const [state, source, timeout] = query.detailCategory.split("-");
+      return (
+        (!query.state || query.state === state) &&
+        (!query.source || query.source === source) &&
+        (!query.timeout || query.timeout === timeout) &&
+        query.excludeState !== state &&
+        query.excludeSource !== source &&
+        query.excludeTimeout !== timeout &&
+        (!query.lifecycle || query.lifecycle === `${state}-${source}`) &&
+        (!query.category || query.category === `${state}-${timeout}`) &&
+        query.excludeLifecycle !== `${state}-${source}` &&
+        query.excludeCategory !== `${state}-${timeout}`
+      );
+    },
+    { message: "detailCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      !query.detailCategory?.endsWith("-default") ||
+      (query.minTimeoutMs === undefined && query.maxTimeoutMs === undefined),
+    { message: "default timeout versions have no timeout value" },
+  )
+  .refine(
+    (query) =>
+      !query.detailCategory?.endsWith("-unlimited") ||
+      query.minTimeoutMs === undefined ||
+      query.minTimeoutMs === 0,
+    { message: "unlimited timeout versions have a zero timeout value" },
+  )
+  .refine(
+    (query) =>
+      (query.minRestoredFrom === undefined &&
+        query.maxRestoredFrom === undefined) ||
+      !query.detailCategory?.includes("-save-"),
+    { message: "saved versions have no restored-from version" },
+  )
+  .refine(
+    (query) =>
+      query.savedWeekday === undefined ||
+      query.savedWeekday !== query.excludeSavedWeekday,
+    { message: "savedWeekday and excludeSavedWeekday must differ" },
+  )
+  .refine(
+    (query) =>
+      query.savedDay === undefined || query.savedDay !== query.excludeSavedDay,
+    { message: "savedDay and excludeSavedDay must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🗓️ 指定月に存在しない保存日は拒否する（年が不明な2月はうるう年を許容）。
+      if (query.savedDay === undefined) return true;
+      const month =
+        query.savedMonth ??
+        (query.savedYearMonth
+          ? Number(query.savedYearMonth.slice(5))
+          : undefined);
+      if (month === undefined) return true;
+      const year = query.savedYearMonth
+        ? Number(query.savedYearMonth.slice(0, 4))
+        : query.savedYear;
+      const leap =
+        year === undefined ||
+        (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0));
+      const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][
+        month - 1
+      ];
+      return query.savedDay <= days;
+    },
+    { message: "savedDay does not exist in the saved month" },
+  )
+  .refine(
+    (query) =>
+      query.minTotalLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minTotalLength <= query.maxTotalLength,
+    { message: "minTotalLength must not exceed maxTotalLength" },
+  )
+  .refine(
+    (query) =>
+      query.minLongestLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minLongestLength <= query.maxLongestLength,
+    { message: "minLongestLength must not exceed maxLongestLength" },
+  )
+  .refine(
+    (query) =>
+      (query.maxTotalLength === undefined ||
+        query.minLongestLength === undefined ||
+        query.minLongestLength <= query.maxTotalLength) &&
+      (query.maxLongestLength === undefined ||
+        Math.max(
+          query.minNameLength || 0,
+          query.minDescriptionLength || 0,
+          query.minTagLength || 0,
+          query.minModuleIdLength || 0,
+        ) <= query.maxLongestLength) &&
+      (query.maxTotalLength === undefined ||
+        (query.minNameLength || 0) +
+          (query.minDescriptionLength || 0) +
+          (query.minTagLength || 0) +
+          (query.minModuleIdLength || 0) +
+          (query.minConfigLength || 0) <=
+          query.maxTotalLength),
+    { message: "total/longest length filters must not contradict" },
   );
 
 // 📄 レシピ複製。名前を指定しなければサーバー側で

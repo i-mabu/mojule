@@ -758,7 +758,6 @@ const english: Record<string, string> = {
   "スケジュールの詳細状態区分で絞り込み": "Filter schedules by detailed state category",
   "詳細状態区分すべて": "All detailed state categories",
   "スケジュールの除外詳細状態区分で絞り込み": "Filter schedules by excluded detailed state category",
-  "除外詳細状態区分なし": "No excluded detailed state category",
   "有効／エラーなし／最終実行あり": "Enabled / no error / has last run",
   "有効／エラーなし／最終実行なし": "Enabled / no error / no last run",
   "有効／エラーあり／最終実行あり": "Enabled / with error / has last run",
@@ -767,8 +766,6 @@ const english: Record<string, string> = {
   "無効／エラーなし／最終実行なし": "Disabled / no error / no last run",
   "無効／エラーあり／最終実行あり": "Disabled / with error / has last run",
   "無効／エラーあり／最終実行なし": "Disabled / with error / no last run",
-  "詳細状態区分順": "Detailed state category order",
-  "詳細状態区分逆順": "Reverse detailed state category order",
   "スケジュールの最小合計文字数": "Minimum schedule total length",
   "スケジュールの最大合計文字数": "Maximum schedule total length",
   "スケジュールの最小最長項目文字数": "Minimum schedule longest item length",
@@ -1186,6 +1183,56 @@ const english: Record<string, string> = {
     "Check the longest module ID length range and module count filters.",
   "設定文字数の範囲と設定ノード数の条件を見直してください。":
     "Check the config length range and configured node filters.",
+  "バージョン履歴の詳細状態区分で絞り込み":
+    "Filter version history by detailed state category",
+  "バージョン履歴の除外詳細状態区分で絞り込み":
+    "Filter version history by excluded detailed state category",
+  "除外詳細状態区分なし": "No excluded detailed state category",
+  "現在の版・通常保存・サーバー既定": "Current, saved, server default",
+  "現在の版・通常保存・無制限": "Current, saved, unlimited",
+  "現在の版・通常保存・指定あり": "Current, saved, limited",
+  "現在の版・復元・サーバー既定": "Current, restored, server default",
+  "現在の版・復元・無制限": "Current, restored, unlimited",
+  "現在の版・復元・指定あり": "Current, restored, limited",
+  "過去の版・通常保存・サーバー既定": "Past, saved, server default",
+  "過去の版・通常保存・無制限": "Past, saved, unlimited",
+  "過去の版・通常保存・指定あり": "Past, saved, limited",
+  "過去の版・復元・サーバー既定": "Past, restored, server default",
+  "過去の版・復元・無制限": "Past, restored, unlimited",
+  "過去の版・復元・指定あり": "Past, restored, limited",
+  "バージョン履歴の保存曜日で絞り込み":
+    "Filter version history by saved weekday",
+  "バージョン履歴の除外保存曜日で絞り込み":
+    "Filter version history by excluded saved weekday",
+  "保存日すべて": "All saved days",
+  "除外保存日なし": "No excluded saved day",
+  "最小合計文字数": "Min total length",
+  "最大合計文字数": "Max total length",
+  "最小最長項目文字数": "Min longest item length",
+  "最大最長項目文字数": "Max longest item length",
+  "保存曜日すべて": "All saved weekdays",
+  "除外保存曜日なし": "No excluded saved weekday",
+  "バージョン履歴の保存日で絞り込み": "Filter version history by saved day",
+  "バージョン履歴の除外保存日で絞り込み":
+    "Filter version history by excluded saved day",
+  "詳細状態区分順": "Detailed state category order",
+  "詳細状態区分逆順": "Reverse detailed state category order",
+  "保存曜日の早い順": "Earliest saved weekday first",
+  "保存曜日の遅い順": "Latest saved weekday first",
+  "保存日の早い順": "Earliest saved day first",
+  "保存日の遅い順": "Latest saved day first",
+  "バージョン履歴の最小合計文字数":
+    "Version history minimum total length",
+  "バージョン履歴の最大合計文字数":
+    "Version history maximum total length",
+  "バージョン履歴の最小最長項目文字数":
+    "Version history minimum longest-field length",
+  "バージョン履歴の最大最長項目文字数":
+    "Version history maximum longest-field length",
+  "保存曜日と除外保存曜日は別の曜日にしてください。":
+    "Choose a different saved weekday to exclude.",
+  "保存日と除外保存日・保存年月の条件を見直してください。":
+    "Check the saved day against its exclusion and the saved year-month filters.",
 
   // 📌 保存済みレシピ・版履歴
   "レシピ検索": "Search recipes",

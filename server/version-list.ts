@@ -27,6 +27,20 @@ export type VersionCategoryFilter =
   | "past-default"
   | "past-unlimited"
   | "past-limited";
+// 🧭 詳細状態区分は現在／過去と種別とタイムアウト設定の組み合わせ。
+export type VersionDetailCategoryFilter =
+  | "current-save-default"
+  | "current-save-unlimited"
+  | "current-save-limited"
+  | "current-restore-default"
+  | "current-restore-unlimited"
+  | "current-restore-limited"
+  | "past-save-default"
+  | "past-save-unlimited"
+  | "past-save-limited"
+  | "past-restore-default"
+  | "past-restore-unlimited"
+  | "past-restore-limited";
 export type VersionMatchFilter =
   | "all"
   | "version"
@@ -75,6 +89,16 @@ export interface VersionListQuery {
   maxModuleIdLength?: number;
   minConfigLength?: number;
   maxConfigLength?: number;
+  detailCategory?: VersionDetailCategoryFilter;
+  excludeDetailCategory?: VersionDetailCategoryFilter;
+  savedWeekday?: number;
+  excludeSavedWeekday?: number;
+  savedDay?: number;
+  excludeSavedDay?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
   minTags?: number;
   maxTags?: number;
   minModules?: number;
@@ -125,7 +149,17 @@ export interface VersionListQuery {
     | "module-id-length-asc"
     | "module-id-length-desc"
     | "config-length-asc"
-    | "config-length-desc";
+    | "config-length-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "saved-weekday-asc"
+    | "saved-weekday-desc"
+    | "saved-day-asc"
+    | "saved-day-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc";
   savedFrom?: string;
   savedTo?: string;
   minVersion?: number;
@@ -146,6 +180,20 @@ const categories: VersionCategoryFilter[] = [
   "past-default",
   "past-unlimited",
   "past-limited",
+];
+const detailCategories: VersionDetailCategoryFilter[] = [
+  "current-save-default",
+  "current-save-unlimited",
+  "current-save-limited",
+  "current-restore-default",
+  "current-restore-unlimited",
+  "current-restore-limited",
+  "past-save-default",
+  "past-save-unlimited",
+  "past-save-limited",
+  "past-restore-default",
+  "past-restore-unlimited",
+  "past-restore-limited",
 ];
 const lifecycles: VersionLifecycleFilter[] = [
   "current-save",
@@ -251,6 +299,47 @@ function configLengthOf(entry: RecipeVersion): number {
   const config: string[] = [];
   for (const node of entry.recipe.nodes) configStrings(node.config, 0, config);
   return config.reduce((sum, value) => sum + codePointLength(value), 0);
+}
+
+function detailCategoryOf(
+  entry: RecipeVersion,
+  currentVersion: number,
+): VersionDetailCategoryFilter {
+  return `${stateOf(entry, currentVersion)}-${entry.source}-${timeoutOf(entry)}` as VersionDetailCategoryFilter;
+}
+
+// 🗓️ 保存曜日・保存日は UTC（曜日は 0=日曜）で数える。
+function savedWeekdayOf(entry: RecipeVersion): number {
+  return new Date(entry.savedAt).getUTCDay();
+}
+function savedDayOf(entry: RecipeVersion): number {
+  return new Date(entry.savedAt).getUTCDate();
+}
+
+// 🔤 合計・最長項目は名前・説明・タグ・使用モジュールID（種類ごと）・
+// ノード設定の文字列を対象にする。
+function lengthItemsOf(entry: RecipeVersion): string[] {
+  const config: string[] = [];
+  for (const node of entry.recipe.nodes) configStrings(node.config, 0, config);
+  return [
+    entry.recipe.name,
+    entry.recipe.description,
+    ...(entry.recipe.tags || []),
+    ...new Set(entry.recipe.nodes.map((node) => node.moduleId)),
+    ...config,
+  ];
+}
+function totalLengthOf(entry: RecipeVersion): number {
+  return lengthItemsOf(entry).reduce(
+    (sum, value) => sum + codePointLength(value),
+    0,
+  );
+}
+function longestLengthOf(entry: RecipeVersion): number {
+  return Math.max(
+    0,
+    ...lengthItemsOf(entry).map((value) => codePointLength(value)),
+  );
 }
 
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
@@ -513,6 +602,53 @@ export function searchVersions(
       configLengthOf(entry) > query.maxConfigLength
     )
       return false;
+    if (
+      query.detailCategory &&
+      detailCategoryOf(entry, currentVersion) !== query.detailCategory
+    )
+      return false;
+    if (
+      query.excludeDetailCategory &&
+      detailCategoryOf(entry, currentVersion) === query.excludeDetailCategory
+    )
+      return false;
+    if (
+      query.savedWeekday !== undefined &&
+      savedWeekdayOf(entry) !== query.savedWeekday
+    )
+      return false;
+    if (
+      query.excludeSavedWeekday !== undefined &&
+      savedWeekdayOf(entry) === query.excludeSavedWeekday
+    )
+      return false;
+    if (query.savedDay !== undefined && savedDayOf(entry) !== query.savedDay)
+      return false;
+    if (
+      query.excludeSavedDay !== undefined &&
+      savedDayOf(entry) === query.excludeSavedDay
+    )
+      return false;
+    if (
+      query.minTotalLength !== undefined &&
+      totalLengthOf(entry) < query.minTotalLength
+    )
+      return false;
+    if (
+      query.maxTotalLength !== undefined &&
+      totalLengthOf(entry) > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.minLongestLength !== undefined &&
+      longestLengthOf(entry) < query.minLongestLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      longestLengthOf(entry) > query.maxLongestLength
+    )
+      return false;
     if (query.savedFrom && entry.savedAt < query.savedFrom) return false;
     if (query.savedTo && entry.savedAt > query.savedTo) return false;
     if (query.minVersion !== undefined && entry.version < query.minVersion)
@@ -703,6 +839,32 @@ export function searchVersions(
         return configLengthOf(left) - configLengthOf(right) || tie(left, right);
       case "config-length-desc":
         return configLengthOf(right) - configLengthOf(left) || tie(left, right);
+      case "detail-category":
+      case "detail-category-desc": {
+        const order = (entry: RecipeVersion) =>
+          detailCategories.indexOf(detailCategoryOf(entry, currentVersion));
+        return (
+          (query.sort === "detail-category"
+            ? order(left) - order(right)
+            : order(right) - order(left)) || tie(left, right)
+        );
+      }
+      case "saved-weekday-asc":
+        return savedWeekdayOf(left) - savedWeekdayOf(right) || tie(left, right);
+      case "saved-weekday-desc":
+        return savedWeekdayOf(right) - savedWeekdayOf(left) || tie(left, right);
+      case "saved-day-asc":
+        return savedDayOf(left) - savedDayOf(right) || tie(left, right);
+      case "saved-day-desc":
+        return savedDayOf(right) - savedDayOf(left) || tie(left, right);
+      case "total-length-asc":
+        return totalLengthOf(left) - totalLengthOf(right) || tie(left, right);
+      case "total-length-desc":
+        return totalLengthOf(right) - totalLengthOf(left) || tie(left, right);
+      case "longest-length-asc":
+        return longestLengthOf(left) - longestLengthOf(right) || tie(left, right);
+      case "longest-length-desc":
+        return longestLengthOf(right) - longestLengthOf(left) || tie(left, right);
       default:
         return tie(left, right);
     }
@@ -717,6 +879,8 @@ export function searchVersions(
   const yearCounts = new Map<number, number>();
   const monthCounts = new Map<number, number>();
   const yearMonthCounts = new Map<string, number>();
+  const weekdayCounts = new Map<number, number>();
+  const dayCounts = new Map<number, number>();
   for (const entry of versions) {
     const year = savedYearOf(entry);
     yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
@@ -724,6 +888,10 @@ export function searchVersions(
     monthCounts.set(month, (monthCounts.get(month) || 0) + 1);
     const yearMonth = savedYearMonthOf(entry);
     yearMonthCounts.set(yearMonth, (yearMonthCounts.get(yearMonth) || 0) + 1);
+    const weekday = savedWeekdayOf(entry);
+    weekdayCounts.set(weekday, (weekdayCounts.get(weekday) || 0) + 1);
+    const day = savedDayOf(entry);
+    dayCounts.set(day, (dayCounts.get(day) || 0) + 1);
   }
   const moduleCounts = new Map<string, number>();
   const tagCounts = new Map<string, { tag: string; count: number }>();
@@ -799,5 +967,18 @@ export function searchVersions(
     savedYearMonths: [...yearMonthCounts.entries()]
       .map(([month, count]) => ({ month, count }))
       .sort((a, b) => a.month.localeCompare(b.month)),
+    detailCategories: detailCategories.map((detailCategory) => ({
+      detailCategory,
+      count: versions.filter(
+        (entry) =>
+          detailCategoryOf(entry, currentVersion) === detailCategory,
+      ).length,
+    })),
+    savedWeekdays: [...weekdayCounts.entries()]
+      .map(([weekday, count]) => ({ weekday, count }))
+      .sort((a, b) => a.weekday - b.weekday),
+    savedDays: [...dayCounts.entries()]
+      .map(([day, count]) => ({ day, count }))
+      .sort((a, b) => a.day - b.day),
   };
 }

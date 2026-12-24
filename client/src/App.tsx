@@ -1321,6 +1321,14 @@ export default function App() {
   >([]);
   const [versionSavedYearMonthCounts, setVersionSavedYearMonthCounts] =
     useState<Array<{ month: string; count: number }>>([]);
+  const [versionDetailCategoryCounts, setVersionDetailCategoryCounts] =
+    useState<Array<{ detailCategory: string; count: number }>>([]);
+  const [versionSavedWeekdayCounts, setVersionSavedWeekdayCounts] = useState<
+    Array<{ weekday: number; count: number }>
+  >([]);
+  const [versionSavedDayCounts, setVersionSavedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
   const [versionVisible, setVersionVisible] = useState(versionListPageSize);
   const [versionLoadingMore, setVersionLoadingMore] = useState(false);
   const [versionListStatus, setVersionListStatus] = useState("");
@@ -2114,6 +2122,9 @@ export default function App() {
       setVersionMonthCounts([]);
       setVersionCategoryCounts([]);
       setVersionSavedYearMonthCounts([]);
+      setVersionDetailCategoryCounts([]);
+      setVersionSavedWeekdayCounts([]);
+      setVersionSavedDayCounts([]);
       setVersionVisible(versionListPageSize);
       setVersionListStatus("");
       return;
@@ -2146,6 +2157,9 @@ export default function App() {
       setVersionMonthCounts(data.months || []);
       setVersionCategoryCounts(data.categories || []);
       setVersionSavedYearMonthCounts(data.savedYearMonths || []);
+      setVersionDetailCategoryCounts(data.detailCategories || []);
+      setVersionSavedWeekdayCounts(data.savedWeekdays || []);
+      setVersionSavedDayCounts(data.savedDays || []);
       setVersionVisible(versionListPageSize);
       if (!versionsLoaded) versionSkipNextAutoRef.current = true;
       setVersionsLoaded(true);
@@ -2223,6 +2237,13 @@ export default function App() {
       setVersionSavedYearMonthCounts(
         data.savedYearMonths || versionSavedYearMonthCounts,
       );
+      setVersionDetailCategoryCounts(
+        data.detailCategories || versionDetailCategoryCounts,
+      );
+      setVersionSavedWeekdayCounts(
+        data.savedWeekdays || versionSavedWeekdayCounts,
+      );
+      setVersionSavedDayCounts(data.savedDays || versionSavedDayCounts);
       setVersionVisible(nextVisible);
       setVersionListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -9851,6 +9872,97 @@ export default function App() {
               </option>
             ))}
           </select>
+          {(
+            [
+              ["detailCategory", t("バージョン履歴の詳細状態区分で絞り込み"), t("詳細状態区分すべて")],
+              ["excludeDetailCategory", t("バージョン履歴の除外詳細状態区分で絞り込み"), t("除外詳細状態区分なし")],
+            ] as const
+          ).map(([field, label, emptyLabel]) => (
+            <select
+              key={field}
+              aria-label={label}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            >
+              <option value="">{emptyLabel}</option>
+              {(
+                [
+                  ["current-save-default", t("現在の版・通常保存・サーバー既定")],
+                  ["current-save-unlimited", t("現在の版・通常保存・無制限")],
+                  ["current-save-limited", t("現在の版・通常保存・指定あり")],
+                  ["current-restore-default", t("現在の版・復元・サーバー既定")],
+                  ["current-restore-unlimited", t("現在の版・復元・無制限")],
+                  ["current-restore-limited", t("現在の版・復元・指定あり")],
+                  ["past-save-default", t("過去の版・通常保存・サーバー既定")],
+                  ["past-save-unlimited", t("過去の版・通常保存・無制限")],
+                  ["past-save-limited", t("過去の版・通常保存・指定あり")],
+                  ["past-restore-default", t("過去の版・復元・サーバー既定")],
+                  ["past-restore-unlimited", t("過去の版・復元・無制限")],
+                  ["past-restore-limited", t("過去の版・復元・指定あり")],
+                ] as const
+              ).map(([detailCategory, text]) => {
+                const count = versionDetailCategoryCounts.find(
+                  (entry) => entry.detailCategory === detailCategory,
+                )?.count;
+                return (
+                  <option key={detailCategory} value={detailCategory}>
+                    {count === undefined ? text : `${text} (${count})`}
+                  </option>
+                );
+              })}
+            </select>
+          ))}
+          {(
+            [
+              ["savedWeekday", t("バージョン履歴の保存曜日で絞り込み"), t("保存曜日すべて")],
+              ["excludeSavedWeekday", t("バージョン履歴の除外保存曜日で絞り込み"), t("除外保存曜日なし")],
+            ] as const
+          ).map(([field, label, emptyLabel]) => (
+            <select
+              key={field}
+              aria-label={label}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            >
+              <option value="">{emptyLabel}</option>
+              {versionSavedWeekdayCounts.map((entry) => (
+                <option key={entry.weekday} value={entry.weekday}>
+                  {
+                    [t("日曜"), t("月曜"), t("火曜"), t("水曜"), t("木曜"), t("金曜"), t("土曜")][
+                      entry.weekday
+                    ]
+                  }{" "}
+                  ({entry.count})
+                </option>
+              ))}
+            </select>
+          ))}
+          {(
+            [
+              ["savedDay", t("バージョン履歴の保存日で絞り込み"), t("保存日すべて")],
+              ["excludeSavedDay", t("バージョン履歴の除外保存日で絞り込み"), t("除外保存日なし")],
+            ] as const
+          ).map(([field, label, emptyLabel]) => (
+            <select
+              key={field}
+              aria-label={label}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            >
+              <option value="">{emptyLabel}</option>
+              {versionSavedDayCounts.map((entry) => (
+                <option key={entry.day} value={entry.day}>
+                  {t("{day}日", { day: entry.day })} ({entry.count})
+                </option>
+              ))}
+            </select>
+          ))}
           <select
             aria-label={t("バージョン履歴の並び順")}
             value={versionFilters.sort}
@@ -9917,6 +10029,26 @@ export default function App() {
             </option>
             <option value="config-length-desc">
               {t("設定文字数の多い順")}
+            </option>
+            <option value="detail-category">{t("詳細状態区分順")}</option>
+            <option value="detail-category-desc">
+              {t("詳細状態区分逆順")}
+            </option>
+            <option value="saved-weekday-asc">
+              {t("保存曜日の早い順")}
+            </option>
+            <option value="saved-weekday-desc">
+              {t("保存曜日の遅い順")}
+            </option>
+            <option value="saved-day-asc">{t("保存日の早い順")}</option>
+            <option value="saved-day-desc">{t("保存日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">
+              {t("最長項目の短い順")}
+            </option>
+            <option value="longest-length-desc">
+              {t("最長項目の長い順")}
             </option>
           </select>
           <select
@@ -10203,6 +10335,26 @@ export default function App() {
               updateVersionFilters({ maxConfigLength: event.target.value })
             }
           />
+          {(
+            [
+              ["minTotalLength", t("バージョン履歴の最小合計文字数"), t("最小合計文字数")],
+              ["maxTotalLength", t("バージョン履歴の最大合計文字数"), t("最大合計文字数")],
+              ["minLongestLength", t("バージョン履歴の最小最長項目文字数"), t("最小最長項目文字数")],
+              ["maxLongestLength", t("バージョン履歴の最大最長項目文字数"), t("最大最長項目文字数")],
+            ] as const
+          ).map(([field, label, placeholder]) => (
+            <input
+              key={field}
+              aria-label={label}
+              type="number"
+              min="0"
+              placeholder={placeholder}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            />
+          ))}
           <button
             type="button"
             className="secondary"
@@ -10336,6 +10488,31 @@ export default function App() {
         {versionListFilterError(versionFilters) === "configLength" && (
           <p className="empty-state" role="alert">
             {t("設定文字数の範囲と設定ノード数の条件を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "detailCategory" && (
+          <p className="empty-state" role="alert">
+            {t("状態区分と他の条件が矛盾しています。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "savedWeekday" && (
+          <p className="empty-state" role="alert">
+            {t("保存曜日と除外保存曜日は別の曜日にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "savedDay" && (
+          <p className="empty-state" role="alert">
+            {t("保存日と除外保存日・保存年月の条件を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "totalLength" && (
+          <p className="empty-state" role="alert">
+            {t("合計文字数の範囲と個別の文字数範囲を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "longestLength" && (
+          <p className="empty-state" role="alert">
+            {t("最長項目文字数の範囲と個別の文字数範囲を見直してください。")}
           </p>
         )}
         {versionListStatus && (

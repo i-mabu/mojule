@@ -37,6 +37,16 @@ export interface VersionListFilters {
   maxModuleIdLength: string;
   minConfigLength: string;
   maxConfigLength: string;
+  detailCategory: string;
+  excludeDetailCategory: string;
+  savedWeekday: string;
+  excludeSavedWeekday: string;
+  savedDay: string;
+  excludeSavedDay: string;
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
   minTags: string;
   maxTags: string;
   minModules: string;
@@ -94,6 +104,16 @@ export const emptyVersionListFilters: VersionListFilters = {
   maxModuleIdLength: "",
   minConfigLength: "",
   maxConfigLength: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  savedWeekday: "",
+  excludeSavedWeekday: "",
+  savedDay: "",
+  excludeSavedDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
   minTags: "",
   maxTags: "",
   minModules: "",
@@ -170,6 +190,14 @@ export function activeVersionListFilterCount(
     filters.excludeSavedYearMonth,
     filters.minModuleIdLength || filters.maxModuleIdLength,
     filters.minConfigLength || filters.maxConfigLength,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.savedWeekday,
+    filters.excludeSavedWeekday,
+    filters.savedDay,
+    filters.excludeSavedDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
     filters.minTags || filters.maxTags,
     filters.minModules || filters.maxModules,
     filters.minTimeoutSeconds || filters.maxTimeoutSeconds,
@@ -209,6 +237,11 @@ export function versionListFilterError(
   | "savedYearMonth"
   | "moduleIdLength"
   | "configLength"
+  | "detailCategory"
+  | "savedWeekday"
+  | "savedDay"
+  | "totalLength"
+  | "longestLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -410,6 +443,111 @@ export function versionListFilterError(
     Number(filters.minConfigLength) > 0
   )
     return "configLength";
+  if (
+    filters.detailCategory &&
+    filters.detailCategory === filters.excludeDetailCategory
+  )
+    return "detailCategory";
+  if (filters.detailCategory) {
+    // 🧭 詳細状態区分は現在／過去・種別・タイムアウト設定・複合区分・状態区分と食い違わないようにする。
+    const [state, source, timeout] = filters.detailCategory.split("-");
+    if (
+      (filters.state && filters.state !== state) ||
+      (filters.source && filters.source !== source) ||
+      (filters.timeout && filters.timeout !== timeout) ||
+      filters.excludeState === state ||
+      filters.excludeSource === source ||
+      filters.excludeTimeout === timeout ||
+      (filters.lifecycle && filters.lifecycle !== `${state}-${source}`) ||
+      (filters.category && filters.category !== `${state}-${timeout}`) ||
+      filters.excludeLifecycle === `${state}-${source}` ||
+      filters.excludeCategory === `${state}-${timeout}`
+    )
+      return "detailCategory";
+    if (
+      timeout === "default" &&
+      (filters.minTimeoutSeconds || filters.maxTimeoutSeconds)
+    )
+      return "detailCategory";
+    if (
+      timeout === "unlimited" &&
+      filters.minTimeoutSeconds &&
+      Number(filters.minTimeoutSeconds) > 0
+    )
+      return "detailCategory";
+    if (
+      source === "save" &&
+      (filters.minRestoredFrom || filters.maxRestoredFrom)
+    )
+      return "detailCategory";
+  }
+  if (
+    filters.savedWeekday &&
+    filters.savedWeekday === filters.excludeSavedWeekday
+  )
+    return "savedWeekday";
+  if (filters.savedDay && filters.savedDay === filters.excludeSavedDay)
+    return "savedDay";
+  if (filters.savedDay) {
+    // 🗓️ 指定月に存在しない保存日は知らせる（年が不明な2月はうるう年を許容）。
+    const month = filters.savedMonth
+      ? Number(filters.savedMonth)
+      : filters.savedYearMonth
+        ? Number(filters.savedYearMonth.slice(5))
+        : undefined;
+    if (month !== undefined) {
+      const year = filters.savedYearMonth
+        ? Number(filters.savedYearMonth.slice(0, 4))
+        : filters.savedYear
+          ? Number(filters.savedYear)
+          : undefined;
+      const leap =
+        year === undefined ||
+        (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0));
+      const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][
+        month - 1
+      ];
+      if (Number(filters.savedDay) > days) return "savedDay";
+    }
+  }
+  if (
+    filters.minTotalLength &&
+    filters.maxTotalLength &&
+    Number(filters.minTotalLength) > Number(filters.maxTotalLength)
+  )
+    return "totalLength";
+  if (
+    filters.maxTotalLength &&
+    Number(filters.minNameLength || 0) +
+      Number(filters.minDescriptionLength || 0) +
+      Number(filters.minTagLength || 0) +
+      Number(filters.minModuleIdLength || 0) +
+      Number(filters.minConfigLength || 0) >
+      Number(filters.maxTotalLength)
+  )
+    return "totalLength";
+  if (
+    filters.minLongestLength &&
+    filters.maxLongestLength &&
+    Number(filters.minLongestLength) > Number(filters.maxLongestLength)
+  )
+    return "longestLength";
+  if (
+    filters.maxLongestLength &&
+    Math.max(
+      Number(filters.minNameLength || 0),
+      Number(filters.minDescriptionLength || 0),
+      Number(filters.minTagLength || 0),
+      Number(filters.minModuleIdLength || 0),
+    ) > Number(filters.maxLongestLength)
+  )
+    return "longestLength";
+  if (
+    filters.maxTotalLength &&
+    filters.minLongestLength &&
+    Number(filters.minLongestLength) > Number(filters.maxTotalLength)
+  )
+    return "longestLength";
   return null;
 }
 
@@ -465,6 +603,24 @@ export function versionListParams(
     params.set("minConfigLength", filters.minConfigLength);
   if (filters.maxConfigLength)
     params.set("maxConfigLength", filters.maxConfigLength);
+  if (filters.detailCategory)
+    params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory)
+    params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.savedWeekday) params.set("savedWeekday", filters.savedWeekday);
+  if (filters.excludeSavedWeekday)
+    params.set("excludeSavedWeekday", filters.excludeSavedWeekday);
+  if (filters.savedDay) params.set("savedDay", filters.savedDay);
+  if (filters.excludeSavedDay)
+    params.set("excludeSavedDay", filters.excludeSavedDay);
+  if (filters.minTotalLength)
+    params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength)
+    params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength)
+    params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength)
+    params.set("maxLongestLength", filters.maxLongestLength);
   if (filters.minTags) params.set("minTags", filters.minTags);
   if (filters.maxTags) params.set("maxTags", filters.maxTags);
   if (filters.minModules) params.set("minModules", filters.minModules);
