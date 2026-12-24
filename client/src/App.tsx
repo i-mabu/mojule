@@ -1653,6 +1653,12 @@ export default function App() {
     useState<Array<{ hour: number; count: number }>>([]);
   const [invitationExpiresHourCounts, setInvitationExpiresHourCounts] =
     useState<Array<{ hour: number; count: number }>>([]);
+  const [invitationExtendedCategoryCounts, setInvitationExtendedCategoryCounts] =
+    useState<Array<{ category: string; count: number }>>([]);
+  const [invitationCreatedMinuteCounts, setInvitationCreatedMinuteCounts] =
+    useState<Array<{ minute: number; count: number }>>([]);
+  const [invitationExpiresMinuteCounts, setInvitationExpiresMinuteCounts] =
+    useState<Array<{ minute: number; count: number }>>([]);
   const [invitationVisible, setInvitationVisible] =
     useState(invitationListPageSize);
   const [invitationLoadingMore, setInvitationLoadingMore] = useState(false);
@@ -3755,6 +3761,9 @@ export default function App() {
       setInvitationDetailCategoryCounts(data.detailCategories || []);
       setInvitationCreatedHourCounts(data.createdHours || []);
       setInvitationExpiresHourCounts(data.expiresHours || []);
+      setInvitationExtendedCategoryCounts(data.extendedCategories || []);
+      setInvitationCreatedMinuteCounts(data.createdMinutes || []);
+      setInvitationExpiresMinuteCounts(data.expiresMinutes || []);
       setInvitationVisible(invitationListPageSize);
       if (!invitationsLoaded) invitationSkipNextAutoRef.current = true;
       setInvitationsLoaded(true);
@@ -3848,6 +3857,15 @@ export default function App() {
       );
       setInvitationExpiresHourCounts(
         data.expiresHours || invitationExpiresHourCounts,
+      );
+      setInvitationExtendedCategoryCounts(
+        data.extendedCategories || invitationExtendedCategoryCounts,
+      );
+      setInvitationCreatedMinuteCounts(
+        data.createdMinutes || invitationCreatedMinuteCounts,
+      );
+      setInvitationExpiresMinuteCounts(
+        data.expiresMinutes || invitationExpiresMinuteCounts,
       );
       setInvitationVisible(nextVisible);
       setInvitationStatus(
@@ -17962,7 +17980,7 @@ export default function App() {
           <b>{invitationTotalAll} invitations</b>
         </div>
         <p className="empty-state">
-          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・発行時・除外発行時・期限時・除外期限時・名前と@より前とドメインの合計・最短項目・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
+          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・発行時・除外発行時・期限時・除外期限時・名前と@より前とドメインの合計・最短項目・拡張区分・除外拡張区分・発行分・除外発行分・期限分・除外期限分・文字数差・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
         </p>
         <div className="history-tools">
           <input
@@ -18931,6 +18949,192 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("招待の拡張区分で絞り込み")}
+            value={invitationFilters.extendedCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ extendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("拡張区分すべて")}</option>
+            {(
+              [
+                ["editor-active-recorded-multi-spaced", t("editor・有効・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["editor-active-recorded-multi-compact", t("editor・有効・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["editor-active-recorded-single-spaced", t("editor・有効・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["editor-active-recorded-single-compact", t("editor・有効・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["viewer-active-recorded-multi-spaced", t("viewer・有効・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["viewer-active-recorded-multi-compact", t("viewer・有効・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["viewer-active-recorded-single-spaced", t("viewer・有効・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["viewer-active-recorded-single-compact", t("viewer・有効・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["editor-active-missing-multi-spaced", t("editor・有効・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["editor-active-missing-multi-compact", t("editor・有効・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["editor-active-missing-single-spaced", t("editor・有効・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["editor-active-missing-single-compact", t("editor・有効・記録なし・ラベル2つ以下・名前の空白なし")],
+                ["viewer-active-missing-multi-spaced", t("viewer・有効・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["viewer-active-missing-multi-compact", t("viewer・有効・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["viewer-active-missing-single-spaced", t("viewer・有効・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["viewer-active-missing-single-compact", t("viewer・有効・記録なし・ラベル2つ以下・名前の空白なし")],
+                ["editor-expired-recorded-multi-spaced", t("editor・期限切れ・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["editor-expired-recorded-multi-compact", t("editor・期限切れ・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["editor-expired-recorded-single-spaced", t("editor・期限切れ・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["editor-expired-recorded-single-compact", t("editor・期限切れ・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["viewer-expired-recorded-multi-spaced", t("viewer・期限切れ・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["viewer-expired-recorded-multi-compact", t("viewer・期限切れ・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["viewer-expired-recorded-single-spaced", t("viewer・期限切れ・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["viewer-expired-recorded-single-compact", t("viewer・期限切れ・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["editor-expired-missing-multi-spaced", t("editor・期限切れ・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["editor-expired-missing-multi-compact", t("editor・期限切れ・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["editor-expired-missing-single-spaced", t("editor・期限切れ・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["editor-expired-missing-single-compact", t("editor・期限切れ・記録なし・ラベル2つ以下・名前の空白なし")],
+                ["viewer-expired-missing-multi-spaced", t("viewer・期限切れ・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["viewer-expired-missing-multi-compact", t("viewer・期限切れ・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["viewer-expired-missing-single-spaced", t("viewer・期限切れ・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["viewer-expired-missing-single-compact", t("viewer・期限切れ・記録なし・ラベル2つ以下・名前の空白なし")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = invitationExtendedCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の除外拡張区分で絞り込み")}
+            value={invitationFilters.excludeExtendedCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeExtendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外拡張区分なし")}</option>
+            {(
+              [
+                ["editor-active-recorded-multi-spaced", t("editor・有効・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["editor-active-recorded-multi-compact", t("editor・有効・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["editor-active-recorded-single-spaced", t("editor・有効・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["editor-active-recorded-single-compact", t("editor・有効・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["viewer-active-recorded-multi-spaced", t("viewer・有効・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["viewer-active-recorded-multi-compact", t("viewer・有効・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["viewer-active-recorded-single-spaced", t("viewer・有効・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["viewer-active-recorded-single-compact", t("viewer・有効・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["editor-active-missing-multi-spaced", t("editor・有効・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["editor-active-missing-multi-compact", t("editor・有効・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["editor-active-missing-single-spaced", t("editor・有効・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["editor-active-missing-single-compact", t("editor・有効・記録なし・ラベル2つ以下・名前の空白なし")],
+                ["viewer-active-missing-multi-spaced", t("viewer・有効・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["viewer-active-missing-multi-compact", t("viewer・有効・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["viewer-active-missing-single-spaced", t("viewer・有効・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["viewer-active-missing-single-compact", t("viewer・有効・記録なし・ラベル2つ以下・名前の空白なし")],
+                ["editor-expired-recorded-multi-spaced", t("editor・期限切れ・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["editor-expired-recorded-multi-compact", t("editor・期限切れ・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["editor-expired-recorded-single-spaced", t("editor・期限切れ・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["editor-expired-recorded-single-compact", t("editor・期限切れ・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["viewer-expired-recorded-multi-spaced", t("viewer・期限切れ・記録あり・ラベル3つ以上・名前の空白あり")],
+                ["viewer-expired-recorded-multi-compact", t("viewer・期限切れ・記録あり・ラベル3つ以上・名前の空白なし")],
+                ["viewer-expired-recorded-single-spaced", t("viewer・期限切れ・記録あり・ラベル2つ以下・名前の空白あり")],
+                ["viewer-expired-recorded-single-compact", t("viewer・期限切れ・記録あり・ラベル2つ以下・名前の空白なし")],
+                ["editor-expired-missing-multi-spaced", t("editor・期限切れ・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["editor-expired-missing-multi-compact", t("editor・期限切れ・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["editor-expired-missing-single-spaced", t("editor・期限切れ・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["editor-expired-missing-single-compact", t("editor・期限切れ・記録なし・ラベル2つ以下・名前の空白なし")],
+                ["viewer-expired-missing-multi-spaced", t("viewer・期限切れ・記録なし・ラベル3つ以上・名前の空白あり")],
+                ["viewer-expired-missing-multi-compact", t("viewer・期限切れ・記録なし・ラベル3つ以上・名前の空白なし")],
+                ["viewer-expired-missing-single-spaced", t("viewer・期限切れ・記録なし・ラベル2つ以下・名前の空白あり")],
+                ["viewer-expired-missing-single-compact", t("viewer・期限切れ・記録なし・ラベル2つ以下・名前の空白なし")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = invitationExtendedCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の発行分で絞り込み")}
+            value={invitationFilters.createdMinute}
+            onChange={(event) =>
+              updateInvitationFilters({ createdMinute: event.target.value })
+            }
+          >
+            <option value="">{t("発行分すべて")}</option>
+            {invitationCreatedMinuteCounts.map(({ minute, count }) => (
+              <option key={minute} value={String(minute)}>
+                {`${minute} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外発行分で絞り込み")}
+            value={invitationFilters.excludeCreatedMinute}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeCreatedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行分なし")}</option>
+            {invitationCreatedMinuteCounts.map(({ minute, count }) => (
+              <option key={minute} value={String(minute)}>
+                {`${minute} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の期限分で絞り込み")}
+            value={invitationFilters.expiresMinute}
+            onChange={(event) =>
+              updateInvitationFilters({ expiresMinute: event.target.value })
+            }
+          >
+            <option value="">{t("期限分すべて")}</option>
+            {invitationExpiresMinuteCounts.map(({ minute, count }) => (
+              <option key={minute} value={String(minute)}>
+                {`${minute} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外期限分で絞り込み")}
+            value={invitationFilters.excludeExpiresMinute}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeExpiresMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外期限分なし")}</option>
+            {invitationExpiresMinuteCounts.map(({ minute, count }) => (
+              <option key={minute} value={String(minute)}>
+                {`${minute} (${count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("招待の文字数差の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("文字数差の最小値")}
+            value={invitationFilters.minLengthSpread}
+            onChange={(event) =>
+              updateInvitationFilters({ minLengthSpread: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の文字数差の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("文字数差の最大値")}
+            value={invitationFilters.maxLengthSpread}
+            onChange={(event) =>
+              updateInvitationFilters({ maxLengthSpread: event.target.value })
+            }
+          />
+          <select
             aria-label={t("招待の並び順")}
             value={invitationFilters.sort}
             onChange={(event) =>
@@ -18996,6 +19200,14 @@ export default function App() {
             <option value="combined-length-desc">{t("合計（項目別）の長い順")}</option>
             <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
             <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
+            <option value="extended-category">{t("拡張区分順")}</option>
+            <option value="extended-category-desc">{t("拡張区分逆順")}</option>
+            <option value="created-minute-asc">{t("発行分の早い順")}</option>
+            <option value="created-minute-desc">{t("発行分の遅い順")}</option>
+            <option value="expires-minute-asc">{t("期限分の早い順")}</option>
+            <option value="expires-minute-desc">{t("期限分の遅い順")}</option>
+            <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
+            <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
           </select>
           <select
             aria-label={t("招待の発行期間プリセット")}
@@ -19146,7 +19358,23 @@ export default function App() {
                                                                   invitationFilters,
                                                                 ) === "shortestLength"
                                                                   ? t("最短項目の文字数の範囲と個別の文字数範囲を確認してください。")
-                                                                  : t("開始日は終了日以前にしてください。")}
+                                                                  : invitationListFilterError(
+                                                                      invitationFilters,
+                                                                    ) === "extendedCategory"
+                                                                    ? t("拡張区分と詳細区分・ロール・状態・発行日時の記録・ドメイン形状・名前の空白の条件が矛盾しています。")
+                                                                    : invitationListFilterError(
+                                                                        invitationFilters,
+                                                                      ) === "createdMinute"
+                                                                      ? t("発行分と除外発行分・発行日時の記録の条件を確認してください。")
+                                                                      : invitationListFilterError(
+                                                                          invitationFilters,
+                                                                        ) === "expiresMinute"
+                                                                        ? t("期限分と除外期限分は違うものにしてください。")
+                                                                        : invitationListFilterError(
+                                                                            invitationFilters,
+                                                                          ) === "lengthSpread"
+                                                                          ? t("文字数差の範囲と個別の文字数範囲を確認してください。")
+                                                                          : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {invitationStatus && (

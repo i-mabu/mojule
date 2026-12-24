@@ -6874,6 +6874,87 @@ export const invitationListQuerySchema = z
     maxCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
     minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 拡張区分（詳細区分×名前の空白の有無）と除外拡張区分。
+    extendedCategory: z
+      .enum([
+        "editor-active-recorded-multi-spaced",
+        "editor-active-recorded-multi-compact",
+        "editor-active-recorded-single-spaced",
+        "editor-active-recorded-single-compact",
+        "viewer-active-recorded-multi-spaced",
+        "viewer-active-recorded-multi-compact",
+        "viewer-active-recorded-single-spaced",
+        "viewer-active-recorded-single-compact",
+        "editor-active-missing-multi-spaced",
+        "editor-active-missing-multi-compact",
+        "editor-active-missing-single-spaced",
+        "editor-active-missing-single-compact",
+        "viewer-active-missing-multi-spaced",
+        "viewer-active-missing-multi-compact",
+        "viewer-active-missing-single-spaced",
+        "viewer-active-missing-single-compact",
+        "editor-expired-recorded-multi-spaced",
+        "editor-expired-recorded-multi-compact",
+        "editor-expired-recorded-single-spaced",
+        "editor-expired-recorded-single-compact",
+        "viewer-expired-recorded-multi-spaced",
+        "viewer-expired-recorded-multi-compact",
+        "viewer-expired-recorded-single-spaced",
+        "viewer-expired-recorded-single-compact",
+        "editor-expired-missing-multi-spaced",
+        "editor-expired-missing-multi-compact",
+        "editor-expired-missing-single-spaced",
+        "editor-expired-missing-single-compact",
+        "viewer-expired-missing-multi-spaced",
+        "viewer-expired-missing-multi-compact",
+        "viewer-expired-missing-single-spaced",
+        "viewer-expired-missing-single-compact",
+      ])
+      .optional(),
+    excludeExtendedCategory: z
+      .enum([
+        "editor-active-recorded-multi-spaced",
+        "editor-active-recorded-multi-compact",
+        "editor-active-recorded-single-spaced",
+        "editor-active-recorded-single-compact",
+        "viewer-active-recorded-multi-spaced",
+        "viewer-active-recorded-multi-compact",
+        "viewer-active-recorded-single-spaced",
+        "viewer-active-recorded-single-compact",
+        "editor-active-missing-multi-spaced",
+        "editor-active-missing-multi-compact",
+        "editor-active-missing-single-spaced",
+        "editor-active-missing-single-compact",
+        "viewer-active-missing-multi-spaced",
+        "viewer-active-missing-multi-compact",
+        "viewer-active-missing-single-spaced",
+        "viewer-active-missing-single-compact",
+        "editor-expired-recorded-multi-spaced",
+        "editor-expired-recorded-multi-compact",
+        "editor-expired-recorded-single-spaced",
+        "editor-expired-recorded-single-compact",
+        "viewer-expired-recorded-multi-spaced",
+        "viewer-expired-recorded-multi-compact",
+        "viewer-expired-recorded-single-spaced",
+        "viewer-expired-recorded-single-compact",
+        "editor-expired-missing-multi-spaced",
+        "editor-expired-missing-multi-compact",
+        "editor-expired-missing-single-spaced",
+        "editor-expired-missing-single-compact",
+        "viewer-expired-missing-multi-spaced",
+        "viewer-expired-missing-multi-compact",
+        "viewer-expired-missing-single-spaced",
+        "viewer-expired-missing-single-compact",
+      ])
+      .optional(),
+    // 🕒 発行分・期限分（UTC、0〜59）とその除外。
+    createdMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    expiresMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeExpiresMinute: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 最長項目と最短項目の文字数差の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -6935,6 +7016,14 @@ export const invitationListQuerySchema = z
         "combined-length-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "created-minute-asc",
+        "created-minute-desc",
+        "expires-minute-asc",
+        "expires-minute-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -7492,6 +7581,173 @@ export const invitationListQuerySchema = z
       return true;
     },
     { message: "combined or shortest length conflicts with length filters" },
+  )
+  // 🧩 拡張区分と詳細区分・ロール・状態・記録・複合／記録／状態区分・
+  // ドメイン形状・名前の空白の矛盾。
+  .refine(
+    (query) => {
+      if (!query.extendedCategory) return true;
+      const parts = query.extendedCategory.split("-");
+      const [role, status, record, shape, spacing] = parts;
+      const detail = parts.slice(0, 4).join("-");
+      const shapeFromLabels =
+        query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : undefined;
+      const shapeFromDomain = query.domain
+        ? query.domain.trim().toLowerCase().split(".").length >= 3
+          ? "multi"
+          : "single"
+        : undefined;
+      return (
+        query.extendedCategory !== query.excludeExtendedCategory &&
+        (!query.detailCategory || query.detailCategory === detail) &&
+        query.excludeDetailCategory !== detail &&
+        (!query.role || query.role === role) &&
+        query.excludeRole !== role &&
+        (!query.status || query.status === status) &&
+        query.excludeStatus !== status &&
+        (query.hasCreated === undefined ||
+          query.hasCreated === (record === "recorded")) &&
+        (!query.lifecycle || query.lifecycle === `${role}-${status}`) &&
+        query.excludeLifecycle !== `${role}-${status}` &&
+        (!query.category || query.category === `${status}-${record}`) &&
+        query.excludeCategory !== `${status}-${record}` &&
+        (!query.stateCategory ||
+          query.stateCategory === `${role}-${status}-${record}`) &&
+        query.excludeStateCategory !== `${role}-${status}-${record}` &&
+        (!shapeFromLabels || shapeFromLabels === shape) &&
+        (!shapeFromDomain || shapeFromDomain === shape) &&
+        !(
+          spacing === "spaced" &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength < 2
+        )
+      );
+    },
+    {
+      message:
+        "extendedCategory conflicts with detail category, role, status, record, domain shape or name spacing filters",
+    },
+  )
+  // 🧩 詳細区分と名前形状で除外拡張区分に固定される場合も矛盾とする。
+  .refine(
+    (query) => {
+      if (!query.excludeExtendedCategory) return true;
+      const shapeFromLabels =
+        query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : undefined;
+      const shapeFromDomain = query.domain
+        ? query.domain.trim().toLowerCase().split(".").length >= 3
+          ? "multi"
+          : "single"
+        : undefined;
+      const shapeFixed = shapeFromLabels || shapeFromDomain;
+      const record =
+        query.hasCreated === undefined
+          ? undefined
+          : query.hasCreated
+            ? "recorded"
+            : "missing";
+      const determinedDetail =
+        query.detailCategory ||
+        (query.role && query.status && record && shapeFixed
+          ? `${query.role}-${query.status}-${record}-${shapeFixed}`
+          : query.stateCategory && shapeFixed
+            ? `${query.stateCategory}-${shapeFixed}`
+            : query.lifecycle && record && shapeFixed
+              ? `${query.lifecycle}-${record}-${shapeFixed}`
+              : query.category && query.role && shapeFixed
+                ? `${query.role}-${query.category}-${shapeFixed}`
+                : "");
+      return !(
+        determinedDetail &&
+        query.maxNameLength !== undefined &&
+        query.maxNameLength <= 1 &&
+        `${determinedDetail}-compact` === query.excludeExtendedCategory
+      );
+    },
+    { message: "excludeExtendedCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      query.createdMinute === undefined ||
+      query.createdMinute !== query.excludeCreatedMinute,
+    { message: "createdMinute and excludeCreatedMinute must differ" },
+  )
+  .refine(
+    (query) =>
+      query.expiresMinute === undefined ||
+      query.expiresMinute !== query.excludeExpiresMinute,
+    { message: "expiresMinute and excludeExpiresMinute must differ" },
+  )
+  .refine(
+    (query) =>
+      query.hasCreated !== false ||
+      (query.createdMinute === undefined &&
+        query.excludeCreatedMinute === undefined),
+    { message: "created minute requires recorded invitations" },
+  )
+  .refine(
+    (query) =>
+      query.minLengthSpread === undefined ||
+      query.maxLengthSpread === undefined ||
+      query.minLengthSpread <= query.maxLengthSpread,
+    { message: "minLengthSpread must not exceed maxLengthSpread" },
+  )
+  // 🔤 文字数差と個別・最長・最短の文字数範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [
+        query.minNameLength,
+        query.minLocalLength,
+        query.minDomainLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxLocalLength,
+        query.maxDomainLength,
+      ];
+      return (
+        (query.minLengthSpread === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minLengthSpread <= query.maxLongestLength) &&
+        (query.minLengthSpread === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.minLengthSpread <=
+            query.maxLongestLength - query.minShortestLength) &&
+        (query.minLengthSpread === undefined ||
+          maxes.some((value) => value === undefined) ||
+          query.minLengthSpread <= Math.max(...(maxes as number[]))) &&
+        (query.maxLengthSpread === undefined ||
+          query.minLongestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread >=
+            query.minLongestLength - query.maxShortestLength) &&
+        !(
+          query.maxLengthSpread !== undefined &&
+          mins.some(
+            (min, index) =>
+              min !== undefined &&
+              maxes.every(
+                (value, other) => other === index || value !== undefined,
+              ) &&
+              min -
+                Math.max(
+                  ...(maxes.filter((_, other) => other !== index) as number[]),
+                ) >
+                query.maxLengthSpread!,
+          )
+        )
+      );
+    },
+    { message: "length spread conflicts with field lengths" },
   );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),

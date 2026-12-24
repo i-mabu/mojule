@@ -84,6 +84,17 @@ export interface InvitationListFilters {
   maxCombinedLength: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 拡張区分（詳細区分×名前の空白の有無）と除外拡張区分。
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  // 🕒 発行分・期限分（UTC、0〜59）とその除外。
+  createdMinute: string;
+  excludeCreatedMinute: string;
+  expiresMinute: string;
+  excludeExpiresMinute: string;
+  // 🔤 最長項目と最短項目の文字数差の範囲。
+  minLengthSpread: string;
+  maxLengthSpread: string;
   sort: string;
   from: string;
   to: string;
@@ -150,6 +161,14 @@ export const emptyInvitationListFilters: InvitationListFilters = {
   maxCombinedLength: "",
   minShortestLength: "",
   maxShortestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  createdMinute: "",
+  excludeCreatedMinute: "",
+  expiresMinute: "",
+  excludeExpiresMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   sort: "created-asc",
   from: "",
   to: "",
@@ -226,6 +245,13 @@ export function activeInvitationListFilterCount(
     filters.excludeExpiresHour,
     filters.minCombinedLength || filters.maxCombinedLength,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.createdMinute,
+    filters.excludeCreatedMinute,
+    filters.expiresMinute,
+    filters.excludeExpiresMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -263,6 +289,10 @@ export function invitationListFilterError(
   | "expiresHour"
   | "combinedLength"
   | "shortestLength"
+  | "extendedCategory"
+  | "createdMinute"
+  | "expiresMinute"
+  | "lengthSpread"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -605,6 +635,121 @@ export function invitationListFilterError(
         Number(filters.maxCombinedLength))
   )
     return "shortestLength";
+  // 🧩 拡張区分と詳細区分・ロール・状態・記録・複合／記録／状態区分・
+  // ドメイン形状・名前の空白の矛盾。
+  if (filters.extendedCategory) {
+    const parts = filters.extendedCategory.split("-");
+    const [role, status, record, shape, spacing] = parts;
+    const detail = parts.slice(0, 4).join("-");
+    if (
+      filters.extendedCategory === filters.excludeExtendedCategory ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.status && filters.status !== status) ||
+      filters.excludeStatus === status ||
+      (filters.createdRecord && filters.createdRecord !== record) ||
+      (filters.lifecycle && filters.lifecycle !== `${role}-${status}`) ||
+      filters.excludeLifecycle === `${role}-${status}` ||
+      (filters.category && filters.category !== `${status}-${record}`) ||
+      filters.excludeCategory === `${status}-${record}` ||
+      (filters.stateCategory &&
+        filters.stateCategory !== `${role}-${status}-${record}`) ||
+      filters.excludeStateCategory === `${role}-${status}-${record}` ||
+      (shapeFixed && shapeFixed !== shape) ||
+      (spacing === "spaced" &&
+        filters.maxNameLength &&
+        Number(filters.maxNameLength) < 2)
+    )
+      return "extendedCategory";
+  }
+  // 🧩 詳細区分と名前形状で除外拡張区分に固定される場合も矛盾とする。
+  if (filters.excludeExtendedCategory) {
+    const determinedDetail =
+      filters.detailCategory ||
+      (filters.role &&
+      filters.status &&
+      filters.createdRecord &&
+      shapeFixed
+        ? `${filters.role}-${filters.status}-${filters.createdRecord}-${shapeFixed}`
+        : filters.stateCategory && shapeFixed
+          ? `${filters.stateCategory}-${shapeFixed}`
+          : filters.lifecycle && filters.createdRecord && shapeFixed
+            ? `${filters.lifecycle}-${filters.createdRecord}-${shapeFixed}`
+            : filters.category && filters.role && shapeFixed
+              ? `${filters.role}-${filters.category}-${shapeFixed}`
+              : "");
+    if (
+      determinedDetail &&
+      filters.maxNameLength &&
+      Number(filters.maxNameLength) <= 1 &&
+      `${determinedDetail}-compact` === filters.excludeExtendedCategory
+    )
+      return "extendedCategory";
+  }
+  if (
+    (filters.createdMinute &&
+      filters.createdMinute === filters.excludeCreatedMinute) ||
+    (filters.createdRecord === "missing" &&
+      (filters.createdMinute || filters.excludeCreatedMinute))
+  )
+    return "createdMinute";
+  if (
+    filters.expiresMinute &&
+    filters.expiresMinute === filters.excludeExpiresMinute
+  )
+    return "expiresMinute";
+  if (
+    filters.minLengthSpread &&
+    filters.maxLengthSpread &&
+    Number(filters.minLengthSpread) > Number(filters.maxLengthSpread)
+  )
+    return "lengthSpread";
+  // 🔤 文字数差と個別・最長・最短の文字数範囲の矛盾。
+  const spreadMins = [
+    filters.minNameLength,
+    filters.minLocalLength,
+    filters.minDomainLength,
+  ];
+  const spreadMaxes = [
+    filters.maxNameLength,
+    filters.maxLocalLength,
+    filters.maxDomainLength,
+  ];
+  if (
+    (filters.minLengthSpread &&
+      filters.maxLongestLength &&
+      Number(filters.minLengthSpread) > Number(filters.maxLongestLength)) ||
+    (filters.minLengthSpread &&
+      filters.maxLongestLength &&
+      filters.minShortestLength &&
+      Number(filters.minLengthSpread) >
+        Number(filters.maxLongestLength) - Number(filters.minShortestLength)) ||
+    (filters.minLengthSpread &&
+      spreadMaxes.every(Boolean) &&
+      Number(filters.minLengthSpread) >
+        Math.max(...spreadMaxes.map(Number))) ||
+    (filters.maxLengthSpread &&
+      filters.minLongestLength &&
+      filters.maxShortestLength &&
+      Number(filters.maxLengthSpread) <
+        Number(filters.minLongestLength) - Number(filters.maxShortestLength)) ||
+    (filters.maxLengthSpread &&
+      spreadMins.some(
+        (min, index) =>
+          min &&
+          spreadMaxes.every((value, other) => other === index || value) &&
+          Number(min) -
+            Math.max(
+              ...spreadMaxes
+                .filter((_, other) => other !== index)
+                .map(Number),
+            ) >
+            Number(filters.maxLengthSpread),
+      ))
+  )
+    return "lengthSpread";
   return null;
 }
 
@@ -711,6 +856,20 @@ export function invitationListParams(
     params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength)
     params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.extendedCategory)
+    params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory)
+    params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.createdMinute) params.set("createdMinute", filters.createdMinute);
+  if (filters.excludeCreatedMinute)
+    params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
+  if (filters.expiresMinute) params.set("expiresMinute", filters.expiresMinute);
+  if (filters.excludeExpiresMinute)
+    params.set("excludeExpiresMinute", filters.excludeExpiresMinute);
+  if (filters.minLengthSpread)
+    params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread)
+    params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.sort !== "created-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

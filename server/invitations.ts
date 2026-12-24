@@ -111,6 +111,18 @@ export interface InvitationListQuery {
   maxCombinedLength?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 🧩 拡張区分（詳細区分×名前の空白の有無）と除外拡張区分。
+  // spaced は名前に空白を含む、compact は含まない。
+  extendedCategory?: InvitationExtendedCategory;
+  excludeExtendedCategory?: InvitationExtendedCategory;
+  // 🕒 発行分・期限分（UTC、0〜59）とその除外。記録なしは対象外。
+  createdMinute?: number;
+  excludeCreatedMinute?: number;
+  expiresMinute?: number;
+  excludeExpiresMinute?: number;
+  // 🔤 最長項目と最短項目の文字数差の範囲。
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -170,7 +182,15 @@ export interface InvitationListQuery {
     | "combined-length-asc"
     | "combined-length-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "created-minute-asc"
+    | "created-minute-desc"
+    | "expires-minute-asc"
+    | "expires-minute-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
   createdFrom?: string;
   createdTo?: string;
   expiresFrom?: string;
@@ -298,6 +318,30 @@ function invitationDetailCategory(
   }` as InvitationDetailCategory;
 }
 
+// 🧩 拡張区分（詳細区分×名前の空白の有無）。
+// 詳細区分の順に名前の空白あり（spaced）を空白なし（compact）より先に置く。
+export type InvitationExtendedCategory = "editor-active-recorded-multi-spaced" | "editor-active-recorded-multi-compact" | "editor-active-recorded-single-spaced" | "editor-active-recorded-single-compact" | "viewer-active-recorded-multi-spaced" | "viewer-active-recorded-multi-compact" | "viewer-active-recorded-single-spaced" | "viewer-active-recorded-single-compact" | "editor-active-missing-multi-spaced" | "editor-active-missing-multi-compact" | "editor-active-missing-single-spaced" | "editor-active-missing-single-compact" | "viewer-active-missing-multi-spaced" | "viewer-active-missing-multi-compact" | "viewer-active-missing-single-spaced" | "viewer-active-missing-single-compact" | "editor-expired-recorded-multi-spaced" | "editor-expired-recorded-multi-compact" | "editor-expired-recorded-single-spaced" | "editor-expired-recorded-single-compact" | "viewer-expired-recorded-multi-spaced" | "viewer-expired-recorded-multi-compact" | "viewer-expired-recorded-single-spaced" | "viewer-expired-recorded-single-compact" | "editor-expired-missing-multi-spaced" | "editor-expired-missing-multi-compact" | "editor-expired-missing-single-spaced" | "editor-expired-missing-single-compact" | "viewer-expired-missing-multi-spaced" | "viewer-expired-missing-multi-compact" | "viewer-expired-missing-single-spaced" | "viewer-expired-missing-single-compact";
+
+const extendedCategoryOrder: Record<InvitationExtendedCategory, number> =
+  Object.fromEntries(
+    ["editor-active-recorded-multi-spaced", "editor-active-recorded-multi-compact", "editor-active-recorded-single-spaced", "editor-active-recorded-single-compact", "viewer-active-recorded-multi-spaced", "viewer-active-recorded-multi-compact", "viewer-active-recorded-single-spaced", "viewer-active-recorded-single-compact", "editor-active-missing-multi-spaced", "editor-active-missing-multi-compact", "editor-active-missing-single-spaced", "editor-active-missing-single-compact", "viewer-active-missing-multi-spaced", "viewer-active-missing-multi-compact", "viewer-active-missing-single-spaced", "viewer-active-missing-single-compact", "editor-expired-recorded-multi-spaced", "editor-expired-recorded-multi-compact", "editor-expired-recorded-single-spaced", "editor-expired-recorded-single-compact", "viewer-expired-recorded-multi-spaced", "viewer-expired-recorded-multi-compact", "viewer-expired-recorded-single-spaced", "viewer-expired-recorded-single-compact", "editor-expired-missing-multi-spaced", "editor-expired-missing-multi-compact", "editor-expired-missing-single-spaced", "editor-expired-missing-single-compact", "viewer-expired-missing-multi-spaced", "viewer-expired-missing-multi-compact", "viewer-expired-missing-single-spaced", "viewer-expired-missing-single-compact"].map((category, index) => [category, index]),
+  ) as Record<InvitationExtendedCategory, number>;
+
+function invitationExtendedCategory(
+  invitation: InvitationListItem,
+): InvitationExtendedCategory {
+  return `${invitationDetailCategory(invitation)}-${
+    /\s/.test(invitation.name) ? "spaced" : "compact"
+  }` as InvitationExtendedCategory;
+}
+
+// 🕒 分（UTC、0〜59）。読めなければ undefined。
+function utcMinute(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMinutes();
+}
+
 // 🕒 時（UTC、0〜23）。読めなければ undefined。
 function utcHour(value: string | null): number | undefined {
   if (!value) return undefined;
@@ -404,6 +448,14 @@ function invitationShortestLength(invitation: InvitationListItem): number {
     textLength(invitation.name),
     textLength(invitationLocal(invitation)),
     textLength(invitationDomain(invitation)),
+  );
+}
+
+// 🔤 最長項目と最短項目の文字数差。
+function invitationLengthSpread(invitation: InvitationListItem): number {
+  return (
+    invitationLongestLength(invitation) -
+    invitationShortestLength(invitation)
   );
 }
 
@@ -677,6 +729,47 @@ export function searchInvitations(
     if (
       query.maxShortestLength !== undefined &&
       invitationShortestLength(invitation) > query.maxShortestLength
+    )
+      return false;
+    if (
+      query.extendedCategory &&
+      invitationExtendedCategory(invitation) !== query.extendedCategory
+    )
+      return false;
+    if (
+      query.excludeExtendedCategory &&
+      invitationExtendedCategory(invitation) ===
+        query.excludeExtendedCategory
+    )
+      return false;
+    if (
+      query.createdMinute !== undefined &&
+      utcMinute(invitation.createdAt) !== query.createdMinute
+    )
+      return false;
+    if (
+      query.excludeCreatedMinute !== undefined &&
+      utcMinute(invitation.createdAt) === query.excludeCreatedMinute
+    )
+      return false;
+    if (
+      query.expiresMinute !== undefined &&
+      utcMinute(invitation.expiresAt) !== query.expiresMinute
+    )
+      return false;
+    if (
+      query.excludeExpiresMinute !== undefined &&
+      utcMinute(invitation.expiresAt) === query.excludeExpiresMinute
+    )
+      return false;
+    if (
+      query.minLengthSpread !== undefined &&
+      invitationLengthSpread(invitation) < query.minLengthSpread
+    )
+      return false;
+    if (
+      query.maxLengthSpread !== undefined &&
+      invitationLengthSpread(invitation) > query.maxLengthSpread
     )
       return false;
     if (
@@ -1015,6 +1108,55 @@ export function searchInvitations(
           invitationShortestLength(right) - invitationShortestLength(left) ||
           compareText(left.email, right.email)
         );
+      case "extended-category":
+        return (
+          extendedCategoryOrder[invitationExtendedCategory(left)] -
+            extendedCategoryOrder[invitationExtendedCategory(right)] ||
+          compareCreated(left, right, false)
+        );
+      case "extended-category-desc":
+        return (
+          extendedCategoryOrder[invitationExtendedCategory(right)] -
+            extendedCategoryOrder[invitationExtendedCategory(left)] ||
+          compareCreated(left, right, false)
+        );
+      case "created-minute-asc":
+      case "created-minute-desc": {
+        // 🕒 記録なしは向きによらず後ろへ置く。
+        const leftMinute = utcMinute(left.createdAt);
+        const rightMinute = utcMinute(right.createdAt);
+        if (leftMinute === undefined && rightMinute === undefined)
+          return compareCreated(left, right, false);
+        if (leftMinute === undefined) return 1;
+        if (rightMinute === undefined) return -1;
+        return (
+          (query.sort === "created-minute-asc"
+            ? leftMinute - rightMinute
+            : rightMinute - leftMinute) || compareCreated(left, right, false)
+        );
+      }
+      case "expires-minute-asc":
+        return (
+          (utcMinute(left.expiresAt) ?? 0) -
+            (utcMinute(right.expiresAt) ?? 0) ||
+          left.expiresAt.localeCompare(right.expiresAt)
+        );
+      case "expires-minute-desc":
+        return (
+          (utcMinute(right.expiresAt) ?? 0) -
+            (utcMinute(left.expiresAt) ?? 0) ||
+          left.expiresAt.localeCompare(right.expiresAt)
+        );
+      case "length-spread-asc":
+        return (
+          invitationLengthSpread(left) - invitationLengthSpread(right) ||
+          compareText(left.email, right.email)
+        );
+      case "length-spread-desc":
+        return (
+          invitationLengthSpread(right) - invitationLengthSpread(left) ||
+          compareText(left.email, right.email)
+        );
       default:
         return compareCreated(left, right, false);
     }
@@ -1202,6 +1344,37 @@ export function searchInvitations(
       return [...counts.entries()]
         .sort(([left], [right]) => left - right)
         .map(([hour, count]) => ({ hour, count }));
+    })(),
+    // 🧩 拡張区分（詳細区分×名前の空白の有無）の集計。
+    extendedCategories: (["editor-active-recorded-multi-spaced", "editor-active-recorded-multi-compact", "editor-active-recorded-single-spaced", "editor-active-recorded-single-compact", "viewer-active-recorded-multi-spaced", "viewer-active-recorded-multi-compact", "viewer-active-recorded-single-spaced", "viewer-active-recorded-single-compact", "editor-active-missing-multi-spaced", "editor-active-missing-multi-compact", "editor-active-missing-single-spaced", "editor-active-missing-single-compact", "viewer-active-missing-multi-spaced", "viewer-active-missing-multi-compact", "viewer-active-missing-single-spaced", "viewer-active-missing-single-compact", "editor-expired-recorded-multi-spaced", "editor-expired-recorded-multi-compact", "editor-expired-recorded-single-spaced", "editor-expired-recorded-single-compact", "viewer-expired-recorded-multi-spaced", "viewer-expired-recorded-multi-compact", "viewer-expired-recorded-single-spaced", "viewer-expired-recorded-single-compact", "editor-expired-missing-multi-spaced", "editor-expired-missing-multi-compact", "editor-expired-missing-single-spaced", "editor-expired-missing-single-compact", "viewer-expired-missing-multi-spaced", "viewer-expired-missing-multi-compact", "viewer-expired-missing-single-spaced", "viewer-expired-missing-single-compact"] as const).map((category) => ({
+      category,
+      count: invitations.filter(
+        (invitation) => invitationExtendedCategory(invitation) === category,
+      ).length,
+    })),
+    // 🕒 発行分・期限分（UTC、0〜59）の集計。
+    // 記録なし・読めない日時は含めない。
+    createdMinutes: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const minute = utcMinute(invitation.createdAt);
+        if (minute !== undefined)
+          counts.set(minute, (counts.get(minute) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([minute, count]) => ({ minute, count }));
+    })(),
+    expiresMinutes: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const minute = utcMinute(invitation.expiresAt);
+        if (minute !== undefined)
+          counts.set(minute, (counts.get(minute) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([minute, count]) => ({ minute, count }));
     })(),
     // 🗓️ 期限年（UTC）の集計。
     expiryYears: (() => {
