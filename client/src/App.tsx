@@ -1447,6 +1447,8 @@ export default function App() {
     categories: Array<{ value: string; count: number }>;
     yearMonths: Array<{ yearMonth: string; count: number }>;
     days: Array<{ day: number; count: number }>;
+    detailCategories: Array<{ value: string; count: number }>;
+    hours: Array<{ hour: number; count: number }>;
   } | null>(null);
   const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
@@ -17775,6 +17777,176 @@ export default function App() {
               updateAuditFilters({ maxActionLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("監査ログの詳細区分")}
+            value={auditFilters.detailCategory}
+            onChange={(event) =>
+              updateAuditFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            {(
+              [
+                ["workspace", t("ワークスペースの記録")],
+                ["local", t("ローカル操作の記録")],
+              ] as const
+            ).flatMap(([scope, scopeLabel]) =>
+              (
+                [
+                  ["owner", "owner"],
+                  ["editor", "editor"],
+                  ["viewer", "viewer"],
+                  ["local", t("ローカル操作")],
+                ] as const
+              ).flatMap(([role, roleLabel]) =>
+                (
+                  [
+                    ["complete", t("対象と補足あり")],
+                    ["partial", t("対象か補足のみ")],
+                    ["bare", t("対象と補足なし")],
+                  ] as const
+                ).map(([completeness, completenessLabel]) => {
+                  const value = `${scope}-${role}-${completeness}`;
+                  const label = `${scopeLabel}・${roleLabel}・${completenessLabel}`;
+                  const count = auditCounts?.detailCategories.find((entry) => entry.value === value)?.count;
+                  return (
+                    <option key={value} value={value}>
+                      {count === undefined ? label : `${label} (${count})`}
+                    </option>
+                  );
+                }),
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("監査ログの除外詳細区分")}
+            value={auditFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateAuditFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            {(
+              [
+                ["workspace", t("ワークスペースの記録")],
+                ["local", t("ローカル操作の記録")],
+              ] as const
+            ).flatMap(([scope, scopeLabel]) =>
+              (
+                [
+                  ["owner", "owner"],
+                  ["editor", "editor"],
+                  ["viewer", "viewer"],
+                  ["local", t("ローカル操作")],
+                ] as const
+              ).flatMap(([role, roleLabel]) =>
+                (
+                  [
+                    ["complete", t("対象と補足あり")],
+                    ["partial", t("対象か補足のみ")],
+                    ["bare", t("対象と補足なし")],
+                  ] as const
+                ).map(([completeness, completenessLabel]) => {
+                  const value = `${scope}-${role}-${completeness}`;
+                  const label = `${scopeLabel}・${roleLabel}・${completenessLabel}`;
+                  const count = auditCounts?.detailCategories.find((entry) => entry.value === value)?.count;
+                  return (
+                    <option key={value} value={value}>
+                      {count === undefined ? label : `${label} (${count})`}
+                    </option>
+                  );
+                }),
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("監査ログの記録時")}
+            value={auditFilters.createdHour}
+            onChange={(event) =>
+              updateAuditFilters({ createdHour: event.target.value })
+            }
+          >
+            <option value="">{t("記録時すべて")}</option>
+            {auditFilters.createdHour &&
+              !(auditCounts?.hours || []).some(
+                (entry) => String(entry.hour) === auditFilters.createdHour,
+              ) && (
+                <option value={auditFilters.createdHour}>
+                  {t("{hour}時", { hour: auditFilters.createdHour })}
+                </option>
+              )}
+            {(auditCounts?.hours || []).map((entry) => (
+              <option key={entry.hour} value={entry.hour}>
+                {t("{hour}時", { hour: entry.hour })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの除外記録時")}
+            value={auditFilters.excludeCreatedHour}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCreatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録時なし")}</option>
+            {auditFilters.excludeCreatedHour &&
+              !(auditCounts?.hours || []).some(
+                (entry) => String(entry.hour) === auditFilters.excludeCreatedHour,
+              ) && (
+                <option value={auditFilters.excludeCreatedHour}>
+                  {t("{hour}時", { hour: auditFilters.excludeCreatedHour })}
+                </option>
+              )}
+            {(auditCounts?.hours || []).map((entry) => (
+              <option key={entry.hour} value={entry.hour}>
+                {t("{hour}時", { hour: entry.hour })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("監査ログの合計文字数下限")}
+            placeholder={t("合計 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minTotalLength}
+            onChange={(event) =>
+              updateAuditFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの合計文字数上限")}
+            placeholder={t("合計 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxTotalLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの最長項目文字数下限")}
+            placeholder={t("最長項目 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minLongestLength}
+            onChange={(event) =>
+              updateAuditFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの最長項目文字数上限")}
+            placeholder={t("最長項目 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxLongestLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxLongestLength: event.target.value })
+            }
+          />
           <input
             type="search"
             autoComplete="off"
@@ -17940,6 +18112,14 @@ export default function App() {
             <option value="actor-id-length-desc">{t("操作者IDの長い順")}</option>
             <option value="action-length-asc">{t("操作種別の短い順")}</option>
             <option value="action-length-desc">{t("操作種別の長い順")}</option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="created-hour-asc">{t("記録時の早い順")}</option>
+            <option value="created-hour-desc">{t("記録時の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
           </select>
           <select
             aria-label={t("監査ログの期間プリセット")}

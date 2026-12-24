@@ -144,6 +144,16 @@ export type AuditFilter = {
   maxActorIdLength?: number;
   minActionLength?: number;
   maxActionLength?: number;
+  // 📋 詳細区分（記録範囲×ロール×対象・補足のそろい具合）と記録時（UTC）。
+  detailCategory?: string;
+  excludeDetailCategory?: string;
+  createdHour?: number;
+  excludeCreatedHour?: number;
+  // 🔢 記録ID・操作者ID・操作種別の合計／最長項目の文字数。
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
   target?: string;
   excludeTarget?: string;
   detail?: string;
@@ -190,7 +200,15 @@ export type AuditFilter = {
     | "actor-id-length-asc"
     | "actor-id-length-desc"
     | "action-length-asc"
-    | "action-length-desc";
+    | "action-length-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "created-hour-asc"
+    | "created-hour-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc";
   limit?: number;
   offset?: number;
 };
@@ -244,6 +262,28 @@ export const audit = {
           (completeness) => `${role}-${completeness}`,
         ),
     );
+    // 📋 詳細区分は記録範囲×ロール×対象・補足のそろい具合。
+    // ワークスペースの記録・owner・対象と補足ありを先に並べる。
+    const detailCategoryOf = (entry: AuditEntry) =>
+      `${entry.workspaceId === null ? "local" : "workspace"}-${categoryOf(entry)}`;
+    const detailCategoryOrder = ["workspace", "local"].flatMap((scope) =>
+      categoryOrder.map((category) => `${scope}-${category}`),
+    );
+    // 🕐 記録時は UTC。日時が読めない記録は対象外にする。
+    const createdHourOf = (entry: AuditEntry) => {
+      const date = new Date(entry.createdAt);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCHours();
+    };
+    // 🔢 合計・最長項目は記録ID・操作者ID・操作種別の文字数から数える。
+    const itemLengthsOf = (entry: AuditEntry) => [
+      [...entry.id].length,
+      [...(entry.actor?.id ?? "")].length,
+      [...entry.action].length,
+    ];
+    const totalLengthOf = (entry: AuditEntry) =>
+      itemLengthsOf(entry).reduce((sum, length) => sum + length, 0);
+    const longestLengthOf = (entry: AuditEntry) =>
+      Math.max(...itemLengthsOf(entry));
     // 🗓️ 記録年月・記録日は UTC。日時が読めない記録は対象外にする。
     const createdYearMonthOf = (entry: AuditEntry) => {
       const date = new Date(entry.createdAt);
@@ -347,6 +387,20 @@ export const audit = {
       )
         .map(({ key, count }) => ({ day: Number(key), count }))
         .sort((a, b) => a.day - b.day),
+      detailCategories: detailCategoryOrder.map((value) => ({
+        value,
+        count: visible.filter(
+          (entry) => detailCategoryOf(entry) === value,
+        ).length,
+      })),
+      hours: tally(
+        visible.flatMap((entry) => {
+          const hour = createdHourOf(entry);
+          return hour === null ? [] : [String(hour)];
+        }),
+      )
+        .map(({ key, count }) => ({ hour: Number(key), count }))
+        .sort((a, b) => a.hour - b.hour),
     };
     // 🔎 キーワードは複数語・引用句・除外語として解釈し、対象を選べる。
     const terms = parseKeywordTerms(filter.q);
@@ -522,6 +576,46 @@ export const audit = {
         (entry) =>
           filter.maxActionLength === undefined ||
           [...entry.action].length <= filter.maxActionLength,
+      )
+      .filter(
+        (entry) =>
+          !filter.detailCategory ||
+          detailCategoryOf(entry) === filter.detailCategory,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeDetailCategory ||
+          detailCategoryOf(entry) !== filter.excludeDetailCategory,
+      )
+      .filter(
+        (entry) =>
+          filter.createdHour === undefined ||
+          createdHourOf(entry) === filter.createdHour,
+      )
+      .filter(
+        (entry) =>
+          filter.excludeCreatedHour === undefined ||
+          createdHourOf(entry) !== filter.excludeCreatedHour,
+      )
+      .filter(
+        (entry) =>
+          filter.minTotalLength === undefined ||
+          totalLengthOf(entry) >= filter.minTotalLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxTotalLength === undefined ||
+          totalLengthOf(entry) <= filter.maxTotalLength,
+      )
+      .filter(
+        (entry) =>
+          filter.minLongestLength === undefined ||
+          longestLengthOf(entry) >= filter.minLongestLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxLongestLength === undefined ||
+          longestLengthOf(entry) <= filter.maxLongestLength,
       )
       .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
@@ -754,6 +848,43 @@ export const audit = {
               : filter.sort?.startsWith("action")
                 ? [...entry.action].length
                 : [...entry.id].length;
+          const byLength = lengthOf(a) - lengthOf(b);
+          return (filter.sort.endsWith("-asc") ? byLength : -byLength) || newest;
+        }
+        if (
+          filter.sort === "detail-category" ||
+          filter.sort === "detail-category-desc"
+        ) {
+          const byDetail =
+            detailCategoryOrder.indexOf(detailCategoryOf(a)) -
+            detailCategoryOrder.indexOf(detailCategoryOf(b));
+          return (
+            (filter.sort === "detail-category" ? byDetail : -byDetail) ||
+            newest
+          );
+        }
+        if (
+          filter.sort === "created-hour-asc" ||
+          filter.sort === "created-hour-desc"
+        ) {
+          // 🕐 日時が読めない記録は向きによらず後ろへ置く。
+          const aHour = createdHourOf(a);
+          const bHour = createdHourOf(b);
+          if (aHour === null || bHour === null)
+            return aHour !== null ? -1 : bHour !== null ? 1 : newest;
+          const byHour = aHour - bHour;
+          return (filter.sort === "created-hour-asc" ? byHour : -byHour) || newest;
+        }
+        if (
+          filter.sort === "total-length-asc" ||
+          filter.sort === "total-length-desc" ||
+          filter.sort === "longest-length-asc" ||
+          filter.sort === "longest-length-desc"
+        ) {
+          const lengthOf = (entry: AuditEntry) =>
+            filter.sort?.startsWith("total")
+              ? totalLengthOf(entry)
+              : longestLengthOf(entry);
           const byLength = lengthOf(a) - lengthOf(b);
           return (filter.sort.endsWith("-asc") ? byLength : -byLength) || newest;
         }

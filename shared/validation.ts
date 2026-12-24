@@ -5950,6 +5950,32 @@ const auditRecordKindSchema = z.enum([
   "local-partial",
   "local-bare",
 ]);
+const auditDetailCategorySchema = z.enum([
+  "workspace-owner-complete",
+  "workspace-owner-partial",
+  "workspace-owner-bare",
+  "workspace-editor-complete",
+  "workspace-editor-partial",
+  "workspace-editor-bare",
+  "workspace-viewer-complete",
+  "workspace-viewer-partial",
+  "workspace-viewer-bare",
+  "workspace-local-complete",
+  "workspace-local-partial",
+  "workspace-local-bare",
+  "local-owner-complete",
+  "local-owner-partial",
+  "local-owner-bare",
+  "local-editor-complete",
+  "local-editor-partial",
+  "local-editor-bare",
+  "local-viewer-complete",
+  "local-viewer-partial",
+  "local-viewer-bare",
+  "local-local-complete",
+  "local-local-partial",
+  "local-local-bare"
+]);
 // 📋 操作者区分（ロール×対象・補足のそろい具合）と他の条件が矛盾しないかを見る。
 function auditCategoryAgrees(
   category: string | undefined,
@@ -6016,6 +6042,135 @@ function auditCategoryAgrees(
     return false;
   return true;
 }
+// 📋 詳細区分（記録範囲×ロール×対象・補足のそろい具合）と
+// 他の条件が矛盾しないかを見る。
+function auditDetailCategoryAgrees(
+  detailCategory: string | undefined,
+  query: {
+    scope?: string;
+    excludeScope?: string;
+    actorRole?: string;
+    excludeActorRole?: string;
+    recordKind?: string;
+    excludeRecordKind?: string;
+    category?: string;
+    excludeCategory?: string;
+    hasTarget?: string;
+    hasDetail?: string;
+    target?: string;
+    detail?: string;
+    hasActor?: string;
+    actor?: string;
+    actorId?: string;
+    minActorNameLength?: number;
+    maxActorNameLength?: number;
+    minActorIdLength?: number;
+    maxActorIdLength?: number;
+  },
+): boolean {
+  if (!detailCategory) return true;
+  const [scope, role, completeness] = detailCategory.split("-");
+  if (query.scope && query.scope !== scope) return false;
+  if (query.excludeScope === scope) return false;
+  if (query.actorRole && query.actorRole !== role) return false;
+  if (query.excludeActorRole === role) return false;
+  if (
+    query.recordKind &&
+    query.recordKind !== `${scope}-${completeness}`
+  )
+    return false;
+  if (query.excludeRecordKind === `${scope}-${completeness}`) return false;
+  if (query.category && query.category !== `${role}-${completeness}`)
+    return false;
+  if (query.excludeCategory === `${role}-${completeness}`) return false;
+  if (
+    completeness === "complete" &&
+    (query.hasTarget === "no" || query.hasDetail === "no")
+  )
+    return false;
+  if (
+    completeness === "bare" &&
+    (query.hasTarget === "yes" ||
+      query.hasDetail === "yes" ||
+      query.target ||
+      query.detail)
+  )
+    return false;
+  if (
+    completeness === "partial" &&
+    ((query.hasTarget === "yes" && query.hasDetail === "yes") ||
+      (query.hasTarget === "no" && query.hasDetail === "no"))
+  )
+    return false;
+  if (role === "local") {
+    if (
+      query.hasActor === "yes" ||
+      query.actor ||
+      query.actorId ||
+      (query.minActorNameLength ?? 0) > 0 ||
+      (query.minActorIdLength ?? 0) > 0
+    )
+      return false;
+  } else if (
+    query.hasActor === "no" ||
+    query.maxActorNameLength === 0 ||
+    query.maxActorIdLength === 0
+  )
+    return false;
+  return true;
+}
+// 🔢 合計・最長項目と個別文字数範囲の矛盾も 400 にする。
+function auditTotalLongestAgrees(query: {
+  minIdLength?: number;
+  maxIdLength?: number;
+  minActorIdLength?: number;
+  maxActorIdLength?: number;
+  minActionLength?: number;
+  maxActionLength?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+}): boolean {
+  const mins = [
+    query.minIdLength,
+    query.minActorIdLength,
+    query.minActionLength,
+  ];
+  const maxes = [
+    query.maxIdLength,
+    query.maxActorIdLength,
+    query.maxActionLength,
+  ];
+  const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  return (
+    (query.minTotalLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minTotalLength <= query.maxTotalLength) &&
+    (query.minLongestLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minLongestLength <= query.maxLongestLength) &&
+    (query.maxTotalLength === undefined ||
+      sumMins <= query.maxTotalLength) &&
+    (query.minTotalLength === undefined ||
+      !maxes.every((value) => value !== undefined) ||
+      query.minTotalLength <=
+        maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) &&
+    (query.maxLongestLength === undefined ||
+      mins.every(
+        (value) => value === undefined || value <= query.maxLongestLength!,
+      )) &&
+    (query.minLongestLength === undefined ||
+      !maxes.every((value) => value !== undefined) ||
+      query.minLongestLength <= Math.max(...maxes.map((v) => v ?? 0))) &&
+    (query.minLongestLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minLongestLength <= query.maxTotalLength) &&
+    (query.minTotalLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minTotalLength <= query.maxLongestLength * 3)
+  );
+}
 export const auditQuerySchema = z
   .object({
     // 🔎 複数語・引用句・除外語のキーワード。対象は match で選べる。
@@ -6067,6 +6222,16 @@ export const auditQuerySchema = z
     maxActorIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     minActionLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxActionLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 📋 詳細区分（記録範囲×ロール×そろい具合）と記録時（UTC）、
+    // 記録ID・操作者ID・操作種別の合計／最長項目の文字数範囲。
+    detailCategory: auditDetailCategorySchema.optional(),
+    excludeDetailCategory: auditDetailCategorySchema.optional(),
+    createdHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    minTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
     target: z.string().trim().min(1).max(200).optional(),
     excludeTarget: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
@@ -6118,6 +6283,14 @@ export const auditQuerySchema = z
         "actor-id-length-desc",
         "action-length-asc",
         "action-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-hour-asc",
+        "created-hour-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
       ])
       .optional(),
     action: auditActionSchema.optional(),
@@ -6224,7 +6397,16 @@ export const auditQuerySchema = z
         ((query.minActorIdLength === undefined ||
           query.minActorIdLength <= [...query.actorId].length) &&
           (query.maxActorIdLength === undefined ||
-            query.maxActorIdLength >= [...query.actorId].length))),
+            query.maxActorIdLength >= [...query.actorId].length))) &&
+      // 📋 詳細区分／記録時とその除外の重なり、詳細区分と記録範囲・
+      // ロール・複合区分・操作者区分・対象／補足の有無・操作者の有無、
+      // 合計・最長と個別の文字数範囲の矛盾は 400 にする。
+      (!query.detailCategory ||
+        query.detailCategory !== query.excludeDetailCategory) &&
+      (query.createdHour === undefined ||
+        query.createdHour !== query.excludeCreatedHour) &&
+      auditDetailCategoryAgrees(query.detailCategory, query) &&
+      auditTotalLongestAgrees(query),
     { message: "conflicting audit log filters" },
   );
 
