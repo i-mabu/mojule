@@ -42,6 +42,20 @@ export interface ScheduleListFilters {
   editedPresence: string;
   minErrorLength: string;
   maxErrorLength: string;
+  // 🧩 状態区分（有効状態×エラーの有無）とその除外。
+  category: string;
+  excludeCategory: string;
+  // 🗓️ 登録・更新・最終実行・次回年月とその除外（"" か YYYY-MM）。
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  updatedMonth: string;
+  excludeUpdatedMonth: string;
+  lastRunMonth: string;
+  excludeLastRunMonth: string;
+  nextMonth: string;
+  excludeNextMonth: string;
+  minIdLength: string;
+  maxIdLength: string;
   sort: string;
   minInterval: string;
   maxInterval: string;
@@ -79,6 +93,18 @@ export const emptyScheduleListFilters: ScheduleListFilters = {
   editedPresence: "",
   minErrorLength: "",
   maxErrorLength: "",
+  category: "",
+  excludeCategory: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  updatedMonth: "",
+  excludeUpdatedMonth: "",
+  lastRunMonth: "",
+  excludeLastRunMonth: "",
+  nextMonth: "",
+  excludeNextMonth: "",
+  minIdLength: "",
+  maxIdLength: "",
   sort: "registered",
   minInterval: "",
   maxInterval: "",
@@ -133,6 +159,17 @@ export function activeScheduleListFilterCount(
     filters.excludeLastRunYear,
     filters.editedPresence,
     filters.minErrorLength || filters.maxErrorLength,
+    filters.category,
+    filters.excludeCategory,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.updatedMonth,
+    filters.excludeUpdatedMonth,
+    filters.lastRunMonth,
+    filters.excludeLastRunMonth,
+    filters.nextMonth,
+    filters.excludeNextMonth,
+    filters.minIdLength || filters.maxIdLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.minInterval || filters.maxInterval,
     filters.from || filters.to,
@@ -156,6 +193,12 @@ export function scheduleListFilterError(
   | "updatedYear"
   | "lastRunYear"
   | "errorLength"
+  | "category"
+  | "createdMonth"
+  | "updatedMonth"
+  | "lastRunMonth"
+  | "nextMonth"
+  | "idLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -221,6 +264,84 @@ export function scheduleListFilterError(
     (filters.errorPresence === "with" && filters.maxErrorLength === "0")
   )
     return "errorLength";
+  if (filters.category) {
+    const enabled = filters.category.startsWith("enabled");
+    const withError =
+      filters.category.endsWith("-error") &&
+      !filters.category.endsWith("no-error");
+    if (
+      filters.category === filters.excludeCategory ||
+      (filters.enabled && filters.enabled !== String(enabled)) ||
+      (filters.errorPresence &&
+        filters.errorPresence !== (withError ? "with" : "without")) ||
+      (enabled && filters.lifecycle === "disabled") ||
+      (!enabled &&
+        filters.lifecycle &&
+        filters.lifecycle !== "disabled") ||
+      (!enabled && filters.dueState) ||
+      (!withError && Number(filters.minErrorLength) > 0) ||
+      (withError && filters.maxErrorLength === "0")
+    )
+      return "category";
+  }
+  if (filters.excludeCategory) {
+    const enabled = filters.excludeCategory.startsWith("enabled");
+    const withError =
+      filters.excludeCategory.endsWith("-error") &&
+      !filters.excludeCategory.endsWith("no-error");
+    const errorMatches =
+      filters.errorPresence === (withError ? "with" : "without");
+    if (
+      errorMatches &&
+      (filters.enabled === String(enabled) ||
+        (filters.lifecycle === "disabled" && !enabled) ||
+        (filters.lifecycle &&
+          filters.lifecycle !== "disabled" &&
+          enabled) ||
+        (filters.dueState && enabled))
+    )
+      return "category";
+  }
+  const monthConflicts = (
+    month: string,
+    excludeMonth: string,
+    year: string,
+    excludeYear: string,
+  ) =>
+    Boolean(month) &&
+    (month === excludeMonth ||
+      (Boolean(year) && year !== month.slice(0, 4)) ||
+      excludeYear === month.slice(0, 4));
+  if (
+    monthConflicts(
+      filters.createdMonth,
+      filters.excludeCreatedMonth,
+      filters.createdYear,
+      filters.excludeCreatedYear,
+    )
+  )
+    return "createdMonth";
+  if (
+    monthConflicts(
+      filters.updatedMonth,
+      filters.excludeUpdatedMonth,
+      filters.updatedYear,
+      filters.excludeUpdatedYear,
+    )
+  )
+    return "updatedMonth";
+  if (
+    monthConflicts(
+      filters.lastRunMonth,
+      filters.excludeLastRunMonth,
+      filters.lastRunYear,
+      filters.excludeLastRunYear,
+    ) ||
+    (filters.runPresence === "without" && filters.lastRunMonth)
+  )
+    return "lastRunMonth";
+  if (filters.nextMonth && filters.nextMonth === filters.excludeNextMonth)
+    return "nextMonth";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) &&
     Boolean(max) &&
@@ -233,6 +354,8 @@ export function scheduleListFilterError(
     return "messageLength";
   if (rangeReversed(filters.minErrorLength, filters.maxErrorLength))
     return "errorLength";
+  if (rangeReversed(filters.minIdLength, filters.maxIdLength))
+    return "idLength";
   const min = Number(filters.minInterval);
   const max = Number(filters.maxInterval);
   if (
@@ -295,6 +418,23 @@ export function scheduleListParams(
     params.set("minErrorLength", filters.minErrorLength);
   if (filters.maxErrorLength)
     params.set("maxErrorLength", filters.maxErrorLength);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory)
+    params.set("excludeCategory", filters.excludeCategory);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.updatedMonth) params.set("updatedMonth", filters.updatedMonth);
+  if (filters.excludeUpdatedMonth)
+    params.set("excludeUpdatedMonth", filters.excludeUpdatedMonth);
+  if (filters.lastRunMonth) params.set("lastRunMonth", filters.lastRunMonth);
+  if (filters.excludeLastRunMonth)
+    params.set("excludeLastRunMonth", filters.excludeLastRunMonth);
+  if (filters.nextMonth) params.set("nextMonth", filters.nextMonth);
+  if (filters.excludeNextMonth)
+    params.set("excludeNextMonth", filters.excludeNextMonth);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.minInterval)
     params.set("minIntervalMinutes", filters.minInterval);

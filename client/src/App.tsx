@@ -1140,6 +1140,18 @@ export default function App() {
   >([]);
   const [scheduleEditedPresenceCounts, setScheduleEditedPresenceCounts] =
     useState<Array<{ edited: boolean; count: number }>>([]);
+  const [scheduleCategoryCounts, setScheduleCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [scheduleCreatedMonthCounts, setScheduleCreatedMonthCounts] =
+    useState<Array<{ month: string; count: number }>>([]);
+  const [scheduleUpdatedMonthCounts, setScheduleUpdatedMonthCounts] =
+    useState<Array<{ month: string; count: number }>>([]);
+  const [scheduleLastRunMonthCounts, setScheduleLastRunMonthCounts] =
+    useState<Array<{ month: string; count: number }>>([]);
+  const [scheduleNextMonthCounts, setScheduleNextMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
   const [scheduleVisible, setScheduleVisible] =
     useState(scheduleListPageSize);
   const [scheduleLoadingMore, setScheduleLoadingMore] = useState(false);
@@ -2389,6 +2401,11 @@ export default function App() {
       setScheduleUpdatedYearCounts([]);
       setScheduleLastRunYearCounts([]);
       setScheduleEditedPresenceCounts([]);
+      setScheduleCategoryCounts([]);
+      setScheduleCreatedMonthCounts([]);
+      setScheduleUpdatedMonthCounts([]);
+      setScheduleLastRunMonthCounts([]);
+      setScheduleNextMonthCounts([]);
       setScheduleVisible(scheduleListPageSize);
       setScheduleListStatus("");
       return;
@@ -2421,6 +2438,11 @@ export default function App() {
       setScheduleUpdatedYearCounts(data.updatedYears || []);
       setScheduleLastRunYearCounts(data.lastRunYears || []);
       setScheduleEditedPresenceCounts(data.editedPresence || []);
+      setScheduleCategoryCounts(data.categories || []);
+      setScheduleCreatedMonthCounts(data.createdMonths || []);
+      setScheduleUpdatedMonthCounts(data.updatedMonths || []);
+      setScheduleLastRunMonthCounts(data.lastRunMonths || []);
+      setScheduleNextMonthCounts(data.nextMonths || []);
       setScheduleVisible(scheduleListPageSize);
       if (!schedulesLoaded) scheduleSkipNextAutoRef.current = true;
       setSchedulesLoaded(true);
@@ -2505,6 +2527,17 @@ export default function App() {
       setScheduleEditedPresenceCounts(
         data.editedPresence || scheduleEditedPresenceCounts,
       );
+      setScheduleCategoryCounts(data.categories || scheduleCategoryCounts);
+      setScheduleCreatedMonthCounts(
+        data.createdMonths || scheduleCreatedMonthCounts,
+      );
+      setScheduleUpdatedMonthCounts(
+        data.updatedMonths || scheduleUpdatedMonthCounts,
+      );
+      setScheduleLastRunMonthCounts(
+        data.lastRunMonths || scheduleLastRunMonthCounts,
+      );
+      setScheduleNextMonthCounts(data.nextMonths || scheduleNextMonthCounts);
       setScheduleVisible(nextVisible);
       setScheduleListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -9713,6 +9746,170 @@ export default function App() {
             })}
           </select>
           <select
+            aria-label={t("スケジュールの状態区分で絞り込み")}
+            value={scheduleFilters.category}
+            onChange={(event) =>
+              updateScheduleFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("状態区分すべて")}</option>
+            {(
+              [
+                ["enabled-no-error", t("有効・エラーなし")],
+                ["enabled-error", t("有効・エラーあり")],
+                ["disabled-no-error", t("無効・エラーなし")],
+                ["disabled-error", t("無効・エラーあり")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleCategoryCounts.find(
+                (entry) => entry.category === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外状態区分で絞り込み")}
+            value={scheduleFilters.excludeCategory}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態区分なし")}</option>
+            {(
+              [
+                ["enabled-no-error", t("有効・エラーなし")],
+                ["enabled-error", t("有効・エラーあり")],
+                ["disabled-no-error", t("無効・エラーなし")],
+                ["disabled-error", t("無効・エラーあり")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleCategoryCounts.find(
+                (entry) => entry.category === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの登録年月で絞り込み")}
+            value={scheduleFilters.createdMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("登録年月すべて")}</option>
+            {scheduleCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外登録年月で絞り込み")}
+            value={scheduleFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeCreatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外登録年月なし")}</option>
+            {scheduleCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの更新年月で絞り込み")}
+            value={scheduleFilters.updatedMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ updatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("更新年月すべて")}</option>
+            {scheduleUpdatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外更新年月で絞り込み")}
+            value={scheduleFilters.excludeUpdatedMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeUpdatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新年月なし")}</option>
+            {scheduleUpdatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの最終実行年月で絞り込み")}
+            value={scheduleFilters.lastRunMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ lastRunMonth: event.target.value })
+            }
+          >
+            <option value="">{t("最終実行年月すべて")}</option>
+            {scheduleLastRunMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外最終実行年月で絞り込み")}
+            value={scheduleFilters.excludeLastRunMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeLastRunMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終実行年月なし")}</option>
+            {scheduleLastRunMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの次回年月で絞り込み")}
+            value={scheduleFilters.nextMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ nextMonth: event.target.value })
+            }
+          >
+            <option value="">{t("次回年月すべて")}</option>
+            {scheduleNextMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外次回年月で絞り込み")}
+            value={scheduleFilters.excludeNextMonth}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeNextMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外次回年月なし")}</option>
+            {scheduleNextMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("スケジュールの並び順")}
             value={scheduleFilters.sort}
             onChange={(event) =>
@@ -9750,6 +9947,22 @@ export default function App() {
             <option value="error-length-desc">{t("エラーの長い順")}</option>
             <option value="edited-first">{t("変更記録あり優先")}</option>
             <option value="unedited-first">{t("変更記録なし優先")}</option>
+            <option value="category">{t("状態区分順")}</option>
+            <option value="category-desc">{t("状態区分逆順")}</option>
+            <option value="created-month-asc">{t("登録年月の古い順")}</option>
+            <option value="created-month-desc">{t("登録年月の新しい順")}</option>
+            <option value="updated-month-asc">{t("更新年月の古い順")}</option>
+            <option value="updated-month-desc">{t("更新年月の新しい順")}</option>
+            <option value="last-run-month-asc">
+              {t("最終実行年月の古い順")}
+            </option>
+            <option value="last-run-month-desc">
+              {t("最終実行年月の新しい順")}
+            </option>
+            <option value="next-month-asc">{t("次回年月の古い順")}</option>
+            <option value="next-month-desc">{t("次回年月の新しい順")}</option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
           </select>
           <input
             aria-label={t("間隔の下限（分）")}
@@ -9839,6 +10052,28 @@ export default function App() {
               updateScheduleFilters({ maxErrorLength: event.target.value })
             }
           />
+          <input
+            aria-label={t("スケジュールIDの文字数下限")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ID ≥ 文字")}
+            value={scheduleFilters.minIdLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールIDの文字数上限")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ID ≤ 文字")}
+            value={scheduleFilters.maxIdLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxIdLength: event.target.value })
+            }
+          />
           <select
             aria-label={t("スケジュールの次回期間プリセット")}
             value=""
@@ -9926,7 +10161,31 @@ export default function App() {
                                         scheduleFilters,
                                       ) === "errorLength"
                                     ? t("エラーの文字数範囲とエラーの有無の条件を見直してください。")
-                                    : t("開始日は終了日以前にしてください。")}
+                                    : scheduleListFilterError(
+                                          scheduleFilters,
+                                        ) === "category"
+                                      ? t("状態区分と有効状態・エラー・複合区分の条件を見直してください。")
+                                      : scheduleListFilterError(
+                                            scheduleFilters,
+                                          ) === "createdMonth"
+                                        ? t("登録年月と除外登録年月・登録年の条件を見直してください。")
+                                        : scheduleListFilterError(
+                                              scheduleFilters,
+                                            ) === "updatedMonth"
+                                          ? t("更新年月と除外更新年月・更新年の条件を見直してください。")
+                                          : scheduleListFilterError(
+                                                scheduleFilters,
+                                              ) === "lastRunMonth"
+                                            ? t("最終実行年月と除外最終実行年月・最終実行年・最終実行の有無の条件を見直してください。")
+                                            : scheduleListFilterError(
+                                                  scheduleFilters,
+                                                ) === "nextMonth"
+                                              ? t("次回年月と除外次回年月は別のものにしてください。")
+                                              : scheduleListFilterError(
+                                                    scheduleFilters,
+                                                  ) === "idLength"
+                                                ? t("IDの文字数下限は上限以下にしてください。")
+                                                : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {scheduleListStatus && (

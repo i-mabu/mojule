@@ -52,6 +52,30 @@ export interface ScheduleListQuery {
   // ⚠️ エラー文の文字数範囲。エラーが無いものは 0 文字として数える。
   minErrorLength?: number;
   maxErrorLength?: number;
+  // 🧩 状態区分（有効状態×エラーの有無）とその除外。
+  category?:
+    | "enabled-no-error"
+    | "enabled-error"
+    | "disabled-no-error"
+    | "disabled-error";
+  excludeCategory?:
+    | "enabled-no-error"
+    | "enabled-error"
+    | "disabled-no-error"
+    | "disabled-error";
+  // 🗓️ 登録・更新・最終実行・次回年月（UTC、YYYY-MM）とその除外。
+  // 最終実行の記録が無いものは最終実行年月の対象外で、除外では残る。
+  createdMonth?: string;
+  excludeCreatedMonth?: string;
+  updatedMonth?: string;
+  excludeUpdatedMonth?: string;
+  lastRunMonth?: string;
+  excludeLastRunMonth?: string;
+  nextMonth?: string;
+  excludeNextMonth?: string;
+  // 🔤 ID の文字数範囲。
+  minIdLength?: number;
+  maxIdLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -83,7 +107,19 @@ export interface ScheduleListQuery {
     | "error-length-asc"
     | "error-length-desc"
     | "edited-first"
-    | "unedited-first";
+    | "unedited-first"
+    | "category"
+    | "category-desc"
+    | "created-month-asc"
+    | "created-month-desc"
+    | "updated-month-asc"
+    | "updated-month-desc"
+    | "last-run-month-asc"
+    | "last-run-month-desc"
+    | "next-month-asc"
+    | "next-month-desc"
+    | "id-length-asc"
+    | "id-length-desc";
   minIntervalMinutes?: number;
   maxIntervalMinutes?: number;
   nextFrom?: string;
@@ -155,6 +191,40 @@ function lifecycleOf(
   return dueStateOf(schedule, now) === "overdue"
     ? "enabled-overdue"
     : "enabled-upcoming";
+}
+
+const categories = [
+  "enabled-no-error",
+  "enabled-error",
+  "disabled-no-error",
+  "disabled-error",
+] as const;
+
+// 🧩 状態区分。有効・エラーなし→有効・エラーあり→
+// 無効・エラーなし→無効・エラーありの順。
+function categoryOf(schedule: RecipeSchedule): (typeof categories)[number] {
+  const state = schedule.enabled ? "enabled" : "disabled";
+  return `${state}-${schedule.lastError ? "error" : "no-error"}` as (typeof categories)[number];
+}
+
+// 🗓️ 年月（UTC、YYYY-MM）。記録が無いものは undefined。
+function monthOf(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// 🗓️ 年月の集計。記録が無いもの（最終実行年月など）は数えない。
+function monthCounts(values: Array<string | undefined>) {
+  const months = values
+    .map((value) => monthOf(value))
+    .filter((value): value is string => Boolean(value));
+  return [...new Set(months)]
+    .sort((left, right) => right.localeCompare(left))
+    .map((month) => ({
+      month,
+      count: months.filter((candidate) => candidate === month).length,
+    }));
 }
 
 // ✏️ 登録後に変更された記録かどうか。実行結果の記録でも更新日時は
@@ -323,6 +393,51 @@ export function searchSchedules(
       textLength(schedule.lastError || "") > query.maxErrorLength
     )
       return false;
+    if (query.category && categoryOf(schedule) !== query.category)
+      return false;
+    if (
+      query.excludeCategory &&
+      categoryOf(schedule) === query.excludeCategory
+    )
+      return false;
+    const createdMonth = monthOf(schedule.createdAt);
+    if (query.createdMonth && createdMonth !== query.createdMonth)
+      return false;
+    if (
+      query.excludeCreatedMonth &&
+      createdMonth === query.excludeCreatedMonth
+    )
+      return false;
+    const updatedMonth = monthOf(schedule.updatedAt);
+    if (query.updatedMonth && updatedMonth !== query.updatedMonth)
+      return false;
+    if (
+      query.excludeUpdatedMonth &&
+      updatedMonth === query.excludeUpdatedMonth
+    )
+      return false;
+    const lastRunMonth = monthOf(schedule.lastRunAt);
+    if (query.lastRunMonth && lastRunMonth !== query.lastRunMonth)
+      return false;
+    if (
+      query.excludeLastRunMonth &&
+      lastRunMonth === query.excludeLastRunMonth
+    )
+      return false;
+    const nextMonth = monthOf(schedule.nextRunAt);
+    if (query.nextMonth && nextMonth !== query.nextMonth) return false;
+    if (query.excludeNextMonth && nextMonth === query.excludeNextMonth)
+      return false;
+    if (
+      query.minIdLength !== undefined &&
+      textLength(schedule.id) < query.minIdLength
+    )
+      return false;
+    if (
+      query.maxIdLength !== undefined &&
+      textLength(schedule.id) > query.maxIdLength
+    )
+      return false;
     if (
       query.minIntervalMinutes !== undefined &&
       schedule.intervalMinutes < query.minIntervalMinutes
@@ -483,6 +598,80 @@ export function searchSchedules(
           Number(isEdited(left)) - Number(isEdited(right)) ||
           left.createdAt.localeCompare(right.createdAt)
         );
+      case "category":
+        return (
+          categories.indexOf(categoryOf(left)) -
+            categories.indexOf(categoryOf(right)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "category-desc":
+        return (
+          categories.indexOf(categoryOf(right)) -
+            categories.indexOf(categoryOf(left)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-month-asc":
+        return (
+          (monthOf(left.createdAt) || "").localeCompare(
+            monthOf(right.createdAt) || "",
+          ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-month-desc":
+        return (
+          (monthOf(right.createdAt) || "").localeCompare(
+            monthOf(left.createdAt) || "",
+          ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "updated-month-asc":
+        return (
+          (monthOf(left.updatedAt) || "").localeCompare(
+            monthOf(right.updatedAt) || "",
+          ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "updated-month-desc":
+        return (
+          (monthOf(right.updatedAt) || "").localeCompare(
+            monthOf(left.updatedAt) || "",
+          ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "last-run-month-asc":
+      case "last-run-month-desc": {
+        // 🕒 最終実行の記録が無いものは向きによらず後ろへ置く。
+        const leftMonth = monthOf(left.lastRunAt);
+        const rightMonth = monthOf(right.lastRunAt);
+        if (!leftMonth && !rightMonth)
+          return left.createdAt.localeCompare(right.createdAt);
+        if (!leftMonth) return 1;
+        if (!rightMonth) return -1;
+        return (
+          (query.sort === "last-run-month-asc"
+            ? leftMonth.localeCompare(rightMonth)
+            : rightMonth.localeCompare(leftMonth)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      }
+      case "next-month-asc":
+        return (
+          (monthOf(left.nextRunAt) || "").localeCompare(
+            monthOf(right.nextRunAt) || "",
+          ) || left.nextRunAt.localeCompare(right.nextRunAt)
+        );
+      case "next-month-desc":
+        return (
+          (monthOf(right.nextRunAt) || "").localeCompare(
+            monthOf(left.nextRunAt) || "",
+          ) || left.nextRunAt.localeCompare(right.nextRunAt)
+        );
+      case "id-length-asc":
+        return (
+          textLength(left.id) - textLength(right.id) ||
+          left.id.localeCompare(right.id)
+        );
+      case "id-length-desc":
+        return (
+          textLength(right.id) - textLength(left.id) ||
+          left.id.localeCompare(right.id)
+        );
       default:
         return 0;
     }
@@ -544,5 +733,21 @@ export function searchSchedules(
       count: schedules.filter((schedule) => isEdited(schedule) === edited)
         .length,
     })),
+    categories: categories.map((category) => ({
+      category,
+      count: schedules.filter(
+        (schedule) => categoryOf(schedule) === category,
+      ).length,
+    })),
+    createdMonths: monthCounts(
+      schedules.map((schedule) => schedule.createdAt),
+    ),
+    updatedMonths: monthCounts(
+      schedules.map((schedule) => schedule.updatedAt),
+    ),
+    lastRunMonths: monthCounts(
+      schedules.map((schedule) => schedule.lastRunAt),
+    ),
+    nextMonths: monthCounts(schedules.map((schedule) => schedule.nextRunAt)),
   };
 }

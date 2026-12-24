@@ -804,6 +804,35 @@ export const scheduleListQuerySchema = z
     // ⚠️ エラー文の文字数範囲。エラーが無いものは 0 文字。
     minErrorLength: z.coerce.number().int().min(0).max(12000).optional(),
     maxErrorLength: z.coerce.number().int().min(0).max(12000).optional(),
+    // 🧩 状態区分（有効状態×エラーの有無）とその除外。
+    category: z
+      .enum([
+        "enabled-no-error",
+        "enabled-error",
+        "disabled-no-error",
+        "disabled-error",
+      ])
+      .optional(),
+    excludeCategory: z
+      .enum([
+        "enabled-no-error",
+        "enabled-error",
+        "disabled-no-error",
+        "disabled-error",
+      ])
+      .optional(),
+    // 🗓️ 登録・更新・最終実行・次回年月（UTC、YYYY-MM）とその除外。
+    createdMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeCreatedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    updatedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeUpdatedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    lastRunMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeLastRunMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    nextMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeNextMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    // 🔤 ID の文字数範囲。
+    minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -837,6 +866,18 @@ export const scheduleListQuerySchema = z
         "error-length-desc",
         "edited-first",
         "unedited-first",
+        "category",
+        "category-desc",
+        "created-month-asc",
+        "created-month-desc",
+        "updated-month-asc",
+        "updated-month-desc",
+        "last-run-month-asc",
+        "last-run-month-desc",
+        "next-month-asc",
+        "next-month-desc",
+        "id-length-asc",
+        "id-length-desc",
       ])
       .optional(),
     minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
@@ -988,6 +1029,93 @@ export const scheduleListQuerySchema = z
       !query.updatedTo ||
       query.updatedFrom <= query.updatedTo,
     { message: "updatedFrom must be before updatedTo" },
+  )
+  .refine(
+    (query) => !query.category || query.category !== query.excludeCategory,
+    { message: "category and excludeCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      if (!query.category) return true;
+      const enabled = query.category.startsWith("enabled");
+      const withError =
+        query.category.endsWith("-error") &&
+        !query.category.endsWith("no-error");
+      return (
+        (query.enabled === undefined || query.enabled === enabled) &&
+        (query.hasError === undefined || query.hasError === withError) &&
+        (enabled
+          ? query.lifecycle !== "disabled"
+          : !query.lifecycle || query.lifecycle === "disabled") &&
+        (enabled || !query.dueState) &&
+        (withError || (query.minErrorLength ?? 0) === 0) &&
+        (!withError || query.maxErrorLength !== 0)
+      );
+    },
+    { message: "category conflicts with enabled or error filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeCategory) return true;
+      const enabled = query.excludeCategory.startsWith("enabled");
+      const withError =
+        query.excludeCategory.endsWith("-error") &&
+        !query.excludeCategory.endsWith("no-error");
+      return !(
+        (query.enabled === enabled && query.hasError === withError) ||
+        (query.lifecycle === "disabled" &&
+          !enabled &&
+          query.hasError === withError) ||
+        (query.lifecycle &&
+          query.lifecycle !== "disabled" &&
+          enabled &&
+          query.hasError === withError) ||
+        (query.dueState && enabled && query.hasError === withError)
+      );
+    },
+    { message: "excludeCategory conflicts with enabled and error filters" },
+  )
+  .refine(
+    (query) =>
+      (!query.createdMonth ||
+        query.createdMonth !== query.excludeCreatedMonth) &&
+      (!query.updatedMonth ||
+        query.updatedMonth !== query.excludeUpdatedMonth) &&
+      (!query.lastRunMonth ||
+        query.lastRunMonth !== query.excludeLastRunMonth) &&
+      (!query.nextMonth || query.nextMonth !== query.excludeNextMonth),
+    { message: "month and excluded month must differ" },
+  )
+  .refine(
+    (query) => {
+      const monthYear = (month?: string) =>
+        month ? Number(month.slice(0, 4)) : undefined;
+      const agrees = (
+        month: string | undefined,
+        year: number | undefined,
+        excludeYear: number | undefined,
+      ) =>
+        !month ||
+        ((year === undefined || year === monthYear(month)) &&
+          excludeYear !== monthYear(month));
+      return (
+        agrees(query.createdMonth, query.createdYear, query.excludeCreatedYear) &&
+        agrees(query.updatedMonth, query.updatedYear, query.excludeUpdatedYear) &&
+        agrees(query.lastRunMonth, query.lastRunYear, query.excludeLastRunYear)
+      );
+    },
+    { message: "month conflicts with year filters" },
+  )
+  .refine(
+    (query) => query.hasLastRun !== false || !query.lastRunMonth,
+    { message: "hasLastRun false conflicts with lastRunMonth" },
+  )
+  .refine(
+    (query) =>
+      query.minIdLength === undefined ||
+      query.maxIdLength === undefined ||
+      query.minIdLength <= query.maxIdLength,
+    { message: "minIdLength must not exceed maxIdLength" },
   );
 
 // 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・
