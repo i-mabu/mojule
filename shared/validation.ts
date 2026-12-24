@@ -3031,6 +3031,16 @@ export const recipeListQuerySchema = z
         "total-tag-length-desc",
         "config-length-asc",
         "config-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-day-asc",
+        "created-day-desc",
+        "updated-day-asc",
+        "updated-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -3187,6 +3197,49 @@ export const recipeListQuerySchema = z
       .optional(),
     minConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
     maxConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
+    // 📌 詳細区分（お気に入り×タイムアウト設定×説明の有無）とその除外。
+    detailCategory: z
+      .enum([
+        "pinned-set-described",
+        "pinned-set-undescribed",
+        "pinned-unlimited-described",
+        "pinned-unlimited-undescribed",
+        "pinned-default-described",
+        "pinned-default-undescribed",
+        "unpinned-set-described",
+        "unpinned-set-undescribed",
+        "unpinned-unlimited-described",
+        "unpinned-unlimited-undescribed",
+        "unpinned-default-described",
+        "unpinned-default-undescribed",
+      ])
+      .optional(),
+    excludeDetailCategory: z
+      .enum([
+        "pinned-set-described",
+        "pinned-set-undescribed",
+        "pinned-unlimited-described",
+        "pinned-unlimited-undescribed",
+        "pinned-default-described",
+        "pinned-default-undescribed",
+        "unpinned-set-described",
+        "unpinned-set-undescribed",
+        "unpinned-unlimited-described",
+        "unpinned-unlimited-undescribed",
+        "unpinned-default-described",
+        "unpinned-default-undescribed",
+      ])
+      .optional(),
+    // 🗓️ 作成日・更新日とその除外（UTC の日）。
+    createdDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeCreatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    updatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeUpdatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    // 🔤 名前・説明・ID の合計／最長項目の文字数範囲（コードポイント数）。
+    minTotalLength: z.coerce.number().int().min(0).max(780).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(780).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(500).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(500).optional(),
   })
   .strict()
   .refine(
@@ -3450,6 +3503,103 @@ export const recipeListQuerySchema = z
       );
     },
     { message: "recipe category, year-month, or length filters conflict" },
+  )
+  // 📌 詳細区分／作成日／更新日とその除外の重なり、詳細区分と
+  // お気に入り・タイムアウト設定・状態区分・複合区分・説明の有無・
+  // タイムアウト値範囲・説明文字数、日と年月・月（存在しない日）、
+  // 合計・最長と個別の文字数範囲、逆転した範囲は矛盾する。
+  .refine(
+    (query) => {
+      const detail = query.detailCategory;
+      const parts = detail?.split("-");
+      const pinned = parts?.[0] === "pinned";
+      const kind = parts?.[1];
+      const described = parts?.[2] === "described";
+      const daysInMonth = (year: number, month: number) =>
+        new Date(Date.UTC(year, month, 0)).getUTCDate();
+      const dayAgrees = (
+        day: number | undefined,
+        yearMonth: string | undefined,
+        month: number | undefined,
+      ) =>
+        day === undefined ||
+        ((!yearMonth ||
+          day <=
+            daysInMonth(
+              Number(yearMonth.slice(0, 4)),
+              Number(yearMonth.slice(5)),
+            )) &&
+          (month === undefined || day <= daysInMonth(2024, month)));
+      const mins = [
+        query.minNameLength,
+        query.minDescriptionLength,
+        query.minIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxDescriptionLength,
+        query.maxIdLength,
+      ];
+      const sumMins = mins.reduce<number>(
+        (sum, value) => sum + (value ?? 0),
+        0,
+      );
+      return (
+        (!detail || detail !== query.excludeDetailCategory) &&
+        (query.createdDay === undefined ||
+          query.createdDay !== query.excludeCreatedDay) &&
+        (query.updatedDay === undefined ||
+          query.updatedDay !== query.excludeUpdatedDay) &&
+        (!detail ||
+          !(
+            (pinned && query.pinned === false) ||
+            (!pinned && query.pinned === true) ||
+            (query.timeout !== undefined && query.timeout !== kind) ||
+            (query.category !== undefined &&
+              query.category !== `${parts?.[0]}-${kind}`) ||
+            (query.lifecycle !== undefined &&
+              query.lifecycle !==
+                `${parts?.[0]}-${described ? "described" : "undescribed"}`) ||
+            (described && query.hasDescription === false) ||
+            (!described && query.hasDescription === true) ||
+            ((kind === "unlimited" || kind === "default") &&
+              (query.minTimeoutMs !== undefined ||
+                query.maxTimeoutMs !== undefined)) ||
+            (kind === "set" && query.maxTimeoutMs === 0) ||
+            (described && query.maxDescriptionLength === 0) ||
+            (!described && (query.minDescriptionLength || 0) > 0)
+          )) &&
+        dayAgrees(query.createdDay, query.createdYearMonth, query.createdMonth) &&
+        dayAgrees(query.updatedDay, query.updatedYearMonth, query.updatedMonth) &&
+        (query.minTotalLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minTotalLength <= query.maxTotalLength) &&
+        (query.minLongestLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minLongestLength <= query.maxLongestLength) &&
+        (query.maxTotalLength === undefined ||
+          sumMins <= query.maxTotalLength) &&
+        (query.minTotalLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minTotalLength <=
+            maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) &&
+        (query.maxLongestLength === undefined ||
+          mins.every(
+            (value) =>
+              value === undefined || value <= query.maxLongestLength!,
+          )) &&
+        (query.minLongestLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minLongestLength <= Math.max(...maxes.map((v) => v ?? 0))) &&
+        (query.minLongestLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minLongestLength <= query.maxTotalLength) &&
+        (query.minTotalLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minTotalLength <= query.maxLongestLength * 3)
+      );
+    },
+    { message: "recipe detail category, day, or total length filters conflict" },
   );
 
 // 🧩 入出力の形区分と入力／出力／ポート総数などの条件の矛盾を判定する。

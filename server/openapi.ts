@@ -466,7 +466,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.12.0",
+    version: "2.13.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -4499,6 +4499,16 @@ export const openapiDocument = {
                 "total-tag-length-desc",
                 "config-length-asc",
                 "config-length-desc",
+                "detail-category",
+                "detail-category-desc",
+                "created-day-asc",
+                "created-day-desc",
+                "updated-day-asc",
+                "updated-day-desc",
+                "total-length-asc",
+                "total-length-desc",
+                "longest-length-asc",
+                "longest-length-desc",
               ],
             },
             description:
@@ -4915,11 +4925,71 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 100000 },
             description: "Maximum total node config string length in code points",
           },
+          {
+            name: "detailCategory",
+            in: "query",
+            schema: { type: "string", enum: ["pinned-set-described", "pinned-set-undescribed", "pinned-unlimited-described", "pinned-unlimited-undescribed", "pinned-default-described", "pinned-default-undescribed", "unpinned-set-described", "unpinned-set-undescribed", "unpinned-unlimited-described", "unpinned-unlimited-undescribed", "unpinned-default-described", "unpinned-default-undescribed"] },
+            description: "Only recipes in this favorite/timeout/description detail category",
+          },
+          {
+            name: "excludeDetailCategory",
+            in: "query",
+            schema: { type: "string", enum: ["pinned-set-described", "pinned-set-undescribed", "pinned-unlimited-described", "pinned-unlimited-undescribed", "pinned-default-described", "pinned-default-undescribed", "unpinned-set-described", "unpinned-set-undescribed", "unpinned-unlimited-described", "unpinned-unlimited-undescribed", "unpinned-default-described", "unpinned-default-undescribed"] },
+            description: "Exclude recipes in this detail category",
+          },
+          {
+            name: "createdDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+            description: "Only recipes created on this UTC day of month",
+          },
+          {
+            name: "excludeCreatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+            description: "Exclude recipes created on this UTC day of month",
+          },
+          {
+            name: "updatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+            description: "Only recipes updated on this UTC day of month",
+          },
+          {
+            name: "excludeUpdatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+            description: "Exclude recipes updated on this UTC day of month",
+          },
+          {
+            name: "minTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 780 },
+            description: "Minimum total name/description/ID length in code points",
+          },
+          {
+            name: "maxTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 780 },
+            description: "Maximum total name/description/ID length in code points",
+          },
+          {
+            name: "minLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 500 },
+            description: "Minimum longest name/description/ID length in code points",
+          },
+          {
+            name: "maxLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 500 },
+            description: "Maximum longest name/description/ID length in code points",
+          },
         ],
         responses: {
           "200": {
             description:
-              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout/created and updated years/latest version source/module reuse/lifecycles/created and updated months/categories/created and updated year-months/created and updated weekdays, taken before filtering). Years, months, year-months, and weekdays are UTC and lengths are code-point counts",
+              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout/created and updated years/latest version source/module reuse/lifecycles/created and updated months/categories/created and updated year-months/created and updated weekdays/detail categories/created and updated days, taken before filtering). Years, months, year-months, weekdays, and days are UTC and lengths are code-point counts",
           },
           "400": { description: "Invalid search query" },
         },

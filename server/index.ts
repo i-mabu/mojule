@@ -116,7 +116,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "2.12.0";
+const version = process.env.npm_package_version || "2.13.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1933,6 +1933,16 @@ app.get("/api/recipes", async (req, res, next) => {
         maxTotalTagLength: query.data.maxTotalTagLength,
         minConfigLength: query.data.minConfigLength,
         maxConfigLength: query.data.maxConfigLength,
+        detailCategory: query.data.detailCategory,
+        excludeDetailCategory: query.data.excludeDetailCategory,
+        createdDay: query.data.createdDay,
+        excludeCreatedDay: query.data.excludeCreatedDay,
+        updatedDay: query.data.updatedDay,
+        excludeUpdatedDay: query.data.excludeUpdatedDay,
+        minTotalLength: query.data.minTotalLength,
+        maxTotalLength: query.data.maxTotalLength,
+        minLongestLength: query.data.minLongestLength,
+        maxLongestLength: query.data.maxLongestLength,
       }),
     );
   } catch (error) {

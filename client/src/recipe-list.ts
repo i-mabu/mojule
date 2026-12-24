@@ -72,6 +72,16 @@ export interface RecipeListFilters {
   maxTotalTagLength: string;
   minConfigLength: string;
   maxConfigLength: string;
+  detailCategory: string;
+  excludeDetailCategory: string;
+  createdDay: string;
+  excludeCreatedDay: string;
+  updatedDay: string;
+  excludeUpdatedDay: string;
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
 }
 
 export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
@@ -147,6 +157,16 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   maxTotalTagLength: "",
   minConfigLength: "",
   maxConfigLength: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  updatedDay: "",
+  excludeUpdatedDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
 };
 
 // 📄 画面で一度に広げる件数。
@@ -240,6 +260,16 @@ export function activeRecipeListFilterCount(
     filters.maxTotalTagLength,
     filters.minConfigLength,
     filters.maxConfigLength,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.updatedDay,
+    filters.excludeUpdatedDay,
+    filters.minTotalLength,
+    filters.maxTotalLength,
+    filters.minLongestLength,
+    filters.maxLongestLength,
   ].filter(Boolean).length;
 }
 
@@ -282,6 +312,10 @@ export function recipeListFilterError(
   | "longest-module-id-length"
   | "total-tag-length"
   | "config-length"
+  | "detail-category"
+  | "day"
+  | "total-length"
+  | "longest-length"
   | null {
   if (
     filters.updatedFrom &&
@@ -511,6 +545,103 @@ export function recipeListFilterError(
       filters.maxConfigLength === "0")
   )
     return "config-length";
+  // 📌 詳細区分はお気に入り×タイムアウト設定×説明の有無。
+  const detailParts = filters.detailCategory.split("-");
+  const detailPinned = detailParts[0] === "pinned";
+  const detailKind = detailParts[1] || "";
+  const detailDescribed = detailParts[2] === "described";
+  if (
+    (filters.detailCategory &&
+      filters.detailCategory === filters.excludeDetailCategory) ||
+    (filters.detailCategory &&
+      ((detailPinned && filters.unpinnedOnly) ||
+        (!detailPinned && filters.pinnedOnly) ||
+        (filters.timeout !== "" && filters.timeout !== detailKind) ||
+        (filters.category !== "" &&
+          filters.category !== `${detailParts[0]}-${detailKind}`) ||
+        (filters.lifecycle !== "" &&
+          filters.lifecycle !==
+            `${detailParts[0]}-${detailDescribed ? "described" : "undescribed"}`) ||
+        (detailDescribed && filters.hasDescription === "false") ||
+        (!detailDescribed && filters.hasDescription === "true") ||
+        ((detailKind === "unlimited" || detailKind === "default") &&
+          (filters.minTimeoutSec !== "" ||
+            filters.maxTimeoutSec !== "")) ||
+        (detailKind === "set" && filters.maxTimeoutSec === "0") ||
+        (detailDescribed && filters.maxDescriptionLength === "0") ||
+        (!detailDescribed && Number(filters.minDescriptionLength) > 0)))
+  )
+    return "detail-category";
+  // 🗓️ 日とその除外の重なり、年月・月に存在しない日は矛盾する。
+  const daysInMonth = (year: number, month: number) =>
+    new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const dayAgrees = (day: string, yearMonth: string, month: string) =>
+    !day ||
+    ((!yearMonth ||
+      Number(day) <=
+        daysInMonth(Number(yearMonth.slice(0, 4)), Number(yearMonth.slice(5)))) &&
+      (!month || Number(day) <= daysInMonth(2024, Number(month))));
+  if (
+    (filters.createdDay &&
+      filters.createdDay === filters.excludeCreatedDay) ||
+    (filters.updatedDay &&
+      filters.updatedDay === filters.excludeUpdatedDay) ||
+    !dayAgrees(
+      filters.createdDay,
+      filters.createdYearMonth,
+      filters.createdMonth,
+    ) ||
+    !dayAgrees(
+      filters.updatedDay,
+      filters.updatedYearMonth,
+      filters.updatedMonth,
+    )
+  )
+    return "day";
+  // 🔢 合計・最長と個別の文字数範囲の矛盾も送信前に知らせる。
+  const lengthMins = [
+    filters.minNameLength,
+    filters.minDescriptionLength,
+    filters.minIdLength,
+  ].map((value) => (value === "" ? undefined : Number(value)));
+  const lengthMaxes = [
+    filters.maxNameLength,
+    filters.maxDescriptionLength,
+    filters.maxIdLength,
+  ].map((value) => (value === "" ? undefined : Number(value)));
+  const sumLengthMins = lengthMins.reduce<number>(
+    (sum, value) => sum + (value ?? 0),
+    0,
+  );
+  if (
+    rangeError(filters.minTotalLength, filters.maxTotalLength) ||
+    (filters.maxTotalLength !== "" &&
+      sumLengthMins > Number(filters.maxTotalLength)) ||
+    (filters.minTotalLength !== "" &&
+      lengthMaxes.every((value) => value !== undefined) &&
+      Number(filters.minTotalLength) >
+        lengthMaxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) ||
+    (filters.minTotalLength !== "" &&
+      filters.maxLongestLength !== "" &&
+      Number(filters.minTotalLength) > Number(filters.maxLongestLength) * 3)
+  )
+    return "total-length";
+  if (
+    rangeError(filters.minLongestLength, filters.maxLongestLength) ||
+    (filters.maxLongestLength !== "" &&
+      lengthMins.some(
+        (value) =>
+          value !== undefined && value > Number(filters.maxLongestLength),
+      )) ||
+    (filters.minLongestLength !== "" &&
+      lengthMaxes.every((value) => value !== undefined) &&
+      Number(filters.minLongestLength) >
+        Math.max(...lengthMaxes.map((value) => value ?? 0))) ||
+    (filters.minLongestLength !== "" &&
+      filters.maxTotalLength !== "" &&
+      Number(filters.minLongestLength) > Number(filters.maxTotalLength))
+  )
+    return "longest-length";
   return null;
 }
 
@@ -631,5 +762,15 @@ export function recipeListParams(
   if (filters.maxTotalTagLength) params.set("maxTotalTagLength", filters.maxTotalTagLength);
   if (filters.minConfigLength) params.set("minConfigLength", filters.minConfigLength);
   if (filters.maxConfigLength) params.set("maxConfigLength", filters.maxConfigLength);
+  if (filters.detailCategory) params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory) params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay) params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.updatedDay) params.set("updatedDay", filters.updatedDay);
+  if (filters.excludeUpdatedDay) params.set("excludeUpdatedDay", filters.excludeUpdatedDay);
+  if (filters.minTotalLength) params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength) params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength) params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength) params.set("maxLongestLength", filters.maxLongestLength);
   return params;
 }
