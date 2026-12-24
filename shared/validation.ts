@@ -6027,6 +6027,69 @@ export const memberListQuerySchema = z
     maxCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
     minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 拡張区分（詳細区分×名前の空白の有無）と除外。
+    extendedCategory: z
+      .enum([
+        "owner-shared-multi-spaced",
+        "owner-shared-multi-compact",
+        "owner-shared-single-spaced",
+        "owner-shared-single-compact",
+        "owner-unique-multi-spaced",
+        "owner-unique-multi-compact",
+        "owner-unique-single-spaced",
+        "owner-unique-single-compact",
+        "editor-shared-multi-spaced",
+        "editor-shared-multi-compact",
+        "editor-shared-single-spaced",
+        "editor-shared-single-compact",
+        "editor-unique-multi-spaced",
+        "editor-unique-multi-compact",
+        "editor-unique-single-spaced",
+        "editor-unique-single-compact",
+        "viewer-shared-multi-spaced",
+        "viewer-shared-multi-compact",
+        "viewer-shared-single-spaced",
+        "viewer-shared-single-compact",
+        "viewer-unique-multi-spaced",
+        "viewer-unique-multi-compact",
+        "viewer-unique-single-spaced",
+        "viewer-unique-single-compact",
+      ])
+      .optional(),
+    excludeExtendedCategory: z
+      .enum([
+        "owner-shared-multi-spaced",
+        "owner-shared-multi-compact",
+        "owner-shared-single-spaced",
+        "owner-shared-single-compact",
+        "owner-unique-multi-spaced",
+        "owner-unique-multi-compact",
+        "owner-unique-single-spaced",
+        "owner-unique-single-compact",
+        "editor-shared-multi-spaced",
+        "editor-shared-multi-compact",
+        "editor-shared-single-spaced",
+        "editor-shared-single-compact",
+        "editor-unique-multi-spaced",
+        "editor-unique-multi-compact",
+        "editor-unique-single-spaced",
+        "editor-unique-single-compact",
+        "viewer-shared-multi-spaced",
+        "viewer-shared-multi-compact",
+        "viewer-shared-single-spaced",
+        "viewer-shared-single-compact",
+        "viewer-unique-multi-spaced",
+        "viewer-unique-multi-compact",
+        "viewer-unique-single-spaced",
+        "viewer-unique-single-compact",
+      ])
+      .optional(),
+    // 🗓️ 参加分（UTC、0〜59）と除外。
+    joinedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeJoinedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 最長項目と最短項目の文字数差の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -6080,6 +6143,12 @@ export const memberListQuerySchema = z
         "combined-length-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "joined-minute-asc",
+        "joined-minute-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -6477,6 +6546,124 @@ export const memberListQuerySchema = z
         query.maxTotalLength === undefined ||
         query.maxTotalLength >= 2 * query.minShortestLength),
     { message: "combined or shortest length conflicts with field lengths" },
+  )
+  // 🧩 拡張区分と詳細区分・ロール・状態区分・ドメイン形状・名前形状の矛盾。
+  .refine(
+    (query) => {
+      const determinedShape = query.domain
+        ? query.domain.split(".").length >= 3
+          ? "multi"
+          : "single"
+        : query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : "";
+      if (query.extendedCategory) {
+        const parts = query.extendedCategory.split("-");
+        const nameShape = parts[3];
+        const detail = parts.slice(0, 3).join("-");
+        const [role, shared, shape] = parts;
+        const privilege = role === "viewer" ? "viewer" : "manager";
+        if (
+          query.extendedCategory === query.excludeExtendedCategory ||
+          (query.detailCategory && query.detailCategory !== detail) ||
+          query.excludeDetailCategory === detail ||
+          (query.role && query.role !== role) ||
+          query.excludeRole === role ||
+          (query.privilege && query.privilege !== privilege) ||
+          query.excludePrivilege === privilege ||
+          (query.lifecycle && query.lifecycle !== `${privilege}-${shared}`) ||
+          query.excludeLifecycle === `${privilege}-${shared}` ||
+          (query.category && query.category !== `${role}-${shared}`) ||
+          query.excludeCategory === `${role}-${shared}` ||
+          (determinedShape && determinedShape !== shape) ||
+          (shape === "multi" &&
+            query.maxDomainLength !== undefined &&
+            query.maxDomainLength < 5) ||
+          (shared === "shared" && query.maxDomainLength === 0) ||
+          (nameShape === "spaced" &&
+            query.maxNameLength !== undefined &&
+            query.maxNameLength < 2)
+        )
+          return false;
+      }
+      // 🧩 詳細区分と名前形状で除外拡張区分に固定される場合も矛盾とする。
+      if (query.excludeExtendedCategory) {
+        const determinedDetail =
+          query.detailCategory ||
+          (determinedShape &&
+            (query.category ||
+              (query.role && query.lifecycle
+                ? `${query.role}-${query.lifecycle.split("-")[1]}`
+                : ""))
+            ? `${query.category || `${query.role}-${query.lifecycle!.split("-")[1]}`}-${determinedShape}`
+            : "");
+        if (
+          determinedDetail &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength <= 1 &&
+          `${determinedDetail}-compact` === query.excludeExtendedCategory
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "extendedCategory conflicts with detail category or name shape" },
+  )
+  .refine(
+    (query) =>
+      query.joinedMinute === undefined ||
+      query.joinedMinute !== query.excludeJoinedMinute,
+    { message: "joinedMinute and excludeJoinedMinute must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minLengthSpread === undefined ||
+      query.maxLengthSpread === undefined ||
+      query.minLengthSpread <= query.maxLengthSpread,
+    { message: "minLengthSpread must not exceed maxLengthSpread" },
+  )
+  // 🔤 文字数差と個別・最長・最短の文字数範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [query.minNameLength, query.minEmailLength, query.minIdLength];
+      const maxes = [query.maxNameLength, query.maxEmailLength, query.maxIdLength];
+      return (
+        (query.minLengthSpread === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minLengthSpread <= query.maxLongestLength) &&
+        (query.minLengthSpread === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.minLengthSpread <=
+            query.maxLongestLength - query.minShortestLength) &&
+        (query.minLengthSpread === undefined ||
+          maxes.some((value) => value === undefined) ||
+          query.minLengthSpread <= Math.max(...(maxes as number[]))) &&
+        (query.maxLengthSpread === undefined ||
+          query.minLongestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread >=
+            query.minLongestLength - query.maxShortestLength) &&
+        !(
+          query.maxLengthSpread !== undefined &&
+          mins.some(
+            (min, index) =>
+              min !== undefined &&
+              maxes.every(
+                (value, other) => other === index || value !== undefined,
+              ) &&
+              min -
+                Math.max(
+                  ...maxes.filter((_, other) => other !== index) as number[],
+                ) >
+                query.maxLengthSpread!,
+          )
+        )
+      );
+    },
+    { message: "length spread conflicts with field lengths" },
   );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。

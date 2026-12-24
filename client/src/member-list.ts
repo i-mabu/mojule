@@ -70,6 +70,15 @@ export interface MemberListFilters {
   maxCombinedLength: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 拡張区分（詳細区分×名前の空白の有無）と除外。
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  // 🗓️ 参加分（UTC、0〜59）と除外。
+  joinedMinute: string;
+  excludeJoinedMinute: string;
+  // 🔤 最長項目と最短項目の文字数差の下限・上限。
+  minLengthSpread: string;
+  maxLengthSpread: string;
   sort: string;
   from: string;
   to: string;
@@ -125,6 +134,12 @@ export const emptyMemberListFilters: MemberListFilters = {
   maxCombinedLength: "",
   minShortestLength: "",
   maxShortestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  joinedMinute: "",
+  excludeJoinedMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   sort: "joined-asc",
   from: "",
   to: "",
@@ -190,6 +205,11 @@ export function activeMemberListFilterCount(
     filters.excludeJoinedHour,
     filters.minCombinedLength || filters.maxCombinedLength,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.joinedMinute,
+    filters.excludeJoinedMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
     filters.sort === "joined-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -222,6 +242,9 @@ export function memberListFilterError(
   | "hour"
   | "combinedLength"
   | "shortestLength"
+  | "extendedCategory"
+  | "minute"
+  | "lengthSpread"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -567,6 +590,110 @@ export function memberListFilterError(
       Number(filters.maxTotalLength) < 2 * Number(filters.minShortestLength))
   )
     return "shortestLength";
+  // 🧩 拡張区分と詳細区分・ロール・状態区分・ドメイン形状・名前形状の矛盾。
+  if (filters.extendedCategory) {
+    const parts = filters.extendedCategory.split("-");
+    const nameShape = parts[3];
+    const detail = parts.slice(0, 3).join("-");
+    const [role, shared, shape] = parts;
+    const privilege = role === "viewer" ? "viewer" : "manager";
+    if (
+      filters.extendedCategory === filters.excludeExtendedCategory ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.privilege && filters.privilege !== privilege) ||
+      filters.excludePrivilege === privilege ||
+      (filters.lifecycle && filters.lifecycle !== `${privilege}-${shared}`) ||
+      filters.excludeLifecycle === `${privilege}-${shared}` ||
+      (filters.category && filters.category !== `${role}-${shared}`) ||
+      filters.excludeCategory === `${role}-${shared}` ||
+      (determinedShape && determinedShape !== shape) ||
+      (shape === "multi" &&
+        filters.maxDomainLength &&
+        Number(filters.maxDomainLength) < 5) ||
+      (shared === "shared" && filters.maxDomainLength === "0") ||
+      (nameShape === "spaced" &&
+        filters.maxNameLength &&
+        Number(filters.maxNameLength) < 2)
+    )
+      return "extendedCategory";
+  }
+  // 🧩 詳細区分と名前形状で除外拡張区分に固定される場合も矛盾とする。
+  if (filters.excludeExtendedCategory) {
+    const determinedDetail =
+      filters.detailCategory ||
+      (determinedShape &&
+      (filters.category ||
+        (filters.role && filters.lifecycle
+          ? `${filters.role}-${filters.lifecycle.split("-")[1]}`
+          : ""))
+        ? `${filters.category || `${filters.role}-${filters.lifecycle.split("-")[1]}`}-${determinedShape}`
+        : "");
+    if (
+      determinedDetail &&
+      filters.maxNameLength &&
+      Number(filters.maxNameLength) <= 1 &&
+      `${determinedDetail}-compact` === filters.excludeExtendedCategory
+    )
+      return "extendedCategory";
+  }
+  if (
+    filters.joinedMinute &&
+    filters.joinedMinute === filters.excludeJoinedMinute
+  )
+    return "minute";
+  if (
+    filters.minLengthSpread &&
+    filters.maxLengthSpread &&
+    Number(filters.minLengthSpread) > Number(filters.maxLengthSpread)
+  )
+    return "lengthSpread";
+  // 🔤 文字数差と個別・最長・最短の文字数範囲の矛盾。
+  const spreadMins = [
+    filters.minNameLength,
+    filters.minEmailLength,
+    filters.minIdLength,
+  ];
+  const spreadMaxes = [
+    filters.maxNameLength,
+    filters.maxEmailLength,
+    filters.maxIdLength,
+  ];
+  if (
+    (filters.minLengthSpread &&
+      filters.maxLongestLength &&
+      Number(filters.minLengthSpread) > Number(filters.maxLongestLength)) ||
+    (filters.minLengthSpread &&
+      filters.maxLongestLength &&
+      filters.minShortestLength &&
+      Number(filters.minLengthSpread) >
+        Number(filters.maxLongestLength) - Number(filters.minShortestLength)) ||
+    (filters.minLengthSpread &&
+      spreadMaxes.every(Boolean) &&
+      Number(filters.minLengthSpread) >
+        Math.max(...spreadMaxes.map(Number))) ||
+    (filters.maxLengthSpread &&
+      filters.minLongestLength &&
+      filters.maxShortestLength &&
+      Number(filters.maxLengthSpread) <
+        Number(filters.minLongestLength) - Number(filters.maxShortestLength)) ||
+    (filters.maxLengthSpread &&
+      spreadMins.some(
+        (min, index) =>
+          min &&
+          spreadMaxes.every((value, other) => other === index || value) &&
+          Number(min) -
+            Math.max(
+              ...spreadMaxes
+                .filter((_, other) => other !== index)
+                .map(Number),
+            ) >
+            Number(filters.maxLengthSpread),
+      ))
+  )
+    return "lengthSpread";
   return null;
 }
 
@@ -652,6 +779,17 @@ export function memberListParams(
     params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength)
     params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.extendedCategory)
+    params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory)
+    params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.joinedMinute) params.set("joinedMinute", filters.joinedMinute);
+  if (filters.excludeJoinedMinute)
+    params.set("excludeJoinedMinute", filters.excludeJoinedMinute);
+  if (filters.minLengthSpread)
+    params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread)
+    params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.sort !== "joined-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

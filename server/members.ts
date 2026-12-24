@@ -94,6 +94,16 @@ export interface MemberListQuery {
   maxCombinedLength?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 🧩 拡張区分（詳細区分×名前の空白の有無）と除外。
+  // spaced は名前に空白を含む、compact は含まない。
+  extendedCategory?: string;
+  excludeExtendedCategory?: string;
+  // 🗓️ 参加分（UTC、0〜59）と除外。
+  joinedMinute?: number;
+  excludeJoinedMinute?: number;
+  // 🔤 最長項目と最短項目の文字数差の範囲。
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   sort?:
     | "joined-asc"
     | "joined-desc"
@@ -145,7 +155,13 @@ export interface MemberListQuery {
     | "combined-length-asc"
     | "combined-length-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "joined-minute-asc"
+    | "joined-minute-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
   joinedFrom?: string;
   joinedTo?: string;
   limit?: number;
@@ -249,6 +265,17 @@ function shortestLength(member: User): number {
   );
 }
 
+// 🗓️ 参加分（UTC、0〜59）。読めない日時は undefined にする。
+function joinedMinute(member: User): number | undefined {
+  const date = new Date(member.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMinutes();
+}
+
+// 🔤 最長項目と最短項目の文字数差（コードポイント数）。
+function lengthSpread(member: User): number {
+  return longestLength(member) - shortestLength(member);
+}
+
 // 📧 ドメインのラベル数。ドメインが無ければ 0 とする。
 function domainLabels(member: User): number {
   const domain = emailDomain(member);
@@ -280,6 +307,12 @@ const detailCategoryOrder = [
   "viewer-unique-multi",
   "viewer-unique-single",
 ] as const;
+
+// 🧩 拡張区分の並び。詳細区分の順に、空白ありを先に置く。
+const extendedCategoryOrder = detailCategoryOrder.flatMap((detail) => [
+  `${detail}-spaced`,
+  `${detail}-compact`,
+]);
 
 // 🧩 複合区分の並び。管理側・共有を先に置く。
 const lifecycleOrder = [
@@ -326,6 +359,8 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     }` as (typeof categoryOrder)[number];
   const detailCategory = (member: User) =>
     `${category(member)}-${domainLabels(member) >= 3 ? "multi" : "single"}` as (typeof detailCategoryOrder)[number];
+  const extendedCategory = (member: User) =>
+    `${detailCategory(member)}-${/\s/.test(member.name) ? "spaced" : "compact"}`;
   const excludeDomain = query.excludeDomain?.trim().toLowerCase();
   const filtered = members.filter((member) => {
     if (query.role && member.role !== query.role) return false;
@@ -511,6 +546,36 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     if (
       query.maxShortestLength !== undefined &&
       shortestLength(member) > query.maxShortestLength
+    )
+      return false;
+    if (
+      query.extendedCategory &&
+      extendedCategory(member) !== query.extendedCategory
+    )
+      return false;
+    if (
+      query.excludeExtendedCategory &&
+      extendedCategory(member) === query.excludeExtendedCategory
+    )
+      return false;
+    if (
+      query.joinedMinute !== undefined &&
+      joinedMinute(member) !== query.joinedMinute
+    )
+      return false;
+    if (
+      query.excludeJoinedMinute !== undefined &&
+      joinedMinute(member) === query.excludeJoinedMinute
+    )
+      return false;
+    if (
+      query.minLengthSpread !== undefined &&
+      lengthSpread(member) < query.minLengthSpread
+    )
+      return false;
+    if (
+      query.maxLengthSpread !== undefined &&
+      lengthSpread(member) > query.maxLengthSpread
     )
       return false;
     if (query.joinedFrom && member.createdAt < query.joinedFrom) return false;
@@ -741,6 +806,33 @@ export function searchMembers(members: User[], query: MemberListQuery) {
         return shortestLength(left) - shortestLength(right) || byJoined(left, right);
       case "shortest-length-desc":
         return shortestLength(right) - shortestLength(left) || byJoined(left, right);
+      case "extended-category":
+        return (
+          extendedCategoryOrder.indexOf(extendedCategory(left)) -
+            extendedCategoryOrder.indexOf(extendedCategory(right)) ||
+          byJoined(left, right)
+        );
+      case "extended-category-desc":
+        return (
+          extendedCategoryOrder.indexOf(extendedCategory(right)) -
+            extendedCategoryOrder.indexOf(extendedCategory(left)) ||
+          byJoined(left, right)
+        );
+      // 🗓️ 読めない日時は向きによらず後ろへ置く。
+      case "joined-minute-asc":
+        return (
+          (joinedMinute(left) ?? 60) - (joinedMinute(right) ?? 60) ||
+          byJoined(left, right)
+        );
+      case "joined-minute-desc":
+        return (
+          (joinedMinute(right) ?? -1) - (joinedMinute(left) ?? -1) ||
+          byJoined(left, right)
+        );
+      case "length-spread-asc":
+        return lengthSpread(left) - lengthSpread(right) || byJoined(left, right);
+      case "length-spread-desc":
+        return lengthSpread(right) - lengthSpread(left) || byJoined(left, right);
       default:
         return byJoined(left, right);
     }
@@ -757,6 +849,7 @@ export function searchMembers(members: User[], query: MemberListQuery) {
   const weekdayCounts = new Map<number, number>();
   const dayCounts = new Map<number, number>();
   const hourCounts = new Map<number, number>();
+  const minuteCounts = new Map<number, number>();
   for (const member of members) {
     const value = emailDomain(member);
     if (value) domainCounts.set(value, (domainCounts.get(value) || 0) + 1);
@@ -775,6 +868,9 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     if (day !== undefined) dayCounts.set(day, (dayCounts.get(day) || 0) + 1);
     const hour = joinedHour(member);
     if (hour !== undefined) hourCounts.set(hour, (hourCounts.get(hour) || 0) + 1);
+    const minute = joinedMinute(member);
+    if (minute !== undefined)
+      minuteCounts.set(minute, (minuteCounts.get(minute) || 0) + 1);
   }
   return {
     members: page,
@@ -824,5 +920,13 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     hours: [...hourCounts.entries()]
       .map(([hour, count]) => ({ hour, count }))
       .sort((left, right) => left.hour - right.hour),
+    extendedCategories: extendedCategoryOrder.map((value) => ({
+      extendedCategory: value,
+      count: members.filter((member) => extendedCategory(member) === value)
+        .length,
+    })),
+    minutes: [...minuteCounts.entries()]
+      .map(([minute, count]) => ({ minute, count }))
+      .sort((left, right) => left.minute - right.minute),
   };
 }
