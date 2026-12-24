@@ -32,6 +32,17 @@ export interface MemberListFilters {
   // 🔐 権限区分（manager / viewer）と除外。
   privilege: string;
   excludePrivilege: string;
+  // 🧩 複合区分（権限区分×ドメイン共有）と除外。
+  lifecycle: string;
+  excludeLifecycle: string;
+  // 🗓️ 参加年月（YYYY-MM）と除外。
+  joinedYearMonth: string;
+  excludeJoinedYearMonth: string;
+  // 🔤 IDとドメインの文字数の下限・上限。
+  minIdLength: string;
+  maxIdLength: string;
+  minDomainLength: string;
+  maxDomainLength: string;
   sort: string;
   from: string;
   to: string;
@@ -59,6 +70,14 @@ export const emptyMemberListFilters: MemberListFilters = {
   maxLocalLength: "",
   privilege: "",
   excludePrivilege: "",
+  lifecycle: "",
+  excludeLifecycle: "",
+  joinedYearMonth: "",
+  excludeJoinedYearMonth: "",
+  minIdLength: "",
+  maxIdLength: "",
+  minDomainLength: "",
+  maxDomainLength: "",
   sort: "joined-asc",
   from: "",
   to: "",
@@ -103,6 +122,12 @@ export function activeMemberListFilterCount(
     filters.minLocalLength || filters.maxLocalLength,
     filters.privilege,
     filters.excludePrivilege,
+    filters.lifecycle,
+    filters.excludeLifecycle,
+    filters.joinedYearMonth,
+    filters.excludeJoinedYearMonth,
+    filters.minIdLength || filters.maxIdLength,
+    filters.minDomainLength || filters.maxDomainLength,
     filters.sort === "joined-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -121,6 +146,10 @@ export function memberListFilterError(
   | "emailLength"
   | "localLength"
   | "privilege"
+  | "lifecycle"
+  | "yearMonth"
+  | "idLength"
+  | "domainLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -173,6 +202,64 @@ export function memberListFilterError(
     (filters.excludePrivilege === "viewer") === (filters.role === "viewer")
   )
     return "privilege";
+  if (
+    filters.lifecycle &&
+    filters.lifecycle === filters.excludeLifecycle
+  )
+    return "lifecycle";
+  // 🧩 複合区分と権限区分・ロールの矛盾。
+  if (
+    filters.lifecycle &&
+    filters.privilege &&
+    !filters.lifecycle.startsWith(`${filters.privilege}-`)
+  )
+    return "lifecycle";
+  if (
+    filters.lifecycle &&
+    filters.excludePrivilege &&
+    filters.lifecycle.startsWith(`${filters.excludePrivilege}-`)
+  )
+    return "lifecycle";
+  if (
+    filters.lifecycle &&
+    filters.role &&
+    !filters.lifecycle.startsWith(
+      filters.role === "viewer" ? "viewer-" : "manager-",
+    )
+  )
+    return "lifecycle";
+  if (
+    filters.joinedYearMonth &&
+    filters.joinedYearMonth === filters.excludeJoinedYearMonth
+  )
+    return "yearMonth";
+  // 🗓️ 参加年月と参加年・参加月の矛盾。
+  if (
+    filters.joinedYearMonth &&
+    ((filters.joinedYear &&
+      filters.joinedYearMonth.slice(0, 4) !== filters.joinedYear) ||
+      (filters.excludeJoinedYear &&
+        filters.joinedYearMonth.slice(0, 4) === filters.excludeJoinedYear) ||
+      (filters.joinedMonth &&
+        Number(filters.joinedYearMonth.slice(5)) !==
+          Number(filters.joinedMonth)) ||
+      (filters.excludeJoinedMonth &&
+        Number(filters.joinedYearMonth.slice(5)) ===
+          Number(filters.excludeJoinedMonth)))
+  )
+    return "yearMonth";
+  if (
+    filters.minIdLength &&
+    filters.maxIdLength &&
+    Number(filters.minIdLength) > Number(filters.maxIdLength)
+  )
+    return "idLength";
+  if (
+    filters.minDomainLength &&
+    filters.maxDomainLength &&
+    Number(filters.minDomainLength) > Number(filters.maxDomainLength)
+  )
+    return "domainLength";
   return null;
 }
 
@@ -208,6 +295,19 @@ export function memberListParams(
   if (filters.privilege) params.set("privilege", filters.privilege);
   if (filters.excludePrivilege)
     params.set("excludePrivilege", filters.excludePrivilege);
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.excludeLifecycle)
+    params.set("excludeLifecycle", filters.excludeLifecycle);
+  if (filters.joinedYearMonth)
+    params.set("joinedYearMonth", filters.joinedYearMonth);
+  if (filters.excludeJoinedYearMonth)
+    params.set("excludeJoinedYearMonth", filters.excludeJoinedYearMonth);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.minDomainLength)
+    params.set("minDomainLength", filters.minDomainLength);
+  if (filters.maxDomainLength)
+    params.set("maxDomainLength", filters.maxDomainLength);
   if (filters.sort !== "joined-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

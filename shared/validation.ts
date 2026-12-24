@@ -2282,6 +2282,37 @@ export const memberListQuerySchema = z
     // 🔐 権限区分（manager は owner/editor）と除外。
     privilege: z.enum(["manager", "viewer"]).optional(),
     excludePrivilege: z.enum(["manager", "viewer"]).optional(),
+    // 🧩 複合区分（権限区分×ドメイン共有）と除外。
+    lifecycle: z
+      .enum([
+        "manager-shared",
+        "manager-unique",
+        "viewer-shared",
+        "viewer-unique",
+      ])
+      .optional(),
+    excludeLifecycle: z
+      .enum([
+        "manager-shared",
+        "manager-unique",
+        "viewer-shared",
+        "viewer-unique",
+      ])
+      .optional(),
+    // 🗓️ 参加年月（UTC、YYYY-MM）と除外。
+    joinedYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    excludeJoinedYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    // 🔤 IDとドメインの文字数の範囲。
+    minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -2307,6 +2338,14 @@ export const memberListQuerySchema = z
         "viewer-first",
         "joined-month-asc",
         "joined-month-desc",
+        "lifecycle",
+        "lifecycle-desc",
+        "joined-year-month-asc",
+        "joined-year-month-desc",
+        "id-length-asc",
+        "id-length-desc",
+        "domain-length-asc",
+        "domain-length-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -2380,6 +2419,70 @@ export const memberListQuerySchema = z
       !query.excludePrivilege ||
       (query.excludePrivilege === "viewer") !== (query.role === "viewer"),
     { message: "role and excludePrivilege conflict" },
+  )
+  .refine(
+    (query) => !query.lifecycle || query.lifecycle !== query.excludeLifecycle,
+    { message: "lifecycle and excludeLifecycle must differ" },
+  )
+  // 🧩 複合区分と権限区分・ロールの矛盾。
+  .refine(
+    (query) =>
+      !query.lifecycle ||
+      !query.privilege ||
+      query.lifecycle.startsWith(`${query.privilege}-`),
+    { message: "lifecycle and privilege conflict" },
+  )
+  .refine(
+    (query) =>
+      !query.lifecycle ||
+      !query.excludePrivilege ||
+      !query.lifecycle.startsWith(`${query.excludePrivilege}-`),
+    { message: "lifecycle and excludePrivilege conflict" },
+  )
+  .refine(
+    (query) =>
+      !query.lifecycle ||
+      !query.role ||
+      query.lifecycle.startsWith(
+        query.role === "viewer" ? "viewer-" : "manager-",
+      ),
+    { message: "lifecycle and role conflict" },
+  )
+  .refine(
+    (query) =>
+      !query.joinedYearMonth ||
+      query.joinedYearMonth !== query.excludeJoinedYearMonth,
+    { message: "joinedYearMonth and excludeJoinedYearMonth must differ" },
+  )
+  // 🗓️ 参加年月と参加年・参加月の矛盾。
+  .refine(
+    (query) =>
+      !query.joinedYearMonth ||
+      ((query.joinedYear === undefined ||
+        Number(query.joinedYearMonth.slice(0, 4)) === query.joinedYear) &&
+        (query.excludeJoinedYear === undefined ||
+          Number(query.joinedYearMonth.slice(0, 4)) !==
+            query.excludeJoinedYear) &&
+        (query.joinedMonth === undefined ||
+          Number(query.joinedYearMonth.slice(5)) === query.joinedMonth) &&
+        (query.excludeJoinedMonth === undefined ||
+          Number(query.joinedYearMonth.slice(5)) !==
+            query.excludeJoinedMonth)),
+    { message: "joinedYearMonth conflicts with joined year or month" },
+  )
+  .refine(
+    (query) =>
+      query.minIdLength === undefined ||
+      query.maxIdLength === undefined ||
+      query.minIdLength <= query.maxIdLength,
+    { message: "minIdLength must not exceed maxIdLength" },
+  )
+  .refine(
+    (query) =>
+      query.minDomainLength === undefined ||
+      query.maxDomainLength === undefined ||
+      query.minDomainLength <= query.maxDomainLength,
+    { message: "minDomainLength must not exceed maxDomainLength" },
   );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。

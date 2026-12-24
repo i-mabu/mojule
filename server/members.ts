@@ -46,6 +46,26 @@ export interface MemberListQuery {
   // 🔐 権限区分（manager は owner/editor、viewer は viewer）と除外。
   privilege?: "manager" | "viewer";
   excludePrivilege?: "manager" | "viewer";
+  // 🧩 複合区分（権限区分×ドメイン共有）と除外。
+  // 共有は同じドメインのメンバーが他にもいること。
+  lifecycle?:
+    | "manager-shared"
+    | "manager-unique"
+    | "viewer-shared"
+    | "viewer-unique";
+  excludeLifecycle?:
+    | "manager-shared"
+    | "manager-unique"
+    | "viewer-shared"
+    | "viewer-unique";
+  // 🗓️ 参加年月（UTC、YYYY-MM）と除外。
+  joinedYearMonth?: string;
+  excludeJoinedYearMonth?: string;
+  // 🔤 IDとドメインの文字数（コードポイント数）の範囲。
+  minIdLength?: number;
+  maxIdLength?: number;
+  minDomainLength?: number;
+  maxDomainLength?: number;
   sort?:
     | "joined-asc"
     | "joined-desc"
@@ -69,7 +89,15 @@ export interface MemberListQuery {
     | "manager-first"
     | "viewer-first"
     | "joined-month-asc"
-    | "joined-month-desc";
+    | "joined-month-desc"
+    | "lifecycle"
+    | "lifecycle-desc"
+    | "joined-year-month-asc"
+    | "joined-year-month-desc"
+    | "id-length-asc"
+    | "id-length-desc"
+    | "domain-length-asc"
+    | "domain-length-desc";
   joinedFrom?: string;
   joinedTo?: string;
   limit?: number;
@@ -120,6 +148,21 @@ function privilege(member: User): "manager" | "viewer" {
   return member.role === "viewer" ? "viewer" : "manager";
 }
 
+// 🗓️ 参加年月（UTC、YYYY-MM）。読めない日時は undefined にする。
+function joinedYearMonth(member: User): string | undefined {
+  const date = new Date(member.createdAt);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// 🧩 複合区分の並び。管理側・共有を先に置く。
+const lifecycleOrder = [
+  "manager-shared",
+  "manager-unique",
+  "viewer-shared",
+  "viewer-unique",
+] as const;
+
 // 🔎 キーワード対象の項目を集める。ドメインはメールとは別に数える。
 function memberSearchFields(
   member: User,
@@ -141,6 +184,16 @@ export function searchMembers(members: User[], query: MemberListQuery) {
   const terms = parseKeywordTerms(query.q);
   const match = query.match || "all";
   const domain = query.domain?.trim().toLowerCase();
+  // 🧩 ドメイン共有の判定は絞り込み前の全件から数える。
+  const domainTotals = new Map<string, number>();
+  for (const member of members) {
+    const value = emailDomain(member);
+    if (value) domainTotals.set(value, (domainTotals.get(value) || 0) + 1);
+  }
+  const lifecycle = (member: User) =>
+    `${privilege(member)}-${
+      (domainTotals.get(emailDomain(member)) || 0) > 1 ? "shared" : "unique"
+    }` as (typeof lifecycleOrder)[number];
   const excludeDomain = query.excludeDomain?.trim().toLowerCase();
   const filtered = members.filter((member) => {
     if (query.role && member.role !== query.role) return false;
@@ -199,6 +252,43 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     if (
       query.excludePrivilege &&
       privilege(member) === query.excludePrivilege
+    )
+      return false;
+    if (query.lifecycle && lifecycle(member) !== query.lifecycle)
+      return false;
+    if (
+      query.excludeLifecycle &&
+      lifecycle(member) === query.excludeLifecycle
+    )
+      return false;
+    if (
+      query.joinedYearMonth &&
+      joinedYearMonth(member) !== query.joinedYearMonth
+    )
+      return false;
+    if (
+      query.excludeJoinedYearMonth &&
+      joinedYearMonth(member) === query.excludeJoinedYearMonth
+    )
+      return false;
+    if (
+      query.minIdLength !== undefined &&
+      [...member.id].length < query.minIdLength
+    )
+      return false;
+    if (
+      query.maxIdLength !== undefined &&
+      [...member.id].length > query.maxIdLength
+    )
+      return false;
+    if (
+      query.minDomainLength !== undefined &&
+      [...emailDomain(member)].length < query.minDomainLength
+    )
+      return false;
+    if (
+      query.maxDomainLength !== undefined &&
+      [...emailDomain(member)].length > query.maxDomainLength
     )
       return false;
     if (query.joinedFrom && member.createdAt < query.joinedFrom) return false;
@@ -311,6 +401,44 @@ export function searchMembers(members: User[], query: MemberListQuery) {
           (joinedMonth(right) ?? 0) - (joinedMonth(left) ?? 0) ||
           byJoined(left, right)
         );
+      case "lifecycle":
+        return (
+          lifecycleOrder.indexOf(lifecycle(left)) -
+            lifecycleOrder.indexOf(lifecycle(right)) ||
+          byJoined(left, right)
+        );
+      case "lifecycle-desc":
+        return (
+          lifecycleOrder.indexOf(lifecycle(right)) -
+            lifecycleOrder.indexOf(lifecycle(left)) ||
+          byJoined(left, right)
+        );
+      case "joined-year-month-asc":
+        return (
+          (joinedYearMonth(left) ?? "9999-99").localeCompare(
+            joinedYearMonth(right) ?? "9999-99",
+          ) || byJoined(left, right)
+        );
+      case "joined-year-month-desc":
+        return (
+          (joinedYearMonth(right) ?? "").localeCompare(
+            joinedYearMonth(left) ?? "",
+          ) || byJoined(left, right)
+        );
+      case "id-length-asc":
+        return [...left.id].length - [...right.id].length || byJoined(left, right);
+      case "id-length-desc":
+        return [...right.id].length - [...left.id].length || byJoined(left, right);
+      case "domain-length-asc":
+        return (
+          [...emailDomain(left)].length - [...emailDomain(right)].length ||
+          byJoined(left, right)
+        );
+      case "domain-length-desc":
+        return (
+          [...emailDomain(right)].length - [...emailDomain(left)].length ||
+          byJoined(left, right)
+        );
       default:
         return byJoined(left, right);
     }
@@ -323,6 +451,7 @@ export function searchMembers(members: User[], query: MemberListQuery) {
   const domainCounts = new Map<string, number>();
   const yearCounts = new Map<number, number>();
   const monthCounts = new Map<number, number>();
+  const yearMonthCounts = new Map<string, number>();
   for (const member of members) {
     const value = emailDomain(member);
     if (value) domainCounts.set(value, (domainCounts.get(value) || 0) + 1);
@@ -331,6 +460,9 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     const month = joinedMonth(member);
     if (month !== undefined)
       monthCounts.set(month, (monthCounts.get(month) || 0) + 1);
+    const yearMonth = joinedYearMonth(member);
+    if (yearMonth)
+      yearMonthCounts.set(yearMonth, (yearMonthCounts.get(yearMonth) || 0) + 1);
   }
   return {
     members: page,
@@ -356,5 +488,12 @@ export function searchMembers(members: User[], query: MemberListQuery) {
       privilege: value,
       count: members.filter((member) => privilege(member) === value).length,
     })),
+    lifecycles: lifecycleOrder.map((value) => ({
+      lifecycle: value,
+      count: members.filter((member) => lifecycle(member) === value).length,
+    })),
+    yearMonths: [...yearMonthCounts.entries()]
+      .map(([month, count]) => ({ month, count }))
+      .sort((left, right) => right.month.localeCompare(left.month)),
   };
 }

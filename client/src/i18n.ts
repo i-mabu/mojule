@@ -1124,8 +1124,33 @@ const english: Record<string, string> = {
   "カテゴリ順": "Category order",
   "IDの昇順": "ID ascending",
   "条件に合うモジュールはありません。": "No modules match the filters.",
-  "ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・参加期間で絞り込めます。":
-    "Filter workspace members by keyword (space-separated terms, -term to exclude), search target, role, excluded role, email domain, excluded domain, joined year, excluded joined year, name length, joined month, excluded joined month, email and local-part length, privilege group, excluded privilege group, and joined period.",
+  "ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・参加期間で絞り込めます。":
+    "Filter workspace members by keyword (space-separated terms, -term to exclude), search target, role, excluded role, email domain, excluded domain, joined year, excluded joined year, name length, joined month, excluded joined month, email and local-part length, privilege group, excluded privilege group, combined group, excluded combined group, joined year-month, excluded joined year-month, ID and domain length, and joined period.",
+  "メンバーの複合区分で絞り込み": "Filter members by combined group",
+  "メンバーの除外複合区分で絞り込み":
+    "Filter members by excluded combined group",
+  "参加年月で絞り込み": "Filter by joined year-month",
+  "参加年月すべて": "All joined year-months",
+  "除外参加年月で絞り込み": "Filter by excluded joined year-month",
+  "除外参加年月なし": "No excluded joined year-month",
+  "メンバーのIDの最小文字数": "Minimum member ID length",
+  "メンバーのIDの最大文字数": "Maximum member ID length",
+  "メンバーのドメインの最小文字数": "Minimum member domain length",
+  "メンバーのドメインの最大文字数": "Maximum member domain length",
+  "IDの最小文字数": "Min ID length",
+  "IDの最大文字数": "Max ID length",
+  "ドメインの最小文字数": "Min domain length",
+  "ドメインの最大文字数": "Max domain length",
+  "参加年月の早い順": "Earliest joined year-month first",
+  "参加年月の遅い順": "Latest joined year-month first",
+  "複合区分・除外複合区分・権限区分・ロールは矛盾しない組み合わせにしてください。":
+    "Combined group, excluded combined group, privilege group, and role must not conflict.",
+  "参加年月・除外参加年月・参加年・参加月は矛盾しない組み合わせにしてください。":
+    "Joined year-month, excluded joined year-month, joined year, and joined month must not conflict.",
+  "IDの最小文字数は最大文字数以下にしてください。":
+    "Minimum ID length must not exceed maximum ID length.",
+  "ドメインの最小文字数は最大文字数以下にしてください。":
+    "Minimum domain length must not exceed maximum domain length.",
   "参加月で絞り込み": "Filter by joined month",
   "参加月すべて": "All joined months",
   "除外参加月で絞り込み": "Filter by excluded joined month",

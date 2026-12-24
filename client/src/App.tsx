@@ -1299,6 +1299,12 @@ export default function App() {
   const [memberPrivilegeCounts, setMemberPrivilegeCounts] = useState<
     Array<{ privilege: string; count: number }>
   >([]);
+  const [memberLifecycleCounts, setMemberLifecycleCounts] = useState<
+    Array<{ lifecycle: string; count: number }>
+  >([]);
+  const [memberYearMonthCounts, setMemberYearMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -3092,6 +3098,8 @@ export default function App() {
       setMemberYearCounts(data.years || []);
       setMemberMonthCounts(data.months || []);
       setMemberPrivilegeCounts(data.privileges || []);
+      setMemberLifecycleCounts(data.lifecycles || []);
+      setMemberYearMonthCounts(data.yearMonths || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -3145,6 +3153,8 @@ export default function App() {
       setMemberYearCounts(data.years || memberYearCounts);
       setMemberMonthCounts(data.months || memberMonthCounts);
       setMemberPrivilegeCounts(data.privileges || memberPrivilegeCounts);
+      setMemberLifecycleCounts(data.lifecycles || memberLifecycleCounts);
+      setMemberYearMonthCounts(data.yearMonths || memberYearMonthCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -10513,7 +10523,7 @@ export default function App() {
           <b>{memberTotalAll} members</b>
         </div>
         <p className="empty-state">
-          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・参加期間で絞り込めます。")}
+          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・参加期間で絞り込めます。")}
         </p>
         <div className="history-tools">
           <input
@@ -10752,6 +10762,108 @@ export default function App() {
             ))}
           </select>
           <select
+            aria-label={t("メンバーの複合区分で絞り込み")}
+            value={memberFilters.lifecycle}
+            onChange={(event) =>
+              updateMemberFilters({ lifecycle: event.target.value })
+            }
+          >
+            <option value="">{t("複合区分すべて")}</option>
+            {memberLifecycleCounts.map((entry) => (
+              <option key={entry.lifecycle} value={entry.lifecycle}>
+                {entry.lifecycle}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メンバーの除外複合区分で絞り込み")}
+            value={memberFilters.excludeLifecycle}
+            onChange={(event) =>
+              updateMemberFilters({ excludeLifecycle: event.target.value })
+            }
+          >
+            <option value="">{t("除外複合区分なし")}</option>
+            {memberLifecycleCounts.map((entry) => (
+              <option key={entry.lifecycle} value={entry.lifecycle}>
+                {entry.lifecycle}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("参加年月で絞り込み")}
+            value={memberFilters.joinedYearMonth}
+            onChange={(event) =>
+              updateMemberFilters({ joinedYearMonth: event.target.value })
+            }
+          >
+            <option value="">{t("参加年月すべて")}</option>
+            {memberYearMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外参加年月で絞り込み")}
+            value={memberFilters.excludeJoinedYearMonth}
+            onChange={(event) =>
+              updateMemberFilters({
+                excludeJoinedYearMonth: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外参加年月なし")}</option>
+            {memberYearMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("メンバーのIDの最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("IDの最小文字数")}
+            value={memberFilters.minIdLength}
+            onChange={(event) =>
+              updateMemberFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのIDの最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("IDの最大文字数")}
+            value={memberFilters.maxIdLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのドメインの最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ドメインの最小文字数")}
+            value={memberFilters.minDomainLength}
+            onChange={(event) =>
+              updateMemberFilters({ minDomainLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのドメインの最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ドメインの最大文字数")}
+            value={memberFilters.maxDomainLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxDomainLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -10781,6 +10893,18 @@ export default function App() {
             <option value="viewer-first">{t("閲覧側を優先")}</option>
             <option value="joined-month-asc">{t("参加月の早い順")}</option>
             <option value="joined-month-desc">{t("参加月の遅い順")}</option>
+            <option value="lifecycle">{t("複合区分順")}</option>
+            <option value="lifecycle-desc">{t("複合区分逆順")}</option>
+            <option value="joined-year-month-asc">
+              {t("参加年月の早い順")}
+            </option>
+            <option value="joined-year-month-desc">
+              {t("参加年月の遅い順")}
+            </option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="domain-length-asc">{t("ドメインの短い順")}</option>
+            <option value="domain-length-desc">{t("ドメインの長い順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -10853,7 +10977,19 @@ export default function App() {
                           : memberListFilterError(memberFilters) ===
                               "privilege"
                             ? t("権限区分・除外権限区分・ロールは矛盾しない組み合わせにしてください。")
-                            : t("開始日は終了日以前にしてください。")}
+                            : memberListFilterError(memberFilters) ===
+                                "lifecycle"
+                              ? t("複合区分・除外複合区分・権限区分・ロールは矛盾しない組み合わせにしてください。")
+                              : memberListFilterError(memberFilters) ===
+                                  "yearMonth"
+                                ? t("参加年月・除外参加年月・参加年・参加月は矛盾しない組み合わせにしてください。")
+                                : memberListFilterError(memberFilters) ===
+                                    "idLength"
+                                  ? t("IDの最小文字数は最大文字数以下にしてください。")
+                                  : memberListFilterError(memberFilters) ===
+                                      "domainLength"
+                                    ? t("ドメインの最小文字数は最大文字数以下にしてください。")
+                                    : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (
