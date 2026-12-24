@@ -224,7 +224,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.80.0",
+    version: "1.81.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1224,6 +1224,62 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "lifecycle",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "editor-active",
+                "viewer-active",
+                "editor-expired",
+                "viewer-expired",
+              ],
+            },
+          },
+          {
+            name: "excludeLifecycle",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "editor-active",
+                "viewer-active",
+                "editor-expired",
+                "viewer-expired",
+              ],
+            },
+          },
+          {
+            name: "expiresYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "excludeExpiresYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "minEmailLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxEmailLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minValidityDays",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 36500 },
+          },
+          {
+            name: "maxValidityDays",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 36500 },
+          },
+          {
             name: "hasCreated",
             in: "query",
             schema: { type: "boolean" },
@@ -1253,6 +1309,12 @@ export const openapiDocument = {
                 "email-length-desc",
                 "active-first",
                 "expired-first",
+                "lifecycle",
+                "lifecycle-desc",
+                "domain-length-asc",
+                "domain-length-desc",
+                "validity-asc",
+                "validity-desc",
               ],
             },
           },
@@ -1290,7 +1352,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, creation-time record, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last), with total, totalAll, and per-role, per-status, per-domain, creation-record, and per-created-year counts computed before filtering. Invitation tokens and their digests are never included.",
+              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, combined role/status state, excluded combined state, expiry year (UTC), excluded expiry year, email length range, validity period in days, creation-time record, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last, including in validity orders), with total, totalAll, and per-role, per-status, per-domain, creation-record, per-created-year, per-combined-state, and per-expiry-year counts computed before filtering. Invitation tokens and their digests are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -1304,6 +1366,8 @@ export const openapiDocument = {
                     "domains",
                     "createdRecords",
                     "years",
+                    "lifecycles",
+                    "expiryYears",
                   ],
                   properties: {
                     invitations: {
@@ -1387,42 +1451,17 @@ export const openapiDocument = {
                           lifecycle: {
                             type: "string",
                             enum: [
-                              "active-used",
-                              "active-unused",
-                              "revoked-used",
-                              "revoked-unused",
+                              "editor-active",
+                              "viewer-active",
+                              "editor-expired",
+                              "viewer-expired",
                             ],
                           },
                           count: { type: "integer", minimum: 0 },
                         },
                       },
                     },
-                    accesses: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        required: ["access", "count"],
-                        properties: {
-                          access: {
-                            type: "string",
-                            enum: ["admin", "write", "run", "read"],
-                          },
-                          count: { type: "integer", minimum: 0 },
-                        },
-                      },
-                    },
-                    lastUsedYears: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        required: ["year", "count"],
-                        properties: {
-                          year: { type: "integer" },
-                          count: { type: "integer", minimum: 0 },
-                        },
-                      },
-                    },
-                    revokedYears: {
+                    expiryYears: {
                       type: "array",
                       items: {
                         type: "object",
@@ -1792,6 +1831,61 @@ export const openapiDocument = {
                       },
                     },
                     years: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["year", "count"],
+                        properties: {
+                          year: { type: "integer" },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    lifecycles: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["lifecycle", "count"],
+                        properties: {
+                          lifecycle: {
+                            type: "string",
+                            enum: [
+                              "active-used",
+                              "active-unused",
+                              "revoked-used",
+                              "revoked-unused",
+                            ],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    accesses: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["access", "count"],
+                        properties: {
+                          access: {
+                            type: "string",
+                            enum: ["admin", "write", "run", "read"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    lastUsedYears: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["year", "count"],
+                        properties: {
+                          year: { type: "integer" },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    revokedYears: {
                       type: "array",
                       items: {
                         type: "object",

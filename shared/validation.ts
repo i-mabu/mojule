@@ -1769,6 +1769,32 @@ export const invitationListQuerySchema = z
     // 🔤 名前の文字数範囲（コードポイント数）。
     minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 ロール×状態の複合区分と除外複合区分。
+    lifecycle: z
+      .enum([
+        "editor-active",
+        "viewer-active",
+        "editor-expired",
+        "viewer-expired",
+      ])
+      .optional(),
+    excludeLifecycle: z
+      .enum([
+        "editor-active",
+        "viewer-active",
+        "editor-expired",
+        "viewer-expired",
+      ])
+      .optional(),
+    // 🗓️ 期限年（UTC）と除外期限年。
+    expiresYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeExpiresYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // 🔤 メールの文字数範囲（コードポイント数）。
+    minEmailLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxEmailLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // ⏳ 有効期間（日数）範囲。
+    minValidityDays: z.coerce.number().min(0).max(36500).optional(),
+    maxValidityDays: z.coerce.number().min(0).max(36500).optional(),
     // 🕒 発行日時の記録の有無。true / false の文字列だけを受け付ける。
     hasCreated: booleanQuery.optional(),
     sort: z
@@ -1792,6 +1818,12 @@ export const invitationListQuerySchema = z
         "email-length-desc",
         "active-first",
         "expired-first",
+        "lifecycle",
+        "lifecycle-desc",
+        "domain-length-asc",
+        "domain-length-desc",
+        "validity-asc",
+        "validity-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -1854,6 +1886,58 @@ export const invitationListQuerySchema = z
       query.maxNameLength === undefined ||
       query.minNameLength <= query.maxNameLength,
     { message: "minNameLength must not exceed maxNameLength" },
+  )
+  .refine(
+    (query) => !query.lifecycle || query.lifecycle !== query.excludeLifecycle,
+    { message: "lifecycle and excludeLifecycle must differ" },
+  )
+  .refine(
+    (query) => {
+      if (!query.lifecycle) return true;
+      const [role, status] = query.lifecycle.split("-");
+      return (
+        (!query.role || query.role === role) &&
+        query.excludeRole !== role &&
+        (!query.status || query.status === status) &&
+        query.excludeStatus !== status
+      );
+    },
+    { message: "lifecycle conflicts with role or status filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeLifecycle) return true;
+      const [role, status] = query.excludeLifecycle.split("-");
+      return !(query.role === role && query.status === status);
+    },
+    { message: "excludeLifecycle conflicts with role and status filters" },
+  )
+  .refine(
+    (query) =>
+      query.expiresYear === undefined ||
+      query.expiresYear !== query.excludeExpiresYear,
+    { message: "expiresYear and excludeExpiresYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minEmailLength === undefined ||
+      query.maxEmailLength === undefined ||
+      query.minEmailLength <= query.maxEmailLength,
+    { message: "minEmailLength must not exceed maxEmailLength" },
+  )
+  .refine(
+    (query) =>
+      query.minValidityDays === undefined ||
+      query.maxValidityDays === undefined ||
+      query.minValidityDays <= query.maxValidityDays,
+    { message: "minValidityDays must not exceed maxValidityDays" },
+  )
+  .refine(
+    (query) =>
+      query.hasCreated !== false ||
+      (query.minValidityDays === undefined &&
+        query.maxValidityDays === undefined),
+    { message: "validity period requires recorded invitations" },
   );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),

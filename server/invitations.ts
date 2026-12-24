@@ -48,6 +48,18 @@ export interface InvitationListQuery {
   // 🔤 名前の文字数範囲（コードポイント数）。
   minNameLength?: number;
   maxNameLength?: number;
+  // 🧩 ロール×状態の複合区分と除外複合区分。
+  lifecycle?: InvitationLifecycle;
+  excludeLifecycle?: InvitationLifecycle;
+  // 🗓️ 期限年（UTC）と除外期限年。
+  expiresYear?: number;
+  excludeExpiresYear?: number;
+  // 🔤 メールの文字数範囲（コードポイント数）。
+  minEmailLength?: number;
+  maxEmailLength?: number;
+  // ⏳ 有効期間（発行から期限までの日数）範囲。記録なしは対象外。
+  minValidityDays?: number;
+  maxValidityDays?: number;
   // 🕒 発行日時の記録の有無。
   hasCreated?: boolean;
   sort?:
@@ -69,7 +81,13 @@ export interface InvitationListQuery {
     | "email-length-asc"
     | "email-length-desc"
     | "active-first"
-    | "expired-first";
+    | "expired-first"
+    | "lifecycle"
+    | "lifecycle-desc"
+    | "domain-length-asc"
+    | "domain-length-desc"
+    | "validity-asc"
+    | "validity-desc";
   createdFrom?: string;
   createdTo?: string;
   expiresFrom?: string;
@@ -106,6 +124,42 @@ const statusOrder: Record<InvitationListItem["status"], number> = {
   active: 0,
   expired: 1,
 };
+
+// 🧩 ロール×状態の複合区分。有効な editor を先頭に置く。
+export type InvitationLifecycle =
+  | "editor-active"
+  | "viewer-active"
+  | "editor-expired"
+  | "viewer-expired";
+
+const lifecycleOrder: Record<InvitationLifecycle, number> = {
+  "editor-active": 0,
+  "viewer-active": 1,
+  "editor-expired": 2,
+  "viewer-expired": 3,
+};
+
+function invitationLifecycle(
+  invitation: InvitationListItem,
+): InvitationLifecycle {
+  return `${invitation.role}-${invitation.status}` as InvitationLifecycle;
+}
+
+// 🗓️ 期限年（UTC）。
+function invitationExpiresYear(invitation: InvitationListItem): number {
+  return new Date(invitation.expiresAt).getUTCFullYear();
+}
+
+// ⏳ 有効期間（日数）。発行日時の記録が無ければ undefined。
+function invitationValidityDays(
+  invitation: InvitationListItem,
+): number | undefined {
+  if (!invitation.createdAt) return undefined;
+  const days =
+    (Date.parse(invitation.expiresAt) - Date.parse(invitation.createdAt)) /
+    86_400_000;
+  return Number.isNaN(days) ? undefined : days;
+}
 
 // 🗓️ 発行年（UTC）。記録が無ければ undefined。
 function invitationCreatedYear(
@@ -182,6 +236,44 @@ export function searchInvitations(
       textLength(invitation.name) > query.maxNameLength
     )
       return false;
+    if (
+      query.lifecycle &&
+      invitationLifecycle(invitation) !== query.lifecycle
+    )
+      return false;
+    if (
+      query.excludeLifecycle &&
+      invitationLifecycle(invitation) === query.excludeLifecycle
+    )
+      return false;
+    if (
+      query.expiresYear !== undefined &&
+      invitationExpiresYear(invitation) !== query.expiresYear
+    )
+      return false;
+    if (
+      query.excludeExpiresYear !== undefined &&
+      invitationExpiresYear(invitation) === query.excludeExpiresYear
+    )
+      return false;
+    if (
+      query.minEmailLength !== undefined &&
+      textLength(invitation.email) < query.minEmailLength
+    )
+      return false;
+    if (
+      query.maxEmailLength !== undefined &&
+      textLength(invitation.email) > query.maxEmailLength
+    )
+      return false;
+    if (query.minValidityDays !== undefined) {
+      const days = invitationValidityDays(invitation);
+      if (days === undefined || days < query.minValidityDays) return false;
+    }
+    if (query.maxValidityDays !== undefined) {
+      const days = invitationValidityDays(invitation);
+      if (days === undefined || days > query.maxValidityDays) return false;
+    }
     if (query.hasCreated === true && !invitation.createdAt) return false;
     if (query.hasCreated === false && invitation.createdAt) return false;
     if (
@@ -289,6 +381,45 @@ export function searchInvitations(
           statusOrder[right.status] - statusOrder[left.status] ||
           compareCreated(left, right, false)
         );
+      case "lifecycle":
+        return (
+          lifecycleOrder[invitationLifecycle(left)] -
+            lifecycleOrder[invitationLifecycle(right)] ||
+          compareCreated(left, right, false)
+        );
+      case "lifecycle-desc":
+        return (
+          lifecycleOrder[invitationLifecycle(right)] -
+            lifecycleOrder[invitationLifecycle(left)] ||
+          compareCreated(left, right, false)
+        );
+      case "domain-length-asc":
+        return (
+          textLength(invitationDomain(left)) -
+            textLength(invitationDomain(right)) ||
+          compareText(left.email, right.email)
+        );
+      case "domain-length-desc":
+        return (
+          textLength(invitationDomain(right)) -
+            textLength(invitationDomain(left)) ||
+          compareText(left.email, right.email)
+        );
+      case "validity-asc":
+      case "validity-desc": {
+        // ⏳ 記録なしは向きによらず後ろへ置く。
+        const leftDays = invitationValidityDays(left);
+        const rightDays = invitationValidityDays(right);
+        if (leftDays === undefined && rightDays === undefined)
+          return compareCreated(left, right, false);
+        if (leftDays === undefined) return 1;
+        if (rightDays === undefined) return -1;
+        return (
+          (query.sort === "validity-asc"
+            ? leftDays - rightDays
+            : rightDays - leftDays) || compareCreated(left, right, false)
+        );
+      }
       default:
         return compareCreated(left, right, false);
     }
@@ -335,6 +466,31 @@ export function searchInvitations(
       for (const invitation of invitations) {
         const year = invitationCreatedYear(invitation);
         if (year !== undefined) counts.set(year, (counts.get(year) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([year, count]) => ({ year, count }));
+    })(),
+    // 🧩 ロール×状態の複合区分の集計。
+    lifecycles: (
+      [
+        "editor-active",
+        "viewer-active",
+        "editor-expired",
+        "viewer-expired",
+      ] as const
+    ).map((lifecycle) => ({
+      lifecycle,
+      count: invitations.filter(
+        (invitation) => invitationLifecycle(invitation) === lifecycle,
+      ).length,
+    })),
+    // 🗓️ 期限年（UTC）の集計。
+    expiryYears: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const year = invitationExpiresYear(invitation);
+        if (!Number.isNaN(year)) counts.set(year, (counts.get(year) || 0) + 1);
       }
       return [...counts.entries()]
         .sort(([left], [right]) => left - right)

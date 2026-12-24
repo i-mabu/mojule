@@ -937,8 +937,36 @@ const english: Record<string, string> = {
   "条件に合うメンバーはいません。": "No members match the filters.",
   "メンバーはまだいません。": "No members yet.",
   "参加: {date}": "Joined: {date}",
-  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
-    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, excluded status, email domain, excluded domain, issued year, excluded issued year, name length, issued-time record, and issued period (owner only). Invitation tokens are never shown.",
+  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
+    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, excluded status, email domain, excluded domain, issued year, excluded issued year, name length, combined role/status state, excluded combined state, expiry year, excluded expiry year, email length, validity period, issued-time record, and issued period (owner only). Invitation tokens are never shown.",
+  "招待の複合区分で絞り込み": "Filter invitations by combined state",
+  "招待の除外複合区分で絞り込み":
+    "Filter invitations by excluded combined state",
+  "editor・有効": "editor · active",
+  "viewer・有効": "viewer · active",
+  "editor・期限切れ": "editor · expired",
+  "viewer・期限切れ": "viewer · expired",
+  "招待の期限年で絞り込み": "Filter invitations by expiry year",
+  "期限年すべて": "All expiry years",
+  "招待の除外期限年で絞り込み": "Filter invitations by excluded expiry year",
+  "除外期限年なし": "No excluded expiry year",
+  "招待のメールの最小文字数": "Minimum invitation email length",
+  "招待のメールの最大文字数": "Maximum invitation email length",
+  "招待の最小有効期間（日）": "Minimum invitation validity (days)",
+  "招待の最大有効期間（日）": "Maximum invitation validity (days)",
+  "最小有効期間（日）": "Min validity (days)",
+  "最大有効期間（日）": "Max validity (days)",
+  "複合区分逆順": "Reverse combined state order",
+  "ドメインの短い順": "Shortest domain first",
+  "ドメインの長い順": "Longest domain first",
+  "有効期間の短い順": "Shortest validity first",
+  "有効期間の長い順": "Longest validity first",
+  "複合区分とロール・状態の条件が矛盾しています。":
+    "The combined state conflicts with the role or status filters.",
+  "期限年と除外期限年は違うものにしてください。":
+    "Expiry year and excluded expiry year must differ.",
+  "有効期間の範囲と発行日時の記録の条件を確認してください。":
+    "Check the validity range and issued-time record filters.",
   "招待の除外状態で絞り込み": "Filter invitations by excluded status",
   "招待の除外ドメインで絞り込み": "Filter invitations by excluded domain",
   "招待の発行年で絞り込み": "Filter invitations by issued year",

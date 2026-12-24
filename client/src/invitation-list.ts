@@ -24,6 +24,18 @@ export interface InvitationListFilters {
   // 🔤 名前の文字数範囲（コードポイント数）。
   minNameLength: string;
   maxNameLength: string;
+  // 🧩 ロール×状態の複合区分と除外複合区分。
+  lifecycle: string;
+  excludeLifecycle: string;
+  // 🗓️ 期限年（UTC）と除外期限年。
+  expiresYear: string;
+  excludeExpiresYear: string;
+  // 🔤 メールの文字数範囲（コードポイント数）。
+  minEmailLength: string;
+  maxEmailLength: string;
+  // ⏳ 有効期間（日数）範囲。
+  minValidityDays: string;
+  maxValidityDays: string;
   // 🕒 発行日時の記録の有無（"" / recorded / missing）。
   createdRecord: string;
   sort: string;
@@ -47,6 +59,14 @@ export const emptyInvitationListFilters: InvitationListFilters = {
   excludeCreatedYear: "",
   minNameLength: "",
   maxNameLength: "",
+  lifecycle: "",
+  excludeLifecycle: "",
+  expiresYear: "",
+  excludeExpiresYear: "",
+  minEmailLength: "",
+  maxEmailLength: "",
+  minValidityDays: "",
+  maxValidityDays: "",
   createdRecord: "",
   sort: "created-asc",
   from: "",
@@ -88,6 +108,12 @@ export function activeInvitationListFilterCount(
     filters.createdYear,
     filters.excludeCreatedYear,
     filters.minNameLength || filters.maxNameLength,
+    filters.lifecycle,
+    filters.excludeLifecycle,
+    filters.expiresYear,
+    filters.excludeExpiresYear,
+    filters.minEmailLength || filters.maxEmailLength,
+    filters.minValidityDays || filters.maxValidityDays,
     filters.createdRecord,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
@@ -104,6 +130,10 @@ export function invitationListFilterError(
   | "domain"
   | "year"
   | "nameLength"
+  | "lifecycle"
+  | "expiresYear"
+  | "emailLength"
+  | "validity"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -124,6 +154,42 @@ export function invitationListFilterError(
     Number(filters.minNameLength) > Number(filters.maxNameLength)
   )
     return "nameLength";
+  if (filters.lifecycle && filters.lifecycle === filters.excludeLifecycle)
+    return "lifecycle";
+  if (filters.lifecycle) {
+    const [role, status] = filters.lifecycle.split("-");
+    if (
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.status && filters.status !== status) ||
+      filters.excludeStatus === status
+    )
+      return "lifecycle";
+  }
+  if (filters.excludeLifecycle) {
+    const [role, status] = filters.excludeLifecycle.split("-");
+    if (filters.role === role && filters.status === status)
+      return "lifecycle";
+  }
+  if (
+    filters.expiresYear &&
+    filters.expiresYear === filters.excludeExpiresYear
+  )
+    return "expiresYear";
+  if (
+    filters.minEmailLength &&
+    filters.maxEmailLength &&
+    Number(filters.minEmailLength) > Number(filters.maxEmailLength)
+  )
+    return "emailLength";
+  if (
+    (filters.minValidityDays &&
+      filters.maxValidityDays &&
+      Number(filters.minValidityDays) > Number(filters.maxValidityDays)) ||
+    (filters.createdRecord === "missing" &&
+      (filters.minValidityDays || filters.maxValidityDays))
+  )
+    return "validity";
   return null;
 }
 
@@ -147,6 +213,20 @@ export function invitationListParams(
     params.set("excludeCreatedYear", filters.excludeCreatedYear);
   if (filters.minNameLength) params.set("minNameLength", filters.minNameLength);
   if (filters.maxNameLength) params.set("maxNameLength", filters.maxNameLength);
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.excludeLifecycle)
+    params.set("excludeLifecycle", filters.excludeLifecycle);
+  if (filters.expiresYear) params.set("expiresYear", filters.expiresYear);
+  if (filters.excludeExpiresYear)
+    params.set("excludeExpiresYear", filters.excludeExpiresYear);
+  if (filters.minEmailLength)
+    params.set("minEmailLength", filters.minEmailLength);
+  if (filters.maxEmailLength)
+    params.set("maxEmailLength", filters.maxEmailLength);
+  if (filters.minValidityDays)
+    params.set("minValidityDays", filters.minValidityDays);
+  if (filters.maxValidityDays)
+    params.set("maxValidityDays", filters.maxValidityDays);
   if (filters.createdRecord)
     params.set(
       "hasCreated",
