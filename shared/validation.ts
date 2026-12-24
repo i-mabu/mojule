@@ -5893,6 +5893,55 @@ export const apiKeyListQuerySchema = z
     maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
     minScopeLength: z.coerce.number().int().min(0).max(100).optional(),
     maxScopeLength: z.coerce.number().int().min(0).max(100).optional(),
+    // 🧭 詳細区分（状態×権限区分×レート制限有無）と除外詳細区分。
+    detailCategory: z
+      .enum([
+        "active-admin-limited",
+        "active-admin-unlimited",
+        "active-write-limited",
+        "active-write-unlimited",
+        "active-run-limited",
+        "active-run-unlimited",
+        "active-read-limited",
+        "active-read-unlimited",
+        "revoked-admin-limited",
+        "revoked-admin-unlimited",
+        "revoked-write-limited",
+        "revoked-write-unlimited",
+        "revoked-run-limited",
+        "revoked-run-unlimited",
+        "revoked-read-limited",
+        "revoked-read-unlimited",
+      ])
+      .optional(),
+    excludeDetailCategory: z
+      .enum([
+        "active-admin-limited",
+        "active-admin-unlimited",
+        "active-write-limited",
+        "active-write-unlimited",
+        "active-run-limited",
+        "active-run-unlimited",
+        "active-read-limited",
+        "active-read-unlimited",
+        "revoked-admin-limited",
+        "revoked-admin-unlimited",
+        "revoked-write-limited",
+        "revoked-write-unlimited",
+        "revoked-run-limited",
+        "revoked-run-unlimited",
+        "revoked-read-limited",
+        "revoked-read-unlimited",
+      ])
+      .optional(),
+    // 🗓️ 発行時（UTC、0〜23）とその除外。
+    createdHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    // 🔤 名前・接頭辞・IDの合計／最短項目の文字数の範囲。
+    minCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
+    maxCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -5940,6 +5989,14 @@ export const apiKeyListQuerySchema = z
         "longest-length-desc",
         "scope-length-asc",
         "scope-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-hour-asc",
+        "created-hour-desc",
+        "combined-length-asc",
+        "combined-length-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -6254,6 +6311,132 @@ export const apiKeyListQuerySchema = z
         query.maxScopeLength < query.minScopes * 3
       ),
     { message: "scope length conflicts with scope count filters" },
+  )
+  .refine(
+    (query) =>
+      !query.detailCategory ||
+      query.detailCategory !== query.excludeDetailCategory,
+    { message: "detailCategory and excludeDetailCategory must differ" },
+  )
+  // 🧭 詳細区分と状態・権限区分・レート制限・複合区分・状態区分の矛盾。
+  .refine(
+    (query) => {
+      if (!query.detailCategory) return true;
+      const [status, access, limit] = query.detailCategory.split("-");
+      return (
+        (!query.status || query.status === status) &&
+        (!query.access || query.access === access) &&
+        query.excludeAccess !== access &&
+        (!query.rateLimit || query.rateLimit === limit) &&
+        (!query.lifecycle || query.lifecycle.startsWith(status)) &&
+        (!query.category || query.category === `${status}-${limit}`) &&
+        (!query.stateCategory ||
+          query.stateCategory.split("-")[0] === access) &&
+        (limit !== "unlimited" ||
+          (query.minRateLimit === undefined &&
+            query.maxRateLimit === undefined))
+      );
+    },
+    { message: "detailCategory conflicts with status, access, or rate limit filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeDetailCategory) return true;
+      const [status, access, limit] = query.excludeDetailCategory.split("-");
+      return !(
+        query.status === status &&
+        query.access === access &&
+        query.rateLimit === limit
+      );
+    },
+    { message: "excludeDetailCategory conflicts with status, access, and rate limit filters" },
+  )
+  .refine(
+    (query) =>
+      query.createdHour === undefined ||
+      query.createdHour !== query.excludeCreatedHour,
+    { message: "createdHour and excludeCreatedHour must differ" },
+  )
+  .refine(
+    (query) =>
+      (query.minCombinedLength === undefined ||
+        query.maxCombinedLength === undefined ||
+        query.minCombinedLength <= query.maxCombinedLength) &&
+      (query.minShortestLength === undefined ||
+        query.maxShortestLength === undefined ||
+        query.minShortestLength <= query.maxShortestLength),
+    { message: "combined/shortest length range must not be reversed" },
+  )
+  // 🔤 合計（ID含む）・最短と個別・合計・最長の文字数範囲の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.maxCombinedLength !== undefined &&
+        ((query.minNameLength ?? 0) > query.maxCombinedLength ||
+          (query.minPrefixLength ?? 0) > query.maxCombinedLength ||
+          (query.minIdLength ?? 0) > query.maxCombinedLength ||
+          (query.minTotalLength ?? 0) > query.maxCombinedLength)
+      ) &&
+      !(
+        query.minCombinedLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.maxPrefixLength !== undefined &&
+        query.maxIdLength !== undefined &&
+        query.minCombinedLength >
+          query.maxNameLength + query.maxPrefixLength + query.maxIdLength
+      ) &&
+      !(
+        query.minCombinedLength !== undefined &&
+        query.maxTotalLength !== undefined &&
+        query.maxIdLength !== undefined &&
+        query.minCombinedLength > query.maxTotalLength + query.maxIdLength
+      ) &&
+      !(
+        query.maxCombinedLength !== undefined &&
+        query.minTotalLength !== undefined &&
+        query.minIdLength !== undefined &&
+        query.maxCombinedLength < query.minTotalLength + query.minIdLength
+      ) &&
+      !(
+        query.minCombinedLength !== undefined &&
+        query.maxLongestLength !== undefined &&
+        query.minCombinedLength > query.maxLongestLength * 3
+      ) &&
+      !(
+        query.maxCombinedLength !== undefined &&
+        query.minLongestLength !== undefined &&
+        query.maxCombinedLength < query.minLongestLength
+      ) &&
+      !(
+        query.minShortestLength !== undefined &&
+        ((query.maxNameLength !== undefined &&
+          query.minShortestLength > query.maxNameLength) ||
+          (query.maxPrefixLength !== undefined &&
+            query.minShortestLength > query.maxPrefixLength) ||
+          (query.maxIdLength !== undefined &&
+            query.minShortestLength > query.maxIdLength) ||
+          (query.maxLongestLength !== undefined &&
+            query.minShortestLength > query.maxLongestLength))
+      ) &&
+      !(
+        query.maxShortestLength !== undefined &&
+        query.minNameLength !== undefined &&
+        query.minPrefixLength !== undefined &&
+        query.minIdLength !== undefined &&
+        query.maxShortestLength <
+          Math.min(query.minNameLength, query.minPrefixLength, query.minIdLength)
+      ) &&
+      !(
+        query.minCombinedLength !== undefined &&
+        query.maxShortestLength !== undefined &&
+        query.minCombinedLength > query.maxShortestLength * 3
+      ) &&
+      !(
+        query.maxCombinedLength !== undefined &&
+        query.minShortestLength !== undefined &&
+        query.maxCombinedLength < query.minShortestLength * 3
+      ),
+    { message: "combined/shortest length conflicts with length filters" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

@@ -1440,6 +1440,11 @@ export default function App() {
   const [apiKeyCreatedDayCounts, setApiKeyCreatedDayCounts] = useState<
     Array<{ day: number; count: number }>
   >([]);
+  const [apiKeyDetailCategoryCounts, setApiKeyDetailCategoryCounts] =
+    useState<Array<{ category: string; count: number }>>([]);
+  const [apiKeyCreatedHourCounts, setApiKeyCreatedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -3015,6 +3020,8 @@ export default function App() {
       setApiKeyStateCategoryCounts(data.stateCategories || []);
       setApiKeyCreatedWeekdayCounts(data.createdWeekdays || []);
       setApiKeyCreatedDayCounts(data.createdDays || []);
+      setApiKeyDetailCategoryCounts(data.detailCategories || []);
+      setApiKeyCreatedHourCounts(data.createdHours || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -3091,6 +3098,12 @@ export default function App() {
         data.createdWeekdays || apiKeyCreatedWeekdayCounts,
       );
       setApiKeyCreatedDayCounts(data.createdDays || apiKeyCreatedDayCounts);
+      setApiKeyDetailCategoryCounts(
+        data.detailCategories || apiKeyDetailCategoryCounts,
+      );
+      setApiKeyCreatedHourCounts(
+        data.createdHours || apiKeyCreatedHourCounts,
+      );
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -14088,6 +14101,14 @@ export default function App() {
             <option value="longest-length-desc">{t("最長項目の長い順")}</option>
             <option value="scope-length-asc">{t("スコープ名合計の短い順")}</option>
             <option value="scope-length-desc">{t("スコープ名合計の長い順")}</option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="created-hour-asc">{t("発行時の早い順")}</option>
+            <option value="created-hour-desc">{t("発行時の遅い順")}</option>
+            <option value="combined-length-asc">{t("合計（ID含む）の短い順")}</option>
+            <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
+            <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
+            <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -14769,6 +14790,154 @@ export default function App() {
               updateApiKeyFilters({ maxScopeLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("APIキーの詳細区分で絞り込み")}
+            value={apiKeyFilters.detailCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            {(
+              [
+                ["active-admin-limited", t("有効・管理者・制限あり")],
+                ["active-admin-unlimited", t("有効・管理者・制限なし")],
+                ["active-write-limited", t("有効・書き込み・制限あり")],
+                ["active-write-unlimited", t("有効・書き込み・制限なし")],
+                ["active-run-limited", t("有効・実行・制限あり")],
+                ["active-run-unlimited", t("有効・実行・制限なし")],
+                ["active-read-limited", t("有効・読み取り・制限あり")],
+                ["active-read-unlimited", t("有効・読み取り・制限なし")],
+                ["revoked-admin-limited", t("失効済み・管理者・制限あり")],
+                ["revoked-admin-unlimited", t("失効済み・管理者・制限なし")],
+                ["revoked-write-limited", t("失効済み・書き込み・制限あり")],
+                ["revoked-write-unlimited", t("失効済み・書き込み・制限なし")],
+                ["revoked-run-limited", t("失効済み・実行・制限あり")],
+                ["revoked-run-unlimited", t("失効済み・実行・制限なし")],
+                ["revoked-read-limited", t("失効済み・読み取り・制限あり")],
+                ["revoked-read-unlimited", t("失効済み・読み取り・制限なし")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyDetailCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外詳細区分で絞り込み")}
+            value={apiKeyFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            {(
+              [
+                ["active-admin-limited", t("有効・管理者・制限あり")],
+                ["active-admin-unlimited", t("有効・管理者・制限なし")],
+                ["active-write-limited", t("有効・書き込み・制限あり")],
+                ["active-write-unlimited", t("有効・書き込み・制限なし")],
+                ["active-run-limited", t("有効・実行・制限あり")],
+                ["active-run-unlimited", t("有効・実行・制限なし")],
+                ["active-read-limited", t("有効・読み取り・制限あり")],
+                ["active-read-unlimited", t("有効・読み取り・制限なし")],
+                ["revoked-admin-limited", t("失効済み・管理者・制限あり")],
+                ["revoked-admin-unlimited", t("失効済み・管理者・制限なし")],
+                ["revoked-write-limited", t("失効済み・書き込み・制限あり")],
+                ["revoked-write-unlimited", t("失効済み・書き込み・制限なし")],
+                ["revoked-run-limited", t("失効済み・実行・制限あり")],
+                ["revoked-run-unlimited", t("失効済み・実行・制限なし")],
+                ["revoked-read-limited", t("失効済み・読み取り・制限あり")],
+                ["revoked-read-unlimited", t("失効済み・読み取り・制限なし")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyDetailCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの発行時で絞り込み")}
+            value={apiKeyFilters.createdHour}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdHour: event.target.value })
+            }
+          >
+            <option value="">{t("発行時すべて")}</option>
+            {apiKeyCreatedHourCounts.map(({ hour, count }) => (
+              <option key={hour} value={String(hour)}>
+                {`${hour} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外発行時で絞り込み")}
+            value={apiKeyFilters.excludeCreatedHour}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行時なし")}</option>
+            {apiKeyCreatedHourCounts.map(({ hour, count }) => (
+              <option key={hour} value={String(hour)}>
+                {`${hour} (${count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("APIキーの名前と接頭辞とIDの合計最小文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計（ID含む）の最小文字数")}
+            value={apiKeyFilters.minCombinedLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前と接頭辞とIDの合計最大文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計（ID含む）の最大文字数")}
+            value={apiKeyFilters.maxCombinedLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの最短項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目の最小文字数")}
+            value={apiKeyFilters.minShortestLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの最短項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目の最大文字数")}
+            value={apiKeyFilters.maxShortestLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxShortestLength: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -14852,7 +15021,15 @@ export default function App() {
                                                     ? t("最長項目の文字数の範囲を確認してください。")
                                                     : apiKeyListFilterError(
                                                           apiKeyFilters,
-                                                        ) === "scopeLength"
+                                                        ) === "detailCategory"
+                                                      ? t("詳細区分と状態・権限区分・レート制限・除外詳細区分を確認してください。")
+                                                      : apiKeyListFilterError(apiKeyFilters) === "createdHour"
+                                                        ? t("発行時と除外発行時を確認してください。")
+                                                        : apiKeyListFilterError(apiKeyFilters) === "combinedLength"
+                                                          ? t("合計（ID含む）の文字数の範囲を確認してください。")
+                                                          : apiKeyListFilterError(apiKeyFilters) === "shortestLength"
+                                                            ? t("最短項目の文字数の範囲を確認してください。")
+                                                            : apiKeyListFilterError(apiKeyFilters) === "scopeLength"
                                                       ? t("スコープ名合計の文字数の範囲を確認してください。")
                                                       : t("開始日は終了日以前にしてください。")}
           </p>

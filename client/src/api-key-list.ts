@@ -77,6 +77,17 @@ export interface ApiKeyListFilters {
   maxLongestLength: string;
   minScopeLength: string;
   maxScopeLength: string;
+  // 🧭 詳細区分（状態×権限区分×レート制限有無）と除外詳細区分。
+  detailCategory: string;
+  excludeDetailCategory: string;
+  // 🗓️ 発行時（UTC）とその除外（空欄は指定なし）。
+  createdHour: string;
+  excludeCreatedHour: string;
+  // 🔤 名前・接頭辞・IDの合計／最短項目の文字数の範囲。
+  minCombinedLength: string;
+  maxCombinedLength: string;
+  minShortestLength: string;
+  maxShortestLength: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -137,6 +148,14 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   maxLongestLength: "",
   minScopeLength: "",
   maxScopeLength: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  createdHour: "",
+  excludeCreatedHour: "",
+  minCombinedLength: "",
+  maxCombinedLength: "",
+  minShortestLength: "",
+  maxShortestLength: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -206,6 +225,12 @@ export function activeApiKeyListFilterCount(
     filters.minTotalLength || filters.maxTotalLength,
     filters.minLongestLength || filters.maxLongestLength,
     filters.minScopeLength || filters.maxScopeLength,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.createdHour,
+    filters.excludeCreatedHour,
+    filters.minCombinedLength || filters.maxCombinedLength,
+    filters.minShortestLength || filters.maxShortestLength,
   ].filter(Boolean).length;
 }
 
@@ -237,6 +262,10 @@ export function apiKeyListFilterError(
   | "totalLength"
   | "longestLength"
   | "scopeLength"
+  | "detailCategory"
+  | "createdHour"
+  | "combinedLength"
+  | "shortestLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -492,6 +521,118 @@ export function apiKeyListFilterError(
     );
   };
   if (
+    (filters.detailCategory &&
+      filters.detailCategory === filters.excludeDetailCategory) ||
+    (filters.detailCategory &&
+      ((filters.status &&
+        !filters.detailCategory.startsWith(`${filters.status}-`)) ||
+        (filters.access &&
+          filters.detailCategory.split("-")[1] !== filters.access) ||
+        (filters.excludeAccess &&
+          filters.detailCategory.split("-")[1] === filters.excludeAccess) ||
+        (filters.rateLimit &&
+          !filters.detailCategory.endsWith(`-${filters.rateLimit}`)) ||
+        (filters.lifecycle &&
+          !filters.detailCategory.startsWith(
+            `${filters.lifecycle.split("-")[0]}-`,
+          )) ||
+        (filters.category &&
+          filters.category !==
+            `${filters.detailCategory.split("-")[0]}-${filters.detailCategory.split("-")[2]}`) ||
+        (filters.stateCategory &&
+          filters.stateCategory.split("-")[0] !==
+            filters.detailCategory.split("-")[1]) ||
+        (filters.detailCategory.endsWith("-unlimited") &&
+          (filters.minRateLimit || filters.maxRateLimit)))) ||
+    (filters.excludeDetailCategory &&
+      filters.status &&
+      filters.access &&
+      filters.rateLimit &&
+      filters.excludeDetailCategory ===
+        `${filters.status}-${filters.access}-${filters.rateLimit}`)
+  )
+    return "detailCategory";
+  if (
+    filters.createdHour &&
+    filters.createdHour === filters.excludeCreatedHour
+  )
+    return "createdHour";
+  const combinedRangeError = (minValue: string, maxValue: string) => {
+    const min = minValue ? Number(minValue) : null;
+    const max = maxValue ? Number(maxValue) : null;
+    return (
+      (min !== null && (!Number.isInteger(min) || min < 0 || min > 3000)) ||
+      (max !== null && (!Number.isInteger(max) || max < 0 || max > 3000)) ||
+      (min !== null && max !== null && min > max)
+    );
+  };
+  if (
+    combinedRangeError(filters.minCombinedLength, filters.maxCombinedLength) ||
+    (filters.maxCombinedLength &&
+      ((filters.minNameLength &&
+        Number(filters.minNameLength) > Number(filters.maxCombinedLength)) ||
+        (filters.minPrefixLength &&
+          Number(filters.minPrefixLength) > Number(filters.maxCombinedLength)) ||
+        (filters.minIdLength &&
+          Number(filters.minIdLength) > Number(filters.maxCombinedLength)) ||
+        (filters.minTotalLength &&
+          Number(filters.minTotalLength) > Number(filters.maxCombinedLength)))) ||
+    (filters.minCombinedLength &&
+      filters.maxNameLength &&
+      filters.maxPrefixLength &&
+      filters.maxIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxNameLength) +
+          Number(filters.maxPrefixLength) +
+          Number(filters.maxIdLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxTotalLength &&
+      filters.maxIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxTotalLength) + Number(filters.maxIdLength)) ||
+    (filters.maxCombinedLength &&
+      filters.minTotalLength &&
+      filters.minIdLength &&
+      Number(filters.maxCombinedLength) <
+        Number(filters.minTotalLength) + Number(filters.minIdLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxLongestLength &&
+      Number(filters.minCombinedLength) > Number(filters.maxLongestLength) * 3) ||
+    (filters.maxCombinedLength &&
+      filters.minLongestLength &&
+      Number(filters.maxCombinedLength) < Number(filters.minLongestLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxShortestLength &&
+      Number(filters.minCombinedLength) > Number(filters.maxShortestLength) * 3) ||
+    (filters.maxCombinedLength &&
+      filters.minShortestLength &&
+      Number(filters.maxCombinedLength) < Number(filters.minShortestLength) * 3)
+  )
+    return "combinedLength";
+  if (
+    rangeError(filters.minShortestLength, filters.maxShortestLength) ||
+    (filters.minShortestLength &&
+      ((filters.maxNameLength &&
+        Number(filters.minShortestLength) > Number(filters.maxNameLength)) ||
+        (filters.maxPrefixLength &&
+          Number(filters.minShortestLength) > Number(filters.maxPrefixLength)) ||
+        (filters.maxIdLength &&
+          Number(filters.minShortestLength) > Number(filters.maxIdLength)) ||
+        (filters.maxLongestLength &&
+          Number(filters.minShortestLength) > Number(filters.maxLongestLength)))) ||
+    (filters.maxShortestLength &&
+      filters.minNameLength &&
+      filters.minPrefixLength &&
+      filters.minIdLength &&
+      Number(filters.maxShortestLength) <
+        Math.min(
+          Number(filters.minNameLength),
+          Number(filters.minPrefixLength),
+          Number(filters.minIdLength),
+        ))
+  )
+    return "shortestLength";
+  if (
     scopeRangeError(filters.minScopeLength, filters.maxScopeLength) ||
     (filters.maxScopes &&
       filters.minScopeLength &&
@@ -612,6 +753,21 @@ export function apiKeyListParams(
     params.set("minScopeLength", filters.minScopeLength);
   if (filters.maxScopeLength)
     params.set("maxScopeLength", filters.maxScopeLength);
+  if (filters.detailCategory)
+    params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory)
+    params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.createdHour) params.set("createdHour", filters.createdHour);
+  if (filters.excludeCreatedHour)
+    params.set("excludeCreatedHour", filters.excludeCreatedHour);
+  if (filters.minCombinedLength)
+    params.set("minCombinedLength", filters.minCombinedLength);
+  if (filters.maxCombinedLength)
+    params.set("maxCombinedLength", filters.maxCombinedLength);
+  if (filters.minShortestLength)
+    params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength)
+    params.set("maxShortestLength", filters.maxShortestLength);
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

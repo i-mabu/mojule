@@ -70,6 +70,44 @@ export const API_KEY_CATEGORIES: ApiKeyCategory[] = [
   "revoked-limited",
   "revoked-unlimited",
 ];
+// 🧭 詳細区分。状態と権限区分とレート制限有無の組み合わせ。
+export type ApiKeyDetailCategory =
+  "active-admin-limited" |
+  "active-admin-unlimited" |
+  "active-write-limited" |
+  "active-write-unlimited" |
+  "active-run-limited" |
+  "active-run-unlimited" |
+  "active-read-limited" |
+  "active-read-unlimited" |
+  "revoked-admin-limited" |
+  "revoked-admin-unlimited" |
+  "revoked-write-limited" |
+  "revoked-write-unlimited" |
+  "revoked-run-limited" |
+  "revoked-run-unlimited" |
+  "revoked-read-limited" |
+  "revoked-read-unlimited";
+
+export const API_KEY_DETAIL_CATEGORIES: ApiKeyDetailCategory[] = [
+  "active-admin-limited",
+  "active-admin-unlimited",
+  "active-write-limited",
+  "active-write-unlimited",
+  "active-run-limited",
+  "active-run-unlimited",
+  "active-read-limited",
+  "active-read-unlimited",
+  "revoked-admin-limited",
+  "revoked-admin-unlimited",
+  "revoked-write-limited",
+  "revoked-write-unlimited",
+  "revoked-run-limited",
+  "revoked-run-unlimited",
+  "revoked-read-limited",
+  "revoked-read-unlimited",
+];
+
 export const API_KEY_STATE_CATEGORIES: ApiKeyStateCategory[] = [
   "admin-used",
   "admin-unused",
@@ -152,6 +190,17 @@ export interface ApiKeyListQuery {
   maxLongestLength?: number;
   minScopeLength?: number;
   maxScopeLength?: number;
+  // 🧭 詳細区分（状態×権限区分×レート制限有無）と除外詳細区分。
+  detailCategory?: ApiKeyDetailCategory;
+  excludeDetailCategory?: ApiKeyDetailCategory;
+  // 🗓️ 発行時（UTC、0〜23）とその除外。読めない日時は対象外。
+  createdHour?: number;
+  excludeCreatedHour?: number;
+  // 🔤 名前・接頭辞・IDの合計／最短項目の文字数の範囲。
+  minCombinedLength?: number;
+  maxCombinedLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -197,7 +246,15 @@ export interface ApiKeyListQuery {
     | "longest-length-asc"
     | "longest-length-desc"
     | "scope-length-asc"
-    | "scope-length-desc";
+    | "scope-length-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "created-hour-asc"
+    | "created-hour-desc"
+    | "combined-length-asc"
+    | "combined-length-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
@@ -276,6 +333,29 @@ function totalLength(key: ApiKeyListItem): number {
 // 🔤 名前・接頭辞・ID のうち最長の文字数。
 function longestLength(key: ApiKeyListItem): number {
   return Math.max(nameLength(key), [...key.prefix].length, [...key.id].length);
+}
+
+// 🧭 詳細区分。状態→権限区分→レート制限有無の順で組み立てる。
+function detailCategoryOf(key: ApiKeyListItem): ApiKeyDetailCategory {
+  const status = key.revokedAt ? "revoked" : "active";
+  const limit = key.rateLimitPerMinute === null ? "unlimited" : "limited";
+  return `${status}-${accessOf(key)}-${limit}` as ApiKeyDetailCategory;
+}
+
+// 🗓️ 発行時（UTC、0〜23）。読めない日時は undefined にする。
+function createdHour(key: ApiKeyListItem): number | undefined {
+  const date = new Date(key.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCHours();
+}
+
+// 🔤 名前・接頭辞・ID の合計文字数。
+function combinedLength(key: ApiKeyListItem): number {
+  return totalLength(key) + [...key.id].length;
+}
+
+// 🔤 名前・接頭辞・ID のうち最短の文字数。
+function shortestLength(key: ApiKeyListItem): number {
+  return Math.min(nameLength(key), [...key.prefix].length, [...key.id].length);
 }
 
 // 🔤 スコープ名の合計文字数。スコープなしは 0 文字。
@@ -513,6 +593,46 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       scopeLength(key) > query.maxScopeLength
     )
       return false;
+    if (
+      query.detailCategory &&
+      detailCategoryOf(key) !== query.detailCategory
+    )
+      return false;
+    if (
+      query.excludeDetailCategory &&
+      detailCategoryOf(key) === query.excludeDetailCategory
+    )
+      return false;
+    if (
+      query.createdHour !== undefined &&
+      createdHour(key) !== query.createdHour
+    )
+      return false;
+    if (
+      query.excludeCreatedHour !== undefined &&
+      createdHour(key) === query.excludeCreatedHour
+    )
+      return false;
+    if (
+      query.minCombinedLength !== undefined &&
+      combinedLength(key) < query.minCombinedLength
+    )
+      return false;
+    if (
+      query.maxCombinedLength !== undefined &&
+      combinedLength(key) > query.maxCombinedLength
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLength(key) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLength(key) > query.maxShortestLength
+    )
+      return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
     if (terms.length === 0) return true;
@@ -738,6 +858,55 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         return scopeLength(left) - scopeLength(right) || byCreated(left, right);
       case "scope-length-desc":
         return scopeLength(right) - scopeLength(left) || byCreated(left, right);
+      case "detail-category":
+        // 🧭 有効・管理者・制限ありを先に、状態→権限区分→
+        // レート制限有無の順。
+        return (
+          API_KEY_DETAIL_CATEGORIES.indexOf(detailCategoryOf(left)) -
+            API_KEY_DETAIL_CATEGORIES.indexOf(detailCategoryOf(right)) ||
+          byCreated(left, right)
+        );
+      case "detail-category-desc":
+        return (
+          API_KEY_DETAIL_CATEGORIES.indexOf(detailCategoryOf(right)) -
+            API_KEY_DETAIL_CATEGORIES.indexOf(detailCategoryOf(left)) ||
+          byCreated(left, right)
+        );
+      case "created-hour-asc":
+      case "created-hour-desc": {
+        // 🗓️ 日時が読めないキーは向きによらず後ろへ置く。
+        const leftHour = createdHour(left);
+        const rightHour = createdHour(right);
+        if (leftHour === undefined && rightHour === undefined)
+          return byCreated(left, right);
+        if (leftHour === undefined) return 1;
+        if (rightHour === undefined) return -1;
+        return (
+          (query.sort === "created-hour-asc"
+            ? leftHour - rightHour
+            : rightHour - leftHour) || byCreated(left, right)
+        );
+      }
+      case "combined-length-asc":
+        return (
+          combinedLength(left) - combinedLength(right) ||
+          byCreated(left, right)
+        );
+      case "combined-length-desc":
+        return (
+          combinedLength(right) - combinedLength(left) ||
+          byCreated(left, right)
+        );
+      case "shortest-length-asc":
+        return (
+          shortestLength(left) - shortestLength(right) ||
+          byCreated(left, right)
+        );
+      case "shortest-length-desc":
+        return (
+          shortestLength(right) - shortestLength(left) ||
+          byCreated(left, right)
+        );
       default:
         return byCreated(left, right);
     }
@@ -850,6 +1019,18 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       .map((day) => ({
         day,
         count: keys.filter((key) => createdDay(key) === day).length,
+      })),
+    detailCategories: API_KEY_DETAIL_CATEGORIES.map((category) => ({
+      category,
+      count: keys.filter((key) => detailCategoryOf(key) === category).length,
+    })),
+    createdHours: [
+      ...new Set(keys.map(createdHour).filter((hour) => hour !== undefined)),
+    ]
+      .sort((left, right) => left - right)
+      .map((hour) => ({
+        hour,
+        count: keys.filter((key) => createdHour(key) === hour).length,
       })),
   };
 }
