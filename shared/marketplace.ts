@@ -74,6 +74,8 @@ export type MarketplaceResponse = {
       externalUnavailableTagged: number;
       externalUnavailableUntagged: number;
     };
+    extendedCategories: { value: string; count: number }[];
+    idSegments: { segments: number; count: number }[];
     shapes: {
       multiMulti: number;
       multiSingle: number;

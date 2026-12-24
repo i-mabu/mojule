@@ -350,6 +350,23 @@ export type ModuleDetailCategory =
   | "optional-json-notext"
   | "optional-nojson-text"
   | "optional-nojson-notext";
+export type ModuleExtendedCategory =
+  | "required-json-text-described"
+  | "required-json-text-plain"
+  | "required-json-notext-described"
+  | "required-json-notext-plain"
+  | "required-nojson-text-described"
+  | "required-nojson-text-plain"
+  | "required-nojson-notext-described"
+  | "required-nojson-notext-plain"
+  | "optional-json-text-described"
+  | "optional-json-text-plain"
+  | "optional-json-notext-described"
+  | "optional-json-notext-plain"
+  | "optional-nojson-text-described"
+  | "optional-nojson-text-plain"
+  | "optional-nojson-notext-described"
+  | "optional-nojson-notext-plain";
 export type ModuleListQuery = {
   q?: string;
   category?: ModuleManifest["category"];
@@ -418,6 +435,15 @@ export type ModuleListQuery = {
   maxTotalLength?: number;
   minLongestLength?: number;
   maxLongestLength?: number;
+  // 🧩 拡張区分（詳細区分×説明の有無）と除外。
+  extendedCategory?: ModuleExtendedCategory;
+  excludeExtendedCategory?: ModuleExtendedCategory;
+  // 🔢 IDの区分数（ドット区切り）と除外。
+  idSegments?: number;
+  excludeIdSegments?: number;
+  // 🔢 名前・説明・ID の最短項目の文字数範囲。
+  minShortestLength?: number;
+  maxShortestLength?: number;
   sort?:
     | "registry"
     | "relevance"
@@ -468,7 +494,13 @@ export type ModuleListQuery = {
     | "total-length-asc"
     | "total-length-desc"
     | "longest-length-asc"
-    | "longest-length-desc";
+    | "longest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "id-segments-asc"
+    | "id-segments-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
@@ -590,6 +622,35 @@ export function searchModules(query: ModuleListQuery = {}) {
     textLength(item.name) + textLength(item.description) + textLength(item.id);
   const longestLength = (item: ModuleManifest) =>
     Math.max(
+      textLength(item.name),
+      textLength(item.description),
+      textLength(item.id),
+    );
+  // 🧩 拡張区分と、ID区分数・最短項目。
+  const extendedOf = (item: ModuleManifest): ModuleExtendedCategory =>
+    `${detailOf(item)}-${item.description ? "described" : "plain"}` as ModuleExtendedCategory;
+  const extendedRank = (item: ModuleManifest) =>
+    [
+      "required-json-text-described",
+      "required-json-text-plain",
+      "required-json-notext-described",
+      "required-json-notext-plain",
+      "required-nojson-text-described",
+      "required-nojson-text-plain",
+      "required-nojson-notext-described",
+      "required-nojson-notext-plain",
+      "optional-json-text-described",
+      "optional-json-text-plain",
+      "optional-json-notext-described",
+      "optional-json-notext-plain",
+      "optional-nojson-text-described",
+      "optional-nojson-text-plain",
+      "optional-nojson-notext-described",
+      "optional-nojson-notext-plain",
+    ].indexOf(extendedOf(item));
+  const idSegments = (item: ModuleManifest) => item.id.split(".").length;
+  const shortestLength = (item: ModuleManifest) =>
+    Math.min(
       textLength(item.name),
       textLength(item.description),
       textLength(item.id),
@@ -803,6 +864,30 @@ export function searchModules(query: ModuleListQuery = {}) {
       longestLength(item) > query.maxLongestLength
     )
       return false;
+    if (query.extendedCategory && extendedOf(item) !== query.extendedCategory)
+      return false;
+    if (
+      query.excludeExtendedCategory &&
+      extendedOf(item) === query.excludeExtendedCategory
+    )
+      return false;
+    if (query.idSegments !== undefined && idSegments(item) !== query.idSegments)
+      return false;
+    if (
+      query.excludeIdSegments !== undefined &&
+      idSegments(item) === query.excludeIdSegments
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLength(item) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLength(item) > query.maxShortestLength
+    )
+      return false;
     if (terms.length === 0) return true;
     return keywordTermsMatch(moduleSearchFields(item, match), terms);
   });
@@ -939,7 +1024,11 @@ export function searchModules(query: ModuleListQuery = {}) {
     query.sort === "total-length-asc" ||
     query.sort === "total-length-desc" ||
     query.sort === "longest-length-asc" ||
-    query.sort === "longest-length-desc"
+    query.sort === "longest-length-desc" ||
+    query.sort === "id-segments-asc" ||
+    query.sort === "id-segments-desc" ||
+    query.sort === "shortest-length-asc" ||
+    query.sort === "shortest-length-desc"
   ) {
     const direction = query.sort.endsWith("-asc") ? 1 : -1;
     const measure = (item: ModuleManifest) =>
@@ -961,7 +1050,11 @@ export function searchModules(query: ModuleListQuery = {}) {
                       ? totalLength(item)
                       : query.sort?.startsWith("longest-length")
                         ? longestLength(item)
-                        : longestPortDescriptionLength(item);
+                        : query.sort?.startsWith("id-segments")
+                          ? idSegments(item)
+                          : query.sort?.startsWith("shortest-length")
+                            ? shortestLength(item)
+                            : longestPortDescriptionLength(item);
     modules.sort(
       (a, b) =>
         direction * (measure(a) - measure(b)) ||
@@ -986,6 +1079,18 @@ export function searchModules(query: ModuleListQuery = {}) {
     modules.sort(
       (a, b) =>
         direction * (detailRank(a) - detailRank(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  if (
+    query.sort === "extended-category" ||
+    query.sort === "extended-category-desc"
+  ) {
+    const direction = query.sort === "extended-category" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (extendedRank(a) - extendedRank(b)) ||
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
@@ -1044,6 +1149,30 @@ export function searchModules(query: ModuleListQuery = {}) {
         optionalText: all.filter((item) => profileOf(item) === "optional-text")
           .length,
       },
+      extendedCategories: [
+        { value: "required-json-text-described", count: all.filter((item) => extendedOf(item) === "required-json-text-described").length },
+        { value: "required-json-text-plain", count: all.filter((item) => extendedOf(item) === "required-json-text-plain").length },
+        { value: "required-json-notext-described", count: all.filter((item) => extendedOf(item) === "required-json-notext-described").length },
+        { value: "required-json-notext-plain", count: all.filter((item) => extendedOf(item) === "required-json-notext-plain").length },
+        { value: "required-nojson-text-described", count: all.filter((item) => extendedOf(item) === "required-nojson-text-described").length },
+        { value: "required-nojson-text-plain", count: all.filter((item) => extendedOf(item) === "required-nojson-text-plain").length },
+        { value: "required-nojson-notext-described", count: all.filter((item) => extendedOf(item) === "required-nojson-notext-described").length },
+        { value: "required-nojson-notext-plain", count: all.filter((item) => extendedOf(item) === "required-nojson-notext-plain").length },
+        { value: "optional-json-text-described", count: all.filter((item) => extendedOf(item) === "optional-json-text-described").length },
+        { value: "optional-json-text-plain", count: all.filter((item) => extendedOf(item) === "optional-json-text-plain").length },
+        { value: "optional-json-notext-described", count: all.filter((item) => extendedOf(item) === "optional-json-notext-described").length },
+        { value: "optional-json-notext-plain", count: all.filter((item) => extendedOf(item) === "optional-json-notext-plain").length },
+        { value: "optional-nojson-text-described", count: all.filter((item) => extendedOf(item) === "optional-nojson-text-described").length },
+        { value: "optional-nojson-text-plain", count: all.filter((item) => extendedOf(item) === "optional-nojson-text-plain").length },
+        { value: "optional-nojson-notext-described", count: all.filter((item) => extendedOf(item) === "optional-nojson-notext-described").length },
+        { value: "optional-nojson-notext-plain", count: all.filter((item) => extendedOf(item) === "optional-nojson-notext-plain").length },
+      ],
+      idSegments: [...new Set(all.map(idSegments))]
+        .sort((a, b) => a - b)
+        .map((segments) => ({
+          segments,
+          count: all.filter((item) => idSegments(item) === segments).length,
+        })),
       shapes: {
         multiMulti: all.filter((item) => shapeOf(item) === "multi-multi").length,
         multiSingle: all.filter((item) => shapeOf(item) === "multi-single").length,

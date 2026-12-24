@@ -438,6 +438,23 @@ export type MarketplaceDetailCategory =
   | "external-available-untagged"
   | "external-unavailable-tagged"
   | "external-unavailable-untagged";
+export type MarketplaceExtendedCategory =
+  | "bundled-available-tagged-linked"
+  | "bundled-available-tagged-unlinked"
+  | "bundled-available-untagged-linked"
+  | "bundled-available-untagged-unlinked"
+  | "bundled-unavailable-tagged-linked"
+  | "bundled-unavailable-tagged-unlinked"
+  | "bundled-unavailable-untagged-linked"
+  | "bundled-unavailable-untagged-unlinked"
+  | "external-available-tagged-linked"
+  | "external-available-tagged-unlinked"
+  | "external-available-untagged-linked"
+  | "external-available-untagged-unlinked"
+  | "external-unavailable-tagged-linked"
+  | "external-unavailable-tagged-unlinked"
+  | "external-unavailable-untagged-linked"
+  | "external-unavailable-untagged-unlinked";
 export type MarketplaceListQuery = {
   q?: string;
   category?: MarketplaceModule["category"];
@@ -518,6 +535,15 @@ export type MarketplaceListQuery = {
   maxTotalLength?: number;
   minLongestLength?: number;
   maxLongestLength?: number;
+  // 🧩 拡張区分（詳細区分×対応付けの有無）と除外。
+  extendedCategory?: MarketplaceExtendedCategory;
+  excludeExtendedCategory?: MarketplaceExtendedCategory;
+  // 🔢 IDの区分数（ドット区切り）と除外。
+  idSegments?: number;
+  excludeIdSegments?: number;
+  // 🔢 名前・説明・ID の最短項目の文字数範囲。
+  minShortestLength?: number;
+  maxShortestLength?: number;
   sort?:
     | "catalog"
     | "relevance"
@@ -580,7 +606,13 @@ export type MarketplaceListQuery = {
     | "total-length-asc"
     | "total-length-desc"
     | "longest-length-asc"
-    | "longest-length-desc";
+    | "longest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "id-segments-asc"
+    | "id-segments-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。
@@ -707,6 +739,35 @@ export async function searchMarketplace(
     textLength(item.name) + textLength(item.description) + textLength(item.id);
   const longestLength = (item: MarketplaceModule) =>
     Math.max(
+      textLength(item.name),
+      textLength(item.description),
+      textLength(item.id),
+    );
+  // 🧩 拡張区分と、ID区分数・最短項目。
+  const extendedOf = (item: MarketplaceModule): MarketplaceExtendedCategory =>
+    `${detailOf(item)}-${item.moduleId ? "linked" : "unlinked"}` as MarketplaceExtendedCategory;
+  const extendedRank = (item: MarketplaceModule) =>
+    [
+      "bundled-available-tagged-linked",
+      "bundled-available-tagged-unlinked",
+      "bundled-available-untagged-linked",
+      "bundled-available-untagged-unlinked",
+      "bundled-unavailable-tagged-linked",
+      "bundled-unavailable-tagged-unlinked",
+      "bundled-unavailable-untagged-linked",
+      "bundled-unavailable-untagged-unlinked",
+      "external-available-tagged-linked",
+      "external-available-tagged-unlinked",
+      "external-available-untagged-linked",
+      "external-available-untagged-unlinked",
+      "external-unavailable-tagged-linked",
+      "external-unavailable-tagged-unlinked",
+      "external-unavailable-untagged-linked",
+      "external-unavailable-untagged-unlinked",
+    ].indexOf(extendedOf(item));
+  const idSegments = (item: MarketplaceModule) => item.id.split(".").length;
+  const shortestLength = (item: MarketplaceModule) =>
+    Math.min(
       textLength(item.name),
       textLength(item.description),
       textLength(item.id),
@@ -920,6 +981,30 @@ export async function searchMarketplace(
       longestLength(item) > query.maxLongestLength
     )
       return false;
+    if (query.extendedCategory && extendedOf(item) !== query.extendedCategory)
+      return false;
+    if (
+      query.excludeExtendedCategory &&
+      extendedOf(item) === query.excludeExtendedCategory
+    )
+      return false;
+    if (query.idSegments !== undefined && idSegments(item) !== query.idSegments)
+      return false;
+    if (
+      query.excludeIdSegments !== undefined &&
+      idSegments(item) === query.excludeIdSegments
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLength(item) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLength(item) > query.maxShortestLength
+    )
+      return false;
     const owned = new Set(item.tags.map((tag) => tag.toLowerCase()));
     if (!wantedTags.every((tag) => owned.has(tag))) return false;
     if (excludedTags.some((tag) => owned.has(tag))) return false;
@@ -1084,7 +1169,11 @@ export async function searchMarketplace(
     query.sort === "total-length-asc" ||
     query.sort === "total-length-desc" ||
     query.sort === "longest-length-asc" ||
-    query.sort === "longest-length-desc"
+    query.sort === "longest-length-desc" ||
+    query.sort === "id-segments-asc" ||
+    query.sort === "id-segments-desc" ||
+    query.sort === "shortest-length-asc" ||
+    query.sort === "shortest-length-desc"
   ) {
     const direction = query.sort.endsWith("-asc") ? 1 : -1;
     const measure = (item: MarketplaceModule) =>
@@ -1108,7 +1197,11 @@ export async function searchMarketplace(
                       ? totalLength(item)
                       : query.sort?.startsWith("longest-length")
                         ? longestLength(item)
-                        : longestPortDescriptionLength(item);
+                        : query.sort?.startsWith("id-segments")
+                          ? idSegments(item)
+                          : query.sort?.startsWith("shortest-length")
+                            ? shortestLength(item)
+                            : longestPortDescriptionLength(item);
     modules.sort(
       (a, b) => direction * (measure(a) - measure(b)) || tie(a, b),
     );
@@ -1126,6 +1219,18 @@ export async function searchMarketplace(
     const direction = query.sort === "detail-category" ? 1 : -1;
     modules.sort(
       (a, b) => direction * (detailRank(a) - detailRank(b)) || tie(a, b),
+    );
+  }
+  if (
+    query.sort === "extended-category" ||
+    query.sort === "extended-category-desc"
+  ) {
+    const direction = query.sort === "extended-category" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (extendedRank(a) - extendedRank(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
     );
   }
   const categoryCounts = new Map<string, number>();
@@ -1218,6 +1323,30 @@ export async function searchMarketplace(
         externalUnavailableTagged: all.filter((item) => detailOf(item) === "external-unavailable-tagged").length,
         externalUnavailableUntagged: all.filter((item) => detailOf(item) === "external-unavailable-untagged").length,
       },
+      extendedCategories: [
+        { value: "bundled-available-tagged-linked", count: all.filter((item) => extendedOf(item) === "bundled-available-tagged-linked").length },
+        { value: "bundled-available-tagged-unlinked", count: all.filter((item) => extendedOf(item) === "bundled-available-tagged-unlinked").length },
+        { value: "bundled-available-untagged-linked", count: all.filter((item) => extendedOf(item) === "bundled-available-untagged-linked").length },
+        { value: "bundled-available-untagged-unlinked", count: all.filter((item) => extendedOf(item) === "bundled-available-untagged-unlinked").length },
+        { value: "bundled-unavailable-tagged-linked", count: all.filter((item) => extendedOf(item) === "bundled-unavailable-tagged-linked").length },
+        { value: "bundled-unavailable-tagged-unlinked", count: all.filter((item) => extendedOf(item) === "bundled-unavailable-tagged-unlinked").length },
+        { value: "bundled-unavailable-untagged-linked", count: all.filter((item) => extendedOf(item) === "bundled-unavailable-untagged-linked").length },
+        { value: "bundled-unavailable-untagged-unlinked", count: all.filter((item) => extendedOf(item) === "bundled-unavailable-untagged-unlinked").length },
+        { value: "external-available-tagged-linked", count: all.filter((item) => extendedOf(item) === "external-available-tagged-linked").length },
+        { value: "external-available-tagged-unlinked", count: all.filter((item) => extendedOf(item) === "external-available-tagged-unlinked").length },
+        { value: "external-available-untagged-linked", count: all.filter((item) => extendedOf(item) === "external-available-untagged-linked").length },
+        { value: "external-available-untagged-unlinked", count: all.filter((item) => extendedOf(item) === "external-available-untagged-unlinked").length },
+        { value: "external-unavailable-tagged-linked", count: all.filter((item) => extendedOf(item) === "external-unavailable-tagged-linked").length },
+        { value: "external-unavailable-tagged-unlinked", count: all.filter((item) => extendedOf(item) === "external-unavailable-tagged-unlinked").length },
+        { value: "external-unavailable-untagged-linked", count: all.filter((item) => extendedOf(item) === "external-unavailable-untagged-linked").length },
+        { value: "external-unavailable-untagged-unlinked", count: all.filter((item) => extendedOf(item) === "external-unavailable-untagged-unlinked").length },
+      ],
+      idSegments: [...new Set(all.map(idSegments))]
+        .sort((a, b) => a - b)
+        .map((segments) => ({
+          segments,
+          count: all.filter((item) => idSegments(item) === segments).length,
+        })),
       shapes: {
         multiMulti: all.filter((item) => shapeOf(item) === "multi-multi").length,
         multiSingle: all.filter((item) => shapeOf(item) === "multi-single").length,

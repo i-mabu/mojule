@@ -298,6 +298,8 @@ type ModuleListCounts = {
     optionalNoJsonText: number;
     optionalNoJsonNoText: number;
   };
+  extendedCategories: { value: string; count: number }[];
+  idSegments: { segments: number; count: number }[];
   profiles: {
     requiredJson: number;
     requiredText: number;
@@ -337,6 +339,8 @@ type MarketplaceListCounts = {
     externalUnavailableTagged: number;
     externalUnavailableUntagged: number;
   };
+  extendedCategories: { value: string; count: number }[];
+  idSegments: { segments: number; count: number }[];
   profiles: {
     bundledAvailable: number;
     bundledUnavailable: number;
@@ -5254,6 +5258,206 @@ export default function App() {
                 {moduleCounts ? `（${moduleCounts.detailCategories.optionalNoJsonNoText}）` : ""}
               </option>
             </select>
+            <select
+              aria-label={t("モジュールの拡張区分で絞り込み")}
+              value={moduleFilters.extendedCategory}
+              onChange={(event) =>
+                updateModuleFilters({ extendedCategory: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール拡張区分すべて")}</option>
+              <option value="required-json-text-described">
+                {t("必須入力あり・JSONあり・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-json-text-plain">
+                {t("必須入力あり・JSONあり・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-json-notext-described">
+                {t("必須入力あり・JSONあり・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-json-notext-plain">
+                {t("必須入力あり・JSONあり・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-text-described">
+                {t("必須入力あり・JSONなし・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-text-plain">
+                {t("必須入力あり・JSONなし・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-notext-described">
+                {t("必須入力あり・JSONなし・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-notext-plain">
+                {t("必須入力あり・JSONなし・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-text-described">
+                {t("必須入力なし・JSONあり・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-text-plain">
+                {t("必須入力なし・JSONあり・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-notext-described">
+                {t("必須入力なし・JSONあり・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-notext-plain">
+                {t("必須入力なし・JSONあり・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-text-described">
+                {t("必須入力なし・JSONなし・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-text-plain">
+                {t("必須入力なし・JSONなし・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-notext-described">
+                {t("必須入力なし・JSONなし・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-notext-plain">
+                {t("必須入力なし・JSONなし・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("モジュールの除外拡張区分で絞り込み")}
+              value={moduleFilters.excludeExtendedCategory}
+              onChange={(event) =>
+                updateModuleFilters({ excludeExtendedCategory: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール除外拡張区分なし")}</option>
+              <option value="required-json-text-described">
+                {t("必須入力あり・JSONあり・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-json-text-plain">
+                {t("必須入力あり・JSONあり・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-json-notext-described">
+                {t("必須入力あり・JSONあり・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-json-notext-plain">
+                {t("必須入力あり・JSONあり・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-json-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-text-described">
+                {t("必須入力あり・JSONなし・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-text-plain">
+                {t("必須入力あり・JSONなし・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-notext-described">
+                {t("必須入力あり・JSONなし・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="required-nojson-notext-plain">
+                {t("必須入力あり・JSONなし・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "required-nojson-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-text-described">
+                {t("必須入力なし・JSONあり・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-text-plain">
+                {t("必須入力なし・JSONあり・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-notext-described">
+                {t("必須入力なし・JSONあり・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-json-notext-plain">
+                {t("必須入力なし・JSONあり・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-json-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-text-described">
+                {t("必須入力なし・JSONなし・textあり・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-text-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-text-plain">
+                {t("必須入力なし・JSONなし・textあり・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-text-plain")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-notext-described">
+                {t("必須入力なし・JSONなし・textなし・説明あり")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-notext-described")?.count ?? 0}）` : ""}
+              </option>
+              <option value="optional-nojson-notext-plain">
+                {t("必須入力なし・JSONなし・textなし・説明なし")}
+                {moduleCounts ? `（${moduleCounts.extendedCategories.find((entry) => entry.value === "optional-nojson-notext-plain")?.count ?? 0}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("モジュールのID区分数で絞り込み")}
+              value={moduleFilters.idSegments}
+              onChange={(event) =>
+                updateModuleFilters({ idSegments: event.target.value })
+              }
+            >
+              <option value="">{t("モジュールID区分数すべて")}</option>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((segments) => (
+                <option key={segments} value={segments}>
+                  {t("ID {segments} 区分", { segments })}
+                  {moduleCounts ? `（${moduleCounts.idSegments.find((entry) => entry.segments === segments)?.count ?? 0}）` : ""}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("モジュールの除外ID区分数で絞り込み")}
+              value={moduleFilters.excludeIdSegments}
+              onChange={(event) =>
+                updateModuleFilters({ excludeIdSegments: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール除外ID区分数なし")}</option>
+              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((segments) => (
+                <option key={segments} value={segments}>
+                  {t("ID {segments} 区分", { segments })}
+                  {moduleCounts ? `（${moduleCounts.idSegments.find((entry) => entry.segments === segments)?.count ?? 0}）` : ""}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label={t("モジュールの最小最短項目文字数")}
+              placeholder={t("最短項目 ≥ 文字")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.minShortestLength}
+              onChange={(event) =>
+                updateModuleFilters({ minShortestLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大最短項目文字数")}
+              placeholder={t("最短項目 ≤ 文字")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.maxShortestLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxShortestLength: event.target.value })
+              }
+            />
             <input
               aria-label={t("モジュールの最小合計文字数")}
               placeholder={t("合計 ≥ 文字")}
@@ -5413,6 +5617,24 @@ export default function App() {
               </option>
               <option value="longest-length-desc">
                 {t("最長項目の長い順")}
+              </option>
+              <option value="extended-category">
+                {t("モジュール拡張区分順")}
+              </option>
+              <option value="extended-category-desc">
+                {t("モジュール拡張区分逆順")}
+              </option>
+              <option value="id-segments-asc">
+                {t("ID区分数の少ない順")}
+              </option>
+              <option value="id-segments-desc">
+                {t("ID区分数の多い順")}
+              </option>
+              <option value="shortest-length-asc">
+                {t("最短項目の短い順")}
+              </option>
+              <option value="shortest-length-desc">
+                {t("最短項目の長い順")}
               </option>
             </select>
             <button
@@ -6927,6 +7149,24 @@ export default function App() {
             <option value="longest-length-asc">{t("最長項目の短い順")}</option>
             <option value="longest-length-desc">
               {t("最長項目の長い順")}
+            </option>
+            <option value="extended-category">
+              {t("マーケットプレイス拡張区分順")}
+            </option>
+            <option value="extended-category-desc">
+              {t("マーケットプレイス拡張区分逆順")}
+            </option>
+            <option value="id-segments-asc">
+              {t("ID区分数の少ない順")}
+            </option>
+            <option value="id-segments-desc">
+              {t("ID区分数の多い順")}
+            </option>
+            <option value="shortest-length-asc">
+              {t("最短項目の短い順")}
+            </option>
+            <option value="shortest-length-desc">
+              {t("最短項目の長い順")}
             </option>
             <option value="extended-category">{t("拡張区分順")}</option>
             <option value="extended-category-desc">
@@ -21540,6 +21780,206 @@ export default function App() {
               {marketCounts ? `（${marketCounts.detailCategories.externalUnavailableUntagged}）` : ""}
             </option>
           </select>
+          <select
+            aria-label={t("マーケットプレイスの拡張区分で絞り込み")}
+            value={marketFilters.extendedCategory}
+            onChange={(event) =>
+              updateMarketFilters({ extendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス拡張区分すべて")}</option>
+            <option value="bundled-available-tagged-linked">
+              {t("同梱・追加できる・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-available-tagged-unlinked">
+              {t("同梱・追加できる・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-available-untagged-linked">
+              {t("同梱・追加できる・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-available-untagged-unlinked">
+              {t("同梱・追加できる・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-tagged-linked">
+              {t("同梱・メタデータのみ・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-tagged-unlinked">
+              {t("同梱・メタデータのみ・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-untagged-linked">
+              {t("同梱・メタデータのみ・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-untagged-unlinked">
+              {t("同梱・メタデータのみ・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-tagged-linked">
+              {t("外部・追加できる・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-tagged-unlinked">
+              {t("外部・追加できる・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-untagged-linked">
+              {t("外部・追加できる・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-untagged-unlinked">
+              {t("外部・追加できる・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-tagged-linked">
+              {t("外部・メタデータのみ・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-tagged-unlinked">
+              {t("外部・メタデータのみ・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-untagged-linked">
+              {t("外部・メタデータのみ・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-untagged-unlinked">
+              {t("外部・メタデータのみ・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("マーケットプレイスの除外拡張区分で絞り込み")}
+            value={marketFilters.excludeExtendedCategory}
+            onChange={(event) =>
+              updateMarketFilters({ excludeExtendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス除外拡張区分なし")}</option>
+            <option value="bundled-available-tagged-linked">
+              {t("同梱・追加できる・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-available-tagged-unlinked">
+              {t("同梱・追加できる・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-available-untagged-linked">
+              {t("同梱・追加できる・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-available-untagged-unlinked">
+              {t("同梱・追加できる・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-available-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-tagged-linked">
+              {t("同梱・メタデータのみ・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-tagged-unlinked">
+              {t("同梱・メタデータのみ・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-untagged-linked">
+              {t("同梱・メタデータのみ・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="bundled-unavailable-untagged-unlinked">
+              {t("同梱・メタデータのみ・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "bundled-unavailable-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-tagged-linked">
+              {t("外部・追加できる・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-tagged-unlinked">
+              {t("外部・追加できる・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-untagged-linked">
+              {t("外部・追加できる・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-available-untagged-unlinked">
+              {t("外部・追加できる・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-available-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-tagged-linked">
+              {t("外部・メタデータのみ・タグあり・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-tagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-tagged-unlinked">
+              {t("外部・メタデータのみ・タグあり・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-tagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-untagged-linked">
+              {t("外部・メタデータのみ・タグなし・対応付けあり")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-untagged-linked")?.count ?? 0}）` : ""}
+            </option>
+            <option value="external-unavailable-untagged-unlinked">
+              {t("外部・メタデータのみ・タグなし・対応付けなし")}
+              {marketCounts ? `（${marketCounts.extendedCategories.find((entry) => entry.value === "external-unavailable-untagged-unlinked")?.count ?? 0}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("マーケットプレイスのID区分数で絞り込み")}
+            value={marketFilters.idSegments}
+            onChange={(event) =>
+              updateMarketFilters({ idSegments: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイスID区分数すべて")}</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((segments) => (
+              <option key={segments} value={segments}>
+                {t("ID {segments} 区分", { segments })}
+                {marketCounts ? `（${marketCounts.idSegments.find((entry) => entry.segments === segments)?.count ?? 0}）` : ""}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("マーケットプレイスの除外ID区分数で絞り込み")}
+            value={marketFilters.excludeIdSegments}
+            onChange={(event) =>
+              updateMarketFilters({ excludeIdSegments: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス除外ID区分数なし")}</option>
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((segments) => (
+              <option key={segments} value={segments}>
+                {t("ID {segments} 区分", { segments })}
+                {marketCounts ? `（${marketCounts.idSegments.find((entry) => entry.segments === segments)?.count ?? 0}）` : ""}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("マーケットプレイスの最小最短項目文字数")}
+            placeholder={t("最短項目 ≥ 文字")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minShortestLength}
+            onChange={(event) =>
+              updateMarketFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大最短項目文字数")}
+            placeholder={t("最短項目 ≤ 文字")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxShortestLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxShortestLength: event.target.value })
+            }
+          />
           <input
             aria-label={t("マーケットプレイスの最小合計文字数")}
             placeholder={t("合計 ≥ 文字")}
