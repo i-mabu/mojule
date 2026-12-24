@@ -41,6 +41,32 @@ export type VersionDetailCategoryFilter =
   | "past-restore-default"
   | "past-restore-unlimited"
   | "past-restore-limited";
+// 🧭 拡張区分は詳細状態区分と説明の有無の組み合わせ。
+export type VersionExtendedCategoryFilter =
+  | "current-save-default-described"
+  | "current-save-default-plain"
+  | "current-save-unlimited-described"
+  | "current-save-unlimited-plain"
+  | "current-save-limited-described"
+  | "current-save-limited-plain"
+  | "current-restore-default-described"
+  | "current-restore-default-plain"
+  | "current-restore-unlimited-described"
+  | "current-restore-unlimited-plain"
+  | "current-restore-limited-described"
+  | "current-restore-limited-plain"
+  | "past-save-default-described"
+  | "past-save-default-plain"
+  | "past-save-unlimited-described"
+  | "past-save-unlimited-plain"
+  | "past-save-limited-described"
+  | "past-save-limited-plain"
+  | "past-restore-default-described"
+  | "past-restore-default-plain"
+  | "past-restore-unlimited-described"
+  | "past-restore-unlimited-plain"
+  | "past-restore-limited-described"
+  | "past-restore-limited-plain";
 export type VersionMatchFilter =
   | "all"
   | "version"
@@ -99,6 +125,12 @@ export interface VersionListQuery {
   maxTotalLength?: number;
   minLongestLength?: number;
   maxLongestLength?: number;
+  extendedCategory?: VersionExtendedCategoryFilter;
+  excludeExtendedCategory?: VersionExtendedCategoryFilter;
+  savedHour?: number;
+  excludeSavedHour?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
   minTags?: number;
   maxTags?: number;
   minModules?: number;
@@ -159,7 +191,13 @@ export interface VersionListQuery {
     | "total-length-asc"
     | "total-length-desc"
     | "longest-length-asc"
-    | "longest-length-desc";
+    | "longest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "saved-hour-asc"
+    | "saved-hour-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   savedFrom?: string;
   savedTo?: string;
   minVersion?: number;
@@ -195,6 +233,11 @@ const detailCategories: VersionDetailCategoryFilter[] = [
   "past-restore-unlimited",
   "past-restore-limited",
 ];
+const extendedCategories: VersionExtendedCategoryFilter[] =
+  detailCategories.flatMap((detailCategory) => [
+    `${detailCategory}-described` as VersionExtendedCategoryFilter,
+    `${detailCategory}-plain` as VersionExtendedCategoryFilter,
+  ]);
 const lifecycles: VersionLifecycleFilter[] = [
   "current-save",
   "current-restore",
@@ -335,6 +378,25 @@ function totalLengthOf(entry: RecipeVersion): number {
     0,
   );
 }
+function shortestLengthOf(entry: RecipeVersion): number {
+  return Math.min(
+    ...lengthItemsOf(entry).map((value) => codePointLength(value)),
+  );
+}
+
+function extendedCategoryOf(
+  entry: RecipeVersion,
+  currentVersion: number,
+): VersionExtendedCategoryFilter {
+  const described = Boolean(entry.recipe.description.trim());
+  return `${detailCategoryOf(entry, currentVersion)}-${described ? "described" : "plain"}` as VersionExtendedCategoryFilter;
+}
+
+// 🗓️ 保存時は UTC の時（0〜23）で数える。
+function savedHourOf(entry: RecipeVersion): number {
+  return new Date(entry.savedAt).getUTCHours();
+}
+
 function longestLengthOf(entry: RecipeVersion): number {
   return Math.max(
     0,
@@ -649,6 +711,34 @@ export function searchVersions(
       longestLengthOf(entry) > query.maxLongestLength
     )
       return false;
+    if (
+      query.extendedCategory &&
+      extendedCategoryOf(entry, currentVersion) !== query.extendedCategory
+    )
+      return false;
+    if (
+      query.excludeExtendedCategory &&
+      extendedCategoryOf(entry, currentVersion) ===
+        query.excludeExtendedCategory
+    )
+      return false;
+    if (query.savedHour !== undefined && savedHourOf(entry) !== query.savedHour)
+      return false;
+    if (
+      query.excludeSavedHour !== undefined &&
+      savedHourOf(entry) === query.excludeSavedHour
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLengthOf(entry) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLengthOf(entry) > query.maxShortestLength
+    )
+      return false;
     if (query.savedFrom && entry.savedAt < query.savedFrom) return false;
     if (query.savedTo && entry.savedAt > query.savedTo) return false;
     if (query.minVersion !== undefined && entry.version < query.minVersion)
@@ -865,6 +955,26 @@ export function searchVersions(
         return longestLengthOf(left) - longestLengthOf(right) || tie(left, right);
       case "longest-length-desc":
         return longestLengthOf(right) - longestLengthOf(left) || tie(left, right);
+      case "extended-category":
+      case "extended-category-desc": {
+        const order = (entry: RecipeVersion) =>
+          extendedCategories.indexOf(
+            extendedCategoryOf(entry, currentVersion),
+          );
+        return (
+          (query.sort === "extended-category"
+            ? order(left) - order(right)
+            : order(right) - order(left)) || tie(left, right)
+        );
+      }
+      case "saved-hour-asc":
+        return savedHourOf(left) - savedHourOf(right) || tie(left, right);
+      case "saved-hour-desc":
+        return savedHourOf(right) - savedHourOf(left) || tie(left, right);
+      case "shortest-length-asc":
+        return shortestLengthOf(left) - shortestLengthOf(right) || tie(left, right);
+      case "shortest-length-desc":
+        return shortestLengthOf(right) - shortestLengthOf(left) || tie(left, right);
       default:
         return tie(left, right);
     }
@@ -881,6 +991,7 @@ export function searchVersions(
   const yearMonthCounts = new Map<string, number>();
   const weekdayCounts = new Map<number, number>();
   const dayCounts = new Map<number, number>();
+  const hourCounts = new Map<number, number>();
   for (const entry of versions) {
     const year = savedYearOf(entry);
     yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
@@ -892,6 +1003,8 @@ export function searchVersions(
     weekdayCounts.set(weekday, (weekdayCounts.get(weekday) || 0) + 1);
     const day = savedDayOf(entry);
     dayCounts.set(day, (dayCounts.get(day) || 0) + 1);
+    const hour = savedHourOf(entry);
+    hourCounts.set(hour, (hourCounts.get(hour) || 0) + 1);
   }
   const moduleCounts = new Map<string, number>();
   const tagCounts = new Map<string, { tag: string; count: number }>();
@@ -980,5 +1093,15 @@ export function searchVersions(
     savedDays: [...dayCounts.entries()]
       .map(([day, count]) => ({ day, count }))
       .sort((a, b) => a.day - b.day),
+    extendedCategories: extendedCategories.map((extendedCategory) => ({
+      extendedCategory,
+      count: versions.filter(
+        (entry) =>
+          extendedCategoryOf(entry, currentVersion) === extendedCategory,
+      ).length,
+    })),
+    savedHours: [...hourCounts.entries()]
+      .map(([hour, count]) => ({ hour, count }))
+      .sort((a, b) => a.hour - b.hour),
   };
 }

@@ -1313,6 +1313,32 @@ const english: Record<string, string> = {
     "Choose a different saved weekday to exclude.",
   "保存日と除外保存日・保存年月の条件を見直してください。":
     "Check the saved day against its exclusion and the saved year-month filters.",
+  "バージョン履歴の拡張区分で絞り込み":
+    "Filter version history by extended category",
+  "バージョン履歴の除外拡張区分で絞り込み":
+    "Filter version history by excluded extended category",
+  "拡張区分すべて": "All extended categories",
+  "除外拡張区分なし": "No excluded extended category",
+  "バージョン履歴の保存時で絞り込み": "Filter version history by saved hour",
+  "バージョン履歴の除外保存時で絞り込み":
+    "Filter version history by excluded saved hour",
+  "保存時すべて": "All saved hours",
+  "除外保存時なし": "No excluded saved hour",
+  "拡張区分順": "Extended category order",
+  "拡張区分逆順": "Reverse extended category order",
+  "保存時の早い順": "Earliest saved hour first",
+  "保存時の遅い順": "Latest saved hour first",
+  "バージョン履歴の最小最短項目文字数":
+    "Version history minimum shortest-field length",
+  "バージョン履歴の最大最短項目文字数":
+    "Version history maximum shortest-field length",
+  "最小最短項目文字数": "Min shortest item length",
+  "最大最短項目文字数": "Max shortest item length",
+  "拡張区分と他の条件が矛盾しています。":
+    "The extended category conflicts with other filters.",
+  "保存時と除外保存時は別の時にしてください。":
+    "Choose a different saved hour to exclude.",
+
 
   // 📌 保存済みレシピ・版履歴
   "レシピ検索": "Search recipes",

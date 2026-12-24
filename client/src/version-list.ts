@@ -47,6 +47,12 @@ export interface VersionListFilters {
   maxTotalLength: string;
   minLongestLength: string;
   maxLongestLength: string;
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  savedHour: string;
+  excludeSavedHour: string;
+  minShortestLength: string;
+  maxShortestLength: string;
   minTags: string;
   maxTags: string;
   minModules: string;
@@ -114,6 +120,12 @@ export const emptyVersionListFilters: VersionListFilters = {
   maxTotalLength: "",
   minLongestLength: "",
   maxLongestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  savedHour: "",
+  excludeSavedHour: "",
+  minShortestLength: "",
+  maxShortestLength: "",
   minTags: "",
   maxTags: "",
   minModules: "",
@@ -198,6 +210,11 @@ export function activeVersionListFilterCount(
     filters.excludeSavedDay,
     filters.minTotalLength || filters.maxTotalLength,
     filters.minLongestLength || filters.maxLongestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.savedHour,
+    filters.excludeSavedHour,
+    filters.minShortestLength || filters.maxShortestLength,
     filters.minTags || filters.maxTags,
     filters.minModules || filters.maxModules,
     filters.minTimeoutSeconds || filters.maxTimeoutSeconds,
@@ -242,6 +259,9 @@ export function versionListFilterError(
   | "savedDay"
   | "totalLength"
   | "longestLength"
+  | "extendedCategory"
+  | "savedHour"
+  | "shortestLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -548,6 +568,120 @@ export function versionListFilterError(
     Number(filters.minLongestLength) > Number(filters.maxTotalLength)
   )
     return "longestLength";
+  if (
+    filters.extendedCategory &&
+    filters.extendedCategory === filters.excludeExtendedCategory
+  )
+    return "extendedCategory";
+  if (filters.extendedCategory) {
+    // 🧭 拡張区分は詳細状態区分・説明の有無・現在／過去・種別・
+    // タイムアウト設定・複合区分・状態区分と食い違わないようにする。
+    const [state, source, timeout, description] =
+      filters.extendedCategory.split("-");
+    const detail = `${state}-${source}-${timeout}`;
+    const described = description === "described";
+    if (
+      (filters.state && filters.state !== state) ||
+      (filters.source && filters.source !== source) ||
+      (filters.timeout && filters.timeout !== timeout) ||
+      filters.excludeState === state ||
+      filters.excludeSource === source ||
+      filters.excludeTimeout === timeout ||
+      (filters.lifecycle && filters.lifecycle !== `${state}-${source}`) ||
+      (filters.category && filters.category !== `${state}-${timeout}`) ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeLifecycle === `${state}-${source}` ||
+      filters.excludeCategory === `${state}-${timeout}` ||
+      filters.excludeDetailCategory === detail ||
+      (filters.hasDescription &&
+        filters.hasDescription !== String(described)) ||
+      (described &&
+        filters.maxDescriptionLength &&
+        Number(filters.maxDescriptionLength) === 0) ||
+      (!described &&
+        filters.minDescriptionLength &&
+        Number(filters.minDescriptionLength) > 0)
+    )
+      return "extendedCategory";
+    if (
+      timeout === "default" &&
+      (filters.minTimeoutSeconds || filters.maxTimeoutSeconds)
+    )
+      return "extendedCategory";
+    if (
+      timeout === "unlimited" &&
+      filters.minTimeoutSeconds &&
+      Number(filters.minTimeoutSeconds) > 0
+    )
+      return "extendedCategory";
+    if (
+      source === "save" &&
+      (filters.minRestoredFrom || filters.maxRestoredFrom)
+    )
+      return "extendedCategory";
+  }
+  if (filters.excludeExtendedCategory) {
+    // 🧭 除外拡張区分が他の条件で固定される場合は知らせる。
+    const [state, source, timeout, description] =
+      filters.excludeExtendedCategory.split("-");
+    const detail = `${state}-${source}-${timeout}`;
+    const described = description === "described";
+    const stateFixed =
+      filters.state === state ||
+      (filters.excludeState !== "" && filters.excludeState !== state);
+    const sourceFixed =
+      filters.source === source ||
+      (filters.excludeSource !== "" && filters.excludeSource !== source);
+    // ⏱️ タイムアウト設定は3値のため、除外だけでは固定されない。
+    const timeoutFixed = filters.timeout === timeout;
+    const detailFixed =
+      filters.detailCategory === detail ||
+      filters.extendedCategory.startsWith(`${detail}-`) ||
+      (stateFixed && sourceFixed && timeoutFixed) ||
+      (filters.lifecycle === `${state}-${source}` && timeoutFixed) ||
+      (filters.category === `${state}-${timeout}` && sourceFixed);
+    const descriptionFixed =
+      filters.hasDescription === String(described) ||
+      (described &&
+        filters.minDescriptionLength !== "" &&
+        Number(filters.minDescriptionLength) > 0) ||
+      (!described &&
+        filters.maxDescriptionLength !== "" &&
+        Number(filters.maxDescriptionLength) === 0);
+    if (detailFixed && descriptionFixed) return "extendedCategory";
+  }
+  if (filters.savedHour && filters.savedHour === filters.excludeSavedHour)
+    return "savedHour";
+  if (
+    filters.minShortestLength &&
+    filters.maxShortestLength &&
+    Number(filters.minShortestLength) > Number(filters.maxShortestLength)
+  )
+    return "shortestLength";
+  if (
+    filters.minShortestLength &&
+    ((filters.maxLongestLength &&
+      Number(filters.minShortestLength) >
+        Number(filters.maxLongestLength)) ||
+      (filters.maxTotalLength &&
+        Number(filters.minShortestLength) >
+          Number(filters.maxTotalLength)) ||
+      (filters.maxNameLength &&
+        Number(filters.minShortestLength) > Number(filters.maxNameLength)) ||
+      (filters.maxDescriptionLength &&
+        Number(filters.minShortestLength) >
+          Number(filters.maxDescriptionLength)))
+  )
+    return "shortestLength";
+  if (
+    filters.maxShortestLength &&
+    Number(filters.maxShortestLength) === 0 &&
+    (filters.hasDescription === "true" ||
+      (filters.minDescriptionLength &&
+        Number(filters.minDescriptionLength) > 0) ||
+      filters.extendedCategory.endsWith("-described"))
+  )
+    return "shortestLength";
   return null;
 }
 
@@ -621,6 +755,17 @@ export function versionListParams(
     params.set("minLongestLength", filters.minLongestLength);
   if (filters.maxLongestLength)
     params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.extendedCategory)
+    params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory)
+    params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.savedHour) params.set("savedHour", filters.savedHour);
+  if (filters.excludeSavedHour)
+    params.set("excludeSavedHour", filters.excludeSavedHour);
+  if (filters.minShortestLength)
+    params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength)
+    params.set("maxShortestLength", filters.maxShortestLength);
   if (filters.minTags) params.set("minTags", filters.minTags);
   if (filters.maxTags) params.set("maxTags", filters.maxTags);
   if (filters.minModules) params.set("minModules", filters.minModules);

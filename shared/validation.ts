@@ -3146,6 +3146,12 @@ export const versionListQuerySchema = z
     maxTotalLength: z.coerce.number().int().min(0).max(200000).optional(),
     minLongestLength: z.coerce.number().int().min(0).max(100000).optional(),
     maxLongestLength: z.coerce.number().int().min(0).max(100000).optional(),
+    extendedCategory: z.enum(["current-save-default-described", "current-save-default-plain", "current-save-unlimited-described", "current-save-unlimited-plain", "current-save-limited-described", "current-save-limited-plain", "current-restore-default-described", "current-restore-default-plain", "current-restore-unlimited-described", "current-restore-unlimited-plain", "current-restore-limited-described", "current-restore-limited-plain", "past-save-default-described", "past-save-default-plain", "past-save-unlimited-described", "past-save-unlimited-plain", "past-save-limited-described", "past-save-limited-plain", "past-restore-default-described", "past-restore-default-plain", "past-restore-unlimited-described", "past-restore-unlimited-plain", "past-restore-limited-described", "past-restore-limited-plain"]).optional(),
+    excludeExtendedCategory: z.enum(["current-save-default-described", "current-save-default-plain", "current-save-unlimited-described", "current-save-unlimited-plain", "current-save-limited-described", "current-save-limited-plain", "current-restore-default-described", "current-restore-default-plain", "current-restore-unlimited-described", "current-restore-unlimited-plain", "current-restore-limited-described", "current-restore-limited-plain", "past-save-default-described", "past-save-default-plain", "past-save-unlimited-described", "past-save-unlimited-plain", "past-save-limited-described", "past-save-limited-plain", "past-restore-default-described", "past-restore-default-plain", "past-restore-unlimited-described", "past-restore-unlimited-plain", "past-restore-limited-described", "past-restore-limited-plain"]).optional(),
+    savedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeSavedHour: z.coerce.number().int().min(0).max(23).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(100000).optional(),
     minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     minModules: z.coerce.number().int().min(0).max(24).optional(),
@@ -3218,6 +3224,12 @@ export const versionListQuerySchema = z
         "total-length-desc",
         "longest-length-asc",
         "longest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "saved-hour-asc",
+        "saved-hour-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     savedFrom: isoDateTime.optional(),
@@ -3596,6 +3608,137 @@ export const versionListQuerySchema = z
           (query.minConfigLength || 0) <=
           query.maxTotalLength),
     { message: "total/longest length filters must not contradict" },
+  )
+  .refine(
+    (query) =>
+      !query.extendedCategory ||
+      query.extendedCategory !== query.excludeExtendedCategory,
+    { message: "extendedCategory and excludeExtendedCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🧭 拡張区分は詳細状態区分・説明の有無・現在／過去・種別・
+      // タイムアウト設定・複合区分・状態区分と食い違わないようにする。
+      if (!query.extendedCategory) return true;
+      const [state, source, timeout, description] =
+        query.extendedCategory.split("-");
+      const detail = `${state}-${source}-${timeout}`;
+      const described = description === "described";
+      return (
+        (!query.state || query.state === state) &&
+        (!query.source || query.source === source) &&
+        (!query.timeout || query.timeout === timeout) &&
+        query.excludeState !== state &&
+        query.excludeSource !== source &&
+        query.excludeTimeout !== timeout &&
+        (!query.lifecycle || query.lifecycle === `${state}-${source}`) &&
+        (!query.category || query.category === `${state}-${timeout}`) &&
+        (!query.detailCategory || query.detailCategory === detail) &&
+        query.excludeLifecycle !== `${state}-${source}` &&
+        query.excludeCategory !== `${state}-${timeout}` &&
+        query.excludeDetailCategory !== detail &&
+        (query.hasDescription === undefined ||
+          query.hasDescription === described) &&
+        (!described || query.maxDescriptionLength !== 0) &&
+        (described ||
+          query.minDescriptionLength === undefined ||
+          query.minDescriptionLength === 0)
+      );
+    },
+    { message: "extendedCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      !query.extendedCategory?.includes("-default-") ||
+      (query.minTimeoutMs === undefined && query.maxTimeoutMs === undefined),
+    { message: "default timeout versions have no timeout value" },
+  )
+  .refine(
+    (query) =>
+      !query.extendedCategory?.includes("-unlimited-") ||
+      query.minTimeoutMs === undefined ||
+      query.minTimeoutMs === 0,
+    { message: "unlimited timeout versions have a zero timeout value" },
+  )
+  .refine(
+    (query) =>
+      (query.minRestoredFrom === undefined &&
+        query.maxRestoredFrom === undefined) ||
+      !query.extendedCategory?.includes("-save-"),
+    { message: "saved versions have no restored-from version" },
+  )
+  .refine(
+    (query) => {
+      // 🧭 除外拡張区分が他の条件で固定される場合は矛盾とする。
+      if (!query.excludeExtendedCategory) return true;
+      const [state, source, timeout, description] =
+        query.excludeExtendedCategory.split("-");
+      const detail = `${state}-${source}-${timeout}`;
+      const described = description === "described";
+      const stateFixed =
+        query.state === state ||
+        (query.excludeState !== undefined && query.excludeState !== state);
+      const sourceFixed =
+        query.source === source ||
+        (query.excludeSource !== undefined &&
+          query.excludeSource !== source);
+      // ⏱️ タイムアウト設定は3値のため、除外だけでは固定されない。
+      const timeoutFixed = query.timeout === timeout;
+      const detailFixed =
+        query.detailCategory === detail ||
+        query.extendedCategory?.startsWith(`${detail}-`) ||
+        (stateFixed &&
+          query.state === state &&
+          sourceFixed &&
+          query.source === source &&
+          timeoutFixed &&
+          query.timeout === timeout) ||
+        (query.lifecycle === `${state}-${source}` &&
+          timeoutFixed &&
+          query.timeout === timeout) ||
+        (query.category === `${state}-${timeout}` &&
+          sourceFixed &&
+          query.source === source);
+      const descriptionFixed =
+        query.hasDescription === described ||
+        (described &&
+          query.minDescriptionLength !== undefined &&
+          query.minDescriptionLength > 0) ||
+        (!described && query.maxDescriptionLength === 0);
+      return !(detailFixed && descriptionFixed);
+    },
+    { message: "excludeExtendedCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      query.savedHour === undefined ||
+      query.savedHour !== query.excludeSavedHour,
+    { message: "savedHour and excludeSavedHour must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minShortestLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.minShortestLength <= query.maxShortestLength,
+    { message: "minShortestLength must not exceed maxShortestLength" },
+  )
+  .refine(
+    (query) =>
+      (query.minShortestLength === undefined ||
+        ((query.maxLongestLength === undefined ||
+          query.minShortestLength <= query.maxLongestLength) &&
+          (query.maxTotalLength === undefined ||
+            query.minShortestLength <= query.maxTotalLength) &&
+          (query.maxNameLength === undefined ||
+            query.minShortestLength <= query.maxNameLength) &&
+          (query.maxDescriptionLength === undefined ||
+            query.minShortestLength <= query.maxDescriptionLength))) &&
+      (query.maxShortestLength !== 0 ||
+        (query.hasDescription !== true &&
+          (query.minDescriptionLength === undefined ||
+            query.minDescriptionLength === 0) &&
+          !query.extendedCategory?.endsWith("-described"))),
+    { message: "shortest length filters must not contradict" },
   );
 
 // 📄 レシピ複製。名前を指定しなければサーバー側で

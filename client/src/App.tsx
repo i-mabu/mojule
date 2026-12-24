@@ -1395,6 +1395,11 @@ export default function App() {
   const [versionSavedDayCounts, setVersionSavedDayCounts] = useState<
     Array<{ day: number; count: number }>
   >([]);
+  const [versionExtendedCategoryCounts, setVersionExtendedCategoryCounts] =
+    useState<Array<{ extendedCategory: string; count: number }>>([]);
+  const [versionSavedHourCounts, setVersionSavedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
   const [versionVisible, setVersionVisible] = useState(versionListPageSize);
   const [versionLoadingMore, setVersionLoadingMore] = useState(false);
   const [versionListStatus, setVersionListStatus] = useState("");
@@ -2209,6 +2214,8 @@ export default function App() {
       setVersionDetailCategoryCounts([]);
       setVersionSavedWeekdayCounts([]);
       setVersionSavedDayCounts([]);
+      setVersionExtendedCategoryCounts([]);
+      setVersionSavedHourCounts([]);
       setVersionVisible(versionListPageSize);
       setVersionListStatus("");
       return;
@@ -2244,6 +2251,8 @@ export default function App() {
       setVersionDetailCategoryCounts(data.detailCategories || []);
       setVersionSavedWeekdayCounts(data.savedWeekdays || []);
       setVersionSavedDayCounts(data.savedDays || []);
+      setVersionExtendedCategoryCounts(data.extendedCategories || []);
+      setVersionSavedHourCounts(data.savedHours || []);
       setVersionVisible(versionListPageSize);
       if (!versionsLoaded) versionSkipNextAutoRef.current = true;
       setVersionsLoaded(true);
@@ -2328,6 +2337,10 @@ export default function App() {
         data.savedWeekdays || versionSavedWeekdayCounts,
       );
       setVersionSavedDayCounts(data.savedDays || versionSavedDayCounts);
+      setVersionExtendedCategoryCounts(
+        data.extendedCategories || versionExtendedCategoryCounts,
+      );
+      setVersionSavedHourCounts(data.savedHours || versionSavedHourCounts);
       setVersionVisible(nextVisible);
       setVersionListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -6792,6 +6805,18 @@ export default function App() {
             <option value="longest-length-desc">
               {t("最長項目の長い順")}
             </option>
+            <option value="extended-category">{t("拡張区分順")}</option>
+            <option value="extended-category-desc">
+              {t("拡張区分逆順")}
+            </option>
+            <option value="saved-hour-asc">{t("保存時の早い順")}</option>
+            <option value="saved-hour-desc">{t("保存時の遅い順")}</option>
+            <option value="shortest-length-asc">
+              {t("最短項目の短い順")}
+            </option>
+            <option value="shortest-length-desc">
+              {t("最短項目の長い順")}
+            </option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -10896,6 +10921,79 @@ export default function App() {
               ))}
             </select>
           ))}
+          {(
+            [
+              ["extendedCategory", t("バージョン履歴の拡張区分で絞り込み"), t("拡張区分すべて")],
+              ["excludeExtendedCategory", t("バージョン履歴の除外拡張区分で絞り込み"), t("除外拡張区分なし")],
+            ] as const
+          ).map(([field, label, emptyLabel]) => (
+            <select
+              key={field}
+              aria-label={label}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            >
+              <option value="">{emptyLabel}</option>
+              {(
+                [
+                  ["current-save-default", t("現在の版・通常保存・サーバー既定")],
+                  ["current-save-unlimited", t("現在の版・通常保存・無制限")],
+                  ["current-save-limited", t("現在の版・通常保存・指定あり")],
+                  ["current-restore-default", t("現在の版・復元・サーバー既定")],
+                  ["current-restore-unlimited", t("現在の版・復元・無制限")],
+                  ["current-restore-limited", t("現在の版・復元・指定あり")],
+                  ["past-save-default", t("過去の版・通常保存・サーバー既定")],
+                  ["past-save-unlimited", t("過去の版・通常保存・無制限")],
+                  ["past-save-limited", t("過去の版・通常保存・指定あり")],
+                  ["past-restore-default", t("過去の版・復元・サーバー既定")],
+                  ["past-restore-unlimited", t("過去の版・復元・無制限")],
+                  ["past-restore-limited", t("過去の版・復元・指定あり")],
+                ] as const
+              ).flatMap(([detailCategory, text]) =>
+                (
+                  [
+                    ["described", t("説明あり")],
+                    ["plain", t("説明なし")],
+                  ] as const
+                ).map(([description, descriptionText]) => {
+                  const extendedCategory = `${detailCategory}-${description}`;
+                  const count = versionExtendedCategoryCounts.find(
+                    (entry) => entry.extendedCategory === extendedCategory,
+                  )?.count;
+                  const label = `${text}・${descriptionText}`;
+                  return (
+                    <option key={extendedCategory} value={extendedCategory}>
+                      {count === undefined ? label : `${label} (${count})`}
+                    </option>
+                  );
+                }),
+              )}
+            </select>
+          ))}
+          {(
+            [
+              ["savedHour", t("バージョン履歴の保存時で絞り込み"), t("保存時すべて")],
+              ["excludeSavedHour", t("バージョン履歴の除外保存時で絞り込み"), t("除外保存時なし")],
+            ] as const
+          ).map(([field, label, emptyLabel]) => (
+            <select
+              key={field}
+              aria-label={label}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            >
+              <option value="">{emptyLabel}</option>
+              {versionSavedHourCounts.map((entry) => (
+                <option key={entry.hour} value={entry.hour}>
+                  {t("{hour}時", { hour: entry.hour })} ({entry.count})
+                </option>
+              ))}
+            </select>
+          ))}
           <select
             aria-label={t("バージョン履歴の並び順")}
             value={versionFilters.sort}
@@ -11274,6 +11372,8 @@ export default function App() {
               ["maxTotalLength", t("バージョン履歴の最大合計文字数"), t("最大合計文字数")],
               ["minLongestLength", t("バージョン履歴の最小最長項目文字数"), t("最小最長項目文字数")],
               ["maxLongestLength", t("バージョン履歴の最大最長項目文字数"), t("最大最長項目文字数")],
+              ["minShortestLength", t("バージョン履歴の最小最短項目文字数"), t("最小最短項目文字数")],
+              ["maxShortestLength", t("バージョン履歴の最大最短項目文字数"), t("最大最短項目文字数")],
             ] as const
           ).map(([field, label, placeholder]) => (
             <input
@@ -11446,6 +11546,21 @@ export default function App() {
         {versionListFilterError(versionFilters) === "longestLength" && (
           <p className="empty-state" role="alert">
             {t("最長項目文字数の範囲と個別の文字数範囲を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "extendedCategory" && (
+          <p className="empty-state" role="alert">
+            {t("拡張区分と他の条件が矛盾しています。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "savedHour" && (
+          <p className="empty-state" role="alert">
+            {t("保存時と除外保存時は別の時にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "shortestLength" && (
+          <p className="empty-state" role="alert">
+            {t("最短項目文字数の範囲と個別の文字数範囲を見直してください。")}
           </p>
         )}
         {versionListStatus && (
