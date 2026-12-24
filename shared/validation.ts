@@ -589,6 +589,23 @@ export const scheduleListQuerySchema = z
     maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     minMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
     maxMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
+    // 🔀 有効状態×期限状態の複合区分とその除外。
+    lifecycle: z
+      .enum(["enabled-overdue", "enabled-upcoming", "disabled"])
+      .optional(),
+    excludeLifecycle: z
+      .enum(["enabled-overdue", "enabled-upcoming", "disabled"])
+      .optional(),
+    // 📅 更新年・最終実行年（UTC）とその除外。
+    updatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeUpdatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    lastRunYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeLastRunYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // ✏️ 登録後に変更された記録の有無。
+    edited: booleanQuery.optional(),
+    // ⚠️ エラー文の文字数範囲。エラーが無いものは 0 文字。
+    minErrorLength: z.coerce.number().int().min(0).max(12000).optional(),
+    maxErrorLength: z.coerce.number().int().min(0).max(12000).optional(),
     sort: z
       .enum([
         "registered",
@@ -614,6 +631,14 @@ export const scheduleListQuerySchema = z
         "name-length-desc",
         "message-length-asc",
         "message-length-desc",
+        "lifecycle",
+        "lifecycle-desc",
+        "id-asc",
+        "id-desc",
+        "error-length-asc",
+        "error-length-desc",
+        "edited-first",
+        "unedited-first",
       ])
       .optional(),
     minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
@@ -674,6 +699,65 @@ export const scheduleListQuerySchema = z
       query.maxMessageLength === undefined ||
       query.minMessageLength <= query.maxMessageLength,
     { message: "minMessageLength must not exceed maxMessageLength" },
+  )
+  .refine(
+    (query) => !query.lifecycle || query.lifecycle !== query.excludeLifecycle,
+    { message: "lifecycle and excludeLifecycle must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🔀 複合区分と有効状態・期限状態の矛盾を弾く。
+      if (!query.lifecycle) return true;
+      if (query.lifecycle === "disabled")
+        return query.enabled !== true && !query.dueState;
+      if (query.enabled === false) return false;
+      const due = query.lifecycle === "enabled-overdue" ? "overdue" : "upcoming";
+      return (
+        (!query.dueState || query.dueState === due) &&
+        query.excludeDueState !== due
+      );
+    },
+    { message: "lifecycle conflicts with enabled or due state filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeLifecycle) return true;
+      if (query.excludeLifecycle === "disabled")
+        return query.enabled !== false;
+      const due =
+        query.excludeLifecycle === "enabled-overdue" ? "overdue" : "upcoming";
+      return query.dueState !== due;
+    },
+    { message: "excludeLifecycle conflicts with enabled or due state filters" },
+  )
+  .refine(
+    (query) =>
+      query.updatedYear === undefined ||
+      query.updatedYear !== query.excludeUpdatedYear,
+    { message: "updatedYear and excludeUpdatedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.lastRunYear === undefined ||
+      query.lastRunYear !== query.excludeLastRunYear,
+    { message: "lastRunYear and excludeLastRunYear must differ" },
+  )
+  .refine(
+    (query) => query.hasLastRun !== false || query.lastRunYear === undefined,
+    { message: "hasLastRun false conflicts with lastRunYear" },
+  )
+  .refine(
+    (query) =>
+      query.minErrorLength === undefined ||
+      query.maxErrorLength === undefined ||
+      query.minErrorLength <= query.maxErrorLength,
+    { message: "minErrorLength must not exceed maxErrorLength" },
+  )
+  .refine(
+    (query) =>
+      !(query.hasError === false && (query.minErrorLength || 0) > 0) &&
+      !(query.hasError === true && query.maxErrorLength === 0),
+    { message: "hasError conflicts with error length range" },
   )
   .refine(
     (query) =>

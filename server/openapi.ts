@@ -224,7 +224,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.82.0",
+    version: "1.83.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -3656,6 +3656,57 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 12000 },
           },
           {
+            name: "lifecycle",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["enabled-overdue", "enabled-upcoming", "disabled"],
+            },
+          },
+          {
+            name: "excludeLifecycle",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["enabled-overdue", "enabled-upcoming", "disabled"],
+            },
+          },
+          {
+            name: "updatedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "excludeUpdatedYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "lastRunYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "excludeLastRunYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "edited",
+            in: "query",
+            schema: { type: "string", enum: ["true", "false"] },
+          },
+          {
+            name: "minErrorLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 12000 },
+          },
+          {
+            name: "maxErrorLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 12000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -3684,6 +3735,14 @@ export const openapiDocument = {
                 "name-length-desc",
                 "message-length-asc",
                 "message-length-desc",
+                "lifecycle",
+                "lifecycle-desc",
+                "id-asc",
+                "id-desc",
+                "error-length-asc",
+                "error-length-desc",
+                "edited-first",
+                "unedited-first",
               ],
             },
           },
@@ -3751,7 +3810,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Recipe schedules (owner only) optionally filtered by keyword (whitespace-separated terms, quoted phrases, and -term exclusions over id, recipe id, name, message, last status, last error, and enabled state, optionally narrowed by match target), enabled state, last status (none means never run), excluded last status, error presence, due state (overdue or upcoming, enabled schedules only), excluded due state, interval band (hourly up to 60 minutes, daily up to 1440, weekly beyond) and its exclusion, last-run presence, registered year (UTC) and its exclusion, name and message length ranges, interval range, next-run period, last-run period, created period, and updated period and sorted (default is registered order; never-run schedules last for last-run sorts; relevance weighs name, id, message, status, error, and state), with total, totalAll, and per-enabled-state, per-last-status, error-presence, due-state, interval-band, last-run-presence, and registered-year counts computed before filtering.",
+              "Recipe schedules (owner only) optionally filtered by keyword (whitespace-separated terms, quoted phrases, and -term exclusions over id, recipe id, name, message, last status, last error, and enabled state, optionally narrowed by match target), enabled state, last status (none means never run), excluded last status, error presence, due state (overdue or upcoming, enabled schedules only), excluded due state, interval band (hourly up to 60 minutes, daily up to 1440, weekly beyond) and its exclusion, last-run presence, registered year (UTC) and its exclusion, name and message length ranges, combined enabled/due state (enabled-overdue, enabled-upcoming, or disabled) and its exclusion, updated and last-run years (UTC) and their exclusions (never-run schedules are excluded from last-run year but kept by its exclusion), change-record presence (updated time differs from registered time), error length range (no error counts as 0), interval range, next-run period, last-run period, created period, and updated period and sorted (default is registered order; never-run schedules last for last-run sorts; relevance weighs name, id, message, status, error, and state), with total, totalAll, and per-enabled-state, per-last-status, error-presence, due-state, interval-band, last-run-presence, registered-year, combined-state, updated-year, last-run-year, and change-record-presence counts computed before filtering.",
             content: {
               "application/json": {
                 schema: {
@@ -3767,6 +3826,10 @@ export const openapiDocument = {
                     "intervalBands",
                     "runPresence",
                     "years",
+                    "lifecycles",
+                    "updatedYears",
+                    "lastRunYears",
+                    "editedPresence",
                   ],
                   properties: {
                     schedules: { type: "array", items: { type: "object" } },
@@ -3797,6 +3860,22 @@ export const openapiDocument = {
                       items: { type: "object" },
                     },
                     years: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    lifecycles: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    updatedYears: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    lastRunYears: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    editedPresence: {
                       type: "array",
                       items: { type: "object" },
                     },

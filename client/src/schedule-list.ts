@@ -30,6 +30,18 @@ export interface ScheduleListFilters {
   maxNameLength: string;
   minMessageLength: string;
   maxMessageLength: string;
+  // 🔀 有効状態×期限状態の複合区分とその除外。
+  lifecycle: string;
+  excludeLifecycle: string;
+  // 📅 更新年・最終実行年とその除外（"" か年の文字列）。
+  updatedYear: string;
+  excludeUpdatedYear: string;
+  lastRunYear: string;
+  excludeLastRunYear: string;
+  // ✏️ 登録後に変更された記録の有無（"" / with / without）。
+  editedPresence: string;
+  minErrorLength: string;
+  maxErrorLength: string;
   sort: string;
   minInterval: string;
   maxInterval: string;
@@ -58,6 +70,15 @@ export const emptyScheduleListFilters: ScheduleListFilters = {
   maxNameLength: "",
   minMessageLength: "",
   maxMessageLength: "",
+  lifecycle: "",
+  excludeLifecycle: "",
+  updatedYear: "",
+  excludeUpdatedYear: "",
+  lastRunYear: "",
+  excludeLastRunYear: "",
+  editedPresence: "",
+  minErrorLength: "",
+  maxErrorLength: "",
   sort: "registered",
   minInterval: "",
   maxInterval: "",
@@ -104,6 +125,14 @@ export function activeScheduleListFilterCount(
     filters.excludeCreatedYear,
     filters.minNameLength || filters.maxNameLength,
     filters.minMessageLength || filters.maxMessageLength,
+    filters.lifecycle,
+    filters.excludeLifecycle,
+    filters.updatedYear,
+    filters.excludeUpdatedYear,
+    filters.lastRunYear,
+    filters.excludeLastRunYear,
+    filters.editedPresence,
+    filters.minErrorLength || filters.maxErrorLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.minInterval || filters.maxInterval,
     filters.from || filters.to,
@@ -123,6 +152,10 @@ export function scheduleListFilterError(
   | "nameLength"
   | "messageLength"
   | "run"
+  | "lifecycle"
+  | "updatedYear"
+  | "lastRunYear"
+  | "errorLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -147,6 +180,47 @@ export function scheduleListFilterError(
     filters.lastStatus !== "none"
   )
     return "run";
+  if (filters.lifecycle && filters.lifecycle === filters.excludeLifecycle)
+    return "lifecycle";
+  if (filters.lifecycle === "disabled") {
+    if (filters.enabled === "true" || filters.dueState) return "lifecycle";
+  } else if (filters.lifecycle) {
+    const due =
+      filters.lifecycle === "enabled-overdue" ? "overdue" : "upcoming";
+    if (
+      filters.enabled === "false" ||
+      (filters.dueState && filters.dueState !== due) ||
+      filters.excludeDueState === due
+    )
+      return "lifecycle";
+  }
+  if (filters.excludeLifecycle === "disabled") {
+    if (filters.enabled === "false") return "lifecycle";
+  } else if (filters.excludeLifecycle) {
+    const due =
+      filters.excludeLifecycle === "enabled-overdue"
+        ? "overdue"
+        : "upcoming";
+    if (filters.dueState === due) return "lifecycle";
+  }
+  if (
+    filters.updatedYear &&
+    filters.updatedYear === filters.excludeUpdatedYear
+  )
+    return "updatedYear";
+  if (
+    filters.lastRunYear &&
+    filters.lastRunYear === filters.excludeLastRunYear
+  )
+    return "lastRunYear";
+  if (filters.runPresence === "without" && filters.lastRunYear)
+    return "lastRunYear";
+  if (
+    (filters.errorPresence === "without" &&
+      Number(filters.minErrorLength) > 0) ||
+    (filters.errorPresence === "with" && filters.maxErrorLength === "0")
+  )
+    return "errorLength";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) &&
     Boolean(max) &&
@@ -157,6 +231,8 @@ export function scheduleListFilterError(
     return "nameLength";
   if (rangeReversed(filters.minMessageLength, filters.maxMessageLength))
     return "messageLength";
+  if (rangeReversed(filters.minErrorLength, filters.maxErrorLength))
+    return "errorLength";
   const min = Number(filters.minInterval);
   const max = Number(filters.maxInterval);
   if (
@@ -204,6 +280,21 @@ export function scheduleListParams(
     params.set("minMessageLength", filters.minMessageLength);
   if (filters.maxMessageLength)
     params.set("maxMessageLength", filters.maxMessageLength);
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.excludeLifecycle)
+    params.set("excludeLifecycle", filters.excludeLifecycle);
+  if (filters.updatedYear) params.set("updatedYear", filters.updatedYear);
+  if (filters.excludeUpdatedYear)
+    params.set("excludeUpdatedYear", filters.excludeUpdatedYear);
+  if (filters.lastRunYear) params.set("lastRunYear", filters.lastRunYear);
+  if (filters.excludeLastRunYear)
+    params.set("excludeLastRunYear", filters.excludeLastRunYear);
+  if (filters.editedPresence)
+    params.set("edited", filters.editedPresence === "with" ? "true" : "false");
+  if (filters.minErrorLength)
+    params.set("minErrorLength", filters.minErrorLength);
+  if (filters.maxErrorLength)
+    params.set("maxErrorLength", filters.maxErrorLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.minInterval)
     params.set("minIntervalMinutes", filters.minInterval);

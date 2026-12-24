@@ -38,6 +38,20 @@ export interface ScheduleListQuery {
   maxNameLength?: number;
   minMessageLength?: number;
   maxMessageLength?: number;
+  // 🔀 有効状態×期限状態の複合区分とその除外。
+  lifecycle?: "enabled-overdue" | "enabled-upcoming" | "disabled";
+  excludeLifecycle?: "enabled-overdue" | "enabled-upcoming" | "disabled";
+  // 📅 更新年・最終実行年（UTC）とその除外。最終実行の記録が無いものは
+  // 最終実行年の対象外で、除外年では残る。
+  updatedYear?: number;
+  excludeUpdatedYear?: number;
+  lastRunYear?: number;
+  excludeLastRunYear?: number;
+  // ✏️ 登録後に変更された記録（更新日時が登録日時と違う）の有無。
+  edited?: boolean;
+  // ⚠️ エラー文の文字数範囲。エラーが無いものは 0 文字として数える。
+  minErrorLength?: number;
+  maxErrorLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -61,7 +75,15 @@ export interface ScheduleListQuery {
     | "name-length-asc"
     | "name-length-desc"
     | "message-length-asc"
-    | "message-length-desc";
+    | "message-length-desc"
+    | "lifecycle"
+    | "lifecycle-desc"
+    | "id-asc"
+    | "id-desc"
+    | "error-length-asc"
+    | "error-length-desc"
+    | "edited-first"
+    | "unedited-first";
   minIntervalMinutes?: number;
   maxIntervalMinutes?: number;
   nextFrom?: string;
@@ -117,6 +139,42 @@ function intervalBandOf(
 }
 
 const intervalBands = ["hourly", "daily", "weekly"] as const;
+
+const lifecycles = [
+  "enabled-overdue",
+  "enabled-upcoming",
+  "disabled",
+] as const;
+
+// 🔀 複合区分。有効で期限切れ／有効で今後実行／無効の 3 区分。
+function lifecycleOf(
+  schedule: RecipeSchedule,
+  now: number,
+): (typeof lifecycles)[number] {
+  if (!schedule.enabled) return "disabled";
+  return dueStateOf(schedule, now) === "overdue"
+    ? "enabled-overdue"
+    : "enabled-upcoming";
+}
+
+// ✏️ 登録後に変更された記録かどうか。実行結果の記録でも更新日時は
+// 進むため、登録日時との違いそのものを変更記録として数える。
+function isEdited(schedule: RecipeSchedule): boolean {
+  return schedule.updatedAt !== schedule.createdAt;
+}
+
+// 📅 年の集計。記録が無いもの（最終実行年など）は数えない。
+function yearCounts(values: Array<string | undefined>) {
+  const years = values
+    .filter((value): value is string => Boolean(value))
+    .map((value) => new Date(value).getUTCFullYear());
+  return [...new Set(years)]
+    .sort((left, right) => right - left)
+    .map((year) => ({
+      year,
+      count: years.filter((candidate) => candidate === year).length,
+    }));
+}
 
 // 🔤 文字数はコードポイント数で数える。
 function textLength(value: string): number {
@@ -226,6 +284,43 @@ export function searchSchedules(
     if (
       query.maxMessageLength !== undefined &&
       textLength(schedule.message) > query.maxMessageLength
+    )
+      return false;
+    if (query.lifecycle && lifecycleOf(schedule, now) !== query.lifecycle)
+      return false;
+    if (
+      query.excludeLifecycle &&
+      lifecycleOf(schedule, now) === query.excludeLifecycle
+    )
+      return false;
+    const updatedYear = new Date(schedule.updatedAt).getUTCFullYear();
+    if (query.updatedYear !== undefined && updatedYear !== query.updatedYear)
+      return false;
+    if (
+      query.excludeUpdatedYear !== undefined &&
+      updatedYear === query.excludeUpdatedYear
+    )
+      return false;
+    const lastRunYear = schedule.lastRunAt
+      ? new Date(schedule.lastRunAt).getUTCFullYear()
+      : undefined;
+    if (query.lastRunYear !== undefined && lastRunYear !== query.lastRunYear)
+      return false;
+    if (
+      query.excludeLastRunYear !== undefined &&
+      lastRunYear === query.excludeLastRunYear
+    )
+      return false;
+    if (query.edited !== undefined && isEdited(schedule) !== query.edited)
+      return false;
+    if (
+      query.minErrorLength !== undefined &&
+      textLength(schedule.lastError || "") < query.minErrorLength
+    )
+      return false;
+    if (
+      query.maxErrorLength !== undefined &&
+      textLength(schedule.lastError || "") > query.maxErrorLength
     )
       return false;
     if (
@@ -349,6 +444,45 @@ export function searchSchedules(
           textLength(right.message) - textLength(left.message) ||
           left.message.localeCompare(right.message, "ja")
         );
+      case "lifecycle":
+        // 🔀 有効・期限切れ → 有効・今後実行 → 無効。同点は次回の近い順。
+        return (
+          lifecycles.indexOf(lifecycleOf(left, now)) -
+            lifecycles.indexOf(lifecycleOf(right, now)) ||
+          left.nextRunAt.localeCompare(right.nextRunAt)
+        );
+      case "lifecycle-desc":
+        return (
+          lifecycles.indexOf(lifecycleOf(right, now)) -
+            lifecycles.indexOf(lifecycleOf(left, now)) ||
+          left.nextRunAt.localeCompare(right.nextRunAt)
+        );
+      case "id-asc":
+        return left.id.localeCompare(right.id);
+      case "id-desc":
+        return right.id.localeCompare(left.id);
+      case "error-length-asc":
+        return (
+          textLength(left.lastError || "") -
+            textLength(right.lastError || "") ||
+          left.name.localeCompare(right.name, "ja")
+        );
+      case "error-length-desc":
+        return (
+          textLength(right.lastError || "") -
+            textLength(left.lastError || "") ||
+          left.name.localeCompare(right.name, "ja")
+        );
+      case "edited-first":
+        return (
+          Number(isEdited(right)) - Number(isEdited(left)) ||
+          right.updatedAt.localeCompare(left.updatedAt)
+        );
+      case "unedited-first":
+        return (
+          Number(isEdited(left)) - Number(isEdited(right)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
       default:
         return 0;
     }
@@ -396,20 +530,19 @@ export function searchSchedules(
         (schedule) => Boolean(schedule.lastRunAt) === hasLastRun,
       ).length,
     })),
-    years: [
-      ...new Set(
-        schedules.map((schedule) =>
-          new Date(schedule.createdAt).getUTCFullYear(),
-        ),
-      ),
-    ]
-      .sort((left, right) => right - left)
-      .map((year) => ({
-        year,
-        count: schedules.filter(
-          (schedule) =>
-            new Date(schedule.createdAt).getUTCFullYear() === year,
-        ).length,
-      })),
+    years: yearCounts(schedules.map((schedule) => schedule.createdAt)),
+    lifecycles: lifecycles.map((lifecycle) => ({
+      lifecycle,
+      count: schedules.filter(
+        (schedule) => lifecycleOf(schedule, now) === lifecycle,
+      ).length,
+    })),
+    updatedYears: yearCounts(schedules.map((schedule) => schedule.updatedAt)),
+    lastRunYears: yearCounts(schedules.map((schedule) => schedule.lastRunAt)),
+    editedPresence: [true, false].map((edited) => ({
+      edited,
+      count: schedules.filter((schedule) => isEdited(schedule) === edited)
+        .length,
+    })),
   };
 }

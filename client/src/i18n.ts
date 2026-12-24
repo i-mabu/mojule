@@ -481,6 +481,40 @@ const english: Record<string, string> = {
   "入力 ≥ 文字": "Message ≥ chars",
   "スケジュール入力の文字数上限": "Maximum schedule message length",
   "入力 ≤ 文字": "Message ≤ chars",
+  "スケジュールの複合区分で絞り込み": "Filter schedules by combined state",
+  "有効・期限切れ": "Enabled, overdue",
+  "有効・今後実行": "Enabled, upcoming",
+  "スケジュールの除外複合区分で絞り込み":
+    "Filter schedules by excluded combined state",
+  "スケジュールの更新年で絞り込み": "Filter schedules by updated year",
+  "スケジュールの除外更新年で絞り込み":
+    "Filter schedules by excluded updated year",
+  "スケジュールの最終実行年で絞り込み": "Filter schedules by last-run year",
+  "最終実行年すべて": "All last-run years",
+  "スケジュールの除外最終実行年で絞り込み":
+    "Filter schedules by excluded last-run year",
+  "除外最終実行年なし": "No excluded last-run year",
+  "スケジュールの変更記録の有無で絞り込み":
+    "Filter schedules by change record presence",
+  "変更記録の有無すべて": "All change record presence",
+  "変更記録あり": "Has change record",
+  "変更記録なし": "No change record",
+  "エラーの短い順": "Shortest error first",
+  "エラーの長い順": "Longest error first",
+  "変更記録あり優先": "Changed first",
+  "変更記録なし優先": "Unchanged first",
+  "スケジュールエラーの文字数下限": "Minimum schedule error length",
+  "エラー ≥ 文字": "Error ≥ chars",
+  "スケジュールエラーの文字数上限": "Maximum schedule error length",
+  "エラー ≤ 文字": "Error ≤ chars",
+  "複合区分と有効状態・期限状態の条件を見直してください。":
+    "Review the combined state, enabled state, and due state filters.",
+  "更新年と除外更新年は別のものにしてください。":
+    "Choose a different updated year to exclude.",
+  "最終実行年と除外最終実行年・最終実行の有無の条件を見直してください。":
+    "Review the last-run year, excluded last-run year, and last-run presence filters.",
+  "エラーの文字数範囲とエラーの有無の条件を見直してください。":
+    "Review the error length range and error presence filters.",
   "間隔帯と除外間隔帯は別のものにしてください。": "Choose a different interval band to exclude.",
   "登録年と除外登録年は別のものにしてください。": "Choose a different registered year to exclude.",
   "名前の文字数下限は上限以下にしてください。": "Minimum name length must not exceed the maximum.",
