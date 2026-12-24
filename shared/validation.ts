@@ -1617,6 +1617,57 @@ export const scheduleListQuerySchema = z
     maxLongestLength: z.coerce.number().int().min(0).max(12000).optional(),
     minRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 詳細区分（有効状態×エラーの有無×最終実行の記録の有無×変更記録の有無）とその除外。
+    detailCategory: z.enum([
+        "enabled-no-error-run-edited",
+        "enabled-no-error-run-unedited",
+        "enabled-no-error-no-run-edited",
+        "enabled-no-error-no-run-unedited",
+        "enabled-error-run-edited",
+        "enabled-error-run-unedited",
+        "enabled-error-no-run-edited",
+        "enabled-error-no-run-unedited",
+        "disabled-no-error-run-edited",
+        "disabled-no-error-run-unedited",
+        "disabled-no-error-no-run-edited",
+        "disabled-no-error-no-run-unedited",
+        "disabled-error-run-edited",
+        "disabled-error-run-unedited",
+        "disabled-error-no-run-edited",
+        "disabled-error-no-run-unedited",
+      ]).optional(),
+    excludeDetailCategory: z.enum([
+        "enabled-no-error-run-edited",
+        "enabled-no-error-run-unedited",
+        "enabled-no-error-no-run-edited",
+        "enabled-no-error-no-run-unedited",
+        "enabled-error-run-edited",
+        "enabled-error-run-unedited",
+        "enabled-error-no-run-edited",
+        "enabled-error-no-run-unedited",
+        "disabled-no-error-run-edited",
+        "disabled-no-error-run-unedited",
+        "disabled-no-error-no-run-edited",
+        "disabled-no-error-no-run-unedited",
+        "disabled-error-run-edited",
+        "disabled-error-run-unedited",
+        "disabled-error-no-run-edited",
+        "disabled-error-no-run-unedited",
+      ]).optional(),
+    // 🕐 登録・更新・最終実行・次回時（UTC、0〜23）とその除外。
+    createdHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    updatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeUpdatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    lastRunHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeLastRunHour: z.coerce.number().int().min(0).max(23).optional(),
+    nextHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeNextHour: z.coerce.number().int().min(0).max(23).optional(),
+    // 🔤 合計（名前・入力・エラー・ID・レシピ ID）と最短項目の文字数範囲。
+    minCombinedLength: z.coerce.number().int().min(0).max(27000).optional(),
+    maxCombinedLength: z.coerce.number().int().min(0).max(27000).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -1686,6 +1737,20 @@ export const scheduleListQuerySchema = z
         "longest-length-desc",
         "recipe-id-length-asc",
         "recipe-id-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-hour-asc",
+        "created-hour-desc",
+        "updated-hour-asc",
+        "updated-hour-desc",
+        "last-run-hour-asc",
+        "last-run-hour-desc",
+        "next-hour-asc",
+        "next-hour-desc",
+        "combined-length-asc",
+        "combined-length-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
@@ -2088,6 +2153,185 @@ export const scheduleListQuerySchema = z
       );
     },
     { message: "total/longest/recipe id length filters must not contradict" },
+  )
+  .refine(
+    (query) =>
+      (!query.detailCategory ||
+        query.detailCategory !== query.excludeDetailCategory) &&
+      (query.createdHour === undefined ||
+        query.createdHour !== query.excludeCreatedHour) &&
+      (query.updatedHour === undefined ||
+        query.updatedHour !== query.excludeUpdatedHour) &&
+      (query.lastRunHour === undefined ||
+        query.lastRunHour !== query.excludeLastRunHour) &&
+      (query.nextHour === undefined || query.nextHour !== query.excludeNextHour),
+    { message: "detail category and hour must differ from exclusions" },
+  )
+  .refine(
+    (query) => {
+      // 🧩 詳細区分と有効状態・エラー・最終実行記録・変更記録・複合区分・
+      // 状態区分・詳細状態区分・期限状態・最終結果・エラー文字数の矛盾を弾く。
+      const parse = (value?: string) =>
+        value
+          ? {
+              enabled: value.startsWith("enabled"),
+              withError:
+                value.includes("-error-") && !value.includes("no-error"),
+              hasRun: value.includes("-run-") && !value.includes("no-run"),
+              edited: value.endsWith("-edited"),
+            }
+          : undefined;
+      const detail = parse(query.detailCategory);
+      if (detail) {
+        const category = `${detail.enabled ? "enabled" : "disabled"}-${detail.withError ? "error" : "no-error"}`;
+        const stateCategory = `${category}-${detail.hasRun ? "run" : "no-run"}`;
+        if (
+          (query.enabled !== undefined && query.enabled !== detail.enabled) ||
+          (query.hasError !== undefined && query.hasError !== detail.withError) ||
+          (query.hasLastRun !== undefined &&
+            query.hasLastRun !== detail.hasRun) ||
+          (query.edited !== undefined && query.edited !== detail.edited) ||
+          (detail.enabled
+            ? query.lifecycle === "disabled"
+            : Boolean(query.lifecycle) && query.lifecycle !== "disabled") ||
+          (!detail.enabled && Boolean(query.dueState)) ||
+          (query.category !== undefined && query.category !== category) ||
+          (query.stateCategory !== undefined &&
+            query.stateCategory !== stateCategory) ||
+          (!detail.hasRun &&
+            Boolean(query.lastStatus) &&
+            query.lastStatus !== "none") ||
+          (detail.hasRun && query.lastStatus === "none") ||
+          (!detail.withError && (query.minErrorLength ?? 0) > 0) ||
+          (detail.withError && query.maxErrorLength === 0)
+        )
+          return false;
+      }
+      const excluded = parse(query.excludeDetailCategory);
+      if (excluded) {
+        const category = `${excluded.enabled ? "enabled" : "disabled"}-${excluded.withError ? "error" : "no-error"}`;
+        const stateCategory = `${category}-${excluded.hasRun ? "run" : "no-run"}`;
+        if (
+          (query.stateCategory === stateCategory &&
+            query.edited === excluded.edited) ||
+          (query.category === category &&
+            query.hasLastRun === excluded.hasRun &&
+            query.edited === excluded.edited) ||
+          (query.enabled === excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun &&
+            query.edited === excluded.edited) ||
+          (query.lifecycle === "disabled" &&
+            !excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun &&
+            query.edited === excluded.edited) ||
+          (Boolean(query.lifecycle) &&
+            query.lifecycle !== "disabled" &&
+            excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun &&
+            query.edited === excluded.edited) ||
+          (Boolean(query.dueState) &&
+            excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun &&
+            query.edited === excluded.edited)
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "detail category conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      // 🏃 最終実行記録なしと最終実行時は矛盾として拒否する。
+      query.hasLastRun !== false ||
+      (query.lastRunHour === undefined &&
+        query.excludeLastRunHour === undefined),
+    { message: "last-run hour filters require recorded schedules" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 合計（レシピ ID 含む）・最短項目と個別・合計・最長の矛盾を弾く。
+      const mins = [
+        query.minNameLength,
+        query.minMessageLength,
+        query.minErrorLength,
+        query.minIdLength,
+        query.minRecipeIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxMessageLength,
+        query.maxErrorLength,
+        query.maxIdLength,
+        query.maxRecipeIdLength,
+      ];
+      const shortestMins = [
+        query.minNameLength,
+        query.minMessageLength,
+        query.minIdLength,
+        query.minRecipeIdLength,
+      ];
+      const shortestMaxes = [
+        query.maxNameLength,
+        query.maxMessageLength,
+        query.maxIdLength,
+        query.maxRecipeIdLength,
+      ];
+      const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+      return (
+        (query.minCombinedLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minCombinedLength <= query.maxCombinedLength) &&
+        (query.minShortestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minShortestLength <= query.maxShortestLength) &&
+        (query.maxCombinedLength === undefined ||
+          sumMins <= query.maxCombinedLength) &&
+        (query.minCombinedLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minCombinedLength <=
+            maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) &&
+        (query.minCombinedLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.maxRecipeIdLength === undefined ||
+          query.minCombinedLength <=
+            query.maxTotalLength + query.maxRecipeIdLength) &&
+        (query.maxCombinedLength === undefined ||
+          query.minTotalLength === undefined ||
+          query.minRecipeIdLength === undefined ||
+          query.minTotalLength + query.minRecipeIdLength <=
+            query.maxCombinedLength) &&
+        (query.minCombinedLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.maxRecipeIdLength === undefined ||
+          query.minCombinedLength <=
+            query.maxLongestLength * 4 + query.maxRecipeIdLength) &&
+        (query.maxShortestLength === undefined ||
+          shortestMins.every(
+            (value) => value === undefined || value <= query.maxShortestLength!,
+          )) &&
+        (query.minShortestLength === undefined ||
+          !shortestMaxes.every((value) => value !== undefined) ||
+          query.minShortestLength <=
+            Math.min(...shortestMaxes.map((value) => value ?? 0))) &&
+        (query.minShortestLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minShortestLength <= query.maxLongestLength) &&
+        (query.minShortestLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minShortestLength * 3 <= query.maxTotalLength) &&
+        (query.minCombinedLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxErrorLength === undefined ||
+          query.minCombinedLength <=
+            query.maxShortestLength * 4 + query.maxErrorLength)
+      );
+    },
+    { message: "combined/shortest length filters must not contradict" },
   );
 
 // 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・

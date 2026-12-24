@@ -105,6 +105,25 @@ export interface ScheduleListQuery {
   maxLongestLength?: number;
   minRecipeIdLength?: number;
   maxRecipeIdLength?: number;
+  // 🧩 詳細区分（有効状態×エラーの有無×最終実行の記録の有無×変更記録の有無）とその除外。
+  detailCategory?: ScheduleDetailCategory;
+  excludeDetailCategory?: ScheduleDetailCategory;
+  // 🕐 登録・更新・最終実行・次回時（UTC、0〜23）とその除外。
+  // 最終実行の記録が無いものは最終実行時の対象外で、除外では残る。
+  createdHour?: number;
+  excludeCreatedHour?: number;
+  updatedHour?: number;
+  excludeUpdatedHour?: number;
+  lastRunHour?: number;
+  excludeLastRunHour?: number;
+  nextHour?: number;
+  excludeNextHour?: number;
+  // 🔤 合計（名前・入力・エラー・ID・レシピ ID）と
+  // 最短項目（名前・入力・ID・レシピ ID）の文字数範囲。
+  minCombinedLength?: number;
+  maxCombinedLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -172,7 +191,21 @@ export interface ScheduleListQuery {
     | "longest-length-asc"
     | "longest-length-desc"
     | "recipe-id-length-asc"
-    | "recipe-id-length-desc";
+    | "recipe-id-length-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "created-hour-asc"
+    | "created-hour-desc"
+    | "updated-hour-asc"
+    | "updated-hour-desc"
+    | "last-run-hour-asc"
+    | "last-run-hour-desc"
+    | "next-hour-asc"
+    | "next-hour-desc"
+    | "combined-length-asc"
+    | "combined-length-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   minIntervalMinutes?: number;
   maxIntervalMinutes?: number;
   nextFrom?: string;
@@ -289,6 +322,69 @@ function stateCategoryOf(
   return `${categoryOf(schedule)}-${schedule.lastRunAt ? "run" : "no-run"}` as (typeof stateCategories)[number];
 }
 
+// 🧩 詳細区分（有効状態×エラーの有無×最終実行の記録の有無×変更記録の有無）。
+// 有効・エラーなし・記録あり・変更記録ありを先頭に置く。
+export type ScheduleDetailCategory =
+  | "enabled-no-error-run-edited"
+  | "enabled-no-error-run-unedited"
+  | "enabled-no-error-no-run-edited"
+  | "enabled-no-error-no-run-unedited"
+  | "enabled-error-run-edited"
+  | "enabled-error-run-unedited"
+  | "enabled-error-no-run-edited"
+  | "enabled-error-no-run-unedited"
+  | "disabled-no-error-run-edited"
+  | "disabled-no-error-run-unedited"
+  | "disabled-no-error-no-run-edited"
+  | "disabled-no-error-no-run-unedited"
+  | "disabled-error-run-edited"
+  | "disabled-error-run-unedited"
+  | "disabled-error-no-run-edited"
+  | "disabled-error-no-run-unedited";
+
+const detailCategories = [
+  "enabled-no-error-run-edited",
+  "enabled-no-error-run-unedited",
+  "enabled-no-error-no-run-edited",
+  "enabled-no-error-no-run-unedited",
+  "enabled-error-run-edited",
+  "enabled-error-run-unedited",
+  "enabled-error-no-run-edited",
+  "enabled-error-no-run-unedited",
+  "disabled-no-error-run-edited",
+  "disabled-no-error-run-unedited",
+  "disabled-no-error-no-run-edited",
+  "disabled-no-error-no-run-unedited",
+  "disabled-error-run-edited",
+  "disabled-error-run-unedited",
+  "disabled-error-no-run-edited",
+  "disabled-error-no-run-unedited",
+] as const;
+
+function detailCategoryOf(
+  schedule: RecipeSchedule,
+): (typeof detailCategories)[number] {
+  return `${stateCategoryOf(schedule)}-${isEdited(schedule) ? "edited" : "unedited"}` as (typeof detailCategories)[number];
+}
+
+// 🕐 時（UTC、0〜23）。記録なし・読めなければ undefined。
+function utcHour(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCHours();
+}
+
+function hourCounts(values: Array<string | undefined>) {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const hour = utcHour(value);
+    if (hour !== undefined) counts.set(hour, (counts.get(hour) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([hour, count]) => ({ hour, count }));
+}
+
 // 🗓️ 曜日（UTC、0=日曜）と日（UTC、1〜31）。
 // 記録なし・読めなければ undefined。
 function utcWeekday(value?: string): number | undefined {
@@ -343,6 +439,21 @@ function totalLength(schedule: RecipeSchedule): number {
 
 function longestLength(schedule: RecipeSchedule): number {
   return Math.max(...textLengths(schedule));
+}
+
+// 🔤 合計（レシピ ID を含む）と最短項目の文字数。
+// 最短項目はエラー（無いものは 0 文字）を除いて数える。
+function combinedLength(schedule: RecipeSchedule): number {
+  return totalLength(schedule) + textLength(schedule.recipeId);
+}
+
+function shortestLength(schedule: RecipeSchedule): number {
+  return Math.min(
+    textLength(schedule.name),
+    textLength(schedule.message),
+    textLength(schedule.id),
+    textLength(schedule.recipeId),
+  );
 }
 
 // 🗓️ 年月（UTC、YYYY-MM）。記録が無いものは undefined。
@@ -631,6 +742,46 @@ export function searchSchedules(
     if (
       query.maxRecipeIdLength !== undefined &&
       textLength(schedule.recipeId) > query.maxRecipeIdLength
+    )
+      return false;
+    if (
+      query.detailCategory &&
+      detailCategoryOf(schedule) !== query.detailCategory
+    )
+      return false;
+    if (
+      query.excludeDetailCategory &&
+      detailCategoryOf(schedule) === query.excludeDetailCategory
+    )
+      return false;
+    // 🕐 記録なし・読めない日時は時条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [schedule.createdAt, query.createdHour, query.excludeCreatedHour],
+      [schedule.updatedAt, query.updatedHour, query.excludeUpdatedHour],
+      [schedule.lastRunAt, query.lastRunHour, query.excludeLastRunHour],
+      [schedule.nextRunAt, query.nextHour, query.excludeNextHour],
+    ] as const) {
+      if (wanted !== undefined && utcHour(value) !== wanted) return false;
+      if (excluded !== undefined && utcHour(value) === excluded) return false;
+    }
+    if (
+      query.minCombinedLength !== undefined &&
+      combinedLength(schedule) < query.minCombinedLength
+    )
+      return false;
+    if (
+      query.maxCombinedLength !== undefined &&
+      combinedLength(schedule) > query.maxCombinedLength
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLength(schedule) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLength(schedule) > query.maxShortestLength
     )
       return false;
     if (
@@ -951,6 +1102,70 @@ export function searchSchedules(
           textLength(right.recipeId) - textLength(left.recipeId) ||
           left.createdAt.localeCompare(right.createdAt)
         );
+      case "detail-category":
+        return (
+          detailCategories.indexOf(detailCategoryOf(left)) -
+            detailCategories.indexOf(detailCategoryOf(right)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "detail-category-desc":
+        return (
+          detailCategories.indexOf(detailCategoryOf(right)) -
+            detailCategories.indexOf(detailCategoryOf(left)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-hour-asc":
+      case "created-hour-desc":
+      case "updated-hour-asc":
+      case "updated-hour-desc":
+      case "last-run-hour-asc":
+      case "last-run-hour-desc":
+      case "next-hour-asc":
+      case "next-hour-desc": {
+        // 🕐 記録なしは向きによらず後ろへ置く。
+        const pick = (schedule: RecipeSchedule) =>
+          utcHour(
+            query.sort?.startsWith("created")
+              ? schedule.createdAt
+              : query.sort?.startsWith("updated")
+                ? schedule.updatedAt
+                : query.sort?.startsWith("last-run")
+                  ? schedule.lastRunAt
+                  : schedule.nextRunAt,
+          );
+        const leftValue = pick(left);
+        const rightValue = pick(right);
+        if (leftValue === undefined && rightValue === undefined)
+          return left.createdAt.localeCompare(right.createdAt);
+        if (leftValue === undefined) return 1;
+        if (rightValue === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftValue - rightValue
+            : rightValue - leftValue) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      }
+      case "combined-length-asc":
+        return (
+          combinedLength(left) - combinedLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "combined-length-desc":
+        return (
+          combinedLength(right) - combinedLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "shortest-length-asc":
+        return (
+          shortestLength(left) - shortestLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "shortest-length-desc":
+        return (
+          shortestLength(right) - shortestLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
       default:
         return 0;
     }
@@ -1050,5 +1265,17 @@ export function searchSchedules(
     updatedDays: dayCounts(schedules.map((schedule) => schedule.updatedAt)),
     lastRunDays: dayCounts(schedules.map((schedule) => schedule.lastRunAt)),
     nextDays: dayCounts(schedules.map((schedule) => schedule.nextRunAt)),
+    detailCategories: detailCategories.map((detailCategory) => ({
+      detailCategory,
+      count: schedules.filter(
+        (schedule) => detailCategoryOf(schedule) === detailCategory,
+      ).length,
+    })),
+    createdHours: hourCounts(schedules.map((schedule) => schedule.createdAt)),
+    updatedHours: hourCounts(schedules.map((schedule) => schedule.updatedAt)),
+    lastRunHours: hourCounts(
+      schedules.map((schedule) => schedule.lastRunAt),
+    ),
+    nextHours: hourCounts(schedules.map((schedule) => schedule.nextRunAt)),
   };
 }

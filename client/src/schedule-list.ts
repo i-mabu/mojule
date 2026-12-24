@@ -83,6 +83,22 @@ export interface ScheduleListFilters {
   maxLongestLength: string;
   minRecipeIdLength: string;
   maxRecipeIdLength: string;
+  // 🧩 詳細区分（有効状態×エラーの有無×最終実行の記録の有無×変更記録の有無）とその除外。
+  detailCategory: string;
+  excludeDetailCategory: string;
+  // 🕐 登録・更新・最終実行・次回時（UTC、0〜23）とその除外。
+  createdHour: string;
+  excludeCreatedHour: string;
+  updatedHour: string;
+  excludeUpdatedHour: string;
+  lastRunHour: string;
+  excludeLastRunHour: string;
+  nextHour: string;
+  excludeNextHour: string;
+  minCombinedLength: string;
+  maxCombinedLength: string;
+  minShortestLength: string;
+  maxShortestLength: string;
   sort: string;
   minInterval: string;
   maxInterval: string;
@@ -156,6 +172,20 @@ export const emptyScheduleListFilters: ScheduleListFilters = {
   maxLongestLength: "",
   minRecipeIdLength: "",
   maxRecipeIdLength: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  createdHour: "",
+  excludeCreatedHour: "",
+  updatedHour: "",
+  excludeUpdatedHour: "",
+  lastRunHour: "",
+  excludeLastRunHour: "",
+  nextHour: "",
+  excludeNextHour: "",
+  minCombinedLength: "",
+  maxCombinedLength: "",
+  minShortestLength: "",
+  maxShortestLength: "",
   sort: "registered",
   minInterval: "",
   maxInterval: "",
@@ -242,6 +272,18 @@ export function activeScheduleListFilterCount(
     filters.minTotalLength || filters.maxTotalLength,
     filters.minLongestLength || filters.maxLongestLength,
     filters.minRecipeIdLength || filters.maxRecipeIdLength,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.createdHour,
+    filters.excludeCreatedHour,
+    filters.updatedHour,
+    filters.excludeUpdatedHour,
+    filters.lastRunHour,
+    filters.excludeLastRunHour,
+    filters.nextHour,
+    filters.excludeNextHour,
+    filters.minCombinedLength || filters.maxCombinedLength,
+    filters.minShortestLength || filters.maxShortestLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.minInterval || filters.maxInterval,
     filters.from || filters.to,
@@ -277,6 +319,10 @@ export function scheduleListFilterError(
   | "totalLength"
   | "longestLength"
   | "recipeIdLength"
+  | "detail-category"
+  | "hour"
+  | "combinedLength"
+  | "shortestLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -569,6 +615,177 @@ export function scheduleListFilterError(
       Number(filters.minLongestLength) > Number(filters.maxTotalLength))
   )
     return "longestLength";
+  // 🧩 詳細区分と他の条件の矛盾を送信前に知らせる。
+  const parseDetailCategory = (value: string) =>
+    value
+      ? {
+          enabled: value.startsWith("enabled"),
+          withError: value.includes("-error-") && !value.includes("no-error"),
+          hasRun: value.includes("-run-") && !value.includes("no-run"),
+          edited: value.endsWith("-edited"),
+        }
+      : undefined;
+  const detailCategory = parseDetailCategory(filters.detailCategory);
+  if (detailCategory) {
+    const category = `${detailCategory.enabled ? "enabled" : "disabled"}-${detailCategory.withError ? "error" : "no-error"}`;
+    const stateCategory = `${category}-${detailCategory.hasRun ? "run" : "no-run"}`;
+    if (
+      filters.detailCategory === filters.excludeDetailCategory ||
+      (filters.enabled &&
+        filters.enabled !== String(detailCategory.enabled)) ||
+      (filters.errorPresence &&
+        filters.errorPresence !==
+          (detailCategory.withError ? "with" : "without")) ||
+      (filters.runPresence &&
+        filters.runPresence !== (detailCategory.hasRun ? "with" : "without")) ||
+      (filters.editedPresence &&
+        filters.editedPresence !== (detailCategory.edited ? "with" : "without")) ||
+      (detailCategory.enabled
+        ? filters.lifecycle === "disabled"
+        : Boolean(filters.lifecycle) && filters.lifecycle !== "disabled") ||
+      (!detailCategory.enabled && Boolean(filters.dueState)) ||
+      (filters.category && filters.category !== category) ||
+      (filters.stateCategory && filters.stateCategory !== stateCategory) ||
+      (!detailCategory.hasRun &&
+        Boolean(filters.lastStatus) &&
+        filters.lastStatus !== "none") ||
+      (detailCategory.hasRun && filters.lastStatus === "none") ||
+      (!detailCategory.withError && Number(filters.minErrorLength) > 0) ||
+      (detailCategory.withError && filters.maxErrorLength === "0")
+    )
+      return "detail-category";
+  }
+  const excludedDetailCategory = parseDetailCategory(
+    filters.excludeDetailCategory,
+  );
+  if (excludedDetailCategory) {
+    const category = `${excludedDetailCategory.enabled ? "enabled" : "disabled"}-${excludedDetailCategory.withError ? "error" : "no-error"}`;
+    const stateCategory = `${category}-${excludedDetailCategory.hasRun ? "run" : "no-run"}`;
+    const errorMatches =
+      filters.errorPresence ===
+      (excludedDetailCategory.withError ? "with" : "without");
+    const runMatches =
+      filters.runPresence ===
+      (excludedDetailCategory.hasRun ? "with" : "without");
+    const editedMatches =
+      filters.editedPresence ===
+      (excludedDetailCategory.edited ? "with" : "without");
+    if (
+      (filters.stateCategory === stateCategory && editedMatches) ||
+      (filters.category === category && runMatches && editedMatches) ||
+      (filters.enabled === String(excludedDetailCategory.enabled) &&
+        errorMatches &&
+        runMatches &&
+        editedMatches) ||
+      (filters.lifecycle === "disabled" &&
+        !excludedDetailCategory.enabled &&
+        errorMatches &&
+        runMatches &&
+        editedMatches) ||
+      (Boolean(filters.lifecycle) &&
+        filters.lifecycle !== "disabled" &&
+        excludedDetailCategory.enabled &&
+        errorMatches &&
+        runMatches &&
+        editedMatches) ||
+      (Boolean(filters.dueState) &&
+        excludedDetailCategory.enabled &&
+        errorMatches &&
+        runMatches &&
+        editedMatches)
+    )
+      return "detail-category";
+  }
+  // 🕐 時とその除外の重なり、記録なしとの矛盾。
+  const hourPairs: Array<[string, string]> = [
+    [filters.createdHour, filters.excludeCreatedHour],
+    [filters.updatedHour, filters.excludeUpdatedHour],
+    [filters.lastRunHour, filters.excludeLastRunHour],
+    [filters.nextHour, filters.excludeNextHour],
+  ];
+  if (hourPairs.some(([value, excluded]) => value && value === excluded))
+    return "hour";
+  if (
+    filters.runPresence === "without" &&
+    (filters.lastRunHour || filters.excludeLastRunHour)
+  )
+    return "hour";
+  // 🔤 合計（レシピ ID 含む）・最短項目と個別・合計・最長の矛盾。
+  const combinedMins = [
+    filters.minNameLength,
+    filters.minMessageLength,
+    filters.minErrorLength,
+    filters.minIdLength,
+    filters.minRecipeIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const combinedMaxes = [
+    filters.maxNameLength,
+    filters.maxMessageLength,
+    filters.maxErrorLength,
+    filters.maxIdLength,
+    filters.maxRecipeIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const shortestMins = [
+    filters.minNameLength,
+    filters.minMessageLength,
+    filters.minIdLength,
+    filters.minRecipeIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const shortestMaxes = [
+    filters.maxNameLength,
+    filters.maxMessageLength,
+    filters.maxIdLength,
+    filters.maxRecipeIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  if (
+    (filters.maxCombinedLength &&
+      combinedMins.reduce<number>((sum, value) => sum + (value ?? 0), 0) >
+        Number(filters.maxCombinedLength)) ||
+    (filters.minCombinedLength &&
+      combinedMaxes.every((value) => value !== undefined) &&
+      Number(filters.minCombinedLength) >
+        combinedMaxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) ||
+    (filters.minCombinedLength &&
+      filters.maxTotalLength &&
+      filters.maxRecipeIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxTotalLength) + Number(filters.maxRecipeIdLength)) ||
+    (filters.maxCombinedLength &&
+      filters.minTotalLength &&
+      filters.minRecipeIdLength &&
+      Number(filters.minTotalLength) + Number(filters.minRecipeIdLength) >
+        Number(filters.maxCombinedLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxLongestLength &&
+      filters.maxRecipeIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxLongestLength) * 4 +
+          Number(filters.maxRecipeIdLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxShortestLength &&
+      filters.maxErrorLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxShortestLength) * 4 + Number(filters.maxErrorLength))
+  )
+    return "combinedLength";
+  if (
+    (filters.maxShortestLength &&
+      shortestMins.some(
+        (value) =>
+          value !== undefined && value > Number(filters.maxShortestLength),
+      )) ||
+    (filters.minShortestLength &&
+      shortestMaxes.every((value) => value !== undefined) &&
+      Number(filters.minShortestLength) >
+        Math.min(...shortestMaxes.map((value) => value ?? 0))) ||
+    (filters.minShortestLength &&
+      filters.maxLongestLength &&
+      Number(filters.minShortestLength) > Number(filters.maxLongestLength)) ||
+    (filters.minShortestLength &&
+      filters.maxTotalLength &&
+      Number(filters.minShortestLength) * 3 > Number(filters.maxTotalLength))
+  )
+    return "shortestLength";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) &&
     Boolean(max) &&
@@ -589,6 +806,10 @@ export function scheduleListFilterError(
     return "longestLength";
   if (rangeReversed(filters.minRecipeIdLength, filters.maxRecipeIdLength))
     return "recipeIdLength";
+  if (rangeReversed(filters.minCombinedLength, filters.maxCombinedLength))
+    return "combinedLength";
+  if (rangeReversed(filters.minShortestLength, filters.maxShortestLength))
+    return "shortestLength";
   const min = Number(filters.minInterval);
   const max = Number(filters.maxInterval);
   if (
@@ -692,6 +913,20 @@ export function scheduleListParams(
   if (filters.maxLongestLength) params.set("maxLongestLength", filters.maxLongestLength);
   if (filters.minRecipeIdLength) params.set("minRecipeIdLength", filters.minRecipeIdLength);
   if (filters.maxRecipeIdLength) params.set("maxRecipeIdLength", filters.maxRecipeIdLength);
+  if (filters.detailCategory) params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory) params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.createdHour) params.set("createdHour", filters.createdHour);
+  if (filters.excludeCreatedHour) params.set("excludeCreatedHour", filters.excludeCreatedHour);
+  if (filters.updatedHour) params.set("updatedHour", filters.updatedHour);
+  if (filters.excludeUpdatedHour) params.set("excludeUpdatedHour", filters.excludeUpdatedHour);
+  if (filters.lastRunHour) params.set("lastRunHour", filters.lastRunHour);
+  if (filters.excludeLastRunHour) params.set("excludeLastRunHour", filters.excludeLastRunHour);
+  if (filters.nextHour) params.set("nextHour", filters.nextHour);
+  if (filters.excludeNextHour) params.set("excludeNextHour", filters.excludeNextHour);
+  if (filters.minCombinedLength) params.set("minCombinedLength", filters.minCombinedLength);
+  if (filters.maxCombinedLength) params.set("maxCombinedLength", filters.maxCombinedLength);
+  if (filters.minShortestLength) params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength) params.set("maxShortestLength", filters.maxShortestLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.minInterval)
     params.set("minIntervalMinutes", filters.minInterval);

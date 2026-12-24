@@ -1306,6 +1306,20 @@ export default function App() {
   const [scheduleNextDayCounts, setScheduleNextDayCounts] = useState<
     Array<{ day: number; count: number }>
   >([]);
+  const [scheduleDetailCategoryCounts, setScheduleDetailCategoryCounts] =
+    useState<Array<{ detailCategory: string; count: number }>>([]);
+  const [scheduleCreatedHourCounts, setScheduleCreatedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
+  const [scheduleUpdatedHourCounts, setScheduleUpdatedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
+  const [scheduleLastRunHourCounts, setScheduleLastRunHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
+  const [scheduleNextHourCounts, setScheduleNextHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
   const [scheduleVisible, setScheduleVisible] =
     useState(scheduleListPageSize);
   const [scheduleLoadingMore, setScheduleLoadingMore] = useState(false);
@@ -2848,6 +2862,13 @@ export default function App() {
       setScheduleUpdatedDayCounts(data.updatedDays || scheduleUpdatedDayCounts);
       setScheduleLastRunDayCounts(data.lastRunDays || scheduleLastRunDayCounts);
       setScheduleNextDayCounts(data.nextDays || scheduleNextDayCounts);
+      setScheduleDetailCategoryCounts(
+        data.detailCategories || scheduleDetailCategoryCounts,
+      );
+      setScheduleCreatedHourCounts(data.createdHours || scheduleCreatedHourCounts);
+      setScheduleUpdatedHourCounts(data.updatedHours || scheduleUpdatedHourCounts);
+      setScheduleLastRunHourCounts(data.lastRunHours || scheduleLastRunHourCounts);
+      setScheduleNextHourCounts(data.nextHours || scheduleNextHourCounts);
       setScheduleVisible(nextVisible);
       setScheduleListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -12368,6 +12389,20 @@ export default function App() {
             <option value="longest-length-desc">{t("最長項目の長い順")}</option>
             <option value="recipe-id-length-asc">{t("レシピIDの短い順")}</option>
             <option value="recipe-id-length-desc">{t("レシピIDの長い順")}</option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="created-hour-asc">{t("登録時の早い順")}</option>
+            <option value="created-hour-desc">{t("登録時の遅い順")}</option>
+            <option value="updated-hour-asc">{t("更新時の早い順")}</option>
+            <option value="updated-hour-desc">{t("更新時の遅い順")}</option>
+            <option value="last-run-hour-asc">{t("最終実行時の早い順")}</option>
+            <option value="last-run-hour-desc">{t("最終実行時の遅い順")}</option>
+            <option value="next-hour-asc">{t("次回時の早い順")}</option>
+            <option value="next-hour-desc">{t("次回時の遅い順")}</option>
+            <option value="combined-length-asc">{t("合計（ID含む）の短い順")}</option>
+            <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
+            <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
+            <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
           </select>
           <select
             aria-label={t("Webhookの発行期間プリセット")}
@@ -13708,6 +13743,238 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("スケジュールの詳細区分で絞り込み")}
+            value={scheduleFilters.detailCategory}
+            onChange={(event) =>
+              updateScheduleFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            {(
+              [
+                ["enabled-no-error-run-edited", t("有効／エラーなし／最終実行あり／変更記録あり")],
+                ["enabled-no-error-run-unedited", t("有効／エラーなし／最終実行あり／変更記録なし")],
+                ["enabled-no-error-no-run-edited", t("有効／エラーなし／最終実行なし／変更記録あり")],
+                ["enabled-no-error-no-run-unedited", t("有効／エラーなし／最終実行なし／変更記録なし")],
+                ["enabled-error-run-edited", t("有効／エラーあり／最終実行あり／変更記録あり")],
+                ["enabled-error-run-unedited", t("有効／エラーあり／最終実行あり／変更記録なし")],
+                ["enabled-error-no-run-edited", t("有効／エラーあり／最終実行なし／変更記録あり")],
+                ["enabled-error-no-run-unedited", t("有効／エラーあり／最終実行なし／変更記録なし")],
+                ["disabled-no-error-run-edited", t("無効／エラーなし／最終実行あり／変更記録あり")],
+                ["disabled-no-error-run-unedited", t("無効／エラーなし／最終実行あり／変更記録なし")],
+                ["disabled-no-error-no-run-edited", t("無効／エラーなし／最終実行なし／変更記録あり")],
+                ["disabled-no-error-no-run-unedited", t("無効／エラーなし／最終実行なし／変更記録なし")],
+                ["disabled-error-run-edited", t("無効／エラーあり／最終実行あり／変更記録あり")],
+                ["disabled-error-run-unedited", t("無効／エラーあり／最終実行あり／変更記録なし")],
+                ["disabled-error-no-run-edited", t("無効／エラーあり／最終実行なし／変更記録あり")],
+                ["disabled-error-no-run-unedited", t("無効／エラーあり／最終実行なし／変更記録なし")],
+              ] as const
+            ).map(([detailCategory, label]) => {
+              const count = scheduleDetailCategoryCounts.find(
+                (entry) => entry.detailCategory === detailCategory,
+              )?.count;
+              return (
+                <option key={detailCategory} value={detailCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外詳細区分で絞り込み")}
+            value={scheduleFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            {(
+              [
+                ["enabled-no-error-run-edited", t("有効／エラーなし／最終実行あり／変更記録あり")],
+                ["enabled-no-error-run-unedited", t("有効／エラーなし／最終実行あり／変更記録なし")],
+                ["enabled-no-error-no-run-edited", t("有効／エラーなし／最終実行なし／変更記録あり")],
+                ["enabled-no-error-no-run-unedited", t("有効／エラーなし／最終実行なし／変更記録なし")],
+                ["enabled-error-run-edited", t("有効／エラーあり／最終実行あり／変更記録あり")],
+                ["enabled-error-run-unedited", t("有効／エラーあり／最終実行あり／変更記録なし")],
+                ["enabled-error-no-run-edited", t("有効／エラーあり／最終実行なし／変更記録あり")],
+                ["enabled-error-no-run-unedited", t("有効／エラーあり／最終実行なし／変更記録なし")],
+                ["disabled-no-error-run-edited", t("無効／エラーなし／最終実行あり／変更記録あり")],
+                ["disabled-no-error-run-unedited", t("無効／エラーなし／最終実行あり／変更記録なし")],
+                ["disabled-no-error-no-run-edited", t("無効／エラーなし／最終実行なし／変更記録あり")],
+                ["disabled-no-error-no-run-unedited", t("無効／エラーなし／最終実行なし／変更記録なし")],
+                ["disabled-error-run-edited", t("無効／エラーあり／最終実行あり／変更記録あり")],
+                ["disabled-error-run-unedited", t("無効／エラーあり／最終実行あり／変更記録なし")],
+                ["disabled-error-no-run-edited", t("無効／エラーあり／最終実行なし／変更記録あり")],
+                ["disabled-error-no-run-unedited", t("無効／エラーあり／最終実行なし／変更記録なし")],
+              ] as const
+            ).map(([detailCategory, label]) => {
+              const count = scheduleDetailCategoryCounts.find(
+                (entry) => entry.detailCategory === detailCategory,
+              )?.count;
+              return (
+                <option key={detailCategory} value={detailCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの登録時で絞り込み")}
+            value={scheduleFilters.createdHour}
+            onChange={(event) =>
+              updateScheduleFilters({ createdHour: event.target.value })
+            }
+          >
+            <option value="">{t("登録時すべて")}</option>
+            {scheduleCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外登録時で絞り込み")}
+            value={scheduleFilters.excludeCreatedHour}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeCreatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外登録時なし")}</option>
+            {scheduleCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの更新時で絞り込み")}
+            value={scheduleFilters.updatedHour}
+            onChange={(event) =>
+              updateScheduleFilters({ updatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("更新時すべて")}</option>
+            {scheduleUpdatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外更新時で絞り込み")}
+            value={scheduleFilters.excludeUpdatedHour}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeUpdatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新時なし")}</option>
+            {scheduleUpdatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの最終実行時で絞り込み")}
+            value={scheduleFilters.lastRunHour}
+            onChange={(event) =>
+              updateScheduleFilters({ lastRunHour: event.target.value })
+            }
+          >
+            <option value="">{t("最終実行時すべて")}</option>
+            {scheduleLastRunHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外最終実行時で絞り込み")}
+            value={scheduleFilters.excludeLastRunHour}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeLastRunHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終実行時なし")}</option>
+            {scheduleLastRunHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの次回時で絞り込み")}
+            value={scheduleFilters.nextHour}
+            onChange={(event) =>
+              updateScheduleFilters({ nextHour: event.target.value })
+            }
+          >
+            <option value="">{t("次回時すべて")}</option>
+            {scheduleNextHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外次回時で絞り込み")}
+            value={scheduleFilters.excludeNextHour}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeNextHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外次回時なし")}</option>
+            {scheduleNextHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("スケジュールの最小合計（レシピID含む）文字数")}
+            type="number"
+            min="0"
+            max="27000"
+            placeholder={t("合計（ID含む）文字数 ≥")}
+            value={scheduleFilters.minCombinedLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最大合計（レシピID含む）文字数")}
+            type="number"
+            min="0"
+            max="27000"
+            placeholder={t("合計（ID含む）文字数 ≤")}
+            value={scheduleFilters.maxCombinedLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最小最短項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目文字数 ≥")}
+            value={scheduleFilters.minShortestLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最大最短項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目文字数 ≤")}
+            value={scheduleFilters.maxShortestLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxShortestLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("スケジュールの並び順")}
             value={scheduleFilters.sort}
             onChange={(event) =>
@@ -14033,7 +14300,26 @@ export default function App() {
                                                               ) ===
                                                               "recipeIdLength"
                                                             ? t("レシピIDの文字数下限は上限以下にしてください。")
-                                                            : t("開始日は終了日以前にしてください。")}
+                                                            : scheduleListFilterError(
+                                                                  scheduleFilters,
+                                                                ) ===
+                                                                "detail-category"
+                                                              ? t("詳細区分と他の条件が矛盾しています。")
+                                                              : scheduleListFilterError(
+                                                                    scheduleFilters,
+                                                                  ) === "hour"
+                                                                ? t("時と除外時・最終実行の有無の条件を見直してください。")
+                                                                : scheduleListFilterError(
+                                                                      scheduleFilters,
+                                                                    ) ===
+                                                                    "combinedLength"
+                                                                  ? t("合計（ID含む）文字数の範囲と個別の文字数範囲を見直してください。")
+                                                                  : scheduleListFilterError(
+                                                                        scheduleFilters,
+                                                                      ) ===
+                                                                      "shortestLength"
+                                                                    ? t("最短項目文字数の範囲と個別の文字数範囲を見直してください。")
+                                                                    : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {scheduleListStatus && (

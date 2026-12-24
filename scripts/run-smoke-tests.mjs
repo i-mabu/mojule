@@ -185,6 +185,7 @@ try {
       "test/schedule-list-search3.mjs",
       "test/schedule-list-search4.mjs",
       "test/schedule-list-search5.mjs",
+      "test/schedule-list-search6.mjs",
       "test/webhook-list-search.mjs",
       "test/webhook-list-search2.mjs",
       "test/webhook-list-search3.mjs",
