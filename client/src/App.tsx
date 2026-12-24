@@ -267,6 +267,17 @@ type RecipeListCounts = {
 };
 // 🔢 モジュール一覧の選択肢の件数（絞り込み前の全件から数える）。
 type ModuleListCounts = {
+  shapes: {
+    multiMulti: number;
+    multiSingle: number;
+    multiNone: number;
+    singleMulti: number;
+    singleSingle: number;
+    singleNone: number;
+    noneMulti: number;
+    noneSingle: number;
+    noneNone: number;
+  };
   profiles: {
     requiredJson: number;
     requiredText: number;
@@ -280,6 +291,17 @@ type ModuleListCounts = {
 };
 // 🔢 マーケットプレイスの選択肢の件数（絞り込み前の全件から数える）。
 type MarketplaceListCounts = {
+  shapes: {
+    multiMulti: number;
+    multiSingle: number;
+    multiNone: number;
+    singleMulti: number;
+    singleSingle: number;
+    singleNone: number;
+    noneMulti: number;
+    noneSingle: number;
+    noneNone: number;
+  };
   source: { bundled: number; external: number };
   available: { available: number; unavailable: number };
   tags: { with: number; without: number };
@@ -4564,6 +4586,168 @@ export default function App() {
                 updateModuleFilters({ maxJsonPorts: event.target.value })
               }
             />
+            <select
+              aria-label={t("モジュールの入出力の形区分で絞り込み")}
+              value={moduleFilters.shape}
+              onChange={(event) =>
+                updateModuleFilters({ shape: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール入出力の形区分すべて")}</option>
+              <option value="multi-multi">
+                {t("入力複数・出力複数")}
+                {moduleCounts ? `（${moduleCounts.shapes.multiMulti}）` : ""}
+              </option>
+              <option value="multi-single">
+                {t("入力複数・出力単一")}
+                {moduleCounts ? `（${moduleCounts.shapes.multiSingle}）` : ""}
+              </option>
+              <option value="multi-none">
+                {t("入力複数・出力なし")}
+                {moduleCounts ? `（${moduleCounts.shapes.multiNone}）` : ""}
+              </option>
+              <option value="single-multi">
+                {t("入力単一・出力複数")}
+                {moduleCounts ? `（${moduleCounts.shapes.singleMulti}）` : ""}
+              </option>
+              <option value="single-single">
+                {t("入力単一・出力単一")}
+                {moduleCounts ? `（${moduleCounts.shapes.singleSingle}）` : ""}
+              </option>
+              <option value="single-none">
+                {t("入力単一・出力なし")}
+                {moduleCounts ? `（${moduleCounts.shapes.singleNone}）` : ""}
+              </option>
+              <option value="none-multi">
+                {t("入力なし・出力複数")}
+                {moduleCounts ? `（${moduleCounts.shapes.noneMulti}）` : ""}
+              </option>
+              <option value="none-single">
+                {t("入力なし・出力単一")}
+                {moduleCounts ? `（${moduleCounts.shapes.noneSingle}）` : ""}
+              </option>
+              <option value="none-none">
+                {t("入力なし・出力なし")}
+                {moduleCounts ? `（${moduleCounts.shapes.noneNone}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("モジュールの除外入出力の形区分で絞り込み")}
+              value={moduleFilters.excludeShape}
+              onChange={(event) =>
+                updateModuleFilters({ excludeShape: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール除外入出力の形区分なし")}</option>
+              <option value="multi-multi">
+                {t("入力複数・出力複数")}
+                {moduleCounts ? `（${moduleCounts.shapes.multiMulti}）` : ""}
+              </option>
+              <option value="multi-single">
+                {t("入力複数・出力単一")}
+                {moduleCounts ? `（${moduleCounts.shapes.multiSingle}）` : ""}
+              </option>
+              <option value="multi-none">
+                {t("入力複数・出力なし")}
+                {moduleCounts ? `（${moduleCounts.shapes.multiNone}）` : ""}
+              </option>
+              <option value="single-multi">
+                {t("入力単一・出力複数")}
+                {moduleCounts ? `（${moduleCounts.shapes.singleMulti}）` : ""}
+              </option>
+              <option value="single-single">
+                {t("入力単一・出力単一")}
+                {moduleCounts ? `（${moduleCounts.shapes.singleSingle}）` : ""}
+              </option>
+              <option value="single-none">
+                {t("入力単一・出力なし")}
+                {moduleCounts ? `（${moduleCounts.shapes.singleNone}）` : ""}
+              </option>
+              <option value="none-multi">
+                {t("入力なし・出力複数")}
+                {moduleCounts ? `（${moduleCounts.shapes.noneMulti}）` : ""}
+              </option>
+              <option value="none-single">
+                {t("入力なし・出力単一")}
+                {moduleCounts ? `（${moduleCounts.shapes.noneSingle}）` : ""}
+              </option>
+              <option value="none-none">
+                {t("入力なし・出力なし")}
+                {moduleCounts ? `（${moduleCounts.shapes.noneNone}）` : ""}
+              </option>
+            </select>
+            <input
+              aria-label={t("モジュールのポート名合計の最小文字数")}
+              placeholder={t("ポート名合計 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100000"
+              value={moduleFilters.minTotalPortNameLength}
+              onChange={(event) =>
+                updateModuleFilters({ minTotalPortNameLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールのポート名合計の最大文字数")}
+              placeholder={t("ポート名合計 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100000"
+              value={moduleFilters.maxTotalPortNameLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxTotalPortNameLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールのポート説明合計の最小文字数")}
+              placeholder={t("ポート説明合計 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100000"
+              value={moduleFilters.minTotalPortDescriptionLength}
+              onChange={(event) =>
+                updateModuleFilters({ minTotalPortDescriptionLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールのポート説明合計の最大文字数")}
+              placeholder={t("ポート説明合計 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100000"
+              value={moduleFilters.maxTotalPortDescriptionLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxTotalPortDescriptionLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最長ポート説明の最小文字数")}
+              placeholder={t("最長ポート説明 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.minLongestPortDescriptionLength}
+              onChange={(event) =>
+                updateModuleFilters({ minLongestPortDescriptionLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最長ポート説明の最大文字数")}
+              placeholder={t("最長ポート説明 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.maxLongestPortDescriptionLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxLongestPortDescriptionLength: event.target.value })
+              }
+            />
             <label className="pinned-filter">
               <input
                 type="checkbox"
@@ -4641,6 +4825,26 @@ export default function App() {
               </option>
               <option value="json-ports-desc">
                 {t("jsonポートの多い順")}
+              </option>
+              <option value="shape">{t("入出力の形区分順")}</option>
+              <option value="shape-desc">{t("入出力の形区分逆順")}</option>
+              <option value="total-port-name-asc">
+                {t("ポート名合計の短い順")}
+              </option>
+              <option value="total-port-name-desc">
+                {t("ポート名合計の長い順")}
+              </option>
+              <option value="total-port-description-asc">
+                {t("ポート説明合計の短い順")}
+              </option>
+              <option value="total-port-description-desc">
+                {t("ポート説明合計の長い順")}
+              </option>
+              <option value="longest-port-description-asc">
+                {t("最長ポート説明の短い順")}
+              </option>
+              <option value="longest-port-description-desc">
+                {t("最長ポート説明の長い順")}
               </option>
             </select>
             <button
@@ -15694,6 +15898,168 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("マーケットプレイスの入出力の形区分で絞り込み")}
+            value={marketFilters.shape}
+            onChange={(event) =>
+              updateMarketFilters({ shape: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス入出力の形区分すべて")}</option>
+            <option value="multi-multi">
+              {t("入力複数・出力複数")}
+              {marketCounts ? `（${marketCounts.shapes.multiMulti}）` : ""}
+            </option>
+            <option value="multi-single">
+              {t("入力複数・出力単一")}
+              {marketCounts ? `（${marketCounts.shapes.multiSingle}）` : ""}
+            </option>
+            <option value="multi-none">
+              {t("入力複数・出力なし")}
+              {marketCounts ? `（${marketCounts.shapes.multiNone}）` : ""}
+            </option>
+            <option value="single-multi">
+              {t("入力単一・出力複数")}
+              {marketCounts ? `（${marketCounts.shapes.singleMulti}）` : ""}
+            </option>
+            <option value="single-single">
+              {t("入力単一・出力単一")}
+              {marketCounts ? `（${marketCounts.shapes.singleSingle}）` : ""}
+            </option>
+            <option value="single-none">
+              {t("入力単一・出力なし")}
+              {marketCounts ? `（${marketCounts.shapes.singleNone}）` : ""}
+            </option>
+            <option value="none-multi">
+              {t("入力なし・出力複数")}
+              {marketCounts ? `（${marketCounts.shapes.noneMulti}）` : ""}
+            </option>
+            <option value="none-single">
+              {t("入力なし・出力単一")}
+              {marketCounts ? `（${marketCounts.shapes.noneSingle}）` : ""}
+            </option>
+            <option value="none-none">
+              {t("入力なし・出力なし")}
+              {marketCounts ? `（${marketCounts.shapes.noneNone}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("マーケットプレイスの除外入出力の形区分で絞り込み")}
+            value={marketFilters.excludeShape}
+            onChange={(event) =>
+              updateMarketFilters({ excludeShape: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス除外入出力の形区分なし")}</option>
+            <option value="multi-multi">
+              {t("入力複数・出力複数")}
+              {marketCounts ? `（${marketCounts.shapes.multiMulti}）` : ""}
+            </option>
+            <option value="multi-single">
+              {t("入力複数・出力単一")}
+              {marketCounts ? `（${marketCounts.shapes.multiSingle}）` : ""}
+            </option>
+            <option value="multi-none">
+              {t("入力複数・出力なし")}
+              {marketCounts ? `（${marketCounts.shapes.multiNone}）` : ""}
+            </option>
+            <option value="single-multi">
+              {t("入力単一・出力複数")}
+              {marketCounts ? `（${marketCounts.shapes.singleMulti}）` : ""}
+            </option>
+            <option value="single-single">
+              {t("入力単一・出力単一")}
+              {marketCounts ? `（${marketCounts.shapes.singleSingle}）` : ""}
+            </option>
+            <option value="single-none">
+              {t("入力単一・出力なし")}
+              {marketCounts ? `（${marketCounts.shapes.singleNone}）` : ""}
+            </option>
+            <option value="none-multi">
+              {t("入力なし・出力複数")}
+              {marketCounts ? `（${marketCounts.shapes.noneMulti}）` : ""}
+            </option>
+            <option value="none-single">
+              {t("入力なし・出力単一")}
+              {marketCounts ? `（${marketCounts.shapes.noneSingle}）` : ""}
+            </option>
+            <option value="none-none">
+              {t("入力なし・出力なし")}
+              {marketCounts ? `（${marketCounts.shapes.noneNone}）` : ""}
+            </option>
+          </select>
+          <input
+            aria-label={t("マーケットプレイスのポート名合計の最小文字数")}
+            placeholder={t("ポート名合計 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100000"
+            value={marketFilters.minTotalPortNameLength}
+            onChange={(event) =>
+              updateMarketFilters({ minTotalPortNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスのポート名合計の最大文字数")}
+            placeholder={t("ポート名合計 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100000"
+            value={marketFilters.maxTotalPortNameLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxTotalPortNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスのポート説明合計の最小文字数")}
+            placeholder={t("ポート説明合計 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100000"
+            value={marketFilters.minTotalPortDescriptionLength}
+            onChange={(event) =>
+              updateMarketFilters({ minTotalPortDescriptionLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスのポート説明合計の最大文字数")}
+            placeholder={t("ポート説明合計 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100000"
+            value={marketFilters.maxTotalPortDescriptionLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxTotalPortDescriptionLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最長ポート説明の最小文字数")}
+            placeholder={t("最長ポート説明 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minLongestPortDescriptionLength}
+            onChange={(event) =>
+              updateMarketFilters({ minLongestPortDescriptionLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最長ポート説明の最大文字数")}
+            placeholder={t("最長ポート説明 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxLongestPortDescriptionLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxLongestPortDescriptionLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("モジュールの並び順")}
             value={marketFilters.sort}
             onChange={(event) =>
@@ -15777,6 +16143,26 @@ export default function App() {
             </option>
             <option value="json-ports-desc">
               {t("jsonポートの多い順")}
+            </option>
+            <option value="shape">{t("入出力の形区分順")}</option>
+            <option value="shape-desc">{t("入出力の形区分逆順")}</option>
+            <option value="total-port-name-asc">
+              {t("ポート名合計の短い順")}
+            </option>
+            <option value="total-port-name-desc">
+              {t("ポート名合計の長い順")}
+            </option>
+            <option value="total-port-description-asc">
+              {t("ポート説明合計の短い順")}
+            </option>
+            <option value="total-port-description-desc">
+              {t("ポート説明合計の長い順")}
+            </option>
+            <option value="longest-port-description-asc">
+              {t("最長ポート説明の短い順")}
+            </option>
+            <option value="longest-port-description-desc">
+              {t("最長ポート説明の長い順")}
             </option>
           </select>
           <button

@@ -64,5 +64,16 @@ export type MarketplaceResponse = {
       externalAvailable: number;
       externalUnavailable: number;
     };
+    shapes: {
+      multiMulti: number;
+      multiSingle: number;
+      multiNone: number;
+      singleMulti: number;
+      singleSingle: number;
+      singleNone: number;
+      noneMulti: number;
+      noneSingle: number;
+      noneNone: number;
+    };
   };
 };

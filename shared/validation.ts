@@ -2472,6 +2472,62 @@ export const recipeListQuerySchema = z
     { message: "recipe category, year-month, or length filters conflict" },
   );
 
+// 🧩 入出力の形区分と入力／出力／ポート総数などの条件の矛盾を判定する。
+function shapeConflicts(query: {
+  shape?: string;
+  minInputs?: number;
+  maxInputs?: number;
+  minOutputs?: number;
+  maxOutputs?: number;
+  minPorts?: number;
+  maxPorts?: number;
+  minRequiredInputs?: number;
+  minOptionalInputs?: number;
+  hasRequiredInput?: boolean;
+  inputPortType?: string;
+  outputPortType?: string;
+  minTotalPortNameLength?: number;
+  minTotalPortDescriptionLength?: number;
+  minLongestPortDescriptionLength?: number;
+}): boolean {
+  if (!query.shape) return false;
+  const [input, output] = query.shape.split("-");
+  const bucketConflicts = (
+    bucket: string,
+    min: number | undefined,
+    max: number | undefined,
+  ) =>
+    (bucket === "none" && (min || 0) > 0) ||
+    (bucket === "single" && ((min || 0) > 1 || max === 0)) ||
+    (bucket === "multi" && max !== undefined && max < 2);
+  const minTotal =
+    (input === "multi" ? 2 : input === "single" ? 1 : 0) +
+    (output === "multi" ? 2 : output === "single" ? 1 : 0);
+  const maxTotal =
+    input === "multi" || output === "multi"
+      ? undefined
+      : (input === "single" ? 1 : 0) + (output === "single" ? 1 : 0);
+  return (
+    bucketConflicts(input, query.minInputs, query.maxInputs) ||
+    bucketConflicts(output, query.minOutputs, query.maxOutputs) ||
+    (query.maxPorts !== undefined && query.maxPorts < minTotal) ||
+    (maxTotal !== undefined && (query.minPorts || 0) > maxTotal) ||
+    (input === "none" &&
+      ((query.minRequiredInputs || 0) > 0 ||
+        (query.minOptionalInputs || 0) > 0 ||
+        query.hasRequiredInput === true ||
+        query.inputPortType !== undefined)) ||
+    (input === "single" &&
+      ((query.minRequiredInputs || 0) > 1 ||
+        (query.minOptionalInputs || 0) > 1)) ||
+    (output === "none" && query.outputPortType !== undefined) ||
+    (query.shape === "none-none" &&
+      ((query.minTotalPortNameLength || 0) > 0 ||
+        (query.minTotalPortDescriptionLength || 0) > 0 ||
+        (query.minLongestPortDescriptionLength || 0) > 0))
+  );
+}
+
 // 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として解釈し、対象は match で選べる。category /
 // excludeCategory は完全一致、ポート型・必須入力・ポート総数でも絞れる。
@@ -2570,6 +2626,40 @@ export const moduleListQuerySchema = z
     maxTextPorts: z.coerce.number().int().min(0).max(100).optional(),
     minJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
     maxJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
+    // 🧩 入出力の形区分（入力なし／単一／複数×出力なし／単一／複数）と除外。
+    shape: z
+      .enum([
+        "multi-multi",
+        "multi-single",
+        "multi-none",
+        "single-multi",
+        "single-single",
+        "single-none",
+        "none-multi",
+        "none-single",
+        "none-none",
+      ])
+      .optional(),
+    excludeShape: z
+      .enum([
+        "multi-multi",
+        "multi-single",
+        "multi-none",
+        "single-multi",
+        "single-single",
+        "single-none",
+        "none-multi",
+        "none-single",
+        "none-none",
+      ])
+      .optional(),
+    // 🔢 ポート名・ポート説明の合計と最長ポート説明の文字数範囲。
+    minTotalPortNameLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxTotalPortNameLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minTotalPortDescriptionLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxTotalPortDescriptionLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
     // ↕️ 並び順。省略時はレジストリ登録順。
     sort: z
       .enum([
@@ -2609,6 +2699,14 @@ export const moduleListQuerySchema = z
         "text-ports-desc",
         "json-ports-asc",
         "json-ports-desc",
+        "shape",
+        "shape-desc",
+        "total-port-name-asc",
+        "total-port-name-desc",
+        "total-port-description-asc",
+        "total-port-description-desc",
+        "longest-port-description-asc",
+        "longest-port-description-desc",
       ])
       .optional(),
   })
@@ -2649,7 +2747,18 @@ export const moduleListQuerySchema = z
         query.minTextPorts <= query.maxTextPorts) &&
       (query.minJsonPorts === undefined ||
         query.maxJsonPorts === undefined ||
-        query.minJsonPorts <= query.maxJsonPorts),
+        query.minJsonPorts <= query.maxJsonPorts) &&
+      (query.minTotalPortNameLength === undefined ||
+        query.maxTotalPortNameLength === undefined ||
+        query.minTotalPortNameLength <= query.maxTotalPortNameLength) &&
+      (query.minTotalPortDescriptionLength === undefined ||
+        query.maxTotalPortDescriptionLength === undefined ||
+        query.minTotalPortDescriptionLength <=
+          query.maxTotalPortDescriptionLength) &&
+      (query.minLongestPortDescriptionLength === undefined ||
+        query.maxLongestPortDescriptionLength === undefined ||
+        query.minLongestPortDescriptionLength <=
+          query.maxLongestPortDescriptionLength),
     { message: "port count ranges must not be reversed" },
   )
   .refine(
@@ -2691,7 +2800,21 @@ export const moduleListQuerySchema = z
           (query.minJsonPorts || 0) > 0) ||
         (query.minOptionalInputs !== undefined &&
           query.maxInputs !== undefined &&
-          query.minOptionalInputs > query.maxInputs)
+          query.minOptionalInputs > query.maxInputs) ||
+        (query.shape !== undefined && query.shape === query.excludeShape) ||
+        shapeConflicts(query) ||
+        (query.maxPorts === 0 &&
+          ((query.minTotalPortNameLength || 0) > 0 ||
+            (query.minTotalPortDescriptionLength || 0) > 0 ||
+            (query.minLongestPortDescriptionLength || 0) > 0)) ||
+        (query.minLongestPortDescriptionLength !== undefined &&
+          query.maxTotalPortDescriptionLength !== undefined &&
+          query.minLongestPortDescriptionLength >
+            query.maxTotalPortDescriptionLength) ||
+        ("minLongestPortNameLength" in query &&
+          typeof query.minLongestPortNameLength === "number" &&
+          query.maxTotalPortNameLength !== undefined &&
+          query.minLongestPortNameLength > query.maxTotalPortNameLength)
       ),
     { message: "filter and exclusion overlap" },
   );
@@ -2800,6 +2923,40 @@ export const marketplaceListQuerySchema = z
     maxTextPorts: z.coerce.number().int().min(0).max(100).optional(),
     minJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
     maxJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
+    // 🧩 入出力の形区分（入力なし／単一／複数×出力なし／単一／複数）と除外。
+    shape: z
+      .enum([
+        "multi-multi",
+        "multi-single",
+        "multi-none",
+        "single-multi",
+        "single-single",
+        "single-none",
+        "none-multi",
+        "none-single",
+        "none-none",
+      ])
+      .optional(),
+    excludeShape: z
+      .enum([
+        "multi-multi",
+        "multi-single",
+        "multi-none",
+        "single-multi",
+        "single-single",
+        "single-none",
+        "none-multi",
+        "none-single",
+        "none-none",
+      ])
+      .optional(),
+    // 🔢 ポート名・ポート説明の合計と最長ポート説明の文字数範囲。
+    minTotalPortNameLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxTotalPortNameLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minTotalPortDescriptionLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxTotalPortDescriptionLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
     sort: z
       .enum([
         "catalog",
@@ -2850,6 +3007,14 @@ export const marketplaceListQuerySchema = z
         "text-ports-desc",
         "json-ports-asc",
         "json-ports-desc",
+        "shape",
+        "shape-desc",
+        "total-port-name-asc",
+        "total-port-name-desc",
+        "total-port-description-asc",
+        "total-port-description-desc",
+        "longest-port-description-asc",
+        "longest-port-description-desc",
       ])
       .optional(),
   })
@@ -2895,7 +3060,18 @@ export const marketplaceListQuerySchema = z
         query.minTextPorts <= query.maxTextPorts) &&
       (query.minJsonPorts === undefined ||
         query.maxJsonPorts === undefined ||
-        query.minJsonPorts <= query.maxJsonPorts),
+        query.minJsonPorts <= query.maxJsonPorts) &&
+      (query.minTotalPortNameLength === undefined ||
+        query.maxTotalPortNameLength === undefined ||
+        query.minTotalPortNameLength <= query.maxTotalPortNameLength) &&
+      (query.minTotalPortDescriptionLength === undefined ||
+        query.maxTotalPortDescriptionLength === undefined ||
+        query.minTotalPortDescriptionLength <=
+          query.maxTotalPortDescriptionLength) &&
+      (query.minLongestPortDescriptionLength === undefined ||
+        query.maxLongestPortDescriptionLength === undefined ||
+        query.minLongestPortDescriptionLength <=
+          query.maxLongestPortDescriptionLength),
     { message: "count ranges must not be reversed" },
   )
   .refine(
@@ -2945,7 +3121,21 @@ export const marketplaceListQuerySchema = z
         (query.hasTags === true && query.maxLongestTagLength === 0) ||
         (query.minOptionalInputs !== undefined &&
           query.maxInputs !== undefined &&
-          query.minOptionalInputs > query.maxInputs)
+          query.minOptionalInputs > query.maxInputs) ||
+        (query.shape !== undefined && query.shape === query.excludeShape) ||
+        shapeConflicts(query) ||
+        (query.maxPorts === 0 &&
+          ((query.minTotalPortNameLength || 0) > 0 ||
+            (query.minTotalPortDescriptionLength || 0) > 0 ||
+            (query.minLongestPortDescriptionLength || 0) > 0)) ||
+        (query.minLongestPortDescriptionLength !== undefined &&
+          query.maxTotalPortDescriptionLength !== undefined &&
+          query.minLongestPortDescriptionLength >
+            query.maxTotalPortDescriptionLength) ||
+        ("minLongestPortNameLength" in query &&
+          typeof query.minLongestPortNameLength === "number" &&
+          query.maxTotalPortNameLength !== undefined &&
+          query.minLongestPortNameLength > query.maxTotalPortNameLength)
       ),
     { message: "filter and exclusion overlap" },
   );

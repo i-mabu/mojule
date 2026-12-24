@@ -51,6 +51,15 @@ export interface ModuleListFilters {
   maxTextPorts: string;
   minJsonPorts: string;
   maxJsonPorts: string;
+  // 🧩 入出力の形区分と除外。
+  shape: string;
+  excludeShape: string;
+  minTotalPortNameLength: string;
+  maxTotalPortNameLength: string;
+  minTotalPortDescriptionLength: string;
+  maxTotalPortDescriptionLength: string;
+  minLongestPortDescriptionLength: string;
+  maxLongestPortDescriptionLength: string;
   sort: string;
   // 📌 レシピ編集中のモジュールだけに絞る（画面側だけで判定する）。
   inRecipeOnly: boolean;
@@ -110,6 +119,15 @@ export interface MarketplaceListFilters {
   maxTextPorts: string;
   minJsonPorts: string;
   maxJsonPorts: string;
+  // 🧩 入出力の形区分と除外。
+  shape: string;
+  excludeShape: string;
+  minTotalPortNameLength: string;
+  maxTotalPortNameLength: string;
+  minTotalPortDescriptionLength: string;
+  maxTotalPortDescriptionLength: string;
+  minLongestPortDescriptionLength: string;
+  maxLongestPortDescriptionLength: string;
   sort: string;
 }
 
@@ -152,6 +170,14 @@ export const emptyModuleListFilters: ModuleListFilters = {
   maxTextPorts: "",
   minJsonPorts: "",
   maxJsonPorts: "",
+  shape: "",
+  excludeShape: "",
+  minTotalPortNameLength: "",
+  maxTotalPortNameLength: "",
+  minTotalPortDescriptionLength: "",
+  maxTotalPortDescriptionLength: "",
+  minLongestPortDescriptionLength: "",
+  maxLongestPortDescriptionLength: "",
   sort: "registry",
   inRecipeOnly: false,
 };
@@ -203,6 +229,14 @@ export const emptyMarketplaceListFilters: MarketplaceListFilters = {
   maxTextPorts: "",
   minJsonPorts: "",
   maxJsonPorts: "",
+  shape: "",
+  excludeShape: "",
+  minTotalPortNameLength: "",
+  maxTotalPortNameLength: "",
+  minTotalPortDescriptionLength: "",
+  maxTotalPortDescriptionLength: "",
+  minLongestPortDescriptionLength: "",
+  maxLongestPortDescriptionLength: "",
   sort: "catalog",
 };
 
@@ -248,6 +282,14 @@ export function activeModuleListFilterCount(
     filters.maxTextPorts,
     filters.minJsonPorts,
     filters.maxJsonPorts,
+    filters.shape,
+    filters.excludeShape,
+    filters.minTotalPortNameLength,
+    filters.maxTotalPortNameLength,
+    filters.minTotalPortDescriptionLength,
+    filters.maxTotalPortDescriptionLength,
+    filters.minLongestPortDescriptionLength,
+    filters.maxLongestPortDescriptionLength,
     filters.inRecipeOnly ? "in-recipe" : "",
     filters.sort === "registry" ? "" : filters.sort,
   ].filter(Boolean).length;
@@ -303,6 +345,14 @@ export function activeMarketplaceListFilterCount(
     filters.maxTextPorts,
     filters.minJsonPorts,
     filters.maxJsonPorts,
+    filters.shape,
+    filters.excludeShape,
+    filters.minTotalPortNameLength,
+    filters.maxTotalPortNameLength,
+    filters.minTotalPortDescriptionLength,
+    filters.maxTotalPortDescriptionLength,
+    filters.minLongestPortDescriptionLength,
+    filters.maxLongestPortDescriptionLength,
     filters.sort === "catalog" ? "" : filters.sort,
   ].filter(Boolean).length;
 }
@@ -315,6 +365,58 @@ function rangeReversed(min: string, max: string): boolean {
     Number.isFinite(Number(min)) &&
     Number.isFinite(Number(max)) &&
     Number(min) > Number(max)
+  );
+}
+
+// 🧩 入出力の形区分と入力／出力／ポート総数などの条件の矛盾を判定する。
+function shapeFilterConflicts(filters: {
+  shape: string;
+  minInputs: string;
+  maxInputs: string;
+  minOutputs: string;
+  maxOutputs: string;
+  minPorts: string;
+  maxPorts: string;
+  minRequiredInputs: string;
+  minOptionalInputs: string;
+  hasRequiredInput: string;
+  inputPortType?: string;
+  outputPortType?: string;
+  minTotalPortNameLength: string;
+  minTotalPortDescriptionLength: string;
+  minLongestPortDescriptionLength: string;
+}): boolean {
+  if (!filters.shape) return false;
+  const [input, output] = filters.shape.split("-");
+  const bucket = (kind: string, min: string, max: string) =>
+    (kind === "none" && Number(min || 0) > 0) ||
+    (kind === "single" && (Number(min || 0) > 1 || max === "0")) ||
+    (kind === "multi" && max !== "" && Number(max) < 2);
+  const minTotal =
+    (input === "multi" ? 2 : input === "single" ? 1 : 0) +
+    (output === "multi" ? 2 : output === "single" ? 1 : 0);
+  const maxTotal =
+    input === "multi" || output === "multi"
+      ? undefined
+      : (input === "single" ? 1 : 0) + (output === "single" ? 1 : 0);
+  return (
+    bucket(input, filters.minInputs, filters.maxInputs) ||
+    bucket(output, filters.minOutputs, filters.maxOutputs) ||
+    (filters.maxPorts !== "" && Number(filters.maxPorts) < minTotal) ||
+    (maxTotal !== undefined && Number(filters.minPorts || 0) > maxTotal) ||
+    (input === "none" &&
+      (Number(filters.minRequiredInputs || 0) > 0 ||
+        Number(filters.minOptionalInputs || 0) > 0 ||
+        filters.hasRequiredInput === "true" ||
+        Boolean(filters.inputPortType))) ||
+    (input === "single" &&
+      (Number(filters.minRequiredInputs || 0) > 1 ||
+        Number(filters.minOptionalInputs || 0) > 1)) ||
+    (output === "none" && Boolean(filters.outputPortType)) ||
+    (filters.shape === "none-none" &&
+      (Number(filters.minTotalPortNameLength || 0) > 0 ||
+        Number(filters.minTotalPortDescriptionLength || 0) > 0 ||
+        Number(filters.minLongestPortDescriptionLength || 0) > 0))
   );
 }
 
@@ -339,7 +441,19 @@ export function moduleListFilterError(
     ) ||
     rangeReversed(filters.minOptionalInputs, filters.maxOptionalInputs) ||
     rangeReversed(filters.minTextPorts, filters.maxTextPorts) ||
-    rangeReversed(filters.minJsonPorts, filters.maxJsonPorts)
+    rangeReversed(filters.minJsonPorts, filters.maxJsonPorts) ||
+    rangeReversed(
+      filters.minTotalPortNameLength,
+      filters.maxTotalPortNameLength,
+    ) ||
+    rangeReversed(
+      filters.minTotalPortDescriptionLength,
+      filters.maxTotalPortDescriptionLength,
+    ) ||
+    rangeReversed(
+      filters.minLongestPortDescriptionLength,
+      filters.maxLongestPortDescriptionLength,
+    )
   )
     return "ports";
   if (
@@ -383,7 +497,23 @@ export function moduleListFilterError(
       Number(filters.minJsonPorts || 0) > 0) ||
     (filters.minOptionalInputs !== "" &&
       filters.maxInputs !== "" &&
-      Number(filters.minOptionalInputs) > Number(filters.maxInputs))
+      Number(filters.minOptionalInputs) > Number(filters.maxInputs)) ||
+    (filters.shape && filters.shape === filters.excludeShape) ||
+    shapeFilterConflicts(filters) ||
+    (filters.maxPorts === "0" &&
+      (Number(filters.minTotalPortNameLength || 0) > 0 ||
+        Number(filters.minTotalPortDescriptionLength || 0) > 0 ||
+        Number(filters.minLongestPortDescriptionLength || 0) > 0)) ||
+    (filters.minLongestPortDescriptionLength !== "" &&
+      filters.maxTotalPortDescriptionLength !== "" &&
+      Number(filters.minLongestPortDescriptionLength) >
+        Number(filters.maxTotalPortDescriptionLength)) ||
+    ("minLongestPortNameLength" in filters &&
+      typeof filters.minLongestPortNameLength === "string" &&
+      filters.minLongestPortNameLength !== "" &&
+      filters.maxTotalPortNameLength !== "" &&
+      Number(filters.minLongestPortNameLength) >
+        Number(filters.maxTotalPortNameLength))
   )
     return "overlap";
   return null;
@@ -411,7 +541,19 @@ export function marketplaceListFilterError(
     ) ||
     rangeReversed(filters.minOptionalInputs, filters.maxOptionalInputs) ||
     rangeReversed(filters.minTextPorts, filters.maxTextPorts) ||
-    rangeReversed(filters.minJsonPorts, filters.maxJsonPorts)
+    rangeReversed(filters.minJsonPorts, filters.maxJsonPorts) ||
+    rangeReversed(
+      filters.minTotalPortNameLength,
+      filters.maxTotalPortNameLength,
+    ) ||
+    rangeReversed(
+      filters.minTotalPortDescriptionLength,
+      filters.maxTotalPortDescriptionLength,
+    ) ||
+    rangeReversed(
+      filters.minLongestPortDescriptionLength,
+      filters.maxLongestPortDescriptionLength,
+    )
   )
     return "ports";
   const excluded = new Set(
@@ -461,7 +603,23 @@ export function marketplaceListFilterError(
       filters.maxLongestTagLength === "0") ||
     (filters.minOptionalInputs !== "" &&
       filters.maxInputs !== "" &&
-      Number(filters.minOptionalInputs) > Number(filters.maxInputs))
+      Number(filters.minOptionalInputs) > Number(filters.maxInputs)) ||
+    (filters.shape && filters.shape === filters.excludeShape) ||
+    shapeFilterConflicts(filters) ||
+    (filters.maxPorts === "0" &&
+      (Number(filters.minTotalPortNameLength || 0) > 0 ||
+        Number(filters.minTotalPortDescriptionLength || 0) > 0 ||
+        Number(filters.minLongestPortDescriptionLength || 0) > 0)) ||
+    (filters.minLongestPortDescriptionLength !== "" &&
+      filters.maxTotalPortDescriptionLength !== "" &&
+      Number(filters.minLongestPortDescriptionLength) >
+        Number(filters.maxTotalPortDescriptionLength)) ||
+    ("minLongestPortNameLength" in filters &&
+      typeof filters.minLongestPortNameLength === "string" &&
+      filters.minLongestPortNameLength !== "" &&
+      filters.maxTotalPortNameLength !== "" &&
+      Number(filters.minLongestPortNameLength) >
+        Number(filters.maxTotalPortNameLength))
   )
     return "overlap";
   return null;
@@ -537,6 +695,32 @@ export function moduleListParams(
     params.set("minJsonPorts", filters.minJsonPorts);
   if (filters.maxJsonPorts !== "")
     params.set("maxJsonPorts", filters.maxJsonPorts);
+  if (filters.shape) params.set("shape", filters.shape);
+  if (filters.excludeShape) params.set("excludeShape", filters.excludeShape);
+  if (filters.minTotalPortNameLength !== "")
+    params.set("minTotalPortNameLength", filters.minTotalPortNameLength);
+  if (filters.maxTotalPortNameLength !== "")
+    params.set("maxTotalPortNameLength", filters.maxTotalPortNameLength);
+  if (filters.minTotalPortDescriptionLength !== "")
+    params.set(
+      "minTotalPortDescriptionLength",
+      filters.minTotalPortDescriptionLength,
+    );
+  if (filters.maxTotalPortDescriptionLength !== "")
+    params.set(
+      "maxTotalPortDescriptionLength",
+      filters.maxTotalPortDescriptionLength,
+    );
+  if (filters.minLongestPortDescriptionLength !== "")
+    params.set(
+      "minLongestPortDescriptionLength",
+      filters.minLongestPortDescriptionLength,
+    );
+  if (filters.maxLongestPortDescriptionLength !== "")
+    params.set(
+      "maxLongestPortDescriptionLength",
+      filters.maxLongestPortDescriptionLength,
+    );
   if (filters.sort !== "registry") params.set("sort", filters.sort);
   return params;
 }
@@ -619,6 +803,32 @@ export function marketplaceListParams(
     params.set("minJsonPorts", filters.minJsonPorts);
   if (filters.maxJsonPorts !== "")
     params.set("maxJsonPorts", filters.maxJsonPorts);
+  if (filters.shape) params.set("shape", filters.shape);
+  if (filters.excludeShape) params.set("excludeShape", filters.excludeShape);
+  if (filters.minTotalPortNameLength !== "")
+    params.set("minTotalPortNameLength", filters.minTotalPortNameLength);
+  if (filters.maxTotalPortNameLength !== "")
+    params.set("maxTotalPortNameLength", filters.maxTotalPortNameLength);
+  if (filters.minTotalPortDescriptionLength !== "")
+    params.set(
+      "minTotalPortDescriptionLength",
+      filters.minTotalPortDescriptionLength,
+    );
+  if (filters.maxTotalPortDescriptionLength !== "")
+    params.set(
+      "maxTotalPortDescriptionLength",
+      filters.maxTotalPortDescriptionLength,
+    );
+  if (filters.minLongestPortDescriptionLength !== "")
+    params.set(
+      "minLongestPortDescriptionLength",
+      filters.minLongestPortDescriptionLength,
+    );
+  if (filters.maxLongestPortDescriptionLength !== "")
+    params.set(
+      "maxLongestPortDescriptionLength",
+      filters.maxLongestPortDescriptionLength,
+    );
   if (filters.sort !== "catalog") params.set("sort", filters.sort);
   return params;
 }

@@ -326,6 +326,16 @@ export type ModuleListMatch =
   | "id"
   | "category"
   | "port";
+export type ModuleShape =
+  | "multi-multi"
+  | "multi-single"
+  | "multi-none"
+  | "single-multi"
+  | "single-single"
+  | "single-none"
+  | "none-multi"
+  | "none-single"
+  | "none-none";
 export type ModuleProfile =
   | "required-json"
   | "required-text"
@@ -381,6 +391,16 @@ export type ModuleListQuery = {
   maxTextPorts?: number;
   minJsonPorts?: number;
   maxJsonPorts?: number;
+  // 🧩 入出力の形区分（入力なし／単一／複数×出力なし／単一／複数）と除外。
+  shape?: ModuleShape;
+  excludeShape?: ModuleShape;
+  // 🔢 ポート名・ポート説明の合計と最長ポート説明の文字数範囲。
+  minTotalPortNameLength?: number;
+  maxTotalPortNameLength?: number;
+  minTotalPortDescriptionLength?: number;
+  maxTotalPortDescriptionLength?: number;
+  minLongestPortDescriptionLength?: number;
+  maxLongestPortDescriptionLength?: number;
   sort?:
     | "registry"
     | "relevance"
@@ -417,7 +437,15 @@ export type ModuleListQuery = {
     | "text-ports-asc"
     | "text-ports-desc"
     | "json-ports-asc"
-    | "json-ports-desc";
+    | "json-ports-desc"
+    | "shape"
+    | "shape-desc"
+    | "total-port-name-asc"
+    | "total-port-name-desc"
+    | "total-port-description-asc"
+    | "total-port-description-desc"
+    | "longest-port-description-asc"
+    | "longest-port-description-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
@@ -481,6 +509,41 @@ export function searchModules(query: ModuleListQuery = {}) {
       0,
       ...[...item.inputs, ...item.outputs].map((port) =>
         textLength(port.name),
+      ),
+    );
+  // 🧩 入出力の形区分は入力複数・出力複数を先に並べる。
+  const shapeOf = (item: ModuleManifest): ModuleShape => {
+    const bucket = (count: number) =>
+      count === 0 ? "none" : count === 1 ? "single" : "multi";
+    return `${bucket(item.inputs.length)}-${bucket(item.outputs.length)}` as ModuleShape;
+  };
+  const shapeRank = (item: ModuleManifest) =>
+    [
+      "multi-multi",
+      "multi-single",
+      "multi-none",
+      "single-multi",
+      "single-single",
+      "single-none",
+      "none-multi",
+      "none-single",
+      "none-none",
+    ].indexOf(shapeOf(item));
+  const totalPortNameLength = (item: ModuleManifest) =>
+    [...item.inputs, ...item.outputs].reduce(
+      (sum, port) => sum + textLength(port.name),
+      0,
+    );
+  const totalPortDescriptionLength = (item: ModuleManifest) =>
+    [...item.inputs, ...item.outputs].reduce(
+      (sum, port) => sum + textLength(port.description),
+      0,
+    );
+  const longestPortDescriptionLength = (item: ModuleManifest) =>
+    Math.max(
+      0,
+      ...[...item.inputs, ...item.outputs].map((port) =>
+        textLength(port.description),
       ),
     );
   const modules = all.filter((item) => {
@@ -630,6 +693,41 @@ export function searchModules(query: ModuleListQuery = {}) {
       portsOfType(item, "json") > query.maxJsonPorts
     )
       return false;
+    if (query.shape && shapeOf(item) !== query.shape) return false;
+    if (query.excludeShape && shapeOf(item) === query.excludeShape)
+      return false;
+    if (
+      query.minTotalPortNameLength !== undefined &&
+      totalPortNameLength(item) < query.minTotalPortNameLength
+    )
+      return false;
+    if (
+      query.maxTotalPortNameLength !== undefined &&
+      totalPortNameLength(item) > query.maxTotalPortNameLength
+    )
+      return false;
+    if (
+      query.minTotalPortDescriptionLength !== undefined &&
+      totalPortDescriptionLength(item) < query.minTotalPortDescriptionLength
+    )
+      return false;
+    if (
+      query.maxTotalPortDescriptionLength !== undefined &&
+      totalPortDescriptionLength(item) > query.maxTotalPortDescriptionLength
+    )
+      return false;
+    if (
+      query.minLongestPortDescriptionLength !== undefined &&
+      longestPortDescriptionLength(item) <
+        query.minLongestPortDescriptionLength
+    )
+      return false;
+    if (
+      query.maxLongestPortDescriptionLength !== undefined &&
+      longestPortDescriptionLength(item) >
+        query.maxLongestPortDescriptionLength
+    )
+      return false;
     if (terms.length === 0) return true;
     return keywordTermsMatch(moduleSearchFields(item, match), terms);
   });
@@ -756,7 +854,13 @@ export function searchModules(query: ModuleListQuery = {}) {
     query.sort === "text-ports-asc" ||
     query.sort === "text-ports-desc" ||
     query.sort === "json-ports-asc" ||
-    query.sort === "json-ports-desc"
+    query.sort === "json-ports-desc" ||
+    query.sort === "total-port-name-asc" ||
+    query.sort === "total-port-name-desc" ||
+    query.sort === "total-port-description-asc" ||
+    query.sort === "total-port-description-desc" ||
+    query.sort === "longest-port-description-asc" ||
+    query.sort === "longest-port-description-desc"
   ) {
     const direction = query.sort.endsWith("-asc") ? 1 : -1;
     const measure = (item: ModuleManifest) =>
@@ -768,10 +872,25 @@ export function searchModules(query: ModuleListQuery = {}) {
             ? optionalCount(item)
             : query.sort?.startsWith("text-ports")
               ? portsOfType(item, "text")
-              : portsOfType(item, "json");
+              : query.sort?.startsWith("json-ports")
+                ? portsOfType(item, "json")
+                : query.sort?.startsWith("total-port-name")
+                  ? totalPortNameLength(item)
+                  : query.sort?.startsWith("total-port-description")
+                    ? totalPortDescriptionLength(item)
+                    : longestPortDescriptionLength(item);
     modules.sort(
       (a, b) =>
         direction * (measure(a) - measure(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  if (query.sort === "shape" || query.sort === "shape-desc") {
+    const direction = query.sort === "shape" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (shapeRank(a) - shapeRank(b)) ||
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
@@ -829,6 +948,17 @@ export function searchModules(query: ModuleListQuery = {}) {
           .length,
         optionalText: all.filter((item) => profileOf(item) === "optional-text")
           .length,
+      },
+      shapes: {
+        multiMulti: all.filter((item) => shapeOf(item) === "multi-multi").length,
+        multiSingle: all.filter((item) => shapeOf(item) === "multi-single").length,
+        multiNone: all.filter((item) => shapeOf(item) === "multi-none").length,
+        singleMulti: all.filter((item) => shapeOf(item) === "single-multi").length,
+        singleSingle: all.filter((item) => shapeOf(item) === "single-single").length,
+        singleNone: all.filter((item) => shapeOf(item) === "single-none").length,
+        noneMulti: all.filter((item) => shapeOf(item) === "none-multi").length,
+        noneSingle: all.filter((item) => shapeOf(item) === "none-single").length,
+        noneNone: all.filter((item) => shapeOf(item) === "none-none").length,
       },
       outputPortTypes: {
         text: all.filter((item) =>

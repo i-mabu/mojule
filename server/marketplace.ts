@@ -414,6 +414,16 @@ export type MarketplaceListMatch =
   | "category"
   | "tag"
   | "author";
+export type MarketplaceShape =
+  | "multi-multi"
+  | "multi-single"
+  | "multi-none"
+  | "single-multi"
+  | "single-single"
+  | "single-none"
+  | "none-multi"
+  | "none-single"
+  | "none-none";
 export type MarketplaceProfile =
   | "bundled-available"
   | "bundled-unavailable"
@@ -481,6 +491,16 @@ export type MarketplaceListQuery = {
   maxTextPorts?: number;
   minJsonPorts?: number;
   maxJsonPorts?: number;
+  // 🧩 入出力の形区分（入力なし／単一／複数×出力なし／単一／複数）と除外。
+  shape?: MarketplaceShape;
+  excludeShape?: MarketplaceShape;
+  // 🔢 ポート名・ポート説明の合計と最長ポート説明の文字数範囲。
+  minTotalPortNameLength?: number;
+  maxTotalPortNameLength?: number;
+  minTotalPortDescriptionLength?: number;
+  maxTotalPortDescriptionLength?: number;
+  minLongestPortDescriptionLength?: number;
+  maxLongestPortDescriptionLength?: number;
   sort?:
     | "catalog"
     | "relevance"
@@ -529,7 +549,15 @@ export type MarketplaceListQuery = {
     | "text-ports-asc"
     | "text-ports-desc"
     | "json-ports-asc"
-    | "json-ports-desc";
+    | "json-ports-desc"
+    | "shape"
+    | "shape-desc"
+    | "total-port-name-asc"
+    | "total-port-name-desc"
+    | "total-port-description-asc"
+    | "total-port-description-desc"
+    | "longest-port-description-asc"
+    | "longest-port-description-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。
@@ -600,6 +628,41 @@ export async function searchMarketplace(
       .length;
   const longestTag = (item: MarketplaceModule) =>
     Math.max(0, ...item.tags.map((tag) => textLength(tag)));
+  // 🧩 入出力の形区分は入力複数・出力複数を先に並べる。
+  const shapeOf = (item: MarketplaceModule): MarketplaceShape => {
+    const bucket = (count: number) =>
+      count === 0 ? "none" : count === 1 ? "single" : "multi";
+    return `${bucket(item.inputs.length)}-${bucket(item.outputs.length)}` as MarketplaceShape;
+  };
+  const shapeRank = (item: MarketplaceModule) =>
+    [
+      "multi-multi",
+      "multi-single",
+      "multi-none",
+      "single-multi",
+      "single-single",
+      "single-none",
+      "none-multi",
+      "none-single",
+      "none-none",
+    ].indexOf(shapeOf(item));
+  const totalPortNameLength = (item: MarketplaceModule) =>
+    [...item.inputs, ...item.outputs].reduce(
+      (sum, port) => sum + textLength(port.name),
+      0,
+    );
+  const totalPortDescriptionLength = (item: MarketplaceModule) =>
+    [...item.inputs, ...item.outputs].reduce(
+      (sum, port) => sum + textLength(port.description),
+      0,
+    );
+  const longestPortDescriptionLength = (item: MarketplaceModule) =>
+    Math.max(
+      0,
+      ...[...item.inputs, ...item.outputs].map((port) =>
+        textLength(port.description),
+      ),
+    );
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
     if (query.excludeCategory && item.category === query.excludeCategory)
@@ -745,6 +808,41 @@ export async function searchMarketplace(
     if (
       query.maxJsonPorts !== undefined &&
       portsOfType(item, "json") > query.maxJsonPorts
+    )
+      return false;
+    if (query.shape && shapeOf(item) !== query.shape) return false;
+    if (query.excludeShape && shapeOf(item) === query.excludeShape)
+      return false;
+    if (
+      query.minTotalPortNameLength !== undefined &&
+      totalPortNameLength(item) < query.minTotalPortNameLength
+    )
+      return false;
+    if (
+      query.maxTotalPortNameLength !== undefined &&
+      totalPortNameLength(item) > query.maxTotalPortNameLength
+    )
+      return false;
+    if (
+      query.minTotalPortDescriptionLength !== undefined &&
+      totalPortDescriptionLength(item) < query.minTotalPortDescriptionLength
+    )
+      return false;
+    if (
+      query.maxTotalPortDescriptionLength !== undefined &&
+      totalPortDescriptionLength(item) > query.maxTotalPortDescriptionLength
+    )
+      return false;
+    if (
+      query.minLongestPortDescriptionLength !== undefined &&
+      longestPortDescriptionLength(item) <
+        query.minLongestPortDescriptionLength
+    )
+      return false;
+    if (
+      query.maxLongestPortDescriptionLength !== undefined &&
+      longestPortDescriptionLength(item) >
+        query.maxLongestPortDescriptionLength
     )
       return false;
     const owned = new Set(item.tags.map((tag) => tag.toLowerCase()));
@@ -901,7 +999,13 @@ export async function searchMarketplace(
     query.sort === "text-ports-asc" ||
     query.sort === "text-ports-desc" ||
     query.sort === "json-ports-asc" ||
-    query.sort === "json-ports-desc"
+    query.sort === "json-ports-desc" ||
+    query.sort === "total-port-name-asc" ||
+    query.sort === "total-port-name-desc" ||
+    query.sort === "total-port-description-asc" ||
+    query.sort === "total-port-description-desc" ||
+    query.sort === "longest-port-description-asc" ||
+    query.sort === "longest-port-description-desc"
   ) {
     const direction = query.sort.endsWith("-asc") ? 1 : -1;
     const measure = (item: MarketplaceModule) =>
@@ -915,9 +1019,21 @@ export async function searchMarketplace(
               ? optionalCount(item)
               : query.sort?.startsWith("text-ports")
                 ? portsOfType(item, "text")
-                : portsOfType(item, "json");
+                : query.sort?.startsWith("json-ports")
+                  ? portsOfType(item, "json")
+                  : query.sort?.startsWith("total-port-name")
+                    ? totalPortNameLength(item)
+                    : query.sort?.startsWith("total-port-description")
+                      ? totalPortDescriptionLength(item)
+                      : longestPortDescriptionLength(item);
     modules.sort(
       (a, b) => direction * (measure(a) - measure(b)) || tie(a, b),
+    );
+  }
+  if (query.sort === "shape" || query.sort === "shape-desc") {
+    const direction = query.sort === "shape" ? 1 : -1;
+    modules.sort(
+      (a, b) => direction * (shapeRank(a) - shapeRank(b)) || tie(a, b),
     );
   }
   const categoryCounts = new Map<string, number>();
@@ -999,6 +1115,17 @@ export async function searchMarketplace(
       requiredInput: {
         with: all.filter((item) => requiredCount(item) > 0).length,
         without: all.filter((item) => requiredCount(item) === 0).length,
+      },
+      shapes: {
+        multiMulti: all.filter((item) => shapeOf(item) === "multi-multi").length,
+        multiSingle: all.filter((item) => shapeOf(item) === "multi-single").length,
+        multiNone: all.filter((item) => shapeOf(item) === "multi-none").length,
+        singleMulti: all.filter((item) => shapeOf(item) === "single-multi").length,
+        singleSingle: all.filter((item) => shapeOf(item) === "single-single").length,
+        singleNone: all.filter((item) => shapeOf(item) === "single-none").length,
+        noneMulti: all.filter((item) => shapeOf(item) === "none-multi").length,
+        noneSingle: all.filter((item) => shapeOf(item) === "none-single").length,
+        noneNone: all.filter((item) => shapeOf(item) === "none-none").length,
       },
     },
   };
