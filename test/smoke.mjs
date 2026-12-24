@@ -490,9 +490,9 @@ describe("smoke", () => {
     const spec = await api("/api/openapi.json");
     assert.equal(spec.status, 200);
     assert.equal(spec.body.openapi, "3.1.0");
-    assert.equal(spec.body.info.version, "1.89.0");
+    assert.equal(spec.body.info.version, "1.90.0");
     const health = await api("/api/health");
-    assert.equal(health.body.version, "1.89.0");
+    assert.equal(health.body.version, "1.90.0");
     assert.equal(health.body.fetch, "disabled");
     assert.equal(health.body.marketplaceExternal, "disabled");
     assert.equal(health.body.notify, "disabled");

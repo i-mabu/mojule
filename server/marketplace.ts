@@ -414,6 +414,11 @@ export type MarketplaceListMatch =
   | "category"
   | "tag"
   | "author";
+export type MarketplaceProfile =
+  | "bundled-available"
+  | "bundled-unavailable"
+  | "external-available"
+  | "external-unavailable";
 export type MarketplaceListQuery = {
   q?: string;
   category?: MarketplaceModule["category"];
@@ -460,6 +465,22 @@ export type MarketplaceListQuery = {
   maxTags?: number;
   minPorts?: number;
   maxPorts?: number;
+  // 🧩 複合区分（出所×追加可否）と除外。
+  profile?: MarketplaceProfile;
+  excludeProfile?: MarketplaceProfile;
+  // 🔢 ID・作者・最長タグの文字数、任意入力・text／json ポート数の範囲。
+  minIdLength?: number;
+  maxIdLength?: number;
+  minAuthorLength?: number;
+  maxAuthorLength?: number;
+  minLongestTagLength?: number;
+  maxLongestTagLength?: number;
+  minOptionalInputs?: number;
+  maxOptionalInputs?: number;
+  minTextPorts?: number;
+  maxTextPorts?: number;
+  minJsonPorts?: number;
+  maxJsonPorts?: number;
   sort?:
     | "catalog"
     | "relevance"
@@ -494,7 +515,21 @@ export type MarketplaceListQuery = {
     | "bundled-first"
     | "external-first"
     | "linked-first"
-    | "unlinked-first";
+    | "unlinked-first"
+    | "profile"
+    | "profile-desc"
+    | "id-length-asc"
+    | "id-length-desc"
+    | "author-length-asc"
+    | "author-length-desc"
+    | "longest-tag-asc"
+    | "longest-tag-desc"
+    | "optional-inputs-asc"
+    | "optional-inputs-desc"
+    | "text-ports-asc"
+    | "text-ports-desc"
+    | "json-ports-asc"
+    | "json-ports-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。
@@ -542,6 +577,29 @@ export async function searchMarketplace(
     item.inputs.filter((port) => port.required).length;
   // 🔤 文字数はコードポイント数で数える。
   const textLength = (value: string) => [...value].length;
+  // 🧩 複合区分は同梱・追加できるものを先に並べる。
+  const profileOf = (item: MarketplaceModule): MarketplaceProfile =>
+    item.source === "bundled"
+      ? item.available
+        ? "bundled-available"
+        : "bundled-unavailable"
+      : item.available
+        ? "external-available"
+        : "external-unavailable";
+  const profileRank = (item: MarketplaceModule) =>
+    [
+      "bundled-available",
+      "bundled-unavailable",
+      "external-available",
+      "external-unavailable",
+    ].indexOf(profileOf(item));
+  const optionalCount = (item: MarketplaceModule) =>
+    item.inputs.filter((port) => !port.required).length;
+  const portsOfType = (item: MarketplaceModule, type: "text" | "json") =>
+    [...item.inputs, ...item.outputs].filter((port) => port.type === type)
+      .length;
+  const longestTag = (item: MarketplaceModule) =>
+    Math.max(0, ...item.tags.map((tag) => textLength(tag)));
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
     if (query.excludeCategory && item.category === query.excludeCategory)
@@ -624,6 +682,69 @@ export async function searchMarketplace(
     if (
       query.hasTags !== undefined &&
       item.tags.length > 0 !== query.hasTags
+    )
+      return false;
+    if (query.profile && profileOf(item) !== query.profile) return false;
+    if (query.excludeProfile && profileOf(item) === query.excludeProfile)
+      return false;
+    if (
+      query.minIdLength !== undefined &&
+      textLength(item.id) < query.minIdLength
+    )
+      return false;
+    if (
+      query.maxIdLength !== undefined &&
+      textLength(item.id) > query.maxIdLength
+    )
+      return false;
+    if (
+      query.minAuthorLength !== undefined &&
+      textLength(item.author) < query.minAuthorLength
+    )
+      return false;
+    if (
+      query.maxAuthorLength !== undefined &&
+      textLength(item.author) > query.maxAuthorLength
+    )
+      return false;
+    if (
+      query.minLongestTagLength !== undefined &&
+      longestTag(item) < query.minLongestTagLength
+    )
+      return false;
+    if (
+      query.maxLongestTagLength !== undefined &&
+      longestTag(item) > query.maxLongestTagLength
+    )
+      return false;
+    if (
+      query.minOptionalInputs !== undefined &&
+      optionalCount(item) < query.minOptionalInputs
+    )
+      return false;
+    if (
+      query.maxOptionalInputs !== undefined &&
+      optionalCount(item) > query.maxOptionalInputs
+    )
+      return false;
+    if (
+      query.minTextPorts !== undefined &&
+      portsOfType(item, "text") < query.minTextPorts
+    )
+      return false;
+    if (
+      query.maxTextPorts !== undefined &&
+      portsOfType(item, "text") > query.maxTextPorts
+    )
+      return false;
+    if (
+      query.minJsonPorts !== undefined &&
+      portsOfType(item, "json") < query.minJsonPorts
+    )
+      return false;
+    if (
+      query.maxJsonPorts !== undefined &&
+      portsOfType(item, "json") > query.maxJsonPorts
     )
       return false;
     const owned = new Set(item.tags.map((tag) => tag.toLowerCase()));
@@ -763,6 +884,42 @@ export async function searchMarketplace(
         Number(preferred(b)) - Number(preferred(a)) || tie(a, b),
     );
   }
+  if (query.sort === "profile" || query.sort === "profile-desc") {
+    const direction = query.sort === "profile" ? 1 : -1;
+    modules.sort(
+      (a, b) => direction * (profileRank(a) - profileRank(b)) || tie(a, b),
+    );
+  } else if (
+    query.sort === "id-length-asc" ||
+    query.sort === "id-length-desc" ||
+    query.sort === "author-length-asc" ||
+    query.sort === "author-length-desc" ||
+    query.sort === "longest-tag-asc" ||
+    query.sort === "longest-tag-desc" ||
+    query.sort === "optional-inputs-asc" ||
+    query.sort === "optional-inputs-desc" ||
+    query.sort === "text-ports-asc" ||
+    query.sort === "text-ports-desc" ||
+    query.sort === "json-ports-asc" ||
+    query.sort === "json-ports-desc"
+  ) {
+    const direction = query.sort.endsWith("-asc") ? 1 : -1;
+    const measure = (item: MarketplaceModule) =>
+      query.sort?.startsWith("id-length")
+        ? textLength(item.id)
+        : query.sort?.startsWith("author-length")
+          ? textLength(item.author)
+          : query.sort?.startsWith("longest-tag")
+            ? longestTag(item)
+            : query.sort?.startsWith("optional-inputs")
+              ? optionalCount(item)
+              : query.sort?.startsWith("text-ports")
+                ? portsOfType(item, "text")
+                : portsOfType(item, "json");
+    modules.sort(
+      (a, b) => direction * (measure(a) - measure(b)) || tie(a, b),
+    );
+  }
   const categoryCounts = new Map<string, number>();
   const tagCounts = new Map<string, number>();
   const authorCounts = new Map<string, number>();
@@ -824,6 +981,20 @@ export async function searchMarketplace(
       linked: {
         with: all.filter((item) => item.moduleId).length,
         without: all.filter((item) => !item.moduleId).length,
+      },
+      profiles: {
+        bundledAvailable: all.filter(
+          (item) => profileOf(item) === "bundled-available",
+        ).length,
+        bundledUnavailable: all.filter(
+          (item) => profileOf(item) === "bundled-unavailable",
+        ).length,
+        externalAvailable: all.filter(
+          (item) => profileOf(item) === "external-available",
+        ).length,
+        externalUnavailable: all.filter(
+          (item) => profileOf(item) === "external-unavailable",
+        ).length,
       },
       requiredInput: {
         with: all.filter((item) => requiredCount(item) > 0).length,

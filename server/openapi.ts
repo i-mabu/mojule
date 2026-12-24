@@ -282,7 +282,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.89.0",
+    version: "1.90.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -482,6 +482,78 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
           {
+            name: "profile",
+            in: "query",
+            description: "Composite profile: required-input presence × JSON port presence",
+            schema: { type: "string", enum: ["required-json", "required-text", "optional-json", "optional-text"] },
+          },
+          {
+            name: "excludeProfile",
+            in: "query",
+            description: "Exclude this composite profile",
+            schema: { type: "string", enum: ["required-json", "required-text", "optional-json", "optional-text"] },
+          },
+          {
+            name: "minIdLength",
+            in: "query",
+            description: "Minimum ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxIdLength",
+            in: "query",
+            description: "Maximum ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minLongestPortNameLength",
+            in: "query",
+            description: "Minimum longest port name length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxLongestPortNameLength",
+            in: "query",
+            description: "Maximum longest port name length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minOptionalInputs",
+            in: "query",
+            description: "Minimum optional input ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxOptionalInputs",
+            in: "query",
+            description: "Maximum optional input ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "minTextPorts",
+            in: "query",
+            description: "Minimum text ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxTextPorts",
+            in: "query",
+            description: "Maximum text ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "minJsonPorts",
+            in: "query",
+            description: "Minimum JSON ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxJsonPorts",
+            in: "query",
+            description: "Maximum JSON ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -511,6 +583,18 @@ export const openapiDocument = {
                 "required-inputs-desc",
                 "required-first",
                 "optional-first",
+                "profile",
+                "profile-desc",
+                "id-length-asc",
+                "id-length-desc",
+                "longest-port-name-asc",
+                "longest-port-name-desc",
+                "optional-inputs-asc",
+                "optional-inputs-desc",
+                "text-ports-asc",
+                "text-ports-desc",
+                "json-ports-asc",
+                "json-ports-desc",
               ],
             },
           },
@@ -518,7 +602,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, excluded port type, required-input presence, version, excluded version, input/output port types and their exclusions, and total/input/output/required-input port-count and name/description length ranges, and sorted; default is registry order) with total, totalAll, per-category/version counts and option counts (portTypes, requiredInput, inputPortTypes, outputPortTypes) computed before filtering, and the default recipe",
+              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, excluded port type, required-input presence, version, excluded version, input/output port types and their exclusions, composite profile and its exclusion, and total/input/output/required-input/optional-input/text/JSON port-count and name/description/ID/longest-port-name length ranges, and sorted; default is registry order) with total, totalAll, per-category/version counts and option counts (profiles, portTypes, requiredInput, inputPortTypes, outputPortTypes) computed before filtering, and the default recipe",
           },
           "400": { description: "Invalid filter query" },
         },
@@ -746,6 +830,90 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
           {
+            name: "profile",
+            in: "query",
+            description: "Composite profile: source × availability",
+            schema: { type: "string", enum: ["bundled-available", "bundled-unavailable", "external-available", "external-unavailable"] },
+          },
+          {
+            name: "excludeProfile",
+            in: "query",
+            description: "Exclude this composite profile",
+            schema: { type: "string", enum: ["bundled-available", "bundled-unavailable", "external-available", "external-unavailable"] },
+          },
+          {
+            name: "minIdLength",
+            in: "query",
+            description: "Minimum ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxIdLength",
+            in: "query",
+            description: "Maximum ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minAuthorLength",
+            in: "query",
+            description: "Minimum author length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxAuthorLength",
+            in: "query",
+            description: "Maximum author length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minLongestTagLength",
+            in: "query",
+            description: "Minimum longest tag length in code points (0 when untagged)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxLongestTagLength",
+            in: "query",
+            description: "Maximum longest tag length in code points (0 when untagged)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minOptionalInputs",
+            in: "query",
+            description: "Minimum optional input ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxOptionalInputs",
+            in: "query",
+            description: "Maximum optional input ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "minTextPorts",
+            in: "query",
+            description: "Minimum text ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxTextPorts",
+            in: "query",
+            description: "Maximum text ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "minJsonPorts",
+            in: "query",
+            description: "Minimum JSON ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
+            name: "maxJsonPorts",
+            in: "query",
+            description: "Maximum JSON ports",
+            schema: { type: "integer", minimum: 0, maximum: 100 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -785,6 +953,20 @@ export const openapiDocument = {
                 "external-first",
                 "linked-first",
                 "unlinked-first",
+                "profile",
+                "profile-desc",
+                "id-length-asc",
+                "id-length-desc",
+                "author-length-asc",
+                "author-length-desc",
+                "longest-tag-asc",
+                "longest-tag-desc",
+                "optional-inputs-asc",
+                "optional-inputs-desc",
+                "text-ports-asc",
+                "text-ports-desc",
+                "json-ports-asc",
+                "json-ports-desc",
               ],
             },
           },
@@ -792,7 +974,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, excluded author, license, excluded license, tag presence, version, excluded version, excluded source, linked-module and required-input presence, and tag/port/input/output/required-input count and name/description length ranges and sorted (default is catalog order), with total, totalAll, per-category/tag/author/license/version counts and option counts (source, available, tags, linked, requiredInput) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
+              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, excluded author, license, excluded license, tag presence, version, excluded version, excluded source, linked-module and required-input presence, composite profile and its exclusion, and tag/port/input/output/required-input/optional-input/text/JSON port count and name/description/ID/author/longest-tag length ranges and sorted (default is catalog order), with total, totalAll, per-category/tag/author/license/version counts and option counts (source, available, tags, linked, requiredInput, profiles) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/MarketplaceResponse" },
@@ -5194,8 +5376,15 @@ export const openapiDocument = {
           counts: {
             type: "object",
             description:
-              "Option counts computed before filtering (source, availability, tag presence, linked-module presence, required-input presence)",
-            required: ["source", "available", "tags", "linked", "requiredInput"],
+              "Option counts computed before filtering (source, availability, tag presence, linked-module presence, required-input presence, composite profiles)",
+            required: [
+              "source",
+              "available",
+              "tags",
+              "linked",
+              "requiredInput",
+              "profiles",
+            ],
             properties: {
               source: {
                 type: "object",
@@ -5235,6 +5424,21 @@ export const openapiDocument = {
                 properties: {
                   with: { type: "integer", minimum: 0 },
                   without: { type: "integer", minimum: 0 },
+                },
+              },
+              profiles: {
+                type: "object",
+                required: [
+                  "bundledAvailable",
+                  "bundledUnavailable",
+                  "externalAvailable",
+                  "externalUnavailable",
+                ],
+                properties: {
+                  bundledAvailable: { type: "integer", minimum: 0 },
+                  bundledUnavailable: { type: "integer", minimum: 0 },
+                  externalAvailable: { type: "integer", minimum: 0 },
+                  externalUnavailable: { type: "integer", minimum: 0 },
                 },
               },
             },

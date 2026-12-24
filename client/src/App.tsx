@@ -251,6 +251,12 @@ type RecipeListCounts = {
 };
 // 🔢 モジュール一覧の選択肢の件数（絞り込み前の全件から数える）。
 type ModuleListCounts = {
+  profiles: {
+    requiredJson: number;
+    requiredText: number;
+    optionalJson: number;
+    optionalText: number;
+  };
   portTypes: { text: number; json: number };
   requiredInput: { with: number; without: number };
   inputPortTypes: { text: number; json: number };
@@ -263,6 +269,12 @@ type MarketplaceListCounts = {
   tags: { with: number; without: number };
   linked: { with: number; without: number };
   requiredInput: { with: number; without: number };
+  profiles: {
+    bundledAvailable: number;
+    bundledUnavailable: number;
+    externalAvailable: number;
+    externalUnavailable: number;
+  };
 };
 type RecipeVersion = {
   version: number;
@@ -4212,6 +4224,176 @@ export default function App() {
                 updateModuleFilters({ maxOutputs: event.target.value })
               }
             />
+            <select
+              aria-label={t("モジュールの複合区分で絞り込み")}
+              value={moduleFilters.profile}
+              onChange={(event) =>
+                updateModuleFilters({ profile: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール複合区分すべて")}</option>
+              <option value="required-json">
+                {t("必須入力あり・JSONポートあり")}
+                {moduleCounts ? `（${moduleCounts.profiles.requiredJson}）` : ""}
+              </option>
+              <option value="required-text">
+                {t("必須入力あり・JSONポートなし")}
+                {moduleCounts ? `（${moduleCounts.profiles.requiredText}）` : ""}
+              </option>
+              <option value="optional-json">
+                {t("必須入力なし・JSONポートあり")}
+                {moduleCounts ? `（${moduleCounts.profiles.optionalJson}）` : ""}
+              </option>
+              <option value="optional-text">
+                {t("必須入力なし・JSONポートなし")}
+                {moduleCounts ? `（${moduleCounts.profiles.optionalText}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("モジュールの除外複合区分で絞り込み")}
+              value={moduleFilters.excludeProfile}
+              onChange={(event) =>
+                updateModuleFilters({ excludeProfile: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール除外複合区分なし")}</option>
+              <option value="required-json">
+                {t("必須入力あり・JSONポートあり")}
+                {moduleCounts ? `（${moduleCounts.profiles.requiredJson}）` : ""}
+              </option>
+              <option value="required-text">
+                {t("必須入力あり・JSONポートなし")}
+                {moduleCounts ? `（${moduleCounts.profiles.requiredText}）` : ""}
+              </option>
+              <option value="optional-json">
+                {t("必須入力なし・JSONポートあり")}
+                {moduleCounts ? `（${moduleCounts.profiles.optionalJson}）` : ""}
+              </option>
+              <option value="optional-text">
+                {t("必須入力なし・JSONポートなし")}
+                {moduleCounts ? `（${moduleCounts.profiles.optionalText}）` : ""}
+              </option>
+            </select>
+            <input
+              aria-label={t("モジュールのIDの最小文字数")}
+              placeholder={t("ID文字数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.minIdLength}
+              onChange={(event) =>
+                updateModuleFilters({ minIdLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールのIDの最大文字数")}
+              placeholder={t("ID文字数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.maxIdLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxIdLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最長ポート名の最小文字数")}
+              placeholder={t("最長ポート名 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.minLongestPortNameLength}
+              onChange={(event) =>
+                updateModuleFilters({ minLongestPortNameLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最長ポート名の最大文字数")}
+              placeholder={t("最長ポート名 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.maxLongestPortNameLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxLongestPortNameLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最小任意入力数")}
+              placeholder={t("任意入力数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.minOptionalInputs}
+              onChange={(event) =>
+                updateModuleFilters({ minOptionalInputs: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大任意入力数")}
+              placeholder={t("任意入力数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.maxOptionalInputs}
+              onChange={(event) =>
+                updateModuleFilters({ maxOptionalInputs: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最小textポート数")}
+              placeholder={t("textポート数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.minTextPorts}
+              onChange={(event) =>
+                updateModuleFilters({ minTextPorts: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大textポート数")}
+              placeholder={t("textポート数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.maxTextPorts}
+              onChange={(event) =>
+                updateModuleFilters({ maxTextPorts: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最小jsonポート数")}
+              placeholder={t("jsonポート数 ≥")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.minJsonPorts}
+              onChange={(event) =>
+                updateModuleFilters({ minJsonPorts: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大jsonポート数")}
+              placeholder={t("jsonポート数 ≤")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="100"
+              value={moduleFilters.maxJsonPorts}
+              onChange={(event) =>
+                updateModuleFilters({ maxJsonPorts: event.target.value })
+              }
+            />
             <label className="pinned-filter">
               <input
                 type="checkbox"
@@ -4262,6 +4444,34 @@ export default function App() {
               </option>
               <option value="required-first">{t("必須入力ありを優先")}</option>
               <option value="optional-first">{t("必須入力なしを優先")}</option>
+              <option value="profile">{t("モジュール複合区分順")}</option>
+              <option value="profile-desc">{t("モジュール複合区分逆順")}</option>
+              <option value="id-length-asc">{t("IDの短い順")}</option>
+              <option value="id-length-desc">{t("IDの長い順")}</option>
+              <option value="longest-port-name-asc">
+                {t("最長ポート名の短い順")}
+              </option>
+              <option value="longest-port-name-desc">
+                {t("最長ポート名の長い順")}
+              </option>
+              <option value="optional-inputs-asc">
+                {t("任意入力の少ない順")}
+              </option>
+              <option value="optional-inputs-desc">
+                {t("任意入力の多い順")}
+              </option>
+              <option value="text-ports-asc">
+                {t("textポートの少ない順")}
+              </option>
+              <option value="text-ports-desc">
+                {t("textポートの多い順")}
+              </option>
+              <option value="json-ports-asc">
+                {t("jsonポートの少ない順")}
+              </option>
+              <option value="json-ports-desc">
+                {t("jsonポートの多い順")}
+              </option>
             </select>
             <button
               type="button"
@@ -12941,6 +13151,200 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("マーケットプレイスの複合区分で絞り込み")}
+            value={marketFilters.profile}
+            onChange={(event) =>
+              updateMarketFilters({ profile: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス複合区分すべて")}</option>
+            <option value="bundled-available">
+              {t("同梱・追加できるもの")}
+              {marketCounts ? `（${marketCounts.profiles.bundledAvailable}）` : ""}
+            </option>
+            <option value="bundled-unavailable">
+              {t("同梱・メタデータのみ")}
+              {marketCounts ? `（${marketCounts.profiles.bundledUnavailable}）` : ""}
+            </option>
+            <option value="external-available">
+              {t("外部・追加できるもの")}
+              {marketCounts ? `（${marketCounts.profiles.externalAvailable}）` : ""}
+            </option>
+            <option value="external-unavailable">
+              {t("外部・メタデータのみ")}
+              {marketCounts ? `（${marketCounts.profiles.externalUnavailable}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("マーケットプレイスの除外複合区分で絞り込み")}
+            value={marketFilters.excludeProfile}
+            onChange={(event) =>
+              updateMarketFilters({ excludeProfile: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス除外複合区分なし")}</option>
+            <option value="bundled-available">
+              {t("同梱・追加できるもの")}
+              {marketCounts ? `（${marketCounts.profiles.bundledAvailable}）` : ""}
+            </option>
+            <option value="bundled-unavailable">
+              {t("同梱・メタデータのみ")}
+              {marketCounts ? `（${marketCounts.profiles.bundledUnavailable}）` : ""}
+            </option>
+            <option value="external-available">
+              {t("外部・追加できるもの")}
+              {marketCounts ? `（${marketCounts.profiles.externalAvailable}）` : ""}
+            </option>
+            <option value="external-unavailable">
+              {t("外部・メタデータのみ")}
+              {marketCounts ? `（${marketCounts.profiles.externalUnavailable}）` : ""}
+            </option>
+          </select>
+          <input
+            aria-label={t("マーケットプレイスのIDの最小文字数")}
+            placeholder={t("ID文字数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minIdLength}
+            onChange={(event) =>
+              updateMarketFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスのIDの最大文字数")}
+            placeholder={t("ID文字数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxIdLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの作者の最小文字数")}
+            placeholder={t("作者文字数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minAuthorLength}
+            onChange={(event) =>
+              updateMarketFilters({ minAuthorLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの作者の最大文字数")}
+            placeholder={t("作者文字数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxAuthorLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxAuthorLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最長タグの最小文字数")}
+            placeholder={t("最長タグ文字数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minLongestTagLength}
+            onChange={(event) =>
+              updateMarketFilters({ minLongestTagLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最長タグの最大文字数")}
+            placeholder={t("最長タグ文字数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxLongestTagLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxLongestTagLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最小任意入力数")}
+            placeholder={t("任意入力数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.minOptionalInputs}
+            onChange={(event) =>
+              updateMarketFilters({ minOptionalInputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大任意入力数")}
+            placeholder={t("任意入力数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.maxOptionalInputs}
+            onChange={(event) =>
+              updateMarketFilters({ maxOptionalInputs: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最小textポート数")}
+            placeholder={t("textポート数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.minTextPorts}
+            onChange={(event) =>
+              updateMarketFilters({ minTextPorts: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大textポート数")}
+            placeholder={t("textポート数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.maxTextPorts}
+            onChange={(event) =>
+              updateMarketFilters({ maxTextPorts: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最小jsonポート数")}
+            placeholder={t("jsonポート数 ≥")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.minJsonPorts}
+            onChange={(event) =>
+              updateMarketFilters({ minJsonPorts: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大jsonポート数")}
+            placeholder={t("jsonポート数 ≤")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="100"
+            value={marketFilters.maxJsonPorts}
+            onChange={(event) =>
+              updateMarketFilters({ maxJsonPorts: event.target.value })
+            }
+          />
+          <select
             aria-label={t("モジュールの並び順")}
             value={marketFilters.sort}
             onChange={(event) =>
@@ -12994,6 +13398,36 @@ export default function App() {
             </option>
             <option value="unlinked-first">
               {t("対応モジュールなしを優先")}
+            </option>
+            <option value="profile">
+              {t("マーケットプレイス複合区分順")}
+            </option>
+            <option value="profile-desc">
+              {t("マーケットプレイス複合区分逆順")}
+            </option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="author-length-asc">{t("作者の短い順")}</option>
+            <option value="author-length-desc">{t("作者の長い順")}</option>
+            <option value="longest-tag-asc">{t("最長タグの短い順")}</option>
+            <option value="longest-tag-desc">{t("最長タグの長い順")}</option>
+            <option value="optional-inputs-asc">
+              {t("任意入力の少ない順")}
+            </option>
+            <option value="optional-inputs-desc">
+              {t("任意入力の多い順")}
+            </option>
+            <option value="text-ports-asc">
+              {t("textポートの少ない順")}
+            </option>
+            <option value="text-ports-desc">
+              {t("textポートの多い順")}
+            </option>
+            <option value="json-ports-asc">
+              {t("jsonポートの少ない順")}
+            </option>
+            <option value="json-ports-desc">
+              {t("jsonポートの多い順")}
             </option>
           </select>
           <button

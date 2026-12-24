@@ -116,7 +116,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "1.89.0";
+const version = process.env.npm_package_version || "1.90.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1576,6 +1576,20 @@ app.get("/api/marketplace", async (req, res, next) => {
         maxTags: query.data.maxTags,
         minPorts: query.data.minPorts,
         maxPorts: query.data.maxPorts,
+        profile: query.data.profile,
+        excludeProfile: query.data.excludeProfile,
+        minIdLength: query.data.minIdLength,
+        maxIdLength: query.data.maxIdLength,
+        minAuthorLength: query.data.minAuthorLength,
+        maxAuthorLength: query.data.maxAuthorLength,
+        minLongestTagLength: query.data.minLongestTagLength,
+        maxLongestTagLength: query.data.maxLongestTagLength,
+        minOptionalInputs: query.data.minOptionalInputs,
+        maxOptionalInputs: query.data.maxOptionalInputs,
+        minTextPorts: query.data.minTextPorts,
+        maxTextPorts: query.data.maxTextPorts,
+        minJsonPorts: query.data.minJsonPorts,
+        maxJsonPorts: query.data.maxJsonPorts,
         sort: query.data.sort,
       }),
     );

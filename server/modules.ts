@@ -326,6 +326,11 @@ export type ModuleListMatch =
   | "id"
   | "category"
   | "port";
+export type ModuleProfile =
+  | "required-json"
+  | "required-text"
+  | "optional-json"
+  | "optional-text";
 export type ModuleListQuery = {
   q?: string;
   category?: ModuleManifest["category"];
@@ -362,6 +367,20 @@ export type ModuleListQuery = {
   maxInputs?: number;
   minOutputs?: number;
   maxOutputs?: number;
+  // 🧩 複合区分（必須入力の有無×JSON ポートの有無）と除外。
+  profile?: ModuleProfile;
+  excludeProfile?: ModuleProfile;
+  // 🔢 ID・最長ポート名の文字数、任意入力・text／json ポート数の範囲。
+  minIdLength?: number;
+  maxIdLength?: number;
+  minLongestPortNameLength?: number;
+  maxLongestPortNameLength?: number;
+  minOptionalInputs?: number;
+  maxOptionalInputs?: number;
+  minTextPorts?: number;
+  maxTextPorts?: number;
+  minJsonPorts?: number;
+  maxJsonPorts?: number;
   sort?:
     | "registry"
     | "relevance"
@@ -386,7 +405,19 @@ export type ModuleListQuery = {
     | "required-inputs-asc"
     | "required-inputs-desc"
     | "required-first"
-    | "optional-first";
+    | "optional-first"
+    | "profile"
+    | "profile-desc"
+    | "id-length-asc"
+    | "id-length-desc"
+    | "longest-port-name-asc"
+    | "longest-port-name-desc"
+    | "optional-inputs-asc"
+    | "optional-inputs-desc"
+    | "text-ports-asc"
+    | "text-ports-desc"
+    | "json-ports-asc"
+    | "json-ports-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
@@ -424,6 +455,34 @@ export function searchModules(query: ModuleListQuery = {}) {
     item.inputs.filter((port) => port.required).length;
   // 🔤 文字数はコードポイント数で数える。
   const textLength = (value: string) => [...value].length;
+  // 🧩 複合区分は必須入力あり・JSON ありを先に並べる。
+  const profileOf = (item: ModuleManifest): ModuleProfile =>
+    hasRequiredInput(item)
+      ? [...item.inputs, ...item.outputs].some((port) => port.type === "json")
+        ? "required-json"
+        : "required-text"
+      : [...item.inputs, ...item.outputs].some((port) => port.type === "json")
+        ? "optional-json"
+        : "optional-text";
+  const profileRank = (item: ModuleManifest) =>
+    [
+      "required-json",
+      "required-text",
+      "optional-json",
+      "optional-text",
+    ].indexOf(profileOf(item));
+  const optionalCount = (item: ModuleManifest) =>
+    item.inputs.filter((port) => !port.required).length;
+  const portsOfType = (item: ModuleManifest, type: "text" | "json") =>
+    [...item.inputs, ...item.outputs].filter((port) => port.type === type)
+      .length;
+  const longestPortName = (item: ModuleManifest) =>
+    Math.max(
+      0,
+      ...[...item.inputs, ...item.outputs].map((port) =>
+        textLength(port.name),
+      ),
+    );
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
     if (query.excludeCategory && item.category === query.excludeCategory)
@@ -516,6 +575,59 @@ export function searchModules(query: ModuleListQuery = {}) {
     if (
       query.maxOutputs !== undefined &&
       item.outputs.length > query.maxOutputs
+    )
+      return false;
+    if (query.profile && profileOf(item) !== query.profile) return false;
+    if (query.excludeProfile && profileOf(item) === query.excludeProfile)
+      return false;
+    if (
+      query.minIdLength !== undefined &&
+      textLength(item.id) < query.minIdLength
+    )
+      return false;
+    if (
+      query.maxIdLength !== undefined &&
+      textLength(item.id) > query.maxIdLength
+    )
+      return false;
+    if (
+      query.minLongestPortNameLength !== undefined &&
+      longestPortName(item) < query.minLongestPortNameLength
+    )
+      return false;
+    if (
+      query.maxLongestPortNameLength !== undefined &&
+      longestPortName(item) > query.maxLongestPortNameLength
+    )
+      return false;
+    if (
+      query.minOptionalInputs !== undefined &&
+      optionalCount(item) < query.minOptionalInputs
+    )
+      return false;
+    if (
+      query.maxOptionalInputs !== undefined &&
+      optionalCount(item) > query.maxOptionalInputs
+    )
+      return false;
+    if (
+      query.minTextPorts !== undefined &&
+      portsOfType(item, "text") < query.minTextPorts
+    )
+      return false;
+    if (
+      query.maxTextPorts !== undefined &&
+      portsOfType(item, "text") > query.maxTextPorts
+    )
+      return false;
+    if (
+      query.minJsonPorts !== undefined &&
+      portsOfType(item, "json") < query.minJsonPorts
+    )
+      return false;
+    if (
+      query.maxJsonPorts !== undefined &&
+      portsOfType(item, "json") > query.maxJsonPorts
     )
       return false;
     if (terms.length === 0) return true;
@@ -626,6 +738,44 @@ export function searchModules(query: ModuleListQuery = {}) {
         a.id.localeCompare(b.id),
     );
   }
+  if (query.sort === "profile" || query.sort === "profile-desc") {
+    const direction = query.sort === "profile" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (profileRank(a) - profileRank(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  } else if (
+    query.sort === "id-length-asc" ||
+    query.sort === "id-length-desc" ||
+    query.sort === "longest-port-name-asc" ||
+    query.sort === "longest-port-name-desc" ||
+    query.sort === "optional-inputs-asc" ||
+    query.sort === "optional-inputs-desc" ||
+    query.sort === "text-ports-asc" ||
+    query.sort === "text-ports-desc" ||
+    query.sort === "json-ports-asc" ||
+    query.sort === "json-ports-desc"
+  ) {
+    const direction = query.sort.endsWith("-asc") ? 1 : -1;
+    const measure = (item: ModuleManifest) =>
+      query.sort?.startsWith("id-length")
+        ? textLength(item.id)
+        : query.sort?.startsWith("longest-port-name")
+          ? longestPortName(item)
+          : query.sort?.startsWith("optional-inputs")
+            ? optionalCount(item)
+            : query.sort?.startsWith("text-ports")
+              ? portsOfType(item, "text")
+              : portsOfType(item, "json");
+    modules.sort(
+      (a, b) =>
+        direction * (measure(a) - measure(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  }
   const categoryCounts = new Map<string, number>();
   const versionCounts = new Map<string, number>();
   for (const item of all) {
@@ -669,6 +819,16 @@ export function searchModules(query: ModuleListQuery = {}) {
         json: all.filter((item) =>
           item.inputs.some((port) => port.type === "json"),
         ).length,
+      },
+      profiles: {
+        requiredJson: all.filter((item) => profileOf(item) === "required-json")
+          .length,
+        requiredText: all.filter((item) => profileOf(item) === "required-text")
+          .length,
+        optionalJson: all.filter((item) => profileOf(item) === "optional-json")
+          .length,
+        optionalText: all.filter((item) => profileOf(item) === "optional-text")
+          .length,
       },
       outputPortTypes: {
         text: all.filter((item) =>

@@ -1816,6 +1816,44 @@ export const moduleListQuerySchema = z
     maxInputs: z.coerce.number().int().min(0).max(100).optional(),
     minOutputs: z.coerce.number().int().min(0).max(100).optional(),
     maxOutputs: z.coerce.number().int().min(0).max(100).optional(),
+    // 🧩 複合区分（必須入力の有無×JSON ポートの有無）と除外。
+    profile: z
+      .enum([
+        "required-json",
+        "required-text",
+        "optional-json",
+        "optional-text",
+      ])
+      .optional(),
+    excludeProfile: z
+      .enum([
+        "required-json",
+        "required-text",
+        "optional-json",
+        "optional-text",
+      ])
+      .optional(),
+    // 🔢 ID・最長ポート名の文字数、任意入力・text／json ポート数の範囲。
+    minIdLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(10000).optional(),
+    minLongestPortNameLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .optional(),
+    maxLongestPortNameLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .optional(),
+    minOptionalInputs: z.coerce.number().int().min(0).max(100).optional(),
+    maxOptionalInputs: z.coerce.number().int().min(0).max(100).optional(),
+    minTextPorts: z.coerce.number().int().min(0).max(100).optional(),
+    maxTextPorts: z.coerce.number().int().min(0).max(100).optional(),
+    minJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
+    maxJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
     // ↕️ 並び順。省略時はレジストリ登録順。
     sort: z
       .enum([
@@ -1843,6 +1881,18 @@ export const moduleListQuerySchema = z
         "required-inputs-desc",
         "required-first",
         "optional-first",
+        "profile",
+        "profile-desc",
+        "id-length-asc",
+        "id-length-desc",
+        "longest-port-name-asc",
+        "longest-port-name-desc",
+        "optional-inputs-asc",
+        "optional-inputs-desc",
+        "text-ports-asc",
+        "text-ports-desc",
+        "json-ports-asc",
+        "json-ports-desc",
       ])
       .optional(),
   })
@@ -1867,7 +1917,23 @@ export const moduleListQuerySchema = z
         query.minNameLength <= query.maxNameLength) &&
       (query.minDescriptionLength === undefined ||
         query.maxDescriptionLength === undefined ||
-        query.minDescriptionLength <= query.maxDescriptionLength),
+        query.minDescriptionLength <= query.maxDescriptionLength) &&
+      (query.minIdLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minIdLength <= query.maxIdLength) &&
+      (query.minLongestPortNameLength === undefined ||
+        query.maxLongestPortNameLength === undefined ||
+        query.minLongestPortNameLength <=
+          query.maxLongestPortNameLength) &&
+      (query.minOptionalInputs === undefined ||
+        query.maxOptionalInputs === undefined ||
+        query.minOptionalInputs <= query.maxOptionalInputs) &&
+      (query.minTextPorts === undefined ||
+        query.maxTextPorts === undefined ||
+        query.minTextPorts <= query.maxTextPorts) &&
+      (query.minJsonPorts === undefined ||
+        query.maxJsonPorts === undefined ||
+        query.minJsonPorts <= query.maxJsonPorts),
     { message: "port count ranges must not be reversed" },
   )
   .refine(
@@ -1890,7 +1956,26 @@ export const moduleListQuerySchema = z
           query.outputPortType === query.excludeOutputPortType) ||
         (query.hasRequiredInput === false &&
           (query.minRequiredInputs || 0) > 0) ||
-        (query.hasRequiredInput === true && query.maxRequiredInputs === 0)
+        (query.hasRequiredInput === true && query.maxRequiredInputs === 0) ||
+        (query.profile !== undefined &&
+          query.profile === query.excludeProfile) ||
+        (query.profile?.startsWith("required-") &&
+          query.hasRequiredInput === false) ||
+        (query.profile?.startsWith("optional-") &&
+          query.hasRequiredInput === true) ||
+        (query.profile?.endsWith("-json") &&
+          (query.excludePortType === "json" || query.maxJsonPorts === 0)) ||
+        (query.profile?.endsWith("-text") &&
+          (query.portType === "json" || (query.minJsonPorts || 0) > 0)) ||
+        (query.portType === "text" && query.maxTextPorts === 0) ||
+        (query.portType === "json" && query.maxJsonPorts === 0) ||
+        (query.excludePortType === "text" &&
+          (query.minTextPorts || 0) > 0) ||
+        (query.excludePortType === "json" &&
+          (query.minJsonPorts || 0) > 0) ||
+        (query.minOptionalInputs !== undefined &&
+          query.maxInputs !== undefined &&
+          query.minOptionalInputs > query.maxInputs)
       ),
     { message: "filter and exclusion overlap" },
   );
@@ -1959,6 +2044,46 @@ export const marketplaceListQuerySchema = z
     maxTags: z.coerce.number().int().min(0).max(100).optional(),
     minPorts: z.coerce.number().int().min(0).max(100).optional(),
     maxPorts: z.coerce.number().int().min(0).max(100).optional(),
+    // 🧩 複合区分（出所×追加可否）と除外。
+    profile: z
+      .enum([
+        "bundled-available",
+        "bundled-unavailable",
+        "external-available",
+        "external-unavailable",
+      ])
+      .optional(),
+    excludeProfile: z
+      .enum([
+        "bundled-available",
+        "bundled-unavailable",
+        "external-available",
+        "external-unavailable",
+      ])
+      .optional(),
+    // 🔢 ID・作者・最長タグの文字数、任意入力・text／json ポート数の範囲。
+    minIdLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(10000).optional(),
+    minAuthorLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxAuthorLength: z.coerce.number().int().min(0).max(10000).optional(),
+    minLongestTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .optional(),
+    maxLongestTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(10000)
+      .optional(),
+    minOptionalInputs: z.coerce.number().int().min(0).max(100).optional(),
+    maxOptionalInputs: z.coerce.number().int().min(0).max(100).optional(),
+    minTextPorts: z.coerce.number().int().min(0).max(100).optional(),
+    maxTextPorts: z.coerce.number().int().min(0).max(100).optional(),
+    minJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
+    maxJsonPorts: z.coerce.number().int().min(0).max(100).optional(),
     sort: z
       .enum([
         "catalog",
@@ -1995,6 +2120,20 @@ export const marketplaceListQuerySchema = z
         "external-first",
         "linked-first",
         "unlinked-first",
+        "profile",
+        "profile-desc",
+        "id-length-asc",
+        "id-length-desc",
+        "author-length-asc",
+        "author-length-desc",
+        "longest-tag-asc",
+        "longest-tag-desc",
+        "optional-inputs-asc",
+        "optional-inputs-desc",
+        "text-ports-asc",
+        "text-ports-desc",
+        "json-ports-asc",
+        "json-ports-desc",
       ])
       .optional(),
   })
@@ -2022,7 +2161,25 @@ export const marketplaceListQuerySchema = z
         query.minNameLength <= query.maxNameLength) &&
       (query.minDescriptionLength === undefined ||
         query.maxDescriptionLength === undefined ||
-        query.minDescriptionLength <= query.maxDescriptionLength),
+        query.minDescriptionLength <= query.maxDescriptionLength) &&
+      (query.minIdLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minIdLength <= query.maxIdLength) &&
+      (query.minAuthorLength === undefined ||
+        query.maxAuthorLength === undefined ||
+        query.minAuthorLength <= query.maxAuthorLength) &&
+      (query.minLongestTagLength === undefined ||
+        query.maxLongestTagLength === undefined ||
+        query.minLongestTagLength <= query.maxLongestTagLength) &&
+      (query.minOptionalInputs === undefined ||
+        query.maxOptionalInputs === undefined ||
+        query.minOptionalInputs <= query.maxOptionalInputs) &&
+      (query.minTextPorts === undefined ||
+        query.maxTextPorts === undefined ||
+        query.minTextPorts <= query.maxTextPorts) &&
+      (query.minJsonPorts === undefined ||
+        query.maxJsonPorts === undefined ||
+        query.minJsonPorts <= query.maxJsonPorts),
     { message: "count ranges must not be reversed" },
   )
   .refine(
@@ -2053,7 +2210,26 @@ export const marketplaceListQuerySchema = z
           query.source === query.excludeSource) ||
         (query.hasRequiredInput === false &&
           (query.minRequiredInputs || 0) > 0) ||
-        (query.hasRequiredInput === true && query.maxRequiredInputs === 0)
+        (query.hasRequiredInput === true && query.maxRequiredInputs === 0) ||
+        (query.profile !== undefined &&
+          query.profile === query.excludeProfile) ||
+        (query.profile?.startsWith("bundled-") &&
+          (query.source === "external" ||
+            query.excludeSource === "bundled")) ||
+        (query.profile?.startsWith("external-") &&
+          (query.source === "bundled" ||
+            query.excludeSource === "external")) ||
+        (query.profile?.endsWith("-available") &&
+          !query.profile.endsWith("-unavailable") &&
+          query.available === false) ||
+        (query.profile?.endsWith("-unavailable") &&
+          query.available === true) ||
+        (query.hasTags === false &&
+          (query.minLongestTagLength || 0) > 0) ||
+        (query.hasTags === true && query.maxLongestTagLength === 0) ||
+        (query.minOptionalInputs !== undefined &&
+          query.maxInputs !== undefined &&
+          query.minOptionalInputs > query.maxInputs)
       ),
     { message: "filter and exclusion overlap" },
   );

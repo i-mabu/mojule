@@ -58,5 +58,11 @@ export type MarketplaceResponse = {
     tags: { with: number; without: number };
     linked: { with: number; without: number };
     requiredInput: { with: number; without: number };
+    profiles: {
+      bundledAvailable: number;
+      bundledUnavailable: number;
+      externalAvailable: number;
+      externalUnavailable: number;
+    };
   };
 };
