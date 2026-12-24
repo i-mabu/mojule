@@ -563,7 +563,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.27.0",
+    version: "2.28.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -3425,6 +3425,42 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "extendedCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["active-admin-limited-used","active-admin-limited-unused","active-admin-unlimited-used","active-admin-unlimited-unused","active-write-limited-used","active-write-limited-unused","active-write-unlimited-used","active-write-unlimited-unused","active-run-limited-used","active-run-limited-unused","active-run-unlimited-used","active-run-unlimited-unused","active-read-limited-used","active-read-limited-unused","active-read-unlimited-used","active-read-unlimited-unused","revoked-admin-limited-used","revoked-admin-limited-unused","revoked-admin-unlimited-used","revoked-admin-unlimited-unused","revoked-write-limited-used","revoked-write-limited-unused","revoked-write-unlimited-used","revoked-write-unlimited-unused","revoked-run-limited-used","revoked-run-limited-unused","revoked-run-unlimited-used","revoked-run-unlimited-unused","revoked-read-limited-used","revoked-read-limited-unused","revoked-read-unlimited-used","revoked-read-unlimited-unused"],
+            },
+          },
+          {
+            name: "excludeExtendedCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["active-admin-limited-used","active-admin-limited-unused","active-admin-unlimited-used","active-admin-unlimited-unused","active-write-limited-used","active-write-limited-unused","active-write-unlimited-used","active-write-unlimited-unused","active-run-limited-used","active-run-limited-unused","active-run-unlimited-used","active-run-unlimited-unused","active-read-limited-used","active-read-limited-unused","active-read-unlimited-used","active-read-unlimited-unused","revoked-admin-limited-used","revoked-admin-limited-unused","revoked-admin-unlimited-used","revoked-admin-unlimited-unused","revoked-write-limited-used","revoked-write-limited-unused","revoked-write-unlimited-used","revoked-write-unlimited-unused","revoked-run-limited-used","revoked-run-limited-unused","revoked-run-unlimited-used","revoked-run-unlimited-unused","revoked-read-limited-used","revoked-read-limited-unused","revoked-read-unlimited-used","revoked-read-unlimited-unused"],
+            },
+          },
+          {
+            name: "createdMinute",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 59 },
+          },
+          {
+            name: "excludeCreatedMinute",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 59 },
+          },
+          {
+            name: "minLengthSpread",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxLengthSpread",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -3483,6 +3519,12 @@ export const openapiDocument = {
                 "combined-length-desc",
                 "shortest-length-asc",
                 "shortest-length-desc",
+                "extended-category",
+                "extended-category-desc",
+                "created-minute-asc",
+                "created-minute-desc",
+                "length-spread-asc",
+                "length-spread-desc",
               ],
             },
           },
@@ -3510,7 +3552,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, created year and excluded created year (UTC), scope-count range, name-length range, revoked period, lifecycle (status combined with usage) and excluded lifecycle, access level (strongest granted scope) and excluded access level, last-used year and excluded last-used year, revoked year and excluded revoked year (UTC), category (status combined with rate-limit presence) and excluded category, created month and excluded created month, last-used month and excluded last-used month, revoked month and excluded revoked month (UTC, YYYY-MM), prefix-length and ID-length ranges, state category (access level combined with usage) and excluded state category, created weekday and excluded created weekday, created day and excluded created day (UTC), combined name-and-prefix length, longest-field (name, prefix, or ID) length, total scope-name length, detail category (status combined with access level and rate-limit presence) and excluded detail category, created hour and excluded created hour (UTC), and combined name, prefix, and ID length and shortest-field length ranges, and created period and sorted (default is created ascending; relevance, rate-limit, scope-count, prefix, name-length, revoked/active-first, ID, revoked-date, lifecycle, access-level, category, created-month, prefix-length, ID-length, state-category, created-weekday, created-day, combined-length, longest-field-length, total-scope-name-length, detail-category, created-hour, combined-length-including-ID, and shortest-field-length orders are also available, with unlimited, unused, and unrevoked keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, per-usage, per-created-year, per-lifecycle, per-access-level, per-last-used-year, per-revoked-year, per-category, per-created-month, per-last-used-month, per-revoked-month, per-state-category, per-created-weekday, per-created-day, per-detail-category, and per-created-hour counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
+              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, created year and excluded created year (UTC), scope-count range, name-length range, revoked period, lifecycle (status combined with usage) and excluded lifecycle, access level (strongest granted scope) and excluded access level, last-used year and excluded last-used year, revoked year and excluded revoked year (UTC), category (status combined with rate-limit presence) and excluded category, created month and excluded created month, last-used month and excluded last-used month, revoked month and excluded revoked month (UTC, YYYY-MM), prefix-length and ID-length ranges, state category (access level combined with usage) and excluded state category, created weekday and excluded created weekday, created day and excluded created day (UTC), combined name-and-prefix length, longest-field (name, prefix, or ID) length, total scope-name length, detail category (status combined with access level and rate-limit presence) and excluded detail category, created hour and excluded created hour (UTC), combined name, prefix, and ID length and shortest-field length ranges, extended category (detail category combined with usage) and excluded extended category, created minute and excluded created minute (UTC), and longest-to-shortest field length spread range, and created period and sorted (default is created ascending; relevance, rate-limit, scope-count, prefix, name-length, revoked/active-first, ID, revoked-date, lifecycle, access-level, category, created-month, prefix-length, ID-length, state-category, created-weekday, created-day, combined-length, longest-field-length, total-scope-name-length, detail-category, created-hour, combined-length-including-ID, shortest-field-length, extended-category, created-minute, and length-spread orders are also available, with unlimited, unused, and unrevoked keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, per-usage, per-created-year, per-lifecycle, per-access-level, per-last-used-year, per-revoked-year, per-category, per-created-month, per-last-used-month, per-revoked-month, per-state-category, per-created-weekday, per-created-day, per-detail-category, per-created-hour, per-extended-category, and per-created-minute counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -3537,6 +3579,8 @@ export const openapiDocument = {
                     "createdDays",
                     "detailCategories",
                     "createdHours",
+                    "extendedCategories",
+                    "createdMinutes",
                   ],
                   properties: {
                     keys: {
@@ -3775,6 +3819,31 @@ export const openapiDocument = {
                         required: ["hour", "count"],
                         properties: {
                           hour: { type: "integer", minimum: 0, maximum: 23 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    extendedCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["active-admin-limited-used","active-admin-limited-unused","active-admin-unlimited-used","active-admin-unlimited-unused","active-write-limited-used","active-write-limited-unused","active-write-unlimited-used","active-write-unlimited-unused","active-run-limited-used","active-run-limited-unused","active-run-unlimited-used","active-run-unlimited-unused","active-read-limited-used","active-read-limited-unused","active-read-unlimited-used","active-read-unlimited-unused","revoked-admin-limited-used","revoked-admin-limited-unused","revoked-admin-unlimited-used","revoked-admin-unlimited-unused","revoked-write-limited-used","revoked-write-limited-unused","revoked-write-unlimited-used","revoked-write-unlimited-unused","revoked-run-limited-used","revoked-run-limited-unused","revoked-run-unlimited-used","revoked-run-unlimited-unused","revoked-read-limited-used","revoked-read-limited-unused","revoked-read-unlimited-used","revoked-read-unlimited-unused"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdMinutes: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["minute", "count"],
+                        properties: {
+                          minute: { type: "integer", minimum: 0, maximum: 59 },
                           count: { type: "integer", minimum: 0 },
                         },
                       },

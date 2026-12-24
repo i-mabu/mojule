@@ -88,6 +88,15 @@ export interface ApiKeyListFilters {
   maxCombinedLength: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 拡張区分（詳細区分×利用有無）と除外拡張区分（空欄はすべて／なし）。
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  // 🗓️ 発行分（UTC）とその除外（空欄は指定なし）。
+  createdMinute: string;
+  excludeCreatedMinute: string;
+  // 🔤 最長項目と最短項目の文字数差の範囲。
+  minLengthSpread: string;
+  maxLengthSpread: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -156,6 +165,12 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   maxCombinedLength: "",
   minShortestLength: "",
   maxShortestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  createdMinute: "",
+  excludeCreatedMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -231,6 +246,11 @@ export function activeApiKeyListFilterCount(
     filters.excludeCreatedHour,
     filters.minCombinedLength || filters.maxCombinedLength,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.createdMinute,
+    filters.excludeCreatedMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
   ].filter(Boolean).length;
 }
 
@@ -266,6 +286,9 @@ export function apiKeyListFilterError(
   | "createdHour"
   | "combinedLength"
   | "shortestLength"
+  | "extendedCategory"
+  | "createdMinute"
+  | "lengthSpread"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -632,6 +655,106 @@ export function apiKeyListFilterError(
         ))
   )
     return "shortestLength";
+  // 🧩 拡張区分と詳細区分・状態・権限区分・レート制限・複合区分・
+  // 制限区分・状態区分・利用有無の矛盾。
+  if (filters.extendedCategory) {
+    const parts = filters.extendedCategory.split("-");
+    const [status, access, limit, usage] = parts;
+    const detail = parts.slice(0, 3).join("-");
+    if (
+      filters.extendedCategory === filters.excludeExtendedCategory ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (filters.status && filters.status !== status) ||
+      (filters.access && filters.access !== access) ||
+      filters.excludeAccess === access ||
+      (filters.rateLimit && filters.rateLimit !== limit) ||
+      (filters.lifecycle && filters.lifecycle !== `${status}-${usage}`) ||
+      filters.excludeLifecycle === `${status}-${usage}` ||
+      (filters.category && filters.category !== `${status}-${limit}`) ||
+      filters.excludeCategory === `${status}-${limit}` ||
+      (filters.stateCategory &&
+        filters.stateCategory !== `${access}-${usage}`) ||
+      filters.excludeStateCategory === `${access}-${usage}` ||
+      (filters.usage && filters.usage !== usage) ||
+      (limit === "unlimited" &&
+        (filters.minRateLimit || filters.maxRateLimit))
+    )
+      return "extendedCategory";
+  }
+  // 🧩 他の条件で除外拡張区分に固定される場合も矛盾とする。
+  if (filters.excludeExtendedCategory) {
+    const usage =
+      filters.usage ||
+      filters.lifecycle.split("-")[1] ||
+      filters.stateCategory.split("-")[1] ||
+      "";
+    const status =
+      filters.status ||
+      filters.lifecycle.split("-")[0] ||
+      filters.category.split("-")[0] ||
+      "";
+    const access = filters.access || filters.stateCategory.split("-")[0] || "";
+    const limit = filters.rateLimit || filters.category.split("-")[1] || "";
+    const determined =
+      filters.detailCategory && usage
+        ? `${filters.detailCategory}-${usage}`
+        : status && access && limit && usage
+          ? `${status}-${access}-${limit}-${usage}`
+          : "";
+    if (determined && determined === filters.excludeExtendedCategory)
+      return "extendedCategory";
+  }
+  if (
+    filters.createdMinute &&
+    filters.createdMinute === filters.excludeCreatedMinute
+  )
+    return "createdMinute";
+  // 🔤 文字数差と個別・最長・最短の文字数範囲の矛盾。
+  const spreadMins = [
+    filters.minNameLength,
+    filters.minPrefixLength,
+    filters.minIdLength,
+  ];
+  const spreadMaxes = [
+    filters.maxNameLength,
+    filters.maxPrefixLength,
+    filters.maxIdLength,
+  ];
+  if (
+    rangeError(filters.minLengthSpread, filters.maxLengthSpread) ||
+    (filters.minLengthSpread &&
+      filters.maxLongestLength &&
+      Number(filters.minLengthSpread) > Number(filters.maxLongestLength)) ||
+    (filters.minLengthSpread &&
+      filters.maxLongestLength &&
+      filters.minShortestLength &&
+      Number(filters.minLengthSpread) >
+        Number(filters.maxLongestLength) - Number(filters.minShortestLength)) ||
+    (filters.minLengthSpread &&
+      spreadMaxes.every(Boolean) &&
+      Number(filters.minLengthSpread) >
+        Math.max(...spreadMaxes.map(Number))) ||
+    (filters.maxLengthSpread &&
+      filters.minLongestLength &&
+      filters.maxShortestLength &&
+      Number(filters.maxLengthSpread) <
+        Number(filters.minLongestLength) - Number(filters.maxShortestLength)) ||
+    (filters.maxLengthSpread &&
+      spreadMins.some(
+        (min, index) =>
+          min &&
+          spreadMaxes.every((value, other) => other === index || value) &&
+          Number(min) -
+            Math.max(
+              ...spreadMaxes
+                .filter((_, other) => other !== index)
+                .map(Number),
+            ) >
+            Number(filters.maxLengthSpread),
+      ))
+  )
+    return "lengthSpread";
   if (
     scopeRangeError(filters.minScopeLength, filters.maxScopeLength) ||
     (filters.maxScopes &&
@@ -768,6 +891,17 @@ export function apiKeyListParams(
     params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength)
     params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.extendedCategory)
+    params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory)
+    params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.createdMinute) params.set("createdMinute", filters.createdMinute);
+  if (filters.excludeCreatedMinute)
+    params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
+  if (filters.minLengthSpread)
+    params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread)
+    params.set("maxLengthSpread", filters.maxLengthSpread);
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

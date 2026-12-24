@@ -7737,6 +7737,85 @@ export const apiKeyListQuerySchema = z
     maxCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
     minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 拡張区分（詳細区分×利用有無）と除外拡張区分。
+    extendedCategory: z
+      .enum([
+        "active-admin-limited-used",
+        "active-admin-limited-unused",
+        "active-admin-unlimited-used",
+        "active-admin-unlimited-unused",
+        "active-write-limited-used",
+        "active-write-limited-unused",
+        "active-write-unlimited-used",
+        "active-write-unlimited-unused",
+        "active-run-limited-used",
+        "active-run-limited-unused",
+        "active-run-unlimited-used",
+        "active-run-unlimited-unused",
+        "active-read-limited-used",
+        "active-read-limited-unused",
+        "active-read-unlimited-used",
+        "active-read-unlimited-unused",
+        "revoked-admin-limited-used",
+        "revoked-admin-limited-unused",
+        "revoked-admin-unlimited-used",
+        "revoked-admin-unlimited-unused",
+        "revoked-write-limited-used",
+        "revoked-write-limited-unused",
+        "revoked-write-unlimited-used",
+        "revoked-write-unlimited-unused",
+        "revoked-run-limited-used",
+        "revoked-run-limited-unused",
+        "revoked-run-unlimited-used",
+        "revoked-run-unlimited-unused",
+        "revoked-read-limited-used",
+        "revoked-read-limited-unused",
+        "revoked-read-unlimited-used",
+        "revoked-read-unlimited-unused",
+      ])
+      .optional(),
+    excludeExtendedCategory: z
+      .enum([
+        "active-admin-limited-used",
+        "active-admin-limited-unused",
+        "active-admin-unlimited-used",
+        "active-admin-unlimited-unused",
+        "active-write-limited-used",
+        "active-write-limited-unused",
+        "active-write-unlimited-used",
+        "active-write-unlimited-unused",
+        "active-run-limited-used",
+        "active-run-limited-unused",
+        "active-run-unlimited-used",
+        "active-run-unlimited-unused",
+        "active-read-limited-used",
+        "active-read-limited-unused",
+        "active-read-unlimited-used",
+        "active-read-unlimited-unused",
+        "revoked-admin-limited-used",
+        "revoked-admin-limited-unused",
+        "revoked-admin-unlimited-used",
+        "revoked-admin-unlimited-unused",
+        "revoked-write-limited-used",
+        "revoked-write-limited-unused",
+        "revoked-write-unlimited-used",
+        "revoked-write-unlimited-unused",
+        "revoked-run-limited-used",
+        "revoked-run-limited-unused",
+        "revoked-run-unlimited-used",
+        "revoked-run-unlimited-unused",
+        "revoked-read-limited-used",
+        "revoked-read-limited-unused",
+        "revoked-read-unlimited-used",
+        "revoked-read-unlimited-unused",
+      ])
+      .optional(),
+    // 🗓️ 発行分（UTC、0〜59）とその除外。
+    createdMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 最長項目と最短項目の文字数差の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -7792,6 +7871,12 @@ export const apiKeyListQuerySchema = z
         "combined-length-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "created-minute-asc",
+        "created-minute-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -8232,6 +8317,115 @@ export const apiKeyListQuerySchema = z
         query.maxCombinedLength < query.minShortestLength * 3
       ),
     { message: "combined/shortest length conflicts with length filters" },
+  )
+  // 🧩 拡張区分と詳細区分・状態・権限区分・レート制限・複合区分・
+  // 制限区分・状態区分・利用有無の矛盾。
+  .refine(
+    (query) => {
+      if (!query.extendedCategory) return true;
+      const parts = query.extendedCategory.split("-");
+      const [status, access, limit, usage] = parts;
+      const detail = parts.slice(0, 3).join("-");
+      return (
+        query.extendedCategory !== query.excludeExtendedCategory &&
+        (!query.detailCategory || query.detailCategory === detail) &&
+        query.excludeDetailCategory !== detail &&
+        (!query.status || query.status === status) &&
+        (!query.access || query.access === access) &&
+        query.excludeAccess !== access &&
+        (!query.rateLimit || query.rateLimit === limit) &&
+        (!query.lifecycle || query.lifecycle === `${status}-${usage}`) &&
+        query.excludeLifecycle !== `${status}-${usage}` &&
+        (!query.category || query.category === `${status}-${limit}`) &&
+        query.excludeCategory !== `${status}-${limit}` &&
+        (!query.stateCategory ||
+          query.stateCategory === `${access}-${usage}`) &&
+        query.excludeStateCategory !== `${access}-${usage}` &&
+        (query.hasLastUsed === undefined ||
+          usage === (query.hasLastUsed ? "used" : "unused")) &&
+        (limit !== "unlimited" ||
+          (query.minRateLimit === undefined &&
+            query.maxRateLimit === undefined))
+      );
+    },
+    { message: "extendedCategory conflicts with detail category or usage filters" },
+  )
+  // 🧩 他の条件で除外拡張区分に固定される場合も矛盾とする。
+  .refine(
+    (query) => {
+      if (!query.excludeExtendedCategory) return true;
+      const usage =
+        query.hasLastUsed === undefined
+          ? query.lifecycle?.split("-")[1] || query.stateCategory?.split("-")[1]
+          : query.hasLastUsed
+            ? "used"
+            : "unused";
+      const status = query.status || query.lifecycle?.split("-")[0] || query.category?.split("-")[0];
+      const access = query.access || query.stateCategory?.split("-")[0];
+      const limit = query.rateLimit || query.category?.split("-")[1];
+      const determined =
+        query.detailCategory && usage
+          ? `${query.detailCategory}-${usage}`
+          : status && access && limit && usage
+            ? `${status}-${access}-${limit}-${usage}`
+            : "";
+      return determined !== query.excludeExtendedCategory;
+    },
+    { message: "excludeExtendedCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      query.createdMinute === undefined ||
+      query.createdMinute !== query.excludeCreatedMinute,
+    { message: "createdMinute and excludeCreatedMinute must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minLengthSpread === undefined ||
+      query.maxLengthSpread === undefined ||
+      query.minLengthSpread <= query.maxLengthSpread,
+    { message: "minLengthSpread must not exceed maxLengthSpread" },
+  )
+  // 🔤 文字数差と個別・最長・最短の文字数範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [query.minNameLength, query.minPrefixLength, query.minIdLength];
+      const maxes = [query.maxNameLength, query.maxPrefixLength, query.maxIdLength];
+      return (
+        (query.minLengthSpread === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minLengthSpread <= query.maxLongestLength) &&
+        (query.minLengthSpread === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.minLengthSpread <=
+            query.maxLongestLength - query.minShortestLength) &&
+        (query.minLengthSpread === undefined ||
+          maxes.some((value) => value === undefined) ||
+          query.minLengthSpread <= Math.max(...(maxes as number[]))) &&
+        (query.maxLengthSpread === undefined ||
+          query.minLongestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread >=
+            query.minLongestLength - query.maxShortestLength) &&
+        !(
+          query.maxLengthSpread !== undefined &&
+          mins.some(
+            (min, index) =>
+              min !== undefined &&
+              maxes.every(
+                (value, other) => other === index || value !== undefined,
+              ) &&
+              min -
+                Math.max(
+                  ...(maxes.filter((_, other) => other !== index) as number[]),
+                ) >
+                query.maxLengthSpread!,
+          )
+        )
+      );
+    },
+    { message: "length spread conflicts with field lengths" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

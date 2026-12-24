@@ -1500,6 +1500,11 @@ export default function App() {
   const [apiKeyCreatedHourCounts, setApiKeyCreatedHourCounts] = useState<
     Array<{ hour: number; count: number }>
   >([]);
+  const [apiKeyExtendedCategoryCounts, setApiKeyExtendedCategoryCounts] =
+    useState<Array<{ category: string; count: number }>>([]);
+  const [apiKeyCreatedMinuteCounts, setApiKeyCreatedMinuteCounts] = useState<
+    Array<{ minute: number; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -3151,6 +3156,8 @@ export default function App() {
       setApiKeyCreatedDayCounts(data.createdDays || []);
       setApiKeyDetailCategoryCounts(data.detailCategories || []);
       setApiKeyCreatedHourCounts(data.createdHours || []);
+      setApiKeyExtendedCategoryCounts(data.extendedCategories || []);
+      setApiKeyCreatedMinuteCounts(data.createdMinutes || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -3232,6 +3239,12 @@ export default function App() {
       );
       setApiKeyCreatedHourCounts(
         data.createdHours || apiKeyCreatedHourCounts,
+      );
+      setApiKeyExtendedCategoryCounts(
+        data.extendedCategories || apiKeyExtendedCategoryCounts,
+      );
+      setApiKeyCreatedMinuteCounts(
+        data.createdMinutes || apiKeyCreatedMinuteCounts,
       );
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
@@ -15645,6 +15658,12 @@ export default function App() {
             <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
             <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
             <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
+            <option value="extended-category">{t("拡張区分順")}</option>
+            <option value="extended-category-desc">{t("拡張区分逆順")}</option>
+            <option value="created-minute-asc">{t("発行分の早い順")}</option>
+            <option value="created-minute-desc">{t("発行分の遅い順")}</option>
+            <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
+            <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -16474,6 +16493,164 @@ export default function App() {
               updateApiKeyFilters({ maxShortestLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("APIキーの拡張区分で絞り込み")}
+            value={apiKeyFilters.extendedCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ extendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("拡張区分すべて")}</option>
+            {(
+              [
+                ["active-admin-limited-used", t("有効・管理者・制限あり・利用あり")],
+                ["active-admin-limited-unused", t("有効・管理者・制限あり・未使用")],
+                ["active-admin-unlimited-used", t("有効・管理者・制限なし・利用あり")],
+                ["active-admin-unlimited-unused", t("有効・管理者・制限なし・未使用")],
+                ["active-write-limited-used", t("有効・書き込み・制限あり・利用あり")],
+                ["active-write-limited-unused", t("有効・書き込み・制限あり・未使用")],
+                ["active-write-unlimited-used", t("有効・書き込み・制限なし・利用あり")],
+                ["active-write-unlimited-unused", t("有効・書き込み・制限なし・未使用")],
+                ["active-run-limited-used", t("有効・実行・制限あり・利用あり")],
+                ["active-run-limited-unused", t("有効・実行・制限あり・未使用")],
+                ["active-run-unlimited-used", t("有効・実行・制限なし・利用あり")],
+                ["active-run-unlimited-unused", t("有効・実行・制限なし・未使用")],
+                ["active-read-limited-used", t("有効・読み取り・制限あり・利用あり")],
+                ["active-read-limited-unused", t("有効・読み取り・制限あり・未使用")],
+                ["active-read-unlimited-used", t("有効・読み取り・制限なし・利用あり")],
+                ["active-read-unlimited-unused", t("有効・読み取り・制限なし・未使用")],
+                ["revoked-admin-limited-used", t("失効済み・管理者・制限あり・利用あり")],
+                ["revoked-admin-limited-unused", t("失効済み・管理者・制限あり・未使用")],
+                ["revoked-admin-unlimited-used", t("失効済み・管理者・制限なし・利用あり")],
+                ["revoked-admin-unlimited-unused", t("失効済み・管理者・制限なし・未使用")],
+                ["revoked-write-limited-used", t("失効済み・書き込み・制限あり・利用あり")],
+                ["revoked-write-limited-unused", t("失効済み・書き込み・制限あり・未使用")],
+                ["revoked-write-unlimited-used", t("失効済み・書き込み・制限なし・利用あり")],
+                ["revoked-write-unlimited-unused", t("失効済み・書き込み・制限なし・未使用")],
+                ["revoked-run-limited-used", t("失効済み・実行・制限あり・利用あり")],
+                ["revoked-run-limited-unused", t("失効済み・実行・制限あり・未使用")],
+                ["revoked-run-unlimited-used", t("失効済み・実行・制限なし・利用あり")],
+                ["revoked-run-unlimited-unused", t("失効済み・実行・制限なし・未使用")],
+                ["revoked-read-limited-used", t("失効済み・読み取り・制限あり・利用あり")],
+                ["revoked-read-limited-unused", t("失効済み・読み取り・制限あり・未使用")],
+                ["revoked-read-unlimited-used", t("失効済み・読み取り・制限なし・利用あり")],
+                ["revoked-read-unlimited-unused", t("失効済み・読み取り・制限なし・未使用")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyExtendedCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外拡張区分で絞り込み")}
+            value={apiKeyFilters.excludeExtendedCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeExtendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外拡張区分なし")}</option>
+            {(
+              [
+                ["active-admin-limited-used", t("有効・管理者・制限あり・利用あり")],
+                ["active-admin-limited-unused", t("有効・管理者・制限あり・未使用")],
+                ["active-admin-unlimited-used", t("有効・管理者・制限なし・利用あり")],
+                ["active-admin-unlimited-unused", t("有効・管理者・制限なし・未使用")],
+                ["active-write-limited-used", t("有効・書き込み・制限あり・利用あり")],
+                ["active-write-limited-unused", t("有効・書き込み・制限あり・未使用")],
+                ["active-write-unlimited-used", t("有効・書き込み・制限なし・利用あり")],
+                ["active-write-unlimited-unused", t("有効・書き込み・制限なし・未使用")],
+                ["active-run-limited-used", t("有効・実行・制限あり・利用あり")],
+                ["active-run-limited-unused", t("有効・実行・制限あり・未使用")],
+                ["active-run-unlimited-used", t("有効・実行・制限なし・利用あり")],
+                ["active-run-unlimited-unused", t("有効・実行・制限なし・未使用")],
+                ["active-read-limited-used", t("有効・読み取り・制限あり・利用あり")],
+                ["active-read-limited-unused", t("有効・読み取り・制限あり・未使用")],
+                ["active-read-unlimited-used", t("有効・読み取り・制限なし・利用あり")],
+                ["active-read-unlimited-unused", t("有効・読み取り・制限なし・未使用")],
+                ["revoked-admin-limited-used", t("失効済み・管理者・制限あり・利用あり")],
+                ["revoked-admin-limited-unused", t("失効済み・管理者・制限あり・未使用")],
+                ["revoked-admin-unlimited-used", t("失効済み・管理者・制限なし・利用あり")],
+                ["revoked-admin-unlimited-unused", t("失効済み・管理者・制限なし・未使用")],
+                ["revoked-write-limited-used", t("失効済み・書き込み・制限あり・利用あり")],
+                ["revoked-write-limited-unused", t("失効済み・書き込み・制限あり・未使用")],
+                ["revoked-write-unlimited-used", t("失効済み・書き込み・制限なし・利用あり")],
+                ["revoked-write-unlimited-unused", t("失効済み・書き込み・制限なし・未使用")],
+                ["revoked-run-limited-used", t("失効済み・実行・制限あり・利用あり")],
+                ["revoked-run-limited-unused", t("失効済み・実行・制限あり・未使用")],
+                ["revoked-run-unlimited-used", t("失効済み・実行・制限なし・利用あり")],
+                ["revoked-run-unlimited-unused", t("失効済み・実行・制限なし・未使用")],
+                ["revoked-read-limited-used", t("失効済み・読み取り・制限あり・利用あり")],
+                ["revoked-read-limited-unused", t("失効済み・読み取り・制限あり・未使用")],
+                ["revoked-read-unlimited-used", t("失効済み・読み取り・制限なし・利用あり")],
+                ["revoked-read-unlimited-unused", t("失効済み・読み取り・制限なし・未使用")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyExtendedCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの発行分で絞り込み")}
+            value={apiKeyFilters.createdMinute}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdMinute: event.target.value })
+            }
+          >
+            <option value="">{t("発行分すべて")}</option>
+            {apiKeyCreatedMinuteCounts.map(({ minute, count }) => (
+              <option key={minute} value={String(minute)}>
+                {`${minute} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外発行分で絞り込み")}
+            value={apiKeyFilters.excludeCreatedMinute}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行分なし")}</option>
+            {apiKeyCreatedMinuteCounts.map(({ minute, count }) => (
+              <option key={minute} value={String(minute)}>
+                {`${minute} (${count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("APIキーの文字数差の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("文字数差の最小値")}
+            value={apiKeyFilters.minLengthSpread}
+            onChange={(event) =>
+              updateApiKeyFilters({ minLengthSpread: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの文字数差の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("文字数差の最大値")}
+            value={apiKeyFilters.maxLengthSpread}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxLengthSpread: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -16565,7 +16742,13 @@ export default function App() {
                                                           ? t("合計（ID含む）の文字数の範囲を確認してください。")
                                                           : apiKeyListFilterError(apiKeyFilters) === "shortestLength"
                                                             ? t("最短項目の文字数の範囲を確認してください。")
-                                                            : apiKeyListFilterError(apiKeyFilters) === "scopeLength"
+                                                            : apiKeyListFilterError(apiKeyFilters) === "extendedCategory"
+                                                              ? t("拡張区分と詳細区分・利用有無・除外拡張区分を確認してください。")
+                                                              : apiKeyListFilterError(apiKeyFilters) === "createdMinute"
+                                                                ? t("発行分と除外発行分を確認してください。")
+                                                                : apiKeyListFilterError(apiKeyFilters) === "lengthSpread"
+                                                                  ? t("文字数差の範囲を確認してください。")
+                                                                  : apiKeyListFilterError(apiKeyFilters) === "scopeLength"
                                                       ? t("スコープ名合計の文字数の範囲を確認してください。")
                                                       : t("開始日は終了日以前にしてください。")}
           </p>
