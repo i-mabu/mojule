@@ -1121,8 +1121,9 @@ export const scheduleListQuerySchema = z
 // 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として ID・名前・公開接頭辞・レシピ ID・状態・利用有無へ
 // 照合し、match で対象を絞れる。status / usage / lifecycle とその除外、
-// 発行年・最終利用年・失効年は完全一致、名前・公開接頭辞の文字数と
-// 有効期間（発行から失効までの日数）、発行・最終利用・失効は範囲で絞る。
+// 発行年・最終利用年・失効年と発行・最終利用・失効年月は完全一致、
+// 名前・公開接頭辞・ID の文字数と有効期間（発行から失効までの日数）、
+// 発行・最終利用・失効は範囲で絞る。
 // 未知のパラメータは 400 で拒否する。
 export const webhookListQuerySchema = z
   .object({
@@ -1179,6 +1180,16 @@ export const webhookListQuerySchema = z
     // ⏳ 有効期間（発行から失効までの日数）の範囲。
     minLifetimeDays: z.coerce.number().int().min(0).max(36500).optional(),
     maxLifetimeDays: z.coerce.number().int().min(0).max(36500).optional(),
+    // 🗓️ 発行・最終利用・失効年月（UTC、YYYY-MM）とその除外。
+    createdMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeCreatedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    lastUsedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeLastUsedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    revokedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeRevokedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    // 🔤 ID の文字数（コードポイント数）の範囲。
+    minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -1207,6 +1218,14 @@ export const webhookListQuerySchema = z
         "prefix-length-desc",
         "lifetime-asc",
         "lifetime-desc",
+        "created-month-asc",
+        "created-month-desc",
+        "last-used-month-asc",
+        "last-used-month-desc",
+        "revoked-month-asc",
+        "revoked-month-desc",
+        "id-length-asc",
+        "id-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -1309,17 +1328,19 @@ export const webhookListQuerySchema = z
     (query) =>
       query.usage !== "unused" && query.excludeUsage !== "used"
         ? true
-        : query.lastUsedYear === undefined,
-    { message: "unused triggers have no last-used year" },
+        : query.lastUsedYear === undefined &&
+          query.lastUsedMonth === undefined,
+    { message: "unused triggers have no last-used year or month" },
   )
   .refine(
     (query) =>
       query.status !== "active" && query.excludeStatus !== "revoked"
         ? true
         : query.revokedYear === undefined &&
+          query.revokedMonth === undefined &&
           query.minLifetimeDays === undefined &&
           query.maxLifetimeDays === undefined,
-    { message: "active triggers have no revoked year or lifetime" },
+    { message: "active triggers have no revoked year, month, or lifetime" },
   )
   // 🔀 複合区分は状態・利用有無・期間と矛盾しない範囲だけ受け付ける。
   .refine(
@@ -1344,9 +1365,70 @@ export const webhookListQuerySchema = z
         return false;
       if (usage === "unused" && query.lastUsedYear !== undefined)
         return false;
+      if (status === "active" && query.revokedMonth !== undefined)
+        return false;
+      if (usage === "unused" && query.lastUsedMonth !== undefined)
+        return false;
       return true;
     },
     { message: "lifecycle conflicts with status, usage, or period filters" },
+  )
+  .refine(
+    (query) =>
+      !query.excludeLifecycle ||
+      !query.status ||
+      !query.usage ||
+      `${query.status}-${query.usage}` !== query.excludeLifecycle,
+    { message: "excludeLifecycle conflicts with status and usage filters" },
+  )
+  .refine(
+    (query) =>
+      (!query.createdMonth ||
+        query.createdMonth !== query.excludeCreatedMonth) &&
+      (!query.lastUsedMonth ||
+        query.lastUsedMonth !== query.excludeLastUsedMonth) &&
+      (!query.revokedMonth ||
+        query.revokedMonth !== query.excludeRevokedMonth),
+    { message: "month and excluded month must differ" },
+  )
+  .refine(
+    (query) => {
+      const monthYear = (value?: string) =>
+        value ? Number(value.slice(0, 4)) : undefined;
+      const agrees = (
+        value: string | undefined,
+        year: number | undefined,
+        excludeYear: number | undefined,
+      ) =>
+        !value ||
+        ((year === undefined || year === monthYear(value)) &&
+          excludeYear !== monthYear(value));
+      return (
+        agrees(
+          query.createdMonth,
+          query.createdYear,
+          query.excludeCreatedYear,
+        ) &&
+        agrees(
+          query.lastUsedMonth,
+          query.lastUsedYear,
+          query.excludeLastUsedYear,
+        ) &&
+        agrees(
+          query.revokedMonth,
+          query.revokedYear,
+          query.excludeRevokedYear,
+        )
+      );
+    },
+    { message: "month conflicts with year filters" },
+  )
+  .refine(
+    (query) =>
+      query.minIdLength === undefined ||
+      query.maxIdLength === undefined ||
+      query.minIdLength <= query.maxIdLength,
+    { message: "minIdLength must not exceed maxIdLength" },
   );
 
 // 🕘 レシピのバージョン履歴の絞り込み。q は複数語・引用句・除外語で

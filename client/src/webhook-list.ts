@@ -35,6 +35,16 @@ export interface WebhookListFilters {
   // ⏳ 有効期間（発行から失効までの日数）の範囲。
   minLifetimeDays: string;
   maxLifetimeDays: string;
+  // 🗓️ 発行・最終利用・失効年月とその除外（"" か YYYY-MM）。
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  lastUsedMonth: string;
+  excludeLastUsedMonth: string;
+  revokedMonth: string;
+  excludeRevokedMonth: string;
+  // 🔤 ID の文字数範囲。
+  minIdLength: string;
+  maxIdLength: string;
   sort: string;
   from: string;
   to: string;
@@ -70,6 +80,14 @@ export const emptyWebhookListFilters: WebhookListFilters = {
   maxPrefixLength: "",
   minLifetimeDays: "",
   maxLifetimeDays: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  lastUsedMonth: "",
+  excludeLastUsedMonth: "",
+  revokedMonth: "",
+  excludeRevokedMonth: "",
+  minIdLength: "",
+  maxIdLength: "",
   sort: "registered",
   from: "",
   to: "",
@@ -124,6 +142,13 @@ export function activeWebhookListFilterCount(
     filters.excludeRevokedYear,
     filters.minPrefixLength || filters.maxPrefixLength,
     filters.minLifetimeDays || filters.maxLifetimeDays,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.lastUsedMonth,
+    filters.excludeLastUsedMonth,
+    filters.revokedMonth,
+    filters.excludeRevokedMonth,
+    filters.minIdLength || filters.maxIdLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastFrom || filters.lastTo,
@@ -147,6 +172,10 @@ export function webhookListFilterError(
   | "revokedYear"
   | "prefixLength"
   | "lifetime"
+  | "createdMonth"
+  | "lastUsedMonth"
+  | "revokedMonth"
+  | "idLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -175,10 +204,18 @@ export function webhookListFilterError(
       (status === "active" && filters.revokedYear) ||
       (status === "active" &&
         (filters.minLifetimeDays || filters.maxLifetimeDays)) ||
-      (usage === "unused" && filters.lastUsedYear)
+      (usage === "unused" && filters.lastUsedYear) ||
+      (status === "active" && filters.revokedMonth) ||
+      (usage === "unused" && filters.lastUsedMonth)
     )
       return "lifecycle";
   }
+  if (
+    filters.status &&
+    filters.usage &&
+    `${filters.status}-${filters.usage}` === filters.excludeLifecycle
+  )
+    return "lifecycle";
   if (
     filters.createdYear &&
     filters.createdYear === filters.excludeCreatedYear
@@ -224,6 +261,53 @@ export function webhookListFilterError(
     (filters.minLifetimeDays || filters.maxLifetimeDays)
   )
     return "lifetime";
+  const monthConflicts = (
+    month: string,
+    excludeMonth: string,
+    year: string,
+    excludeYear: string,
+  ) =>
+    Boolean(month) &&
+    (month === excludeMonth ||
+      (Boolean(year) && year !== month.slice(0, 4)) ||
+      excludeYear === month.slice(0, 4));
+  if (
+    monthConflicts(
+      filters.createdMonth,
+      filters.excludeCreatedMonth,
+      filters.createdYear,
+      filters.excludeCreatedYear,
+    )
+  )
+    return "createdMonth";
+  if (
+    monthConflicts(
+      filters.lastUsedMonth,
+      filters.excludeLastUsedMonth,
+      filters.lastUsedYear,
+      filters.excludeLastUsedYear,
+    ) ||
+    ((filters.usage === "unused" || filters.excludeUsage === "used") &&
+      filters.lastUsedMonth)
+  )
+    return "lastUsedMonth";
+  if (
+    monthConflicts(
+      filters.revokedMonth,
+      filters.excludeRevokedMonth,
+      filters.revokedYear,
+      filters.excludeRevokedYear,
+    ) ||
+    ((filters.status === "active" || filters.excludeStatus === "revoked") &&
+      filters.revokedMonth)
+  )
+    return "revokedMonth";
+  if (
+    filters.minIdLength &&
+    filters.maxIdLength &&
+    Number(filters.minIdLength) > Number(filters.maxIdLength)
+  )
+    return "idLength";
   return null;
 }
 
@@ -265,6 +349,18 @@ export function webhookListParams(
     params.set("minLifetimeDays", filters.minLifetimeDays);
   if (filters.maxLifetimeDays)
     params.set("maxLifetimeDays", filters.maxLifetimeDays);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.lastUsedMonth)
+    params.set("lastUsedMonth", filters.lastUsedMonth);
+  if (filters.excludeLastUsedMonth)
+    params.set("excludeLastUsedMonth", filters.excludeLastUsedMonth);
+  if (filters.revokedMonth) params.set("revokedMonth", filters.revokedMonth);
+  if (filters.excludeRevokedMonth)
+    params.set("excludeRevokedMonth", filters.excludeRevokedMonth);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

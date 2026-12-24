@@ -51,6 +51,17 @@ export interface WebhookListQuery {
   // ⏳ 有効期間（発行から失効までの日数）の範囲。未失効は対象外。
   minLifetimeDays?: number;
   maxLifetimeDays?: number;
+  // 🗓️ 発行・最終利用・失効年月（UTC、YYYY-MM）とその除外。
+  // 最終利用・失効の記録が無いものは年月の対象外で、除外では残る。
+  createdMonth?: string;
+  excludeCreatedMonth?: string;
+  lastUsedMonth?: string;
+  excludeLastUsedMonth?: string;
+  revokedMonth?: string;
+  excludeRevokedMonth?: string;
+  // 🔤 ID の文字数（コードポイント数）の範囲。
+  minIdLength?: number;
+  maxIdLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -77,7 +88,15 @@ export interface WebhookListQuery {
     | "prefix-length-asc"
     | "prefix-length-desc"
     | "lifetime-asc"
-    | "lifetime-desc";
+    | "lifetime-desc"
+    | "created-month-asc"
+    | "created-month-desc"
+    | "last-used-month-asc"
+    | "last-used-month-desc"
+    | "revoked-month-asc"
+    | "revoked-month-desc"
+    | "id-length-asc"
+    | "id-length-desc";
   createdFrom?: string;
   createdTo?: string;
   lastUsedFrom?: string;
@@ -144,6 +163,52 @@ function lifetimeDaysOf(trigger: WebhookTrigger): number | undefined {
     (new Date(trigger.revokedAt).getTime() -
       new Date(trigger.createdAt).getTime()) /
     86400000
+  );
+}
+
+// 🗓️ 年月（UTC、YYYY-MM）。記録が無いものは undefined。
+function monthOf(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// 🗓️ 年月の集計。記録が無いもの（最終利用年月など）は数えない。
+function monthCounts(values: Array<string | undefined>) {
+  const months = values
+    .map((value) => monthOf(value))
+    .filter((value): value is string => Boolean(value));
+  return [...new Set(months)]
+    .sort((left, right) => right.localeCompare(left))
+    .map((month) => ({
+      month,
+      count: months.filter((candidate) => candidate === month).length,
+    }));
+}
+
+// 🔤 ID の文字数はコードポイント数で数える。
+function idLengthOf(trigger: WebhookTrigger): number {
+  return [...trigger.id].length;
+}
+
+function compareMonth(
+  left: WebhookTrigger,
+  right: WebhookTrigger,
+  pick: (trigger: WebhookTrigger) => string | undefined,
+  descending: boolean,
+): number {
+  // 🕒 記録が無いトリガーは向きによらず後ろへ置く。
+  const leftMonth = monthOf(pick(left));
+  const rightMonth = monthOf(pick(right));
+  if (!leftMonth && !rightMonth)
+    return left.createdAt.localeCompare(right.createdAt);
+  if (!leftMonth) return 1;
+  if (!rightMonth) return -1;
+  return (
+    (descending
+      ? rightMonth.localeCompare(leftMonth)
+      : leftMonth.localeCompare(rightMonth)) ||
+    left.createdAt.localeCompare(right.createdAt)
   );
 }
 
@@ -309,6 +374,40 @@ export function searchWebhooks(
         lifetimeDaysOf(trigger)! > query.maxLifetimeDays)
     )
       return false;
+    const createdMonth = monthOf(trigger.createdAt);
+    if (query.createdMonth && createdMonth !== query.createdMonth)
+      return false;
+    if (
+      query.excludeCreatedMonth &&
+      createdMonth === query.excludeCreatedMonth
+    )
+      return false;
+    const lastUsedMonth = monthOf(trigger.lastUsedAt);
+    if (query.lastUsedMonth && lastUsedMonth !== query.lastUsedMonth)
+      return false;
+    if (
+      query.excludeLastUsedMonth &&
+      lastUsedMonth === query.excludeLastUsedMonth
+    )
+      return false;
+    const revokedMonth = monthOf(trigger.revokedAt);
+    if (query.revokedMonth && revokedMonth !== query.revokedMonth)
+      return false;
+    if (
+      query.excludeRevokedMonth &&
+      revokedMonth === query.excludeRevokedMonth
+    )
+      return false;
+    if (
+      query.minIdLength !== undefined &&
+      idLengthOf(trigger) < query.minIdLength
+    )
+      return false;
+    if (
+      query.maxIdLength !== undefined &&
+      idLengthOf(trigger) > query.maxIdLength
+    )
+      return false;
     if (query.createdFrom && trigger.createdAt < query.createdFrom)
       return false;
     if (query.createdTo && trigger.createdAt > query.createdTo) return false;
@@ -434,6 +533,28 @@ export function searchWebhooks(
         return compareLifetime(left, right, false);
       case "lifetime-desc":
         return compareLifetime(left, right, true);
+      case "created-month-asc":
+        return compareMonth(left, right, (trigger) => trigger.createdAt, false);
+      case "created-month-desc":
+        return compareMonth(left, right, (trigger) => trigger.createdAt, true);
+      case "last-used-month-asc":
+        return compareMonth(left, right, (trigger) => trigger.lastUsedAt, false);
+      case "last-used-month-desc":
+        return compareMonth(left, right, (trigger) => trigger.lastUsedAt, true);
+      case "revoked-month-asc":
+        return compareMonth(left, right, (trigger) => trigger.revokedAt, false);
+      case "revoked-month-desc":
+        return compareMonth(left, right, (trigger) => trigger.revokedAt, true);
+      case "id-length-asc":
+        return (
+          idLengthOf(left) - idLengthOf(right) ||
+          left.id.localeCompare(right.id)
+        );
+      case "id-length-desc":
+        return (
+          idLengthOf(right) - idLengthOf(left) ||
+          left.id.localeCompare(right.id)
+        );
       default:
         return 0;
     }
@@ -496,5 +617,12 @@ export function searchWebhooks(
         count: triggers.filter((trigger) => revokedYearOf(trigger) === year)
           .length,
       })),
+    createdMonths: monthCounts(
+      triggers.map((trigger) => trigger.createdAt),
+    ),
+    lastUsedMonths: monthCounts(
+      triggers.map((trigger) => trigger.lastUsedAt),
+    ),
+    revokedMonths: monthCounts(triggers.map((trigger) => trigger.revokedAt)),
   };
 }

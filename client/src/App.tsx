@@ -1090,6 +1090,14 @@ export default function App() {
   const [triggerRevokedYearCounts, setTriggerRevokedYearCounts] = useState<
     Array<{ year: number; count: number }>
   >([]);
+  const [triggerCreatedMonthCounts, setTriggerCreatedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
+  const [triggerLastUsedMonthCounts, setTriggerLastUsedMonthCounts] =
+    useState<Array<{ month: string; count: number }>>([]);
+  const [triggerRevokedMonthCounts, setTriggerRevokedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
   const [triggerVisible, setTriggerVisible] = useState(webhookListPageSize);
   const [triggerLoadingMore, setTriggerLoadingMore] = useState(false);
   const [webhookListStatus, setWebhookListStatus] = useState("");
@@ -2218,6 +2226,9 @@ export default function App() {
       setTriggerYearCounts([]);
       setTriggerLastUsedYearCounts([]);
       setTriggerRevokedYearCounts([]);
+      setTriggerCreatedMonthCounts([]);
+      setTriggerLastUsedMonthCounts([]);
+      setTriggerRevokedMonthCounts([]);
       setTriggerVisible(webhookListPageSize);
       setWebhookListStatus("");
       return;
@@ -2245,6 +2256,9 @@ export default function App() {
       setTriggerYearCounts(data.years || []);
       setTriggerLastUsedYearCounts(data.lastUsedYears || []);
       setTriggerRevokedYearCounts(data.revokedYears || []);
+      setTriggerCreatedMonthCounts(data.createdMonths || []);
+      setTriggerLastUsedMonthCounts(data.lastUsedMonths || []);
+      setTriggerRevokedMonthCounts(data.revokedMonths || []);
       setTriggerVisible(webhookListPageSize);
       if (!triggersLoaded) triggerSkipNextAutoRef.current = true;
       setTriggersLoaded(true);
@@ -2313,6 +2327,15 @@ export default function App() {
       );
       setTriggerRevokedYearCounts(
         data.revokedYears || triggerRevokedYearCounts,
+      );
+      setTriggerCreatedMonthCounts(
+        data.createdMonths || triggerCreatedMonthCounts,
+      );
+      setTriggerLastUsedMonthCounts(
+        data.lastUsedMonths || triggerLastUsedMonthCounts,
+      );
+      setTriggerRevokedMonthCounts(
+        data.revokedMonths || triggerRevokedMonthCounts,
       );
       setTriggerVisible(nextVisible);
       setWebhookListStatus(
@@ -9062,6 +9085,110 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("Webhookの発行年月で絞り込み")}
+            value={webhookFilters.createdMonth}
+            onChange={(event) =>
+              updateWebhookFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("発行年月すべて")}</option>
+            {triggerCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外発行年月で絞り込み")}
+            value={webhookFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeCreatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行年月なし")}</option>
+            {triggerCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの最終利用年月で絞り込み")}
+            value={webhookFilters.lastUsedMonth}
+            onChange={(event) =>
+              updateWebhookFilters({ lastUsedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用年月すべて")}</option>
+            {triggerLastUsedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外最終利用年月で絞り込み")}
+            value={webhookFilters.excludeLastUsedMonth}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeLastUsedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用年月なし")}</option>
+            {triggerLastUsedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの失効年月で絞り込み")}
+            value={webhookFilters.revokedMonth}
+            onChange={(event) =>
+              updateWebhookFilters({ revokedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("失効年月すべて")}</option>
+            {triggerRevokedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外失効年月で絞り込み")}
+            value={webhookFilters.excludeRevokedMonth}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeRevokedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効年月なし")}</option>
+            {triggerRevokedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("WebhookのID文字数下限")}
+            type="number"
+            min="0"
+            placeholder={t("ID ≥ 文字")}
+            value={webhookFilters.minIdLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("WebhookのID文字数上限")}
+            type="number"
+            min="0"
+            placeholder={t("ID ≤ 文字")}
+            value={webhookFilters.maxIdLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxIdLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("Webhookの並び順")}
             value={webhookFilters.sort}
             onChange={(event) =>
@@ -9098,6 +9225,26 @@ export default function App() {
             </option>
             <option value="lifetime-asc">{t("有効期間の短い順")}</option>
             <option value="lifetime-desc">{t("有効期間の長い順")}</option>
+            <option value="created-month-asc">
+              {t("発行年月の古い順")}
+            </option>
+            <option value="created-month-desc">
+              {t("発行年月の新しい順")}
+            </option>
+            <option value="last-used-month-asc">
+              {t("最終利用年月の古い順")}
+            </option>
+            <option value="last-used-month-desc">
+              {t("最終利用年月の新しい順")}
+            </option>
+            <option value="revoked-month-asc">
+              {t("失効年月の古い順")}
+            </option>
+            <option value="revoked-month-desc">
+              {t("失効年月の新しい順")}
+            </option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
           </select>
           <select
             aria-label={t("Webhookの発行期間プリセット")}
@@ -9217,7 +9364,29 @@ export default function App() {
                               ? t(
                                   "有効期間の下限は上限以下にし、有効なものとは組み合わせないでください。",
                                 )
-                              : t("開始日は終了日以前にしてください。")}
+                              : webhookListFilterError(webhookFilters) ===
+                                  "createdMonth"
+                                ? t(
+                                    "発行年月と除外発行年月・発行年の条件を見直してください。",
+                                  )
+                                : webhookListFilterError(webhookFilters) ===
+                                    "lastUsedMonth"
+                                  ? t(
+                                      "最終利用年月と除外最終利用年月・最終利用年・未利用の条件を見直してください。",
+                                    )
+                                  : webhookListFilterError(webhookFilters) ===
+                                      "revokedMonth"
+                                    ? t(
+                                        "失効年月と除外失効年月・失効年・有効なものの条件を見直してください。",
+                                      )
+                                    : webhookListFilterError(webhookFilters) ===
+                                        "idLength"
+                                      ? t(
+                                          "IDの文字数下限は上限以下にしてください。",
+                                        )
+                                      : t(
+                                          "開始日は終了日以前にしてください。",
+                                        )}
           </p>
         )}
         {webhookListStatus && (

@@ -444,6 +444,14 @@ describe("e2e", () => {
       "Webhookの公開接頭辞文字数上限",
       "Webhookの有効期間下限",
       "Webhookの有効期間上限",
+      "Webhookの発行年月で絞り込み",
+      "Webhookの除外発行年月で絞り込み",
+      "Webhookの最終利用年月で絞り込み",
+      "Webhookの除外最終利用年月で絞り込み",
+      "Webhookの失効年月で絞り込み",
+      "Webhookの除外失効年月で絞り込み",
+      "WebhookのID文字数下限",
+      "WebhookのID文字数上限",
     ])
       assert.ok(labels.includes(label), label);
   });

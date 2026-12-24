@@ -714,6 +714,27 @@ const english: Record<string, string> = {
     "The minimum public prefix length must not exceed the maximum public prefix length.",
   "有効期間の下限は上限以下にし、有効なものとは組み合わせないでください。":
     "The minimum lifetime must not exceed the maximum lifetime, and do not combine it with active.",
+  "Webhookの発行年月で絞り込み": "Filter webhooks by issued month",
+  "Webhookの除外発行年月で絞り込み":
+    "Filter webhooks by excluded issued month",
+  "Webhookの最終利用年月で絞り込み": "Filter webhooks by last used month",
+  "Webhookの除外最終利用年月で絞り込み":
+    "Filter webhooks by excluded last used month",
+  "Webhookの失効年月で絞り込み": "Filter webhooks by revoked month",
+  "Webhookの除外失効年月で絞り込み":
+    "Filter webhooks by excluded revoked month",
+  "WebhookのID文字数下限": "Minimum webhook ID length",
+  "WebhookのID文字数上限": "Maximum webhook ID length",
+  "最終利用年月の古い順": "Oldest last used month first",
+  "最終利用年月の新しい順": "Newest last used month first",
+  "失効年月の古い順": "Oldest revoked month first",
+  "失効年月の新しい順": "Newest revoked month first",
+  "発行年月と除外発行年月・発行年の条件を見直してください。":
+    "Review the issued month, excluded issued month, and issued year filters.",
+  "最終利用年月と除外最終利用年月・最終利用年・未利用の条件を見直してください。":
+    "Review the last used month, excluded last used month, last used year, and unused filters.",
+  "失効年月と除外失効年月・失効年・有効なものの条件を見直してください。":
+    "Review the revoked month, excluded revoked month, revoked year, and active filters.",
   "昇順": "ascending",
   "降順": "descending",
   "状態と除外状態は別のものにしてください。":
