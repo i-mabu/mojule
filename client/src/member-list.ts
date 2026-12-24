@@ -59,6 +59,17 @@ export interface MemberListFilters {
   maxLongestLength: string;
   minDomainLabels: string;
   maxDomainLabels: string;
+  // 🧩 詳細区分（ロール×ドメイン共有×ドメイン形状）と除外。
+  detailCategory: string;
+  excludeDetailCategory: string;
+  // 🗓️ 参加時（UTC、0〜23）と除外。
+  joinedHour: string;
+  excludeJoinedHour: string;
+  // 🔤 名前・メール・IDの合計と最短項目の下限・上限。
+  minCombinedLength: string;
+  maxCombinedLength: string;
+  minShortestLength: string;
+  maxShortestLength: string;
   sort: string;
   from: string;
   to: string;
@@ -106,6 +117,14 @@ export const emptyMemberListFilters: MemberListFilters = {
   maxLongestLength: "",
   minDomainLabels: "",
   maxDomainLabels: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  joinedHour: "",
+  excludeJoinedHour: "",
+  minCombinedLength: "",
+  maxCombinedLength: "",
+  minShortestLength: "",
+  maxShortestLength: "",
   sort: "joined-asc",
   from: "",
   to: "",
@@ -165,6 +184,12 @@ export function activeMemberListFilterCount(
     filters.minTotalLength || filters.maxTotalLength,
     filters.minLongestLength || filters.maxLongestLength,
     filters.minDomainLabels || filters.maxDomainLabels,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.joinedHour,
+    filters.excludeJoinedHour,
+    filters.minCombinedLength || filters.maxCombinedLength,
+    filters.minShortestLength || filters.maxShortestLength,
     filters.sort === "joined-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -193,6 +218,10 @@ export function memberListFilterError(
   | "totalLength"
   | "longestLength"
   | "domainLabels"
+  | "detailCategory"
+  | "hour"
+  | "combinedLength"
+  | "shortestLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -421,6 +450,123 @@ export function memberListFilterError(
       Number(filters.minDomainLength) >= 1)
   )
     return "domainLabels";
+  // 🧩 詳細区分とロール・権限区分・複合区分・状態区分・ドメイン形状の矛盾。
+  const determinedShape = filters.domain
+    ? filters.domain.split(".").length >= 3
+      ? "multi"
+      : "single"
+    : filters.minDomainLabels && Number(filters.minDomainLabels) >= 3
+      ? "multi"
+      : filters.maxDomainLabels && Number(filters.maxDomainLabels) <= 2
+        ? "single"
+        : "";
+  if (filters.detailCategory) {
+    const [role, shared, shape] = filters.detailCategory.split("-");
+    const privilege = role === "viewer" ? "viewer" : "manager";
+    if (
+      filters.detailCategory === filters.excludeDetailCategory ||
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.privilege && filters.privilege !== privilege) ||
+      filters.excludePrivilege === privilege ||
+      (filters.lifecycle && filters.lifecycle !== `${privilege}-${shared}`) ||
+      filters.excludeLifecycle === `${privilege}-${shared}` ||
+      (filters.category && filters.category !== `${role}-${shared}`) ||
+      filters.excludeCategory === `${role}-${shared}` ||
+      (determinedShape && determinedShape !== shape) ||
+      (shape === "multi" &&
+        filters.maxDomainLength &&
+        Number(filters.maxDomainLength) < 5) ||
+      (shared === "shared" && filters.maxDomainLength === "0")
+    )
+      return "detailCategory";
+  }
+  // 🧩 状態区分とドメイン形状で除外詳細区分に固定される場合も矛盾とする。
+  if (filters.excludeDetailCategory && determinedShape) {
+    const determinedCategory =
+      filters.category ||
+      (filters.role && filters.lifecycle
+        ? `${filters.role}-${filters.lifecycle.split("-")[1]}`
+        : "");
+    if (
+      determinedCategory &&
+      `${determinedCategory}-${determinedShape}` ===
+        filters.excludeDetailCategory
+    )
+      return "detailCategory";
+  }
+  if (filters.joinedHour && filters.joinedHour === filters.excludeJoinedHour)
+    return "hour";
+  if (
+    filters.minCombinedLength &&
+    filters.maxCombinedLength &&
+    Number(filters.minCombinedLength) > Number(filters.maxCombinedLength)
+  )
+    return "combinedLength";
+  if (
+    filters.minShortestLength &&
+    filters.maxShortestLength &&
+    Number(filters.minShortestLength) > Number(filters.maxShortestLength)
+  )
+    return "shortestLength";
+  // 🔤 合計（ID含む）・最短と個別・合計・最長の文字数範囲の矛盾。
+  if (
+    (filters.maxCombinedLength &&
+      Number(filters.maxCombinedLength) <
+        Number(filters.minNameLength || 0) +
+          Number(filters.minEmailLength || 0) +
+          Number(filters.minIdLength || 0)) ||
+    (filters.minCombinedLength &&
+      filters.maxNameLength &&
+      filters.maxEmailLength &&
+      filters.maxIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxNameLength) +
+          Number(filters.maxEmailLength) +
+          Number(filters.maxIdLength)) ||
+    (filters.maxCombinedLength &&
+      filters.minTotalLength &&
+      Number(filters.maxCombinedLength) <
+        Number(filters.minTotalLength) + Number(filters.minIdLength || 0)) ||
+    (filters.minCombinedLength &&
+      filters.maxTotalLength &&
+      filters.maxIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxTotalLength) + Number(filters.maxIdLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxLongestLength &&
+      Number(filters.minCombinedLength) > 3 * Number(filters.maxLongestLength)) ||
+    (filters.maxCombinedLength &&
+      filters.minLongestLength &&
+      Number(filters.maxCombinedLength) < Number(filters.minLongestLength)) ||
+    (filters.maxCombinedLength &&
+      filters.minShortestLength &&
+      Number(filters.maxCombinedLength) < 3 * Number(filters.minShortestLength))
+  )
+    return "combinedLength";
+  if (
+    (filters.maxShortestLength &&
+      filters.minNameLength &&
+      filters.minEmailLength &&
+      filters.minIdLength &&
+      Number(filters.minNameLength) > Number(filters.maxShortestLength) &&
+      Number(filters.minEmailLength) > Number(filters.maxShortestLength) &&
+      Number(filters.minIdLength) > Number(filters.maxShortestLength)) ||
+    (filters.minShortestLength &&
+      ((filters.maxNameLength &&
+        Number(filters.minShortestLength) > Number(filters.maxNameLength)) ||
+        (filters.maxEmailLength &&
+          Number(filters.minShortestLength) > Number(filters.maxEmailLength)) ||
+        (filters.maxIdLength &&
+          Number(filters.minShortestLength) > Number(filters.maxIdLength)))) ||
+    (filters.minShortestLength &&
+      filters.maxLongestLength &&
+      Number(filters.minShortestLength) > Number(filters.maxLongestLength)) ||
+    (filters.minShortestLength &&
+      filters.maxTotalLength &&
+      Number(filters.maxTotalLength) < 2 * Number(filters.minShortestLength))
+  )
+    return "shortestLength";
   return null;
 }
 
@@ -491,6 +637,21 @@ export function memberListParams(
     params.set("minDomainLabels", filters.minDomainLabels);
   if (filters.maxDomainLabels)
     params.set("maxDomainLabels", filters.maxDomainLabels);
+  if (filters.detailCategory)
+    params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory)
+    params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.joinedHour) params.set("joinedHour", filters.joinedHour);
+  if (filters.excludeJoinedHour)
+    params.set("excludeJoinedHour", filters.excludeJoinedHour);
+  if (filters.minCombinedLength)
+    params.set("minCombinedLength", filters.minCombinedLength);
+  if (filters.maxCombinedLength)
+    params.set("maxCombinedLength", filters.maxCombinedLength);
+  if (filters.minShortestLength)
+    params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength)
+    params.set("maxShortestLength", filters.maxShortestLength);
   if (filters.sort !== "joined-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

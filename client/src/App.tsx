@@ -1518,6 +1518,11 @@ export default function App() {
   const [memberDayCounts, setMemberDayCounts] = useState<
     Array<{ day: number; count: number }>
   >([]);
+  const [memberDetailCategoryCounts, setMemberDetailCategoryCounts] =
+    useState<Array<{ detailCategory: string; count: number }>>([]);
+  const [memberHourCounts, setMemberHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -3473,6 +3478,8 @@ export default function App() {
       setMemberCategoryCounts(data.categories || []);
       setMemberWeekdayCounts(data.weekdays || []);
       setMemberDayCounts(data.days || []);
+      setMemberDetailCategoryCounts(data.detailCategories || []);
+      setMemberHourCounts(data.hours || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -3531,6 +3538,10 @@ export default function App() {
       setMemberCategoryCounts(data.categories || memberCategoryCounts);
       setMemberWeekdayCounts(data.weekdays || memberWeekdayCounts);
       setMemberDayCounts(data.days || memberDayCounts);
+      setMemberDetailCategoryCounts(
+        data.detailCategories || memberDetailCategoryCounts,
+      );
+      setMemberHourCounts(data.hours || memberHourCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -15097,7 +15108,7 @@ export default function App() {
           <b>{memberTotalAll} members</b>
         </div>
         <p className="empty-state">
-          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・状態区分・除外状態区分・参加曜日・除外参加曜日・参加日・除外参加日・名前とメールの合計・最長項目・ドメインのラベル数・参加期間で絞り込めます。")}
+          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・状態区分・除外状態区分・参加曜日・除外参加曜日・参加日・除外参加日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・参加時・除外参加時・名前とメールとIDの合計・最短項目・参加期間で絞り込めます。")}
         </p>
         <div className="history-tools">
           <input
@@ -15620,6 +15631,110 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("メンバーの詳細区分で絞り込み")}
+            value={memberFilters.detailCategory}
+            onChange={(event) =>
+              updateMemberFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            {memberDetailCategoryCounts.map((entry) => (
+              <option key={entry.detailCategory} value={entry.detailCategory}>
+                {entry.detailCategory}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メンバーの除外詳細区分で絞り込み")}
+            value={memberFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateMemberFilters({
+                excludeDetailCategory: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            {memberDetailCategoryCounts.map((entry) => (
+              <option key={entry.detailCategory} value={entry.detailCategory}>
+                {entry.detailCategory}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("参加時で絞り込み")}
+            value={memberFilters.joinedHour}
+            onChange={(event) =>
+              updateMemberFilters({ joinedHour: event.target.value })
+            }
+          >
+            <option value="">{t("参加時すべて")}</option>
+            {memberHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {entry.hour}
+                {t("時")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外参加時で絞り込み")}
+            value={memberFilters.excludeJoinedHour}
+            onChange={(event) =>
+              updateMemberFilters({ excludeJoinedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外参加時なし")}</option>
+            {memberHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {entry.hour}
+                {t("時")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("メンバーの名前とメールとIDの合計最小文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計（ID含む）の最小文字数")}
+            value={memberFilters.minCombinedLength}
+            onChange={(event) =>
+              updateMemberFilters({ minCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの名前とメールとIDの合計最大文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計（ID含む）の最大文字数")}
+            value={memberFilters.maxCombinedLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの最短項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目の最小文字数")}
+            value={memberFilters.minShortestLength}
+            onChange={(event) =>
+              updateMemberFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの最短項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目の最大文字数")}
+            value={memberFilters.maxShortestLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxShortestLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -15673,6 +15788,14 @@ export default function App() {
             <option value="longest-length-desc">{t("最長項目の長い順")}</option>
             <option value="domain-labels-asc">{t("ドメインのラベル数の少ない順")}</option>
             <option value="domain-labels-desc">{t("ドメインのラベル数の多い順")}</option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="joined-hour-asc">{t("参加時の早い順")}</option>
+            <option value="joined-hour-desc">{t("参加時の遅い順")}</option>
+            <option value="combined-length-asc">{t("合計（ID含む）の短い順")}</option>
+            <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
+            <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
+            <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -15779,7 +15902,23 @@ export default function App() {
                                                     memberFilters,
                                                   ) === "domainLabels"
                                                 ? t("ドメインのラベル数の範囲は矛盾しない組み合わせにしてください。")
-                                                : t("開始日は終了日以前にしてください。")}
+                                                : memberListFilterError(
+                                                      memberFilters,
+                                                    ) === "detailCategory"
+                                                  ? t("詳細区分・除外詳細区分・ロール・状態区分・ドメイン形状は矛盾しない組み合わせにしてください。")
+                                                  : memberListFilterError(
+                                                        memberFilters,
+                                                      ) === "hour"
+                                                    ? t("参加時と除外参加時は違うものにしてください。")
+                                                    : memberListFilterError(
+                                                          memberFilters,
+                                                        ) === "combinedLength"
+                                                      ? t("名前とメールとIDの合計文字数の範囲は矛盾しない組み合わせにしてください。")
+                                                      : memberListFilterError(
+                                                            memberFilters,
+                                                          ) === "shortestLength"
+                                                        ? t("最短項目の文字数の範囲は矛盾しない組み合わせにしてください。")
+                                                        : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (

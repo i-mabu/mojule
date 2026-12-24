@@ -4615,6 +4615,47 @@ export const memberListQuerySchema = z
     maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
     minDomainLabels: z.coerce.number().int().min(0).max(253).optional(),
     maxDomainLabels: z.coerce.number().int().min(0).max(253).optional(),
+    // 🧩 詳細区分（ロール×ドメイン共有×ドメイン形状）と除外。
+    detailCategory: z
+      .enum([
+        "owner-shared-multi",
+        "owner-shared-single",
+        "owner-unique-multi",
+        "owner-unique-single",
+        "editor-shared-multi",
+        "editor-shared-single",
+        "editor-unique-multi",
+        "editor-unique-single",
+        "viewer-shared-multi",
+        "viewer-shared-single",
+        "viewer-unique-multi",
+        "viewer-unique-single",
+      ])
+      .optional(),
+    excludeDetailCategory: z
+      .enum([
+        "owner-shared-multi",
+        "owner-shared-single",
+        "owner-unique-multi",
+        "owner-unique-single",
+        "editor-shared-multi",
+        "editor-shared-single",
+        "editor-unique-multi",
+        "editor-unique-single",
+        "viewer-shared-multi",
+        "viewer-shared-single",
+        "viewer-unique-multi",
+        "viewer-unique-single",
+      ])
+      .optional(),
+    // 🗓️ 参加時（UTC、0〜23）と除外。
+    joinedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeJoinedHour: z.coerce.number().int().min(0).max(23).optional(),
+    // 🔤 名前・メール・IDの合計と最短項目の文字数範囲。
+    minCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
+    maxCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -4660,6 +4701,14 @@ export const memberListQuerySchema = z
         "longest-length-desc",
         "domain-labels-asc",
         "domain-labels-desc",
+        "detail-category",
+        "detail-category-desc",
+        "joined-hour-asc",
+        "joined-hour-desc",
+        "combined-length-asc",
+        "combined-length-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -4932,6 +4981,131 @@ export const memberListQuerySchema = z
       );
     },
     { message: "domain labels conflict with domain or domain length" },
+  )
+  // 🧩 詳細区分とロール・権限区分・複合区分・状態区分・ドメイン形状の矛盾。
+  .refine(
+    (query) => {
+      const determinedShape = query.domain
+        ? query.domain.split(".").length >= 3
+          ? "multi"
+          : "single"
+        : query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : "";
+      if (query.detailCategory) {
+        const [role, shared, shape] = query.detailCategory.split("-");
+        const privilege = role === "viewer" ? "viewer" : "manager";
+        if (
+          query.detailCategory === query.excludeDetailCategory ||
+          (query.role && query.role !== role) ||
+          query.excludeRole === role ||
+          (query.privilege && query.privilege !== privilege) ||
+          query.excludePrivilege === privilege ||
+          (query.lifecycle && query.lifecycle !== `${privilege}-${shared}`) ||
+          query.excludeLifecycle === `${privilege}-${shared}` ||
+          (query.category && query.category !== `${role}-${shared}`) ||
+          query.excludeCategory === `${role}-${shared}` ||
+          (determinedShape && determinedShape !== shape) ||
+          (shape === "multi" &&
+            query.maxDomainLength !== undefined &&
+            query.maxDomainLength < 5) ||
+          (shared === "shared" && query.maxDomainLength === 0)
+        )
+          return false;
+      }
+      if (query.excludeDetailCategory && determinedShape) {
+        const determinedCategory =
+          query.category ||
+          (query.role && query.lifecycle
+            ? `${query.role}-${query.lifecycle.split("-")[1]}`
+            : "");
+        if (
+          determinedCategory &&
+          `${determinedCategory}-${determinedShape}` ===
+            query.excludeDetailCategory
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "detailCategory conflicts with role, category, or domain shape" },
+  )
+  .refine(
+    (query) =>
+      query.joinedHour === undefined ||
+      query.joinedHour !== query.excludeJoinedHour,
+    { message: "joinedHour and excludeJoinedHour must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minCombinedLength === undefined ||
+      query.maxCombinedLength === undefined ||
+      query.minCombinedLength <= query.maxCombinedLength,
+    { message: "minCombinedLength must not exceed maxCombinedLength" },
+  )
+  .refine(
+    (query) =>
+      query.minShortestLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.minShortestLength <= query.maxShortestLength,
+    { message: "minShortestLength must not exceed maxShortestLength" },
+  )
+  // 🔤 合計（ID含む）・最短と個別・合計・最長の文字数範囲の矛盾。
+  .refine(
+    (query) =>
+      (query.maxCombinedLength === undefined ||
+        query.maxCombinedLength >=
+          (query.minNameLength || 0) +
+            (query.minEmailLength || 0) +
+            (query.minIdLength || 0)) &&
+      (query.minCombinedLength === undefined ||
+        query.maxNameLength === undefined ||
+        query.maxEmailLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minCombinedLength <=
+          query.maxNameLength + query.maxEmailLength + query.maxIdLength) &&
+      (query.maxCombinedLength === undefined ||
+        query.minTotalLength === undefined ||
+        query.maxCombinedLength >=
+          query.minTotalLength + (query.minIdLength || 0)) &&
+      (query.minCombinedLength === undefined ||
+        query.maxTotalLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minCombinedLength <= query.maxTotalLength + query.maxIdLength) &&
+      (query.minCombinedLength === undefined ||
+        query.maxLongestLength === undefined ||
+        query.minCombinedLength <= 3 * query.maxLongestLength) &&
+      (query.maxCombinedLength === undefined ||
+        query.minLongestLength === undefined ||
+        query.maxCombinedLength >= query.minLongestLength) &&
+      (query.maxCombinedLength === undefined ||
+        query.minShortestLength === undefined ||
+        query.maxCombinedLength >= 3 * query.minShortestLength) &&
+      !(
+        query.maxShortestLength !== undefined &&
+        query.minNameLength !== undefined &&
+        query.minEmailLength !== undefined &&
+        query.minIdLength !== undefined &&
+        query.minNameLength > query.maxShortestLength &&
+        query.minEmailLength > query.maxShortestLength &&
+        query.minIdLength > query.maxShortestLength
+      ) &&
+      (query.minShortestLength === undefined ||
+        ((query.maxNameLength === undefined ||
+          query.minShortestLength <= query.maxNameLength) &&
+          (query.maxEmailLength === undefined ||
+            query.minShortestLength <= query.maxEmailLength) &&
+          (query.maxIdLength === undefined ||
+            query.minShortestLength <= query.maxIdLength))) &&
+      (query.minShortestLength === undefined ||
+        query.maxLongestLength === undefined ||
+        query.minShortestLength <= query.maxLongestLength) &&
+      (query.minShortestLength === undefined ||
+        query.maxTotalLength === undefined ||
+        query.maxTotalLength >= 2 * query.minShortestLength),
+    { message: "combined or shortest length conflicts with field lengths" },
   );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。

@@ -82,6 +82,18 @@ export interface MemberListQuery {
   maxLongestLength?: number;
   minDomainLabels?: number;
   maxDomainLabels?: number;
+  // 🧩 詳細区分（ロール×ドメイン共有×ドメイン形状）と除外。
+  // 形状は multi がラベル3つ以上、single が2つ以下（ドメインなし含む）。
+  detailCategory?: "owner-shared-multi" | "owner-shared-single" | "owner-unique-multi" | "owner-unique-single" | "editor-shared-multi" | "editor-shared-single" | "editor-unique-multi" | "editor-unique-single" | "viewer-shared-multi" | "viewer-shared-single" | "viewer-unique-multi" | "viewer-unique-single";
+  excludeDetailCategory?: "owner-shared-multi" | "owner-shared-single" | "owner-unique-multi" | "owner-unique-single" | "editor-shared-multi" | "editor-shared-single" | "editor-unique-multi" | "editor-unique-single" | "viewer-shared-multi" | "viewer-shared-single" | "viewer-unique-multi" | "viewer-unique-single";
+  // 🗓️ 参加時（UTC、0〜23）と除外。
+  joinedHour?: number;
+  excludeJoinedHour?: number;
+  // 🔤 名前・メール・IDの合計と最短項目の文字数範囲。
+  minCombinedLength?: number;
+  maxCombinedLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
   sort?:
     | "joined-asc"
     | "joined-desc"
@@ -125,7 +137,15 @@ export interface MemberListQuery {
     | "longest-length-asc"
     | "longest-length-desc"
     | "domain-labels-asc"
-    | "domain-labels-desc";
+    | "domain-labels-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "joined-hour-asc"
+    | "joined-hour-desc"
+    | "combined-length-asc"
+    | "combined-length-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   joinedFrom?: string;
   joinedTo?: string;
   limit?: number;
@@ -209,6 +229,26 @@ function longestLength(member: User): number {
   );
 }
 
+// 🗓️ 参加時（UTC、0〜23）。読めない日時は undefined にする。
+function joinedHour(member: User): number | undefined {
+  const date = new Date(member.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCHours();
+}
+
+// 🔤 名前・メール・ID の合計文字数（コードポイント数）。
+function combinedLength(member: User): number {
+  return totalLength(member) + [...member.id].length;
+}
+
+// 🔤 名前・メール・ID のうち最短の文字数（コードポイント数）。
+function shortestLength(member: User): number {
+  return Math.min(
+    nameLength(member),
+    [...member.email].length,
+    [...member.id].length,
+  );
+}
+
 // 📧 ドメインのラベル数。ドメインが無ければ 0 とする。
 function domainLabels(member: User): number {
   const domain = emailDomain(member);
@@ -223,6 +263,22 @@ const categoryOrder = [
   "editor-unique",
   "viewer-shared",
   "viewer-unique",
+] as const;
+
+// 🧩 詳細区分の並び。ロール→共有→形状（multi 先）の順に置く。
+const detailCategoryOrder = [
+  "owner-shared-multi",
+  "owner-shared-single",
+  "owner-unique-multi",
+  "owner-unique-single",
+  "editor-shared-multi",
+  "editor-shared-single",
+  "editor-unique-multi",
+  "editor-unique-single",
+  "viewer-shared-multi",
+  "viewer-shared-single",
+  "viewer-unique-multi",
+  "viewer-unique-single",
 ] as const;
 
 // 🧩 複合区分の並び。管理側・共有を先に置く。
@@ -268,6 +324,8 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     `${member.role}-${
       (domainTotals.get(emailDomain(member)) || 0) > 1 ? "shared" : "unique"
     }` as (typeof categoryOrder)[number];
+  const detailCategory = (member: User) =>
+    `${category(member)}-${domainLabels(member) >= 3 ? "multi" : "single"}` as (typeof detailCategoryOrder)[number];
   const excludeDomain = query.excludeDomain?.trim().toLowerCase();
   const filtered = members.filter((member) => {
     if (query.role && member.role !== query.role) return false;
@@ -416,6 +474,43 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     if (
       query.maxDomainLabels !== undefined &&
       domainLabels(member) > query.maxDomainLabels
+    )
+      return false;
+    if (query.detailCategory && detailCategory(member) !== query.detailCategory)
+      return false;
+    if (
+      query.excludeDetailCategory &&
+      detailCategory(member) === query.excludeDetailCategory
+    )
+      return false;
+    if (
+      query.joinedHour !== undefined &&
+      joinedHour(member) !== query.joinedHour
+    )
+      return false;
+    if (
+      query.excludeJoinedHour !== undefined &&
+      joinedHour(member) === query.excludeJoinedHour
+    )
+      return false;
+    if (
+      query.minCombinedLength !== undefined &&
+      combinedLength(member) < query.minCombinedLength
+    )
+      return false;
+    if (
+      query.maxCombinedLength !== undefined &&
+      combinedLength(member) > query.maxCombinedLength
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLength(member) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLength(member) > query.maxShortestLength
     )
       return false;
     if (query.joinedFrom && member.createdAt < query.joinedFrom) return false;
@@ -615,6 +710,37 @@ export function searchMembers(members: User[], query: MemberListQuery) {
         return domainLabels(left) - domainLabels(right) || byJoined(left, right);
       case "domain-labels-desc":
         return domainLabels(right) - domainLabels(left) || byJoined(left, right);
+      case "detail-category":
+        return (
+          detailCategoryOrder.indexOf(detailCategory(left)) -
+            detailCategoryOrder.indexOf(detailCategory(right)) ||
+          byJoined(left, right)
+        );
+      case "detail-category-desc":
+        return (
+          detailCategoryOrder.indexOf(detailCategory(right)) -
+            detailCategoryOrder.indexOf(detailCategory(left)) ||
+          byJoined(left, right)
+        );
+      // 🗓️ 読めない日時は向きによらず後ろへ置く。
+      case "joined-hour-asc":
+        return (
+          (joinedHour(left) ?? 24) - (joinedHour(right) ?? 24) ||
+          byJoined(left, right)
+        );
+      case "joined-hour-desc":
+        return (
+          (joinedHour(right) ?? -1) - (joinedHour(left) ?? -1) ||
+          byJoined(left, right)
+        );
+      case "combined-length-asc":
+        return combinedLength(left) - combinedLength(right) || byJoined(left, right);
+      case "combined-length-desc":
+        return combinedLength(right) - combinedLength(left) || byJoined(left, right);
+      case "shortest-length-asc":
+        return shortestLength(left) - shortestLength(right) || byJoined(left, right);
+      case "shortest-length-desc":
+        return shortestLength(right) - shortestLength(left) || byJoined(left, right);
       default:
         return byJoined(left, right);
     }
@@ -630,6 +756,7 @@ export function searchMembers(members: User[], query: MemberListQuery) {
   const yearMonthCounts = new Map<string, number>();
   const weekdayCounts = new Map<number, number>();
   const dayCounts = new Map<number, number>();
+  const hourCounts = new Map<number, number>();
   for (const member of members) {
     const value = emailDomain(member);
     if (value) domainCounts.set(value, (domainCounts.get(value) || 0) + 1);
@@ -646,6 +773,8 @@ export function searchMembers(members: User[], query: MemberListQuery) {
       weekdayCounts.set(weekday, (weekdayCounts.get(weekday) || 0) + 1);
     const day = joinedDay(member);
     if (day !== undefined) dayCounts.set(day, (dayCounts.get(day) || 0) + 1);
+    const hour = joinedHour(member);
+    if (hour !== undefined) hourCounts.set(hour, (hourCounts.get(hour) || 0) + 1);
   }
   return {
     members: page,
@@ -688,5 +817,12 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     days: [...dayCounts.entries()]
       .map(([day, count]) => ({ day, count }))
       .sort((left, right) => left.day - right.day),
+    detailCategories: detailCategoryOrder.map((value) => ({
+      detailCategory: value,
+      count: members.filter((member) => detailCategory(member) === value).length,
+    })),
+    hours: [...hourCounts.entries()]
+      .map(([hour, count]) => ({ hour, count }))
+      .sort((left, right) => left.hour - right.hour),
   };
 }
