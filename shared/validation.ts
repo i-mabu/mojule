@@ -1494,6 +1494,14 @@ export const versionListQuerySchema = z
       .min(0)
       .max(MAX_RECIPE_TAG_LENGTH)
       .optional(),
+    category: z.enum(["current-default", "current-unlimited", "current-limited", "past-default", "past-unlimited", "past-limited"]).optional(),
+    excludeCategory: z.enum(["current-default", "current-unlimited", "current-limited", "past-default", "past-unlimited", "past-limited"]).optional(),
+    savedYearMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeSavedYearMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    minModuleIdLength: z.coerce.number().int().min(0).max(200).optional(),
+    maxModuleIdLength: z.coerce.number().int().min(0).max(200).optional(),
+    minConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
     minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     minModules: z.coerce.number().int().min(0).max(24).optional(),
@@ -1548,6 +1556,14 @@ export const versionListQuerySchema = z
         "config-nodes-desc",
         "tag-length-asc",
         "tag-length-desc",
+        "category",
+        "category-desc",
+        "saved-year-month-asc",
+        "saved-year-month-desc",
+        "module-id-length-asc",
+        "module-id-length-desc",
+        "config-length-asc",
+        "config-length-desc",
       ])
       .optional(),
     savedFrom: isoDateTime.optional(),
@@ -1733,6 +1749,84 @@ export const versionListQuerySchema = z
       ((query.minTags === undefined || query.minTags === 0) &&
         !query.tag),
     { message: "versions without tags cannot require tags" },
+  )
+  .refine(
+    (query) => !query.category || query.category !== query.excludeCategory,
+    { message: "category and excludeCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🧭 状態区分は現在／過去・タイムアウト設定・複合区分と食い違わないようにする。
+      if (!query.category) return true;
+      const [state, timeout] = query.category.split("-");
+      return (
+        (!query.state || query.state === state) &&
+        (!query.timeout || query.timeout === timeout) &&
+        query.excludeState !== state &&
+        query.excludeTimeout !== timeout &&
+        (!query.lifecycle || query.lifecycle.split("-")[0] === state)
+      );
+    },
+    { message: "category conflicts with state, timeout, or lifecycle filters" },
+  )
+  .refine(
+    (query) =>
+      !query.category?.endsWith("-default") ||
+      (query.minTimeoutMs === undefined && query.maxTimeoutMs === undefined),
+    { message: "default timeout versions have no timeout value" },
+  )
+  .refine(
+    (query) =>
+      !query.category?.endsWith("-unlimited") ||
+      query.minTimeoutMs === undefined ||
+      query.minTimeoutMs === 0,
+    { message: "unlimited timeout versions have a zero timeout value" },
+  )
+  .refine(
+    (query) =>
+      !query.savedYearMonth ||
+      query.savedYearMonth !== query.excludeSavedYearMonth,
+    { message: "savedYearMonth and excludeSavedYearMonth must differ" },
+  )
+  .refine(
+    (query) =>
+      !query.savedYearMonth ||
+      ((query.savedYear === undefined ||
+        Number(query.savedYearMonth.slice(0, 4)) === query.savedYear) &&
+        Number(query.savedYearMonth.slice(0, 4)) !==
+          query.excludeSavedYear &&
+        (query.savedMonth === undefined ||
+          Number(query.savedYearMonth.slice(5)) === query.savedMonth) &&
+        Number(query.savedYearMonth.slice(5)) !== query.excludeSavedMonth),
+    { message: "savedYearMonth conflicts with saved year or month" },
+  )
+  .refine(
+    (query) =>
+      query.minModuleIdLength === undefined ||
+      query.maxModuleIdLength === undefined ||
+      query.minModuleIdLength <= query.maxModuleIdLength,
+    { message: "minModuleIdLength must not exceed maxModuleIdLength" },
+  )
+  .refine(
+    (query) =>
+      query.minConfigLength === undefined ||
+      query.maxConfigLength === undefined ||
+      query.minConfigLength <= query.maxConfigLength,
+    { message: "minConfigLength must not exceed maxConfigLength" },
+  )
+  .refine(
+    (query) =>
+      (query.maxModules !== 0 && query.maxSteps !== 0) ||
+      query.minModuleIdLength === undefined ||
+      query.minModuleIdLength === 0,
+    { message: "versions without modules have no module id length" },
+  )
+  .refine(
+    (query) =>
+      (query.maxConfigNodes !== 0 && query.maxSteps !== 0) ||
+      query.minConfigLength === undefined ||
+      query.minConfigLength === 0,
+    { message: "versions without configured nodes have no config length" },
   );
 
 // 📄 レシピ複製。名前を指定しなければサーバー側で

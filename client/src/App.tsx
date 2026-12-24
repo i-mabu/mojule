@@ -1211,6 +1211,11 @@ export default function App() {
   const [versionMonthCounts, setVersionMonthCounts] = useState<
     Array<{ month: number; count: number }>
   >([]);
+  const [versionCategoryCounts, setVersionCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [versionSavedYearMonthCounts, setVersionSavedYearMonthCounts] =
+    useState<Array<{ month: string; count: number }>>([]);
   const [versionVisible, setVersionVisible] = useState(versionListPageSize);
   const [versionLoadingMore, setVersionLoadingMore] = useState(false);
   const [versionListStatus, setVersionListStatus] = useState("");
@@ -1972,6 +1977,8 @@ export default function App() {
       setVersionYearCounts([]);
       setVersionLifecycleCounts([]);
       setVersionMonthCounts([]);
+      setVersionCategoryCounts([]);
+      setVersionSavedYearMonthCounts([]);
       setVersionVisible(versionListPageSize);
       setVersionListStatus("");
       return;
@@ -2002,6 +2009,8 @@ export default function App() {
       setVersionYearCounts(data.years || []);
       setVersionLifecycleCounts(data.lifecycles || []);
       setVersionMonthCounts(data.months || []);
+      setVersionCategoryCounts(data.categories || []);
+      setVersionSavedYearMonthCounts(data.savedYearMonths || []);
       setVersionVisible(versionListPageSize);
       if (!versionsLoaded) versionSkipNextAutoRef.current = true;
       setVersionsLoaded(true);
@@ -2075,6 +2084,10 @@ export default function App() {
         data.lifecycles || versionLifecycleCounts,
       );
       setVersionMonthCounts(data.months || versionMonthCounts);
+      setVersionCategoryCounts(data.categories || versionCategoryCounts);
+      setVersionSavedYearMonthCounts(
+        data.savedYearMonths || versionSavedYearMonthCounts,
+      );
       setVersionVisible(nextVisible);
       setVersionListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -8271,6 +8284,116 @@ export default function App() {
             ))}
           </select>
           <select
+            aria-label={t("バージョン履歴の状態区分で絞り込み")}
+            value={versionFilters.category}
+            onChange={(event) =>
+              updateVersionFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("状態区分すべて")}</option>
+            {(
+              [
+                "current-default",
+                "current-unlimited",
+                "current-limited",
+                "past-default",
+                "past-unlimited",
+                "past-limited",
+              ] as const
+            ).map((category) => {
+              const count = versionCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              const text =
+                category === "current-default"
+                  ? t("現在の版・サーバー既定")
+                  : category === "current-unlimited"
+                    ? t("現在の版・無制限")
+                    : category === "current-limited"
+                      ? t("現在の版・指定あり")
+                      : category === "past-default"
+                        ? t("過去の版・サーバー既定")
+                        : category === "past-unlimited"
+                          ? t("過去の版・無制限")
+                          : t("過去の版・指定あり");
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? text : `${text} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の除外状態区分で絞り込み")}
+            value={versionFilters.excludeCategory}
+            onChange={(event) =>
+              updateVersionFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態区分なし")}</option>
+            {(
+              [
+                "current-default",
+                "current-unlimited",
+                "current-limited",
+                "past-default",
+                "past-unlimited",
+                "past-limited",
+              ] as const
+            ).map((category) => {
+              const count = versionCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              const text =
+                category === "current-default"
+                  ? t("現在の版・サーバー既定")
+                  : category === "current-unlimited"
+                    ? t("現在の版・無制限")
+                    : category === "current-limited"
+                      ? t("現在の版・指定あり")
+                      : category === "past-default"
+                        ? t("過去の版・サーバー既定")
+                        : category === "past-unlimited"
+                          ? t("過去の版・無制限")
+                          : t("過去の版・指定あり");
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? text : `${text} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の保存年月で絞り込み")}
+            value={versionFilters.savedYearMonth}
+            onChange={(event) =>
+              updateVersionFilters({ savedYearMonth: event.target.value })
+            }
+          >
+            <option value="">{t("保存年月すべて")}</option>
+            {versionSavedYearMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("バージョン履歴の除外保存年月で絞り込み")}
+            value={versionFilters.excludeSavedYearMonth}
+            onChange={(event) =>
+              updateVersionFilters({
+                excludeSavedYearMonth: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外保存年月なし")}</option>
+            {versionSavedYearMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
             aria-label={t("バージョン履歴の並び順")}
             value={versionFilters.sort}
             onChange={(event) =>
@@ -8317,6 +8440,26 @@ export default function App() {
             </option>
             <option value="tag-length-asc">{t("最長タグの短い順")}</option>
             <option value="tag-length-desc">{t("最長タグの長い順")}</option>
+            <option value="category">{t("状態区分順")}</option>
+            <option value="category-desc">{t("状態区分逆順")}</option>
+            <option value="saved-year-month-asc">
+              {t("保存年月の古い順")}
+            </option>
+            <option value="saved-year-month-desc">
+              {t("保存年月の新しい順")}
+            </option>
+            <option value="module-id-length-asc">
+              {t("最長モジュールIDの短い順")}
+            </option>
+            <option value="module-id-length-desc">
+              {t("最長モジュールIDの長い順")}
+            </option>
+            <option value="config-length-asc">
+              {t("設定文字数の少ない順")}
+            </option>
+            <option value="config-length-desc">
+              {t("設定文字数の多い順")}
+            </option>
           </select>
           <select
             aria-label={t("バージョン履歴の保存期間プリセット")}
@@ -8562,6 +8705,46 @@ export default function App() {
               updateVersionFilters({ maxTagLength: event.target.value })
             }
           />
+          <input
+            aria-label={t("バージョン履歴の最小最長モジュールID文字数")}
+            type="number"
+            min="0" max="200"
+            placeholder={t("最小最長モジュールID文字数")}
+            value={versionFilters.minModuleIdLength}
+            onChange={(event) =>
+              updateVersionFilters({ minModuleIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大最長モジュールID文字数")}
+            type="number"
+            min="0" max="200"
+            placeholder={t("最大最長モジュールID文字数")}
+            value={versionFilters.maxModuleIdLength}
+            onChange={(event) =>
+              updateVersionFilters({ maxModuleIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最小設定文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最小設定文字数")}
+            value={versionFilters.minConfigLength}
+            onChange={(event) =>
+              updateVersionFilters({ minConfigLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("バージョン履歴の最大設定文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最大設定文字数")}
+            value={versionFilters.maxConfigLength}
+            onChange={(event) =>
+              updateVersionFilters({ maxConfigLength: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -8675,6 +8858,26 @@ export default function App() {
         {versionListFilterError(versionFilters) === "tagLength" && (
           <p className="empty-state" role="alert">
             {t("最長タグ文字数の範囲とタグの有無を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "category" && (
+          <p className="empty-state" role="alert">
+            {t("状態区分と現在／過去・タイムアウト設定・複合区分の条件を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "savedYearMonth" && (
+          <p className="empty-state" role="alert">
+            {t("保存年月と除外保存年月・保存年・保存月の条件を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "moduleIdLength" && (
+          <p className="empty-state" role="alert">
+            {t("最長モジュールID文字数の範囲とモジュール数の条件を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "configLength" && (
+          <p className="empty-state" role="alert">
+            {t("設定文字数の範囲と設定ノード数の条件を見直してください。")}
           </p>
         )}
         {versionListStatus && (

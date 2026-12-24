@@ -178,6 +178,7 @@ try {
       "test/usage-list-search4.mjs",
       "test/version-list-search2.mjs",
       "test/version-list-search3.mjs",
+      "test/version-list-search4.mjs",
     ],
     {
       cwd: root,

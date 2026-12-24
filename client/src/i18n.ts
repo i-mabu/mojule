@@ -924,6 +924,48 @@ const english: Record<string, string> = {
     "The minimum configured nodes must not exceed the maximum.",
   "最長タグ文字数の範囲とタグの有無を見直してください。":
     "Check the longest-tag length range and tag presence.",
+  "バージョン履歴の状態区分で絞り込み":
+    "Filter version history by state category",
+  "バージョン履歴の除外状態区分で絞り込み":
+    "Filter version history by excluded state category",
+  "現在の版・サーバー既定": "Current, server default",
+  "現在の版・無制限": "Current, unlimited",
+  "現在の版・指定あり": "Current, limited",
+  "過去の版・サーバー既定": "Past, server default",
+  "過去の版・無制限": "Past, unlimited",
+  "過去の版・指定あり": "Past, limited",
+  "バージョン履歴の保存年月で絞り込み":
+    "Filter version history by saved year-month",
+  "保存年月すべて": "All saved year-months",
+  "バージョン履歴の除外保存年月で絞り込み":
+    "Filter version history by excluded saved year-month",
+  "除外保存年月なし": "No excluded saved year-month",
+  "保存年月の古い順": "Oldest saved year-month first",
+  "保存年月の新しい順": "Newest saved year-month first",
+  "最長モジュールIDの短い順": "Shortest longest module ID first",
+  "最長モジュールIDの長い順": "Longest longest module ID first",
+  "設定文字数の少ない順": "Fewest config characters first",
+  "設定文字数の多い順": "Most config characters first",
+  "バージョン履歴の最小最長モジュールID文字数":
+    "Version history minimum longest module ID length",
+  "バージョン履歴の最大最長モジュールID文字数":
+    "Version history maximum longest module ID length",
+  "最小最長モジュールID文字数": "Min longest module ID length",
+  "最大最長モジュールID文字数": "Max longest module ID length",
+  "バージョン履歴の最小設定文字数":
+    "Version history minimum config length",
+  "バージョン履歴の最大設定文字数":
+    "Version history maximum config length",
+  "最小設定文字数": "Min config length",
+  "最大設定文字数": "Max config length",
+  "状態区分と現在／過去・タイムアウト設定・複合区分の条件を見直してください。":
+    "Check the state category against the current-or-past, timeout, and combined state filters.",
+  "保存年月と除外保存年月・保存年・保存月の条件を見直してください。":
+    "Check the saved year-month against its exclusion and the saved year and month filters.",
+  "最長モジュールID文字数の範囲とモジュール数の条件を見直してください。":
+    "Check the longest module ID length range and module count filters.",
+  "設定文字数の範囲と設定ノード数の条件を見直してください。":
+    "Check the config length range and configured node filters.",
 
   // 📌 保存済みレシピ・版履歴
   "レシピ検索": "Search recipes",

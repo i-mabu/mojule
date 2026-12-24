@@ -282,7 +282,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.97.0",
+    version: "1.98.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -4043,6 +4043,66 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 40 },
           },
           {
+            name: "category",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "current-default",
+                "current-unlimited",
+                "current-limited",
+                "past-default",
+                "past-unlimited",
+                "past-limited",
+              ],
+            },
+          },
+          {
+            name: "excludeCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "current-default",
+                "current-unlimited",
+                "current-limited",
+                "past-default",
+                "past-unlimited",
+                "past-limited",
+              ],
+            },
+          },
+          {
+            name: "savedYearMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^\\d{4}-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "excludeSavedYearMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^\\d{4}-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "minModuleIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 200 },
+          },
+          {
+            name: "maxModuleIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 200 },
+          },
+          {
+            name: "minConfigLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "maxConfigLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
             name: "minTags",
             in: "query",
             schema: { type: "integer", minimum: 0, maximum: 10 },
@@ -4130,6 +4190,14 @@ export const openapiDocument = {
                 "config-nodes-desc",
                 "tag-length-asc",
                 "tag-length-desc",
+                "category",
+                "category-desc",
+                "saved-year-month-asc",
+                "saved-year-month-desc",
+                "module-id-length-asc",
+                "module-id-length-desc",
+                "config-length-asc",
+                "config-length-desc",
               ],
             },
           },
@@ -4177,7 +4245,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Recipe version history (latest 20 versions retained) optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion; target selectable among version, name, description, tags, modules used, kind, current/past, restored-from version, and node settings, with recipe id included when searching everywhere), kind and excluded kind, current/past and excluded state, module used and excluded module, tag and excluded tag, description and tag presence, timeout setting and excluded timeout setting, saved year and excluded saved year, combined current/past and kind state and its exclusion, saved month and excluded saved month, restored-from, configured-node-count, and longest-tag-length ranges, tag-count, module-kind-count, timeout-value, name-length, and description-length ranges, saved period, and version and step ranges and sorted (default is newest version first; relevance, tag-count, timeout, module-count, name-length, description-length, restored-first, past-first, combined-state, saved-month, restored-from, configured-node-count, and longest-tag-length sorts available), with total, totalAll, and per-kind, per-state, per-module, per-tag, description-presence, tag-presence, timeout, saved-year, combined-state, and saved-month counts computed before filtering. Saved year and month are UTC, lengths are code-point counts, restored-from ranges and sorts exclude versions without one (placed last when sorting), and timeout-value ranges exclude versions without a timeout value.",
+              "Recipe version history (latest 20 versions retained) optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion; target selectable among version, name, description, tags, modules used, kind, current/past, restored-from version, and node settings, with recipe id included when searching everywhere), kind and excluded kind, current/past and excluded state, module used and excluded module, tag and excluded tag, description and tag presence, timeout setting and excluded timeout setting, saved year and excluded saved year, combined current/past and kind state and its exclusion, saved month and excluded saved month, state category (current/past by timeout setting) and its exclusion, saved year-month and its exclusion, restored-from, configured-node-count, longest-tag-length, longest-module-id-length, and config-length ranges, tag-count, module-kind-count, timeout-value, name-length, and description-length ranges, saved period, and version and step ranges and sorted (default is newest version first; relevance, tag-count, timeout, module-count, name-length, description-length, restored-first, past-first, combined-state, saved-month, restored-from, configured-node-count, longest-tag-length, state-category, saved-year-month, longest-module-id-length, and config-length sorts available), with total, totalAll, and per-kind, per-state, per-module, per-tag, description-presence, tag-presence, timeout, saved-year, combined-state, saved-month, state-category, and saved-year-month counts computed before filtering. Saved year, month, and year-month are UTC, lengths are code-point counts (longest module id is 0 without nodes, config length totals node config strings), restored-from ranges and sorts exclude versions without one (placed last when sorting), and timeout-value ranges exclude versions without a timeout value.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/RecipeVersionHistory" },
@@ -6453,6 +6521,8 @@ export const openapiDocument = {
           "years",
           "lifecycles",
           "months",
+          "categories",
+          "savedYearMonths",
         ],
         properties: {
           recipeId: { type: "string" },
@@ -6473,6 +6543,8 @@ export const openapiDocument = {
           years: { type: "array", items: { type: "object" } },
           lifecycles: { type: "array", items: { type: "object" } },
           months: { type: "array", items: { type: "object" } },
+          categories: { type: "array", items: { type: "object" } },
+          savedYearMonths: { type: "array", items: { type: "object" } },
         },
       },
       TriggerCreate: {
