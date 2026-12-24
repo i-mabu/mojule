@@ -13,6 +13,12 @@ import type { RecipeVersion } from "./recipes";
 export type VersionSourceFilter = "save" | "restore";
 export type VersionStateFilter = "current" | "past";
 export type VersionTimeoutFilter = "default" | "unlimited" | "limited";
+// 🧭 複合区分は現在／過去と種別（通常保存／復元）の組み合わせ。
+export type VersionLifecycleFilter =
+  | "current-save"
+  | "current-restore"
+  | "past-save"
+  | "past-restore";
 export type VersionMatchFilter =
   | "all"
   | "version"
@@ -43,6 +49,16 @@ export interface VersionListQuery {
   excludeTimeout?: VersionTimeoutFilter;
   savedYear?: number;
   excludeSavedYear?: number;
+  lifecycle?: VersionLifecycleFilter;
+  excludeLifecycle?: VersionLifecycleFilter;
+  savedMonth?: number;
+  excludeSavedMonth?: number;
+  minRestoredFrom?: number;
+  maxRestoredFrom?: number;
+  minConfigNodes?: number;
+  maxConfigNodes?: number;
+  minTagLength?: number;
+  maxTagLength?: number;
   minTags?: number;
   maxTags?: number;
   minModules?: number;
@@ -75,7 +91,17 @@ export interface VersionListQuery {
     | "description-length-asc"
     | "description-length-desc"
     | "restored-first"
-    | "past-first";
+    | "past-first"
+    | "lifecycle"
+    | "lifecycle-desc"
+    | "saved-month-asc"
+    | "saved-month-desc"
+    | "restored-from-asc"
+    | "restored-from-desc"
+    | "config-nodes-asc"
+    | "config-nodes-desc"
+    | "tag-length-asc"
+    | "tag-length-desc";
   savedFrom?: string;
   savedTo?: string;
   minVersion?: number;
@@ -89,6 +115,12 @@ export interface VersionListQuery {
 const sources: VersionSourceFilter[] = ["save", "restore"];
 const states: VersionStateFilter[] = ["current", "past"];
 const timeouts: VersionTimeoutFilter[] = ["default", "unlimited", "limited"];
+const lifecycles: VersionLifecycleFilter[] = [
+  "current-save",
+  "current-restore",
+  "past-save",
+  "past-restore",
+];
 
 function stateOf(
   entry: RecipeVersion,
@@ -100,6 +132,33 @@ function stateOf(
 // 🗓️ 保存年は UTC の年で数える。
 function savedYearOf(entry: RecipeVersion): number {
   return new Date(entry.savedAt).getUTCFullYear();
+}
+
+// 🗓️ 保存月は UTC の月（1〜12）で数える。
+function savedMonthOf(entry: RecipeVersion): number {
+  return new Date(entry.savedAt).getUTCMonth() + 1;
+}
+
+function lifecycleOf(
+  entry: RecipeVersion,
+  currentVersion: number,
+): VersionLifecycleFilter {
+  return `${stateOf(entry, currentVersion)}-${entry.source}` as VersionLifecycleFilter;
+}
+
+// ⚙️ 設定を持つノード数。空の設定は数えない。
+function configNodesOf(entry: RecipeVersion): number {
+  return entry.recipe.nodes.filter(
+    (node) => node.config && Object.keys(node.config).length > 0,
+  ).length;
+}
+
+// 🏷️ 最も長いタグの文字数。タグが無ければ 0 とする。
+function longestTagLengthOf(entry: RecipeVersion): number {
+  return Math.max(
+    0,
+    ...(entry.recipe.tags || []).map((tag) => codePointLength(tag)),
+  );
 }
 
 // 🧩 使用モジュール数は種類数で数える（同じモジュールの複数ノードは 1 件）。
@@ -248,6 +307,59 @@ export function searchVersions(
     if (
       query.excludeSavedYear !== undefined &&
       savedYearOf(entry) === query.excludeSavedYear
+    )
+      return false;
+    if (
+      query.lifecycle &&
+      lifecycleOf(entry, currentVersion) !== query.lifecycle
+    )
+      return false;
+    if (
+      query.excludeLifecycle &&
+      lifecycleOf(entry, currentVersion) === query.excludeLifecycle
+    )
+      return false;
+    if (
+      query.savedMonth !== undefined &&
+      savedMonthOf(entry) !== query.savedMonth
+    )
+      return false;
+    if (
+      query.excludeSavedMonth !== undefined &&
+      savedMonthOf(entry) === query.excludeSavedMonth
+    )
+      return false;
+    // ↩️ 復元元の範囲は復元で生まれた版だけを対象にする。
+    if (
+      query.minRestoredFrom !== undefined &&
+      (entry.restoredFromVersion === undefined ||
+        entry.restoredFromVersion < query.minRestoredFrom)
+    )
+      return false;
+    if (
+      query.maxRestoredFrom !== undefined &&
+      (entry.restoredFromVersion === undefined ||
+        entry.restoredFromVersion > query.maxRestoredFrom)
+    )
+      return false;
+    if (
+      query.minConfigNodes !== undefined &&
+      configNodesOf(entry) < query.minConfigNodes
+    )
+      return false;
+    if (
+      query.maxConfigNodes !== undefined &&
+      configNodesOf(entry) > query.maxConfigNodes
+    )
+      return false;
+    if (
+      query.minTagLength !== undefined &&
+      longestTagLengthOf(entry) < query.minTagLength
+    )
+      return false;
+    if (
+      query.maxTagLength !== undefined &&
+      longestTagLengthOf(entry) > query.maxTagLength
     )
       return false;
     if (
@@ -413,6 +525,50 @@ export function searchVersions(
             Number(stateOf(right, currentVersion) !== "past") ||
           tie(left, right)
         );
+      case "lifecycle":
+      case "lifecycle-desc": {
+        const order = (entry: RecipeVersion) =>
+          lifecycles.indexOf(lifecycleOf(entry, currentVersion));
+        return (
+          (query.sort === "lifecycle"
+            ? order(left) - order(right)
+            : order(right) - order(left)) || tie(left, right)
+        );
+      }
+      case "saved-month-asc":
+        return savedMonthOf(left) - savedMonthOf(right) || tie(left, right);
+      case "saved-month-desc":
+        return savedMonthOf(right) - savedMonthOf(left) || tie(left, right);
+      case "restored-from-asc":
+      case "restored-from-desc": {
+        // ↩️ 復元元が無い版は向きによらず後ろへ置く。
+        const leftFrom = left.restoredFromVersion;
+        const rightFrom = right.restoredFromVersion;
+        if (leftFrom === undefined || rightFrom === undefined)
+          return (
+            Number(leftFrom === undefined) -
+              Number(rightFrom === undefined) || tie(left, right)
+          );
+        return (
+          (query.sort === "restored-from-asc"
+            ? leftFrom - rightFrom
+            : rightFrom - leftFrom) || tie(left, right)
+        );
+      }
+      case "config-nodes-asc":
+        return configNodesOf(left) - configNodesOf(right) || tie(left, right);
+      case "config-nodes-desc":
+        return configNodesOf(right) - configNodesOf(left) || tie(left, right);
+      case "tag-length-asc":
+        return (
+          longestTagLengthOf(left) - longestTagLengthOf(right) ||
+          tie(left, right)
+        );
+      case "tag-length-desc":
+        return (
+          longestTagLengthOf(right) - longestTagLengthOf(left) ||
+          tie(left, right)
+        );
       default:
         return tie(left, right);
     }
@@ -425,9 +581,12 @@ export function searchVersions(
   // 🧩 使用モジュール集計は版単位で数える（同じモジュールの
   // 複数ノードは 1 件）。タグ集計も絞り込み前の全件から数える。
   const yearCounts = new Map<number, number>();
+  const monthCounts = new Map<number, number>();
   for (const entry of versions) {
     const year = savedYearOf(entry);
     yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
+    const month = savedMonthOf(entry);
+    monthCounts.set(month, (monthCounts.get(month) || 0) + 1);
   }
   const moduleCounts = new Map<string, number>();
   const tagCounts = new Map<string, { tag: string; count: number }>();
@@ -485,5 +644,14 @@ export function searchVersions(
     years: [...yearCounts.entries()]
       .map(([year, count]) => ({ year, count }))
       .sort((a, b) => b.year - a.year),
+    lifecycles: lifecycles.map((lifecycle) => ({
+      lifecycle,
+      count: versions.filter(
+        (entry) => lifecycleOf(entry, currentVersion) === lifecycle,
+      ).length,
+    })),
+    months: [...monthCounts.entries()]
+      .map(([month, count]) => ({ month, count }))
+      .sort((a, b) => a.month - b.month),
   };
 }

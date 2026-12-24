@@ -1066,6 +1066,26 @@ export const versionListQuerySchema = z
     excludeTimeout: z.enum(["default", "unlimited", "limited"]).optional(),
     savedYear: z.coerce.number().int().min(1970).max(9999).optional(),
     excludeSavedYear: z.coerce.number().int().min(1970).max(9999).optional(),
+    lifecycle: z.enum(["current-save", "current-restore", "past-save", "past-restore"]).optional(),
+    excludeLifecycle: z.enum(["current-save", "current-restore", "past-save", "past-restore"]).optional(),
+    savedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    excludeSavedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    minRestoredFrom: z.coerce.number().int().min(1).max(1000000).optional(),
+    maxRestoredFrom: z.coerce.number().int().min(1).max(1000000).optional(),
+    minConfigNodes: z.coerce.number().int().min(0).max(24).optional(),
+    maxConfigNodes: z.coerce.number().int().min(0).max(24).optional(),
+    minTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_RECIPE_TAG_LENGTH)
+      .optional(),
+    maxTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_RECIPE_TAG_LENGTH)
+      .optional(),
     minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     minModules: z.coerce.number().int().min(0).max(24).optional(),
@@ -1110,6 +1130,16 @@ export const versionListQuerySchema = z
         "description-length-desc",
         "restored-first",
         "past-first",
+        "lifecycle",
+        "lifecycle-desc",
+        "saved-month-asc",
+        "saved-month-desc",
+        "restored-from-asc",
+        "restored-from-desc",
+        "config-nodes-asc",
+        "config-nodes-desc",
+        "tag-length-asc",
+        "tag-length-desc",
       ])
       .optional(),
     savedFrom: isoDateTime.optional(),
@@ -1174,6 +1204,68 @@ export const versionListQuerySchema = z
       query.savedYear === undefined ||
       query.savedYear !== query.excludeSavedYear,
     { message: "savedYear and excludeSavedYear must differ" },
+  )
+  .refine(
+    (query) => !query.lifecycle || query.lifecycle !== query.excludeLifecycle,
+    { message: "lifecycle and excludeLifecycle must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🧭 複合区分は現在／過去・種別と食い違わないようにする。
+      const parts = query.lifecycle?.split("-");
+      if (!parts) return true;
+      const [state, source] = parts;
+      return (
+        (!query.state || query.state === state) &&
+        (!query.source || query.source === source) &&
+        query.excludeState !== state &&
+        query.excludeSource !== source
+      );
+    },
+    { message: "lifecycle conflicts with state or source filters" },
+  )
+  .refine(
+    (query) =>
+      query.savedMonth === undefined ||
+      query.savedMonth !== query.excludeSavedMonth,
+    { message: "savedMonth and excludeSavedMonth must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minRestoredFrom === undefined ||
+      query.maxRestoredFrom === undefined ||
+      query.minRestoredFrom <= query.maxRestoredFrom,
+    { message: "minRestoredFrom must not exceed maxRestoredFrom" },
+  )
+  .refine(
+    (query) =>
+      (query.minRestoredFrom === undefined &&
+        query.maxRestoredFrom === undefined) ||
+      (query.source !== "save" &&
+        !query.lifecycle?.endsWith("-save")),
+    { message: "saved versions have no restored-from version" },
+  )
+  .refine(
+    (query) =>
+      query.minConfigNodes === undefined ||
+      query.maxConfigNodes === undefined ||
+      query.minConfigNodes <= query.maxConfigNodes,
+    { message: "minConfigNodes must not exceed maxConfigNodes" },
+  )
+  .refine(
+    (query) =>
+      query.minTagLength === undefined ||
+      query.maxTagLength === undefined ||
+      query.minTagLength <= query.maxTagLength,
+    { message: "minTagLength must not exceed maxTagLength" },
+  )
+  .refine(
+    (query) =>
+      (query.hasTags !== false ||
+        query.minTagLength === undefined ||
+        query.minTagLength === 0) &&
+      (query.hasTags !== true || query.maxTagLength !== 0),
+    { message: "versions without tags cannot require a tag length" },
   )
   .refine(
     (query) =>

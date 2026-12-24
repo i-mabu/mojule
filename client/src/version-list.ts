@@ -19,6 +19,16 @@ export interface VersionListFilters {
   excludeTimeout: string;
   savedYear: string;
   excludeSavedYear: string;
+  lifecycle: string;
+  excludeLifecycle: string;
+  savedMonth: string;
+  excludeSavedMonth: string;
+  minRestoredFrom: string;
+  maxRestoredFrom: string;
+  minConfigNodes: string;
+  maxConfigNodes: string;
+  minTagLength: string;
+  maxTagLength: string;
   minTags: string;
   maxTags: string;
   minModules: string;
@@ -58,6 +68,16 @@ export const emptyVersionListFilters: VersionListFilters = {
   excludeTimeout: "",
   savedYear: "",
   excludeSavedYear: "",
+  lifecycle: "",
+  excludeLifecycle: "",
+  savedMonth: "",
+  excludeSavedMonth: "",
+  minRestoredFrom: "",
+  maxRestoredFrom: "",
+  minConfigNodes: "",
+  maxConfigNodes: "",
+  minTagLength: "",
+  maxTagLength: "",
   minTags: "",
   maxTags: "",
   minModules: "",
@@ -121,6 +141,13 @@ export function activeVersionListFilterCount(
     filters.excludeTimeout,
     filters.savedYear,
     filters.excludeSavedYear,
+    filters.lifecycle,
+    filters.excludeLifecycle,
+    filters.savedMonth,
+    filters.excludeSavedMonth,
+    filters.minRestoredFrom || filters.maxRestoredFrom,
+    filters.minConfigNodes || filters.maxConfigNodes,
+    filters.minTagLength || filters.maxTagLength,
     filters.minTags || filters.maxTags,
     filters.minModules || filters.maxModules,
     filters.minTimeoutSeconds || filters.maxTimeoutSeconds,
@@ -151,6 +178,11 @@ export function versionListFilterError(
   | "timeoutRange"
   | "nameLength"
   | "descriptionLength"
+  | "lifecycle"
+  | "month"
+  | "restoredFrom"
+  | "configNodes"
+  | "tagLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -235,6 +267,56 @@ export function versionListFilterError(
     Number(filters.maxDescriptionLength) === 0
   )
     return "descriptionLength";
+  if (filters.lifecycle && filters.lifecycle === filters.excludeLifecycle)
+    return "lifecycle";
+  if (filters.lifecycle) {
+    // 🧭 複合区分は現在／過去・種別と食い違わないようにする。
+    const [state, source] = filters.lifecycle.split("-");
+    if (
+      (filters.state && filters.state !== state) ||
+      (filters.source && filters.source !== source) ||
+      filters.excludeState === state ||
+      filters.excludeSource === source
+    )
+      return "lifecycle";
+  }
+  if (filters.savedMonth && filters.savedMonth === filters.excludeSavedMonth)
+    return "month";
+  if (
+    filters.minRestoredFrom &&
+    filters.maxRestoredFrom &&
+    Number(filters.minRestoredFrom) > Number(filters.maxRestoredFrom)
+  )
+    return "restoredFrom";
+  if (
+    (filters.minRestoredFrom || filters.maxRestoredFrom) &&
+    (filters.source === "save" || filters.lifecycle.endsWith("-save"))
+  )
+    return "restoredFrom";
+  if (
+    filters.minConfigNodes &&
+    filters.maxConfigNodes &&
+    Number(filters.minConfigNodes) > Number(filters.maxConfigNodes)
+  )
+    return "configNodes";
+  if (
+    filters.minTagLength &&
+    filters.maxTagLength &&
+    Number(filters.minTagLength) > Number(filters.maxTagLength)
+  )
+    return "tagLength";
+  if (
+    filters.hasTags === "false" &&
+    filters.minTagLength &&
+    Number(filters.minTagLength) > 0
+  )
+    return "tagLength";
+  if (
+    filters.hasTags === "true" &&
+    filters.maxTagLength &&
+    Number(filters.maxTagLength) === 0
+  )
+    return "tagLength";
   return null;
 }
 
@@ -265,6 +347,16 @@ export function versionListParams(
   if (filters.savedYear) params.set("savedYear", filters.savedYear);
   if (filters.excludeSavedYear)
     params.set("excludeSavedYear", filters.excludeSavedYear);
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.excludeLifecycle) params.set("excludeLifecycle", filters.excludeLifecycle);
+  if (filters.savedMonth) params.set("savedMonth", filters.savedMonth);
+  if (filters.excludeSavedMonth) params.set("excludeSavedMonth", filters.excludeSavedMonth);
+  if (filters.minRestoredFrom) params.set("minRestoredFrom", filters.minRestoredFrom);
+  if (filters.maxRestoredFrom) params.set("maxRestoredFrom", filters.maxRestoredFrom);
+  if (filters.minConfigNodes) params.set("minConfigNodes", filters.minConfigNodes);
+  if (filters.maxConfigNodes) params.set("maxConfigNodes", filters.maxConfigNodes);
+  if (filters.minTagLength) params.set("minTagLength", filters.minTagLength);
+  if (filters.maxTagLength) params.set("maxTagLength", filters.maxTagLength);
   if (filters.minTags) params.set("minTags", filters.minTags);
   if (filters.maxTags) params.set("maxTags", filters.maxTags);
   if (filters.minModules) params.set("minModules", filters.minModules);

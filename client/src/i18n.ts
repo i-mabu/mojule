@@ -747,6 +747,55 @@ const english: Record<string, string> = {
     "The minimum name length must not exceed the maximum name length.",
   "説明文字数の範囲と説明の有無を見直してください。":
     "Check the description length range and description presence.",
+  "バージョン履歴の複合区分で絞り込み":
+    "Filter version history by combined state",
+  "バージョン履歴の除外複合区分で絞り込み":
+    "Filter version history by excluded combined state",
+  "現在の版・通常保存": "Current, saved",
+  "現在の版・復元": "Current, restored",
+  "過去の版・通常保存": "Past, saved",
+  "過去の版・復元": "Past, restored",
+  "バージョン履歴の保存月で絞り込み":
+    "Filter version history by saved month",
+  "保存月すべて": "All saved months",
+  "バージョン履歴の除外保存月で絞り込み":
+    "Filter version history by excluded saved month",
+  "除外保存月なし": "No excluded saved month",
+  "{month}月": "Month {month}",
+  "保存月の早い順": "Earliest saved month first",
+  "保存月の遅い順": "Latest saved month first",
+  "復元元の小さい順": "Smallest restored-from version first",
+  "復元元の大きい順": "Largest restored-from version first",
+  "設定ノードの少ない順": "Fewest configured nodes first",
+  "設定ノードの多い順": "Most configured nodes first",
+  "最長タグの短い順": "Shortest longest tag first",
+  "最長タグの長い順": "Longest longest tag first",
+  "バージョン履歴の最小復元元": "Version history minimum restored-from",
+  "バージョン履歴の最大復元元": "Version history maximum restored-from",
+  "最小復元元": "Min restored-from",
+  "最大復元元": "Max restored-from",
+  "バージョン履歴の最小設定ノード数":
+    "Version history minimum configured nodes",
+  "バージョン履歴の最大設定ノード数":
+    "Version history maximum configured nodes",
+  "最小設定ノード数": "Min configured nodes",
+  "最大設定ノード数": "Max configured nodes",
+  "バージョン履歴の最小最長タグ文字数":
+    "Version history minimum longest-tag length",
+  "バージョン履歴の最大最長タグ文字数":
+    "Version history maximum longest-tag length",
+  "最小最長タグ文字数": "Min longest-tag length",
+  "最大最長タグ文字数": "Max longest-tag length",
+  "複合区分と現在／過去・種別の条件を見直してください。":
+    "Check the combined state against the current-or-past and kind filters.",
+  "保存月と除外保存月は別の月にしてください。":
+    "Choose a different saved month to exclude.",
+  "復元元の範囲と種別・複合区分を見直してください。":
+    "Check the restored-from range against the kind and combined state.",
+  "最小設定ノード数は最大設定ノード数以下にしてください。":
+    "The minimum configured nodes must not exceed the maximum.",
+  "最長タグ文字数の範囲とタグの有無を見直してください。":
+    "Check the longest-tag length range and tag presence.",
 
   // 📌 保存済みレシピ・版履歴
   "レシピ検索": "Search recipes",
