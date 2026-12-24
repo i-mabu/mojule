@@ -282,7 +282,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.92.0",
+    version: "1.93.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1594,10 +1594,10 @@ export const openapiDocument = {
             schema: {
               type: "string",
               enum: [
-                "active-limited",
-                "active-unlimited",
-                "revoked-limited",
-                "revoked-unlimited",
+                "active-recorded",
+                "active-missing",
+                "expired-recorded",
+                "expired-missing",
               ],
             },
           },
@@ -1607,10 +1607,10 @@ export const openapiDocument = {
             schema: {
               type: "string",
               enum: [
-                "active-limited",
-                "active-unlimited",
-                "revoked-limited",
-                "revoked-unlimited",
+                "active-recorded",
+                "active-missing",
+                "expired-recorded",
+                "expired-missing",
               ],
             },
           },
@@ -1625,42 +1625,32 @@ export const openapiDocument = {
             schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
           },
           {
-            name: "lastUsedMonth",
+            name: "expiresMonth",
             in: "query",
             schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
           },
           {
-            name: "excludeLastUsedMonth",
+            name: "excludeExpiresMonth",
             in: "query",
             schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
           },
           {
-            name: "revokedMonth",
-            in: "query",
-            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
-          },
-          {
-            name: "excludeRevokedMonth",
-            in: "query",
-            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
-          },
-          {
-            name: "minPrefixLength",
+            name: "minLocalLength",
             in: "query",
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
-            name: "maxPrefixLength",
+            name: "maxLocalLength",
             in: "query",
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
-            name: "minIdLength",
+            name: "minDomainLength",
             in: "query",
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
-            name: "maxIdLength",
+            name: "maxDomainLength",
             in: "query",
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
@@ -1695,6 +1685,14 @@ export const openapiDocument = {
                 "domain-length-desc",
                 "validity-asc",
                 "validity-desc",
+                "category",
+                "category-desc",
+                "created-month-asc",
+                "created-month-desc",
+                "expires-month-asc",
+                "expires-month-desc",
+                "local-length-asc",
+                "local-length-desc",
               ],
             },
           },
@@ -1732,7 +1730,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, combined role/status state, excluded combined state, expiry year (UTC), excluded expiry year, email length range, validity period in days, creation-time record, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last, including in validity orders), with total, totalAll, and per-role, per-status, per-domain, creation-record, per-created-year, per-combined-state, and per-expiry-year counts computed before filtering. Invitation tokens and their digests are never included.",
+              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, combined role/status state, excluded combined state, expiry year (UTC), excluded expiry year, email length range, validity period in days, creation-time record, record category (status combined with creation-time record) and excluded record category, created month and excluded created month, expiry month and excluded expiry month (UTC, YYYY-MM), local-part and domain length ranges, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last, including in validity and created-month orders), with total, totalAll, and per-role, per-status, per-domain, creation-record, per-created-year, per-combined-state, per-record-category, per-created-month, per-expiry-month, and per-expiry-year counts computed before filtering. Invitation tokens and their digests are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -1747,6 +1745,9 @@ export const openapiDocument = {
                     "createdRecords",
                     "years",
                     "lifecycles",
+                    "categories",
+                    "createdMonths",
+                    "expiresMonths",
                     "expiryYears",
                   ],
                   properties: {
@@ -1837,6 +1838,47 @@ export const openapiDocument = {
                               "viewer-expired",
                             ],
                           },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    categories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: [
+                              "active-recorded",
+                              "active-missing",
+                              "expired-recorded",
+                              "expired-missing",
+                            ],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdMonths: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["month", "count"],
+                        properties: {
+                          month: { type: "string" },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    expiresMonths: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["month", "count"],
+                        properties: {
+                          month: { type: "string" },
                           count: { type: "integer", minimum: 0 },
                         },
                       },
@@ -2071,6 +2113,82 @@ export const openapiDocument = {
             name: "excludeRevokedYear",
             in: "query",
             schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "category",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "active-limited",
+                "active-unlimited",
+                "revoked-limited",
+                "revoked-unlimited",
+              ],
+            },
+          },
+          {
+            name: "excludeCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "active-limited",
+                "active-unlimited",
+                "revoked-limited",
+                "revoked-unlimited",
+              ],
+            },
+          },
+          {
+            name: "createdMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "excludeCreatedMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "lastUsedMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "excludeLastUsedMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "revokedMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "excludeRevokedMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "minPrefixLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxPrefixLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
             name: "sort",

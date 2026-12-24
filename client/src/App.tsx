@@ -1352,6 +1352,13 @@ export default function App() {
   >([]);
   const [invitationExpiryYearCounts, setInvitationExpiryYearCounts] =
     useState<Array<{ year: number; count: number }>>([]);
+  const [invitationCategoryCounts, setInvitationCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [invitationCreatedMonthCounts, setInvitationCreatedMonthCounts] =
+    useState<Array<{ month: string; count: number }>>([]);
+  const [invitationExpiresMonthCounts, setInvitationExpiresMonthCounts] =
+    useState<Array<{ month: string; count: number }>>([]);
   const [invitationVisible, setInvitationVisible] =
     useState(invitationListPageSize);
   const [invitationLoadingMore, setInvitationLoadingMore] = useState(false);
@@ -3222,6 +3229,9 @@ export default function App() {
       setInvitationYearCounts(data.years || []);
       setInvitationLifecycleCounts(data.lifecycles || []);
       setInvitationExpiryYearCounts(data.expiryYears || []);
+      setInvitationCategoryCounts(data.categories || []);
+      setInvitationCreatedMonthCounts(data.createdMonths || []);
+      setInvitationExpiresMonthCounts(data.expiresMonths || []);
       setInvitationVisible(invitationListPageSize);
       if (!invitationsLoaded) invitationSkipNextAutoRef.current = true;
       setInvitationsLoaded(true);
@@ -3282,6 +3292,15 @@ export default function App() {
       );
       setInvitationExpiryYearCounts(
         data.expiryYears || invitationExpiryYearCounts,
+      );
+      setInvitationCategoryCounts(
+        data.categories || invitationCategoryCounts,
+      );
+      setInvitationCreatedMonthCounts(
+        data.createdMonths || invitationCreatedMonthCounts,
+      );
+      setInvitationExpiresMonthCounts(
+        data.expiresMonths || invitationExpiresMonthCounts,
       );
       setInvitationVisible(nextVisible);
       setInvitationStatus(
@@ -11276,7 +11295,7 @@ export default function App() {
           <b>{invitationTotalAll} invitations</b>
         </div>
         <p className="empty-state">
-          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
+          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
         </p>
         <div className="history-tools">
           <input
@@ -11595,6 +11614,158 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("招待の記録区分で絞り込み")}
+            value={invitationFilters.category}
+            onChange={(event) =>
+              updateInvitationFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("記録区分すべて")}</option>
+            {invitationCategoryCounts.map((entry) => {
+              const label =
+                entry.category === "active-recorded"
+                  ? t("有効・記録あり")
+                  : entry.category === "active-missing"
+                    ? t("有効・記録なし")
+                    : entry.category === "expired-recorded"
+                      ? t("期限切れ・記録あり")
+                      : t("期限切れ・記録なし");
+              return (
+                <option key={entry.category} value={entry.category}>
+                  {label}（{entry.count}）
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の除外記録区分で絞り込み")}
+            value={invitationFilters.excludeCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録区分なし")}</option>
+            {invitationCategoryCounts.map((entry) => {
+              const label =
+                entry.category === "active-recorded"
+                  ? t("有効・記録あり")
+                  : entry.category === "active-missing"
+                    ? t("有効・記録なし")
+                    : entry.category === "expired-recorded"
+                      ? t("期限切れ・記録あり")
+                      : t("期限切れ・記録なし");
+              return (
+                <option key={entry.category} value={entry.category}>
+                  {label}（{entry.count}）
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の発行年月で絞り込み")}
+            value={invitationFilters.createdMonth}
+            onChange={(event) =>
+              updateInvitationFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("発行年月すべて")}</option>
+            {invitationCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外発行年月で絞り込み")}
+            value={invitationFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateInvitationFilters({
+                excludeCreatedMonth: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外発行年月なし")}</option>
+            {invitationCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の期限年月で絞り込み")}
+            value={invitationFilters.expiresMonth}
+            onChange={(event) =>
+              updateInvitationFilters({ expiresMonth: event.target.value })
+            }
+          >
+            <option value="">{t("期限年月すべて")}</option>
+            {invitationExpiresMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外期限年月で絞り込み")}
+            value={invitationFilters.excludeExpiresMonth}
+            onChange={(event) =>
+              updateInvitationFilters({
+                excludeExpiresMonth: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外期限年月なし")}</option>
+            {invitationExpiresMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("招待の@より前の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の最小文字数")}
+            value={invitationFilters.minLocalLength}
+            onChange={(event) =>
+              updateInvitationFilters({ minLocalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の@より前の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の最大文字数")}
+            value={invitationFilters.maxLocalLength}
+            onChange={(event) =>
+              updateInvitationFilters({ maxLocalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待のドメインの最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ドメインの最小文字数")}
+            value={invitationFilters.minDomainLength}
+            onChange={(event) =>
+              updateInvitationFilters({ minDomainLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待のドメインの最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ドメインの最大文字数")}
+            value={invitationFilters.maxDomainLength}
+            onChange={(event) =>
+              updateInvitationFilters({ maxDomainLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("招待の並び順")}
             value={invitationFilters.sort}
             onChange={(event) =>
@@ -11626,6 +11797,14 @@ export default function App() {
             <option value="domain-length-desc">{t("ドメインの長い順")}</option>
             <option value="validity-asc">{t("有効期間の短い順")}</option>
             <option value="validity-desc">{t("有効期間の長い順")}</option>
+            <option value="category">{t("記録区分順")}</option>
+            <option value="category-desc">{t("記録区分逆順")}</option>
+            <option value="created-month-asc">{t("発行年月の古い順")}</option>
+            <option value="created-month-desc">{t("発行年月の新しい順")}</option>
+            <option value="expires-month-asc">{t("期限年月の古い順")}</option>
+            <option value="expires-month-desc">{t("期限年月の新しい順")}</option>
+            <option value="local-length-asc">{t("@より前の短い順")}</option>
+            <option value="local-length-desc">{t("@より前の長い順")}</option>
           </select>
           <select
             aria-label={t("招待の発行期間プリセット")}
@@ -11705,7 +11884,26 @@ export default function App() {
                             : invitationListFilterError(invitationFilters) ===
                                 "validity"
                               ? t("有効期間の範囲と発行日時の記録の条件を確認してください。")
-                              : t("開始日は終了日以前にしてください。")}
+                              : invitationListFilterError(invitationFilters) ===
+                                  "category"
+                                ? t("記録区分と状態・発行日時の記録の条件が矛盾しています。")
+                                : invitationListFilterError(
+                                      invitationFilters,
+                                    ) === "createdMonth"
+                                  ? t("発行年月と発行年・発行日時の記録の条件を確認してください。")
+                                  : invitationListFilterError(
+                                        invitationFilters,
+                                      ) === "expiresMonth"
+                                    ? t("期限年月と期限年の条件を確認してください。")
+                                    : invitationListFilterError(
+                                          invitationFilters,
+                                        ) === "localLength"
+                                      ? t("@より前の最小文字数は最大文字数以下にしてください。")
+                                      : invitationListFilterError(
+                                            invitationFilters,
+                                          ) === "domainLength"
+                                        ? t("ドメインの最小文字数は最大文字数以下にしてください。")
+                                        : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {invitationStatus && (

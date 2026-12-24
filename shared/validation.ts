@@ -2573,6 +2573,33 @@ export const invitationListQuerySchema = z
     maxValidityDays: z.coerce.number().min(0).max(36500).optional(),
     // 🕒 発行日時の記録の有無。true / false の文字列だけを受け付ける。
     hasCreated: booleanQuery.optional(),
+    // 🧩 記録区分（状態×発行日時記録）と除外記録区分。
+    category: z
+      .enum([
+        "active-recorded",
+        "active-missing",
+        "expired-recorded",
+        "expired-missing",
+      ])
+      .optional(),
+    excludeCategory: z
+      .enum([
+        "active-recorded",
+        "active-missing",
+        "expired-recorded",
+        "expired-missing",
+      ])
+      .optional(),
+    // 🗓️ 発行年月・期限年月（UTC、YYYY-MM）とその除外。
+    createdMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeCreatedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    expiresMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeExpiresMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    // 🔤 @より前／ドメインの文字数範囲（コードポイント数）。
+    minLocalLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLocalLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -2600,6 +2627,14 @@ export const invitationListQuerySchema = z
         "domain-length-desc",
         "validity-asc",
         "validity-desc",
+        "category",
+        "category-desc",
+        "created-month-asc",
+        "created-month-desc",
+        "expires-month-asc",
+        "expires-month-desc",
+        "local-length-asc",
+        "local-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -2714,6 +2749,86 @@ export const invitationListQuerySchema = z
       (query.minValidityDays === undefined &&
         query.maxValidityDays === undefined),
     { message: "validity period requires recorded invitations" },
+  )
+  .refine(
+    (query) => !query.category || query.category !== query.excludeCategory,
+    { message: "category and excludeCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      if (!query.category) return true;
+      const [status, record] = query.category.split("-");
+      return (
+        (!query.status || query.status === status) &&
+        query.excludeStatus !== status &&
+        (query.hasCreated === undefined ||
+          query.hasCreated === (record === "recorded"))
+      );
+    },
+    { message: "category conflicts with status or record filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeCategory) return true;
+      const [status, record] = query.excludeCategory.split("-");
+      return !(
+        query.status === status &&
+        query.hasCreated === (record === "recorded")
+      );
+    },
+    { message: "excludeCategory conflicts with status and record filters" },
+  )
+  .refine(
+    (query) =>
+      !query.createdMonth || query.createdMonth !== query.excludeCreatedMonth,
+    { message: "createdMonth and excludeCreatedMonth must differ" },
+  )
+  .refine(
+    (query) =>
+      !query.expiresMonth || query.expiresMonth !== query.excludeExpiresMonth,
+    { message: "expiresMonth and excludeExpiresMonth must differ" },
+  )
+  .refine(
+    (query) =>
+      query.hasCreated !== false ||
+      (!query.createdMonth && !query.excludeCreatedMonth),
+    { message: "created month requires recorded invitations" },
+  )
+  .refine(
+    (query) => {
+      if (!query.createdMonth) return true;
+      const year = Number(query.createdMonth.slice(0, 4));
+      return (
+        (query.createdYear === undefined || query.createdYear === year) &&
+        query.excludeCreatedYear !== year
+      );
+    },
+    { message: "createdMonth conflicts with created year filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.expiresMonth) return true;
+      const year = Number(query.expiresMonth.slice(0, 4));
+      return (
+        (query.expiresYear === undefined || query.expiresYear === year) &&
+        query.excludeExpiresYear !== year
+      );
+    },
+    { message: "expiresMonth conflicts with expiry year filters" },
+  )
+  .refine(
+    (query) =>
+      query.minLocalLength === undefined ||
+      query.maxLocalLength === undefined ||
+      query.minLocalLength <= query.maxLocalLength,
+    { message: "minLocalLength must not exceed maxLocalLength" },
+  )
+  .refine(
+    (query) =>
+      query.minDomainLength === undefined ||
+      query.maxDomainLength === undefined ||
+      query.minDomainLength <= query.maxDomainLength,
+    { message: "minDomainLength must not exceed maxDomainLength" },
   );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),

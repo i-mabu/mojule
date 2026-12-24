@@ -38,6 +38,19 @@ export interface InvitationListFilters {
   maxValidityDays: string;
   // 🕒 発行日時の記録の有無（"" / recorded / missing）。
   createdRecord: string;
+  // 🧩 記録区分（状態×発行日時記録）と除外記録区分。
+  category: string;
+  excludeCategory: string;
+  // 🗓️ 発行年月・期限年月（UTC、YYYY-MM）とその除外。
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  expiresMonth: string;
+  excludeExpiresMonth: string;
+  // 🔤 @より前／ドメインの文字数範囲（コードポイント数）。
+  minLocalLength: string;
+  maxLocalLength: string;
+  minDomainLength: string;
+  maxDomainLength: string;
   sort: string;
   from: string;
   to: string;
@@ -68,6 +81,16 @@ export const emptyInvitationListFilters: InvitationListFilters = {
   minValidityDays: "",
   maxValidityDays: "",
   createdRecord: "",
+  category: "",
+  excludeCategory: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  expiresMonth: "",
+  excludeExpiresMonth: "",
+  minLocalLength: "",
+  maxLocalLength: "",
+  minDomainLength: "",
+  maxDomainLength: "",
   sort: "created-asc",
   from: "",
   to: "",
@@ -115,6 +138,14 @@ export function activeInvitationListFilterCount(
     filters.minEmailLength || filters.maxEmailLength,
     filters.minValidityDays || filters.maxValidityDays,
     filters.createdRecord,
+    filters.category,
+    filters.excludeCategory,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.expiresMonth,
+    filters.excludeExpiresMonth,
+    filters.minLocalLength || filters.maxLocalLength,
+    filters.minDomainLength || filters.maxDomainLength,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -134,6 +165,11 @@ export function invitationListFilterError(
   | "expiresYear"
   | "emailLength"
   | "validity"
+  | "category"
+  | "createdMonth"
+  | "expiresMonth"
+  | "localLength"
+  | "domainLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -190,6 +226,54 @@ export function invitationListFilterError(
       (filters.minValidityDays || filters.maxValidityDays))
   )
     return "validity";
+  if (filters.category && filters.category === filters.excludeCategory)
+    return "category";
+  if (filters.category) {
+    const [status, record] = filters.category.split("-");
+    if (
+      (filters.status && filters.status !== status) ||
+      filters.excludeStatus === status ||
+      (filters.createdRecord && filters.createdRecord !== record)
+    )
+      return "category";
+  }
+  if (filters.excludeCategory) {
+    const [status, record] = filters.excludeCategory.split("-");
+    if (filters.status === status && filters.createdRecord === record)
+      return "category";
+  }
+  if (
+    (filters.createdMonth &&
+      filters.createdMonth === filters.excludeCreatedMonth) ||
+    (filters.createdRecord === "missing" &&
+      (filters.createdMonth || filters.excludeCreatedMonth)) ||
+    (filters.createdMonth &&
+      ((filters.createdYear &&
+        filters.createdYear !== filters.createdMonth.slice(0, 4)) ||
+        filters.excludeCreatedYear === filters.createdMonth.slice(0, 4)))
+  )
+    return "createdMonth";
+  if (
+    (filters.expiresMonth &&
+      filters.expiresMonth === filters.excludeExpiresMonth) ||
+    (filters.expiresMonth &&
+      ((filters.expiresYear &&
+        filters.expiresYear !== filters.expiresMonth.slice(0, 4)) ||
+        filters.excludeExpiresYear === filters.expiresMonth.slice(0, 4)))
+  )
+    return "expiresMonth";
+  if (
+    filters.minLocalLength &&
+    filters.maxLocalLength &&
+    Number(filters.minLocalLength) > Number(filters.maxLocalLength)
+  )
+    return "localLength";
+  if (
+    filters.minDomainLength &&
+    filters.maxDomainLength &&
+    Number(filters.minDomainLength) > Number(filters.maxDomainLength)
+  )
+    return "domainLength";
   return null;
 }
 
@@ -232,6 +316,23 @@ export function invitationListParams(
       "hasCreated",
       filters.createdRecord === "recorded" ? "true" : "false",
     );
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory)
+    params.set("excludeCategory", filters.excludeCategory);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.expiresMonth) params.set("expiresMonth", filters.expiresMonth);
+  if (filters.excludeExpiresMonth)
+    params.set("excludeExpiresMonth", filters.excludeExpiresMonth);
+  if (filters.minLocalLength)
+    params.set("minLocalLength", filters.minLocalLength);
+  if (filters.maxLocalLength)
+    params.set("maxLocalLength", filters.maxLocalLength);
+  if (filters.minDomainLength)
+    params.set("minDomainLength", filters.minDomainLength);
+  if (filters.maxDomainLength)
+    params.set("maxDomainLength", filters.maxDomainLength);
   if (filters.sort !== "created-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

@@ -1232,8 +1232,39 @@ const english: Record<string, string> = {
   "条件に合うメンバーはいません。": "No members match the filters.",
   "メンバーはまだいません。": "No members yet.",
   "参加: {date}": "Joined: {date}",
-  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
-    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, excluded status, email domain, excluded domain, issued year, excluded issued year, name length, combined role/status state, excluded combined state, expiry year, excluded expiry year, email length, validity period, issued-time record, and issued period (owner only). Invitation tokens are never shown.",
+  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
+    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, excluded status, email domain, excluded domain, issued year, excluded issued year, name length, combined role/status state, excluded combined state, expiry year, excluded expiry year, email length, validity period, issued-time record, record category, excluded record category, issued month, excluded issued month, expiry month, excluded expiry month, local-part and domain lengths, and issued period (owner only). Invitation tokens are never shown.",
+  "招待の記録区分で絞り込み": "Filter invitations by record category",
+  "記録区分すべて": "All record categories",
+  "有効・記録あり": "Active · recorded",
+  "有効・記録なし": "Active · not recorded",
+  "期限切れ・記録あり": "Expired · recorded",
+  "期限切れ・記録なし": "Expired · not recorded",
+  "招待の除外記録区分で絞り込み":
+    "Filter invitations by excluded record category",
+  "除外記録区分なし": "No excluded record category",
+  "招待の発行年月で絞り込み": "Filter invitations by issued month",
+  "招待の除外発行年月で絞り込み":
+    "Filter invitations by excluded issued month",
+  "招待の期限年月で絞り込み": "Filter invitations by expiry month",
+  "期限年月すべて": "All expiry months",
+  "招待の除外期限年月で絞り込み":
+    "Filter invitations by excluded expiry month",
+  "除外期限年月なし": "No excluded expiry month",
+  "招待の@より前の最小文字数": "Minimum invitation local-part length",
+  "招待の@より前の最大文字数": "Maximum invitation local-part length",
+  "招待のドメインの最小文字数": "Minimum invitation domain length",
+  "招待のドメインの最大文字数": "Maximum invitation domain length",
+  "記録区分順": "Record category order",
+  "記録区分逆順": "Reverse record category order",
+  "期限年月の古い順": "Oldest expiry month first",
+  "期限年月の新しい順": "Newest expiry month first",
+  "記録区分と状態・発行日時の記録の条件が矛盾しています。":
+    "The record category conflicts with the status or issued-time record filters.",
+  "発行年月と発行年・発行日時の記録の条件を確認してください。":
+    "Check the issued month, issued year, and issued-time record filters.",
+  "期限年月と期限年の条件を確認してください。":
+    "Check the expiry month and expiry year filters.",
   "招待の複合区分で絞り込み": "Filter invitations by combined state",
   "招待の除外複合区分で絞り込み":
     "Filter invitations by excluded combined state",
