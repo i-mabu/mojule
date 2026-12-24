@@ -562,6 +562,12 @@ type UsageSummary = {
     detailCategories?: Array<{ detailCategory: string; count: number }>;
     lastRunHours?: Array<{ hour: number; count: number }>;
     firstRunHours?: Array<{ hour: number; count: number }>;
+    extendedCategories?: Array<{
+      extendedCategory: string;
+      count: number;
+    }>;
+    lastRunMinutes?: Array<{ minute: number; count: number }>;
+    firstRunMinutes?: Array<{ minute: number; count: number }>;
   };
 };
 type JobView = {
@@ -20735,6 +20741,36 @@ export default function App() {
           </select>
           <input aria-label={t("利用状況の最短項目文字数の下限")} type="number" min="0" placeholder={t("最短項目文字数の下限")} value={usageFilters.minShortestLength} onChange={(e)=>updateUsageFilters({minShortestLength:e.target.value})} />
           <input aria-label={t("利用状況の最短項目文字数の上限")} type="number" min="0" placeholder={t("最短項目文字数の上限")} value={usageFilters.maxShortestLength} onChange={(e)=>updateUsageFilters({maxShortestLength:e.target.value})} />
+          <select aria-label={t("利用状況の拡張区分で絞り込み")} value={usageFilters.extendedCategory} onChange={(e)=>updateUsageFilters({extendedCategory:e.target.value})}>
+            <option value="">{t("拡張区分すべて")}</option>
+            {([["member-clean-llm-multiple-spaced",t("メンバー・失敗なし・LLMあり・2回以上・空白あり")],["member-clean-llm-multiple-compact",t("メンバー・失敗なし・LLMあり・2回以上・空白なし")],["member-clean-llm-single-spaced",t("メンバー・失敗なし・LLMあり・1回・空白あり")],["member-clean-llm-single-compact",t("メンバー・失敗なし・LLMあり・1回・空白なし")],["member-clean-demo-multiple-spaced",t("メンバー・失敗なし・LLMなし・2回以上・空白あり")],["member-clean-demo-multiple-compact",t("メンバー・失敗なし・LLMなし・2回以上・空白なし")],["member-clean-demo-single-spaced",t("メンバー・失敗なし・LLMなし・1回・空白あり")],["member-clean-demo-single-compact",t("メンバー・失敗なし・LLMなし・1回・空白なし")],["member-failed-llm-multiple-spaced",t("メンバー・失敗あり・LLMあり・2回以上・空白あり")],["member-failed-llm-multiple-compact",t("メンバー・失敗あり・LLMあり・2回以上・空白なし")],["member-failed-llm-single-spaced",t("メンバー・失敗あり・LLMあり・1回・空白あり")],["member-failed-llm-single-compact",t("メンバー・失敗あり・LLMあり・1回・空白なし")],["member-failed-demo-multiple-spaced",t("メンバー・失敗あり・LLMなし・2回以上・空白あり")],["member-failed-demo-multiple-compact",t("メンバー・失敗あり・LLMなし・2回以上・空白なし")],["member-failed-demo-single-spaced",t("メンバー・失敗あり・LLMなし・1回・空白あり")],["member-failed-demo-single-compact",t("メンバー・失敗あり・LLMなし・1回・空白なし")],["api-key-clean-llm-multiple-spaced",t("APIキー・失敗なし・LLMあり・2回以上・空白あり")],["api-key-clean-llm-multiple-compact",t("APIキー・失敗なし・LLMあり・2回以上・空白なし")],["api-key-clean-llm-single-spaced",t("APIキー・失敗なし・LLMあり・1回・空白あり")],["api-key-clean-llm-single-compact",t("APIキー・失敗なし・LLMあり・1回・空白なし")],["api-key-clean-demo-multiple-spaced",t("APIキー・失敗なし・LLMなし・2回以上・空白あり")],["api-key-clean-demo-multiple-compact",t("APIキー・失敗なし・LLMなし・2回以上・空白なし")],["api-key-clean-demo-single-spaced",t("APIキー・失敗なし・LLMなし・1回・空白あり")],["api-key-clean-demo-single-compact",t("APIキー・失敗なし・LLMなし・1回・空白なし")],["api-key-failed-llm-multiple-spaced",t("APIキー・失敗あり・LLMあり・2回以上・空白あり")],["api-key-failed-llm-multiple-compact",t("APIキー・失敗あり・LLMあり・2回以上・空白なし")],["api-key-failed-llm-single-spaced",t("APIキー・失敗あり・LLMあり・1回・空白あり")],["api-key-failed-llm-single-compact",t("APIキー・失敗あり・LLMあり・1回・空白なし")],["api-key-failed-demo-multiple-spaced",t("APIキー・失敗あり・LLMなし・2回以上・空白あり")],["api-key-failed-demo-multiple-compact",t("APIキー・失敗あり・LLMなし・2回以上・空白なし")],["api-key-failed-demo-single-spaced",t("APIキー・失敗あり・LLMなし・1回・空白あり")],["api-key-failed-demo-single-compact",t("APIキー・失敗あり・LLMなし・1回・空白なし")],] as const).map(([extendedCategory,label])=>{const count=usage?.counts.extendedCategories?.find((x)=>x.extendedCategory===extendedCategory)?.count;return <option key={extendedCategory} value={extendedCategory}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外拡張区分で絞り込み")} value={usageFilters.excludeExtendedCategory} onChange={(e)=>updateUsageFilters({excludeExtendedCategory:e.target.value})}>
+            <option value="">{t("除外拡張区分なし")}</option>
+            {([["member-clean-llm-multiple-spaced",t("メンバー・失敗なし・LLMあり・2回以上・空白あり")],["member-clean-llm-multiple-compact",t("メンバー・失敗なし・LLMあり・2回以上・空白なし")],["member-clean-llm-single-spaced",t("メンバー・失敗なし・LLMあり・1回・空白あり")],["member-clean-llm-single-compact",t("メンバー・失敗なし・LLMあり・1回・空白なし")],["member-clean-demo-multiple-spaced",t("メンバー・失敗なし・LLMなし・2回以上・空白あり")],["member-clean-demo-multiple-compact",t("メンバー・失敗なし・LLMなし・2回以上・空白なし")],["member-clean-demo-single-spaced",t("メンバー・失敗なし・LLMなし・1回・空白あり")],["member-clean-demo-single-compact",t("メンバー・失敗なし・LLMなし・1回・空白なし")],["member-failed-llm-multiple-spaced",t("メンバー・失敗あり・LLMあり・2回以上・空白あり")],["member-failed-llm-multiple-compact",t("メンバー・失敗あり・LLMあり・2回以上・空白なし")],["member-failed-llm-single-spaced",t("メンバー・失敗あり・LLMあり・1回・空白あり")],["member-failed-llm-single-compact",t("メンバー・失敗あり・LLMあり・1回・空白なし")],["member-failed-demo-multiple-spaced",t("メンバー・失敗あり・LLMなし・2回以上・空白あり")],["member-failed-demo-multiple-compact",t("メンバー・失敗あり・LLMなし・2回以上・空白なし")],["member-failed-demo-single-spaced",t("メンバー・失敗あり・LLMなし・1回・空白あり")],["member-failed-demo-single-compact",t("メンバー・失敗あり・LLMなし・1回・空白なし")],["api-key-clean-llm-multiple-spaced",t("APIキー・失敗なし・LLMあり・2回以上・空白あり")],["api-key-clean-llm-multiple-compact",t("APIキー・失敗なし・LLMあり・2回以上・空白なし")],["api-key-clean-llm-single-spaced",t("APIキー・失敗なし・LLMあり・1回・空白あり")],["api-key-clean-llm-single-compact",t("APIキー・失敗なし・LLMあり・1回・空白なし")],["api-key-clean-demo-multiple-spaced",t("APIキー・失敗なし・LLMなし・2回以上・空白あり")],["api-key-clean-demo-multiple-compact",t("APIキー・失敗なし・LLMなし・2回以上・空白なし")],["api-key-clean-demo-single-spaced",t("APIキー・失敗なし・LLMなし・1回・空白あり")],["api-key-clean-demo-single-compact",t("APIキー・失敗なし・LLMなし・1回・空白なし")],["api-key-failed-llm-multiple-spaced",t("APIキー・失敗あり・LLMあり・2回以上・空白あり")],["api-key-failed-llm-multiple-compact",t("APIキー・失敗あり・LLMあり・2回以上・空白なし")],["api-key-failed-llm-single-spaced",t("APIキー・失敗あり・LLMあり・1回・空白あり")],["api-key-failed-llm-single-compact",t("APIキー・失敗あり・LLMあり・1回・空白なし")],["api-key-failed-demo-multiple-spaced",t("APIキー・失敗あり・LLMなし・2回以上・空白あり")],["api-key-failed-demo-multiple-compact",t("APIキー・失敗あり・LLMなし・2回以上・空白なし")],["api-key-failed-demo-single-spaced",t("APIキー・失敗あり・LLMなし・1回・空白あり")],["api-key-failed-demo-single-compact",t("APIキー・失敗あり・LLMなし・1回・空白なし")],] as const).map(([extendedCategory,label])=>{const count=usage?.counts.extendedCategories?.find((x)=>x.extendedCategory===extendedCategory)?.count;return <option key={extendedCategory} value={extendedCategory}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の最終実行分で絞り込み")} value={usageFilters.lastRunMinute} onChange={(e)=>updateUsageFilters({lastRunMinute:e.target.value})}>
+            <option value="">{t("最終実行分すべて")}</option>
+            {usageFilters.lastRunMinute && !(usage?.counts.lastRunMinutes||[]).some((x)=>String(x.minute)===usageFilters.lastRunMinute) && <option value={usageFilters.lastRunMinute}>{usageFilters.lastRunMinute}</option>}
+            {(usage?.counts.lastRunMinutes||[]).map((entry)=><option key={entry.minute} value={entry.minute}>{entry.minute} ({entry.count})</option>)}
+          </select>
+          <select aria-label={t("利用状況の除外最終実行分で絞り込み")} value={usageFilters.excludeLastRunMinute} onChange={(e)=>updateUsageFilters({excludeLastRunMinute:e.target.value})}>
+            <option value="">{t("除外最終実行分なし")}</option>
+            {usageFilters.excludeLastRunMinute && !(usage?.counts.lastRunMinutes||[]).some((x)=>String(x.minute)===usageFilters.excludeLastRunMinute) && <option value={usageFilters.excludeLastRunMinute}>{usageFilters.excludeLastRunMinute}</option>}
+            {(usage?.counts.lastRunMinutes||[]).map((entry)=><option key={entry.minute} value={entry.minute}>{entry.minute} ({entry.count})</option>)}
+          </select>
+          <select aria-label={t("利用状況の最初の実行分で絞り込み")} value={usageFilters.firstRunMinute} onChange={(e)=>updateUsageFilters({firstRunMinute:e.target.value})}>
+            <option value="">{t("最初の実行分すべて")}</option>
+            {usageFilters.firstRunMinute && !(usage?.counts.firstRunMinutes||[]).some((x)=>String(x.minute)===usageFilters.firstRunMinute) && <option value={usageFilters.firstRunMinute}>{usageFilters.firstRunMinute}</option>}
+            {(usage?.counts.firstRunMinutes||[]).map((entry)=><option key={entry.minute} value={entry.minute}>{entry.minute} ({entry.count})</option>)}
+          </select>
+          <select aria-label={t("利用状況の除外最初の実行分で絞り込み")} value={usageFilters.excludeFirstRunMinute} onChange={(e)=>updateUsageFilters({excludeFirstRunMinute:e.target.value})}>
+            <option value="">{t("除外最初の実行分なし")}</option>
+            {usageFilters.excludeFirstRunMinute && !(usage?.counts.firstRunMinutes||[]).some((x)=>String(x.minute)===usageFilters.excludeFirstRunMinute) && <option value={usageFilters.excludeFirstRunMinute}>{usageFilters.excludeFirstRunMinute}</option>}
+            {(usage?.counts.firstRunMinutes||[]).map((entry)=><option key={entry.minute} value={entry.minute}>{entry.minute} ({entry.count})</option>)}
+          </select>
+          <input aria-label={t("利用状況の文字数差の下限")} type="number" min="0" placeholder={t("文字数差の下限")} value={usageFilters.minLengthSpread} onChange={(e)=>updateUsageFilters({minLengthSpread:e.target.value})} />
+          <input aria-label={t("利用状況の文字数差の上限")} type="number" min="0" placeholder={t("文字数差の上限")} value={usageFilters.maxLengthSpread} onChange={(e)=>updateUsageFilters({maxLengthSpread:e.target.value})} />
           <select
             aria-label={t("利用状況の並び順")}
             value={usageFilters.sort}
@@ -20791,6 +20827,14 @@ export default function App() {
             <option value="first-run-hour-desc">{t("最初の実行時の遅い順")}</option>
             <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
             <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
+            <option value="extended-category">{t("拡張区分順")}</option>
+            <option value="extended-category-desc">{t("拡張区分逆順")}</option>
+            <option value="last-run-minute-asc">{t("最終実行分の早い順")}</option>
+            <option value="last-run-minute-desc">{t("最終実行分の遅い順")}</option>
+            <option value="first-run-minute-asc">{t("最初の実行分の早い順")}</option>
+            <option value="first-run-minute-desc">{t("最初の実行分の遅い順")}</option>
+            <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
+            <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
           </select>
           <select
             aria-label={t("利用状況の期間プリセット")}

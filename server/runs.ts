@@ -383,7 +383,15 @@ export type UsageSort =
   | "first-run-hour-asc"
   | "first-run-hour-desc"
   | "shortest-length-asc"
-  | "shortest-length-desc";
+  | "shortest-length-desc"
+  | "extended-category"
+  | "extended-category-desc"
+  | "last-run-minute-asc"
+  | "last-run-minute-desc"
+  | "first-run-minute-asc"
+  | "first-run-minute-desc"
+  | "length-spread-asc"
+  | "length-spread-desc";
 // 📊 集計後の成否区分。全成功・成功と失敗の混在・全失敗。
 export type UsageOutcome = "all-success" | "mixed" | "all-failed";
 // 📊 集計後の複合区分。成否区分×モード構成（LLMのみ／
@@ -471,6 +479,15 @@ const usageDetailCategories: UsageDetailCategory[] = [
   "api-key-failed-demo-multiple",
   "api-key-failed-demo-single",
 ];
+// 📊 集計後の拡張区分。詳細区分×名前の空白の有無の組み合わせで、
+// 詳細区分の順に空白あり（spaced）を空白なし（compact）より先に並べる。
+export type UsageExtendedCategory =
+  `${UsageDetailCategory}-${"spaced" | "compact"}`;
+const usageExtendedCategories: UsageExtendedCategory[] =
+  usageDetailCategories.flatMap((detailCategory) => [
+    `${detailCategory}-spaced` as UsageExtendedCategory,
+    `${detailCategory}-compact` as UsageExtendedCategory,
+  ]);
 // 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
 // 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
 export type UsageQuery = {
@@ -551,6 +568,16 @@ export type UsageQuery = {
   excludeFirstRunHour?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 📊 集計後の拡張区分・最終／最初の実行分（UTC）・
+  // 最長と最短項目の文字数差の範囲。
+  extendedCategory?: UsageExtendedCategory;
+  excludeExtendedCategory?: UsageExtendedCategory;
+  lastRunMinute?: number;
+  excludeLastRunMinute?: number;
+  firstRunMinute?: number;
+  excludeFirstRunMinute?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   sort?: UsageSort;
   from?: string;
   to?: string;
@@ -608,6 +635,12 @@ export type UsageSummary = {
     }>;
     lastRunHours: Array<{ hour: number; count: number }>;
     firstRunHours: Array<{ hour: number; count: number }>;
+    extendedCategories: Array<{
+      extendedCategory: UsageExtendedCategory;
+      count: number;
+    }>;
+    lastRunMinutes: Array<{ minute: number; count: number }>;
+    firstRunMinutes: Array<{ minute: number; count: number }>;
   };
 };
 
@@ -1865,6 +1898,25 @@ export const runs = {
       const date = new Date(value);
       return Number.isNaN(date.getTime()) ? null : date.getUTCHours();
     };
+    // 📊 拡張区分と最終／最初の実行分（UTC）・文字数差。
+    // 記録が無い・読めない日時は分なしとして扱う。
+    const extendedCategoryOf = (
+      entry: UsageBucket & { kind: string; name: string },
+    ) =>
+      `${detailCategoryOf(entry)}-${/\s/.test(entry.name) ? "spaced" : "compact"}` as UsageExtendedCategory;
+    const extendedCategoryRank = (
+      entry: UsageBucket & { kind: string; name: string },
+    ) => usageExtendedCategories.indexOf(extendedCategoryOf(entry));
+    const minuteOf = (value: string | null) => {
+      if (!value) return null;
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCMinutes();
+    };
+    const lengthSpreadOf = (entry: {
+      name: string;
+      id: string;
+      detail: string;
+    }) => longestLengthOf(entry) - shortestLengthOf(entry);
     // 📌 既定は従来どおり回数の多い順。同点は名前順で安定させる。
     const compareUsage = <
       T extends UsageBucket & {
@@ -2027,6 +2079,23 @@ export const runs = {
           return shortestLengthOf(a) - shortestLengthOf(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
         case "shortest-length-desc":
           return shortestLengthOf(b) - shortestLengthOf(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "extended-category":
+          return extendedCategoryRank(a) - extendedCategoryRank(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "extended-category-desc":
+          return extendedCategoryRank(b) - extendedCategoryRank(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        // 📌 最終／最初の実行の記録が無いものは、どちらの向きでも後ろに置く。
+        case "last-run-minute-asc":
+          return (minuteOf(a.lastRunAt) ?? 60) - (minuteOf(b.lastRunAt) ?? 60) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "last-run-minute-desc":
+          return (minuteOf(b.lastRunAt) ?? -1) - (minuteOf(a.lastRunAt) ?? -1) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "first-run-minute-asc":
+          return (minuteOf(a.firstRunAt) ?? 60) - (minuteOf(b.firstRunAt) ?? 60) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "first-run-minute-desc":
+          return (minuteOf(b.firstRunAt) ?? -1) - (minuteOf(a.firstRunAt) ?? -1) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "length-spread-asc":
+          return lengthSpreadOf(a) - lengthSpreadOf(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "length-spread-desc":
+          return lengthSpreadOf(b) - lengthSpreadOf(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
         default:
           return b.total - a.total || a.name.localeCompare(b.name, "ja");
       }
@@ -2123,7 +2192,23 @@ export const runs = {
       (filter.minShortestLength === undefined ||
         shortestLengthOf(entry) >= filter.minShortestLength) &&
       (filter.maxShortestLength === undefined ||
-        shortestLengthOf(entry) <= filter.maxShortestLength);
+        shortestLengthOf(entry) <= filter.maxShortestLength) &&
+      (!filter.extendedCategory ||
+        extendedCategoryOf(entry) === filter.extendedCategory) &&
+      (!filter.excludeExtendedCategory ||
+        extendedCategoryOf(entry) !== filter.excludeExtendedCategory) &&
+      (filter.lastRunMinute === undefined ||
+        minuteOf(entry.lastRunAt) === filter.lastRunMinute) &&
+      (filter.excludeLastRunMinute === undefined ||
+        minuteOf(entry.lastRunAt) !== filter.excludeLastRunMinute) &&
+      (filter.firstRunMinute === undefined ||
+        minuteOf(entry.firstRunAt) === filter.firstRunMinute) &&
+      (filter.excludeFirstRunMinute === undefined ||
+        minuteOf(entry.firstRunAt) !== filter.excludeFirstRunMinute) &&
+      (filter.minLengthSpread === undefined ||
+        lengthSpreadOf(entry) >= filter.minLengthSpread) &&
+      (filter.maxLengthSpread === undefined ||
+        lengthSpreadOf(entry) <= filter.maxLengthSpread);
     const memberEntries = [...members.entries()]
       .map(([userId, entry]) => ({
         userId,
@@ -2170,7 +2255,7 @@ export const runs = {
     // ワークスペースだけを適用した全件を集計し直して数える。
     const allEntries = new Map<
       string,
-      UsageAccumulator & { kind: string }
+      UsageAccumulator & { kind: string; name: string }
     >();
     for (const record of inPeriod) {
       const actor = actorOf(record);
@@ -2182,13 +2267,17 @@ export const runs = {
       const key = `${actor.kind}:${actor.id}`;
       const entry =
         allEntries.get(key) ||
-        Object.assign(newUsageBucket(), { kind: actor.kind });
+        Object.assign(newUsageBucket(), {
+          kind: actor.kind,
+          name: actor.name || actor.id,
+        });
       addToBucket(entry, record);
       allEntries.set(key, entry);
     }
     const allBuckets = [...allEntries.values()].map((entry) => ({
       ...finishBucket(entry),
       kind: entry.kind,
+      name: entry.name,
       firstRunAt: entry.firstRunAt,
     }));
     const actorKinds: RunActorKind[] = [
@@ -2359,6 +2448,42 @@ export const runs = {
             hour,
             count: allBuckets.filter(
               (entry) => hourOf(entry.firstRunAt) === hour,
+            ).length,
+          })),
+        extendedCategories: usageExtendedCategories.map(
+          (extendedCategory) => ({
+            extendedCategory,
+            count: allBuckets.filter(
+              (entry) => extendedCategoryOf(entry) === extendedCategory,
+            ).length,
+          }),
+        ),
+        lastRunMinutes: [
+          ...new Set(
+            allBuckets
+              .map((entry) => minuteOf(entry.lastRunAt))
+              .filter((minute): minute is number => minute !== null),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .map((minute) => ({
+            minute,
+            count: allBuckets.filter(
+              (entry) => minuteOf(entry.lastRunAt) === minute,
+            ).length,
+          })),
+        firstRunMinutes: [
+          ...new Set(
+            allBuckets
+              .map((entry) => minuteOf(entry.firstRunAt))
+              .filter((minute): minute is number => minute !== null),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .map((minute) => ({
+            minute,
+            count: allBuckets.filter(
+              (entry) => minuteOf(entry.firstRunAt) === minute,
             ).length,
           })),
       },

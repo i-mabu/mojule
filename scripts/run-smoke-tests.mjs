@@ -228,6 +228,7 @@ try {
       "test/usage-list-search4.mjs",
       "test/usage-list-search5.mjs",
       "test/usage-list-search6.mjs",
+      "test/usage-list-search7.mjs",
       "test/version-list-search2.mjs",
       "test/version-list-search3.mjs",
       "test/version-list-search4.mjs",

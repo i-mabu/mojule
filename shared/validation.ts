@@ -10746,6 +10746,119 @@ function usageDetailExclusionAgrees(
   return !(kindFixed && stateFixed);
 }
 
+// 📊 利用状況の拡張区分（詳細区分×名前の空白の有無）と、
+// 詳細区分・実行者種別・詳細状態区分・集計値範囲・名前文字数が
+// 矛盾しないかを見る。
+type UsageExtendedQuery = UsageDetailQuery & {
+  detailCategory?: string;
+  excludeDetailCategory?: string;
+  maxNameLength?: number;
+};
+function usageExtendedParts(extendedCategory: string) {
+  const spaced = extendedCategory.endsWith("-spaced");
+  return {
+    detail: extendedCategory.replace(/-(spaced|compact)$/, ""),
+    spaced,
+  };
+}
+function usageExtendedAgrees(
+  extendedCategory: string | undefined,
+  query: UsageExtendedQuery,
+): boolean {
+  if (!extendedCategory) return true;
+  const { detail, spaced } = usageExtendedParts(extendedCategory);
+  if (query.detailCategory && query.detailCategory !== detail) return false;
+  if (query.excludeDetailCategory === detail) return false;
+  if (!usageDetailAgrees(detail, query)) return false;
+  // 📌 空白を含む名前は最低2文字になる。
+  if (spaced && query.maxNameLength !== undefined && query.maxNameLength < 2)
+    return false;
+  return true;
+}
+function usageExtendedExclusionAgrees(
+  excludeExtendedCategory: string | undefined,
+  query: UsageExtendedQuery & { extendedCategory?: string },
+): boolean {
+  if (!excludeExtendedCategory) return true;
+  // 📌 他の条件が除外区分そのものへ固定される場合だけ矛盾とする。
+  const { detail, spaced } = usageExtendedParts(excludeExtendedCategory);
+  const detailFixed =
+    query.detailCategory === detail ||
+    (query.extendedCategory !== undefined &&
+      usageExtendedParts(query.extendedCategory).detail === detail) ||
+    !usageDetailExclusionAgrees(detail, query);
+  const shapeFixed =
+    !spaced &&
+    query.maxNameLength !== undefined &&
+    query.maxNameLength <= 1;
+  return !(detailFixed && shapeFixed);
+}
+// 📊 利用状況の文字数差と個別・合計・最長・最短の文字数範囲の矛盾。
+function usageLengthSpreadAgrees(query: {
+  minNameLength?: number;
+  maxNameLength?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
+}): boolean {
+  const minSpread = query.minLengthSpread;
+  const maxSpread = query.maxLengthSpread;
+  if (minSpread !== undefined) {
+    if (query.maxTotalLength !== undefined && minSpread > query.maxTotalLength)
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      query.maxTotalLength !== undefined &&
+      minSpread + query.minShortestLength * 3 > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      minSpread > query.maxLongestLength
+    )
+      return false;
+    const maxes = [query.maxNameLength, query.maxIdLength];
+    if (
+      maxes.every((value) => value !== undefined) &&
+      query.maxLongestLength !== undefined &&
+      minSpread >
+        Math.max(...maxes.map((value) => value ?? 0), query.maxLongestLength)
+    )
+      return false;
+  }
+  if (maxSpread !== undefined) {
+    // 📌 個別の下限と上限から、差の下限が確定する場合だけ見る。
+    const pairs: Array<[number | undefined, number | undefined]> = [
+      [query.minNameLength, query.maxIdLength],
+      [query.minIdLength, query.maxNameLength],
+      [query.minNameLength, query.maxShortestLength],
+      [query.minIdLength, query.maxShortestLength],
+      [query.minLongestLength, query.maxShortestLength],
+    ];
+    if (
+      pairs.some(
+        ([min, max]) =>
+          min !== undefined && max !== undefined && min - max > maxSpread,
+      )
+    )
+      return false;
+    if (
+      query.minTotalLength !== undefined &&
+      query.maxShortestLength !== undefined &&
+      query.minTotalLength - query.maxShortestLength * 3 > maxSpread
+    )
+      return false;
+  }
+  return true;
+}
+
 // 📊 利用状況の集計条件。期間・キーワード・実行者種別・成否・
 // モード・レシピ・並び順・ページングを指定でき、未知パラメータは拒否する。
 export const usageQuerySchema = z
@@ -10830,6 +10943,15 @@ export const usageQuerySchema = z
     excludeFirstRunHour: z.coerce.number().int().min(0).max(23).optional(),
     minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 📊 集計後の拡張区分・最終／最初の実行分（UTC）・文字数差の範囲。
+    extendedCategory: z.enum(["member-clean-llm-multiple-spaced", "member-clean-llm-multiple-compact", "member-clean-llm-single-spaced", "member-clean-llm-single-compact", "member-clean-demo-multiple-spaced", "member-clean-demo-multiple-compact", "member-clean-demo-single-spaced", "member-clean-demo-single-compact", "member-failed-llm-multiple-spaced", "member-failed-llm-multiple-compact", "member-failed-llm-single-spaced", "member-failed-llm-single-compact", "member-failed-demo-multiple-spaced", "member-failed-demo-multiple-compact", "member-failed-demo-single-spaced", "member-failed-demo-single-compact", "api-key-clean-llm-multiple-spaced", "api-key-clean-llm-multiple-compact", "api-key-clean-llm-single-spaced", "api-key-clean-llm-single-compact", "api-key-clean-demo-multiple-spaced", "api-key-clean-demo-multiple-compact", "api-key-clean-demo-single-spaced", "api-key-clean-demo-single-compact", "api-key-failed-llm-multiple-spaced", "api-key-failed-llm-multiple-compact", "api-key-failed-llm-single-spaced", "api-key-failed-llm-single-compact", "api-key-failed-demo-multiple-spaced", "api-key-failed-demo-multiple-compact", "api-key-failed-demo-single-spaced", "api-key-failed-demo-single-compact"]).optional(),
+    excludeExtendedCategory: z.enum(["member-clean-llm-multiple-spaced", "member-clean-llm-multiple-compact", "member-clean-llm-single-spaced", "member-clean-llm-single-compact", "member-clean-demo-multiple-spaced", "member-clean-demo-multiple-compact", "member-clean-demo-single-spaced", "member-clean-demo-single-compact", "member-failed-llm-multiple-spaced", "member-failed-llm-multiple-compact", "member-failed-llm-single-spaced", "member-failed-llm-single-compact", "member-failed-demo-multiple-spaced", "member-failed-demo-multiple-compact", "member-failed-demo-single-spaced", "member-failed-demo-single-compact", "api-key-clean-llm-multiple-spaced", "api-key-clean-llm-multiple-compact", "api-key-clean-llm-single-spaced", "api-key-clean-llm-single-compact", "api-key-clean-demo-multiple-spaced", "api-key-clean-demo-multiple-compact", "api-key-clean-demo-single-spaced", "api-key-clean-demo-single-compact", "api-key-failed-llm-multiple-spaced", "api-key-failed-llm-multiple-compact", "api-key-failed-llm-single-spaced", "api-key-failed-llm-single-compact", "api-key-failed-demo-multiple-spaced", "api-key-failed-demo-multiple-compact", "api-key-failed-demo-single-spaced", "api-key-failed-demo-single-compact"]).optional(),
+    lastRunMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeLastRunMinute: z.coerce.number().int().min(0).max(59).optional(),
+    firstRunMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeFirstRunMinute: z.coerce.number().int().min(0).max(59).optional(),
+    minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "relevance",
@@ -10881,6 +11003,14 @@ export const usageQuerySchema = z
         "first-run-hour-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "last-run-minute-asc",
+        "last-run-minute-desc",
+        "first-run-minute-asc",
+        "first-run-minute-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     from: isoDateTime.optional(),
@@ -10981,7 +11111,20 @@ export const usageQuerySchema = z
           (query.maxTotalLength === undefined ||
             query.minShortestLength * 3 <= query.maxTotalLength) &&
           (query.maxLongestLength === undefined ||
-            query.minShortestLength <= query.maxLongestLength))),
+            query.minShortestLength <= query.maxLongestLength))) &&
+      // 📊 拡張区分・最終／最初の実行分とその除外の重なり、
+      // 拡張区分と詳細区分・実行者種別・詳細状態区分・集計値範囲・
+      // 名前の空白、除外拡張区分が他の条件で固定される場合、
+      // 文字数差と個別・合計・最長・最短の文字数範囲の矛盾。
+      (!query.extendedCategory ||
+        query.extendedCategory !== query.excludeExtendedCategory) &&
+      (query.lastRunMinute === undefined ||
+        query.lastRunMinute !== query.excludeLastRunMinute) &&
+      (query.firstRunMinute === undefined ||
+        query.firstRunMinute !== query.excludeFirstRunMinute) &&
+      usageExtendedAgrees(query.extendedCategory, query) &&
+      usageExtendedExclusionAgrees(query.excludeExtendedCategory, query) &&
+      usageLengthSpreadAgrees(query),
     { message: "conflicting usage filters" },
   )
   .refine(
@@ -11024,6 +11167,9 @@ export const usageQuerySchema = z
         query.minDemoCount <= query.maxDemoCount) &&
       (query.minShortestLength === undefined ||
         query.maxShortestLength === undefined ||
-        query.minShortestLength <= query.maxShortestLength),
+        query.minShortestLength <= query.maxShortestLength) &&
+      (query.minLengthSpread === undefined ||
+        query.maxLengthSpread === undefined ||
+        query.minLengthSpread <= query.maxLengthSpread),
     { message: "usage range minimum must be at most maximum" },
   );

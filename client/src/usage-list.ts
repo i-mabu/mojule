@@ -69,6 +69,14 @@ export interface UsageListFilters {
   excludeFirstRunHour: string;
   minShortestLength: string;
   maxShortestLength: string;
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  lastRunMinute: string;
+  excludeLastRunMinute: string;
+  firstRunMinute: string;
+  excludeFirstRunMinute: string;
+  minLengthSpread: string;
+  maxLengthSpread: string;
   sort: string;
   from: string;
   to: string;
@@ -144,6 +152,14 @@ export const emptyUsageListFilters: UsageListFilters = {
   excludeFirstRunHour: "",
   minShortestLength: "",
   maxShortestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  lastRunMinute: "",
+  excludeLastRunMinute: "",
+  firstRunMinute: "",
+  excludeFirstRunMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   sort: "total-desc",
   from: "",
   to: "",
@@ -234,6 +250,13 @@ export function activeUsageListFilterCount(
     filters.firstRunHour,
     filters.excludeFirstRunHour,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.lastRunMinute,
+    filters.excludeLastRunMinute,
+    filters.firstRunMinute,
+    filters.excludeFirstRunMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
     filters.sort === "total-desc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -278,6 +301,8 @@ export function usageListFilterError(
     [filters.lastRunDay, filters.excludeLastRunDay],
     [filters.lastRunHour, filters.excludeLastRunHour],
     [filters.firstRunHour, filters.excludeFirstRunHour],
+    [filters.lastRunMinute, filters.excludeLastRunMinute],
+    [filters.firstRunMinute, filters.excludeFirstRunMinute],
   ];
   if (pairs.some(([a, b]) => a && a === b)) return "conflict";
   if (filters.hasError === "false" && filters.errorCode) return "conflict";
@@ -398,8 +423,31 @@ export function usageListFilterError(
       ),
     };
   };
-  if (filters.detailCategory) {
-    const { kind, state } = detailParts(filters.detailCategory);
+  // 📊 拡張区分と詳細区分・実行者種別・詳細状態区分・名前の空白の矛盾。
+  // 拡張区分の詳細部分は詳細区分と同じ検査へ回す。
+  const extendedParts = (extendedCategory: string) => ({
+    detail: extendedCategory.replace(/-(spaced|compact)$/, ""),
+    spaced: extendedCategory.endsWith("-spaced"),
+  });
+  if (filters.extendedCategory) {
+    const { detail, spaced } = extendedParts(filters.extendedCategory);
+    if (
+      filters.extendedCategory === filters.excludeExtendedCategory ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (spaced &&
+        filters.maxNameLength !== "" &&
+        Number(filters.maxNameLength) < 2)
+    )
+      return "state-category";
+  }
+  const effectiveDetailCategory =
+    filters.detailCategory ||
+    (filters.extendedCategory
+      ? extendedParts(filters.extendedCategory).detail
+      : "");
+  if (effectiveDetailCategory) {
+    const { kind, state } = detailParts(effectiveDetailCategory);
     if (
       filters.detailCategory === filters.excludeDetailCategory ||
       (filters.actorKind && filters.actorKind !== kind) ||
@@ -417,8 +465,8 @@ export function usageListFilterError(
   });
   const effectiveStateCategory =
     filters.stateCategory ||
-    (filters.detailCategory
-      ? detailParts(filters.detailCategory).state
+    (effectiveDetailCategory
+      ? detailParts(effectiveDetailCategory).state
       : "");
   if (effectiveStateCategory) {
     const { clean, llm, multiple } = stateParts(effectiveStateCategory);
@@ -553,6 +601,57 @@ export function usageListFilterError(
           : filters.maxTotal === "1"));
     if (kindFixed && stateFixed) return "state-category";
   }
+  if (filters.excludeExtendedCategory) {
+    const { detail, spaced } = extendedParts(
+      filters.excludeExtendedCategory,
+    );
+    const { kind, state } = detailParts(detail);
+    const otherKind = kind === "member" ? "api_key" : "member";
+    const kindFixed =
+      filters.actorKind === kind ||
+      filters.excludeActorKind === otherKind;
+    const { clean, llm, multiple } = stateParts(state);
+    const cat = filters.category ? categoryParts(filters.category) : null;
+    const cleanFixed =
+      filters.outcome === "all-success" ||
+      cat?.outcome === "all-success" ||
+      filters.status === "success" ||
+      filters.excludeStatus === "failed" ||
+      filters.maxFailed === "0" ||
+      Number(filters.minSuccessRate || 0) >= 100;
+    const failedFixed =
+      (filters.outcome !== "" && filters.outcome !== "all-success") ||
+      (cat !== null && cat.outcome !== "all-success") ||
+      filters.status === "failed" ||
+      filters.excludeStatus === "success" ||
+      Number(filters.minFailed || 0) > 0;
+    const llmFixed =
+      filters.mode === "llm" ||
+      filters.excludeMode === "demo" ||
+      Number(filters.minLlmShare || 0) > 0 ||
+      Number(filters.minLlmCount || 0) > 0 ||
+      (cat !== null && cat.mode !== "demo-only");
+    const demoFixed =
+      filters.mode === "demo" ||
+      filters.excludeMode === "llm" ||
+      filters.maxLlmShare === "0" ||
+      filters.maxLlmCount === "0" ||
+      cat?.mode === "demo-only";
+    const stateFixed =
+      effectiveStateCategory === state ||
+      ((clean ? cleanFixed : failedFixed) &&
+        (llm ? llmFixed : demoFixed) &&
+        (multiple
+          ? Number(filters.minTotal || 0) >= 2
+          : filters.maxTotal === "1"));
+    const detailFixed =
+      effectiveDetailCategory === detail || (kindFixed && stateFixed);
+    const shapeFixed =
+      !spaced &&
+      filters.maxNameLength !== "" &&
+      Number(filters.maxNameLength) <= 1;
+    if (detailFixed && shapeFixed) return "state-category";
+  }
   // 📊 LLM／デモ回数とモード・複合区分・LLM割合・回数範囲の矛盾。
   const catMode = filters.category
     ? categoryParts(filters.category).mode
@@ -622,7 +721,49 @@ export function usageListFilterError(
             Number(filters.maxTotalLength)) ||
         (filters.maxLongestLength &&
           Number(filters.minShortestLength) >
-            Number(filters.maxLongestLength))))
+            Number(filters.maxLongestLength)))) ||
+    // 🔤 文字数差と個別・合計・最長・最短の文字数範囲の矛盾。
+    (filters.minLengthSpread &&
+      ((filters.maxTotalLength &&
+        Number(filters.minLengthSpread) >
+          Number(filters.maxTotalLength)) ||
+        (filters.minShortestLength &&
+          filters.maxTotalLength &&
+          Number(filters.minLengthSpread) +
+            Number(filters.minShortestLength) * 3 >
+            Number(filters.maxTotalLength)) ||
+        (filters.maxLongestLength &&
+          Number(filters.minLengthSpread) >
+            Number(filters.maxLongestLength)))) ||
+    (filters.maxLengthSpread &&
+      ((filters.minNameLength &&
+        filters.maxIdLength &&
+        Number(filters.minNameLength) - Number(filters.maxIdLength) >
+          Number(filters.maxLengthSpread)) ||
+        (filters.minIdLength &&
+          filters.maxNameLength &&
+          Number(filters.minIdLength) - Number(filters.maxNameLength) >
+            Number(filters.maxLengthSpread)) ||
+        (filters.minNameLength &&
+          filters.maxShortestLength &&
+          Number(filters.minNameLength) -
+            Number(filters.maxShortestLength) >
+            Number(filters.maxLengthSpread)) ||
+        (filters.minIdLength &&
+          filters.maxShortestLength &&
+          Number(filters.minIdLength) -
+            Number(filters.maxShortestLength) >
+            Number(filters.maxLengthSpread)) ||
+        (filters.minLongestLength &&
+          filters.maxShortestLength &&
+          Number(filters.minLongestLength) -
+            Number(filters.maxShortestLength) >
+            Number(filters.maxLengthSpread)) ||
+        (filters.minTotalLength &&
+          filters.maxShortestLength &&
+          Number(filters.minTotalLength) -
+            Number(filters.maxShortestLength) * 3 >
+            Number(filters.maxLengthSpread))))
   )
     return "conflict";
   const ranges: Array<[string, string]> = [
@@ -638,6 +779,7 @@ export function usageListFilterError(
     [filters.minLlmCount, filters.maxLlmCount],
     [filters.minDemoCount, filters.maxDemoCount],
     [filters.minShortestLength, filters.maxShortestLength],
+    [filters.minLengthSpread, filters.maxLengthSpread],
   ];
   if (
     ranges.some(
@@ -759,6 +901,22 @@ export function usageListParams(
     params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength)
     params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.extendedCategory)
+    params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory)
+    params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.lastRunMinute)
+    params.set("lastRunMinute", filters.lastRunMinute);
+  if (filters.excludeLastRunMinute)
+    params.set("excludeLastRunMinute", filters.excludeLastRunMinute);
+  if (filters.firstRunMinute)
+    params.set("firstRunMinute", filters.firstRunMinute);
+  if (filters.excludeFirstRunMinute)
+    params.set("excludeFirstRunMinute", filters.excludeFirstRunMinute);
+  if (filters.minLengthSpread)
+    params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread)
+    params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.sort !== "total-desc") params.set("sort", filters.sort);
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());
