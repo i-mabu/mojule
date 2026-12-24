@@ -414,6 +414,8 @@ type RunHistoryCounts = {
   weekdays: { weekday: number; count: number }[];
   detailCategories: { detailCategory: string; count: number }[];
   days: { day: number; count: number }[];
+  extendedCategories: { extendedCategory: string; count: number }[];
+  hours: { hour: number; count: number }[];
 };
 type RecipeStats = {
   recipeId: string;
@@ -2396,6 +2398,32 @@ export default function App() {
     const count = entries?.[index]?.count;
     return count === undefined ? label : `${label} (${count})`;
   }
+  // 📊 拡張区分の選択肢。詳細区分の順に版の記録あり・なしを並べる。
+  const runExtendedCategoryOptions = (
+    [
+      ["direct-success-demo", t("通常・成功・デモ")],
+      ["direct-success-llm", t("通常・成功・LLM")],
+      ["direct-failed-demo", t("通常・失敗・デモ")],
+      ["direct-failed-llm", t("通常・失敗・LLM")],
+      ["webhook-success-demo", t("Webhook・成功・デモ")],
+      ["webhook-success-llm", t("Webhook・成功・LLM")],
+      ["webhook-failed-demo", t("Webhook・失敗・デモ")],
+      ["webhook-failed-llm", t("Webhook・失敗・LLM")],
+      ["schedule-success-demo", t("定期実行・成功・デモ")],
+      ["schedule-success-llm", t("定期実行・成功・LLM")],
+      ["schedule-failed-demo", t("定期実行・失敗・デモ")],
+      ["schedule-failed-llm", t("定期実行・失敗・LLM")],
+    ] as const
+  ).flatMap(([detailCategory, label]) => [
+    {
+      value: `${detailCategory}-versioned`,
+      label: `${label}・${t("版の記録あり")}`,
+    },
+    {
+      value: `${detailCategory}-unversioned`,
+      label: `${label}・${t("版の記録なし")}`,
+    },
+  ]);
   async function refreshHistory(filters = runFilters) {
     if (runHistoryFilterError(filters)) return;
     const requestId = ++runHistoryRequestRef.current;
@@ -6409,6 +6437,72 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("実行履歴の拡張区分で絞り込み")}
+            value={runFilters.extendedCategory}
+            onChange={(event) =>
+              updateRunFilters({ extendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("拡張区分すべて")}</option>
+            {runExtendedCategoryOptions.map((option, index) => (
+              <option key={option.value} value={option.value}>
+                {runCountLabel(
+                  option.label,
+                  runHistoryCounts?.extendedCategories,
+                  index,
+                )}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外拡張区分で絞り込み")}
+            value={runFilters.excludeExtendedCategory}
+            onChange={(event) =>
+              updateRunFilters({
+                excludeExtendedCategory: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外拡張区分なし")}</option>
+            {runExtendedCategoryOptions.map((option, index) => (
+              <option key={option.value} value={option.value}>
+                {runCountLabel(
+                  option.label,
+                  runHistoryCounts?.extendedCategories,
+                  index,
+                )}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の実行時で絞り込み")}
+            value={runFilters.createdHour}
+            onChange={(event) =>
+              updateRunFilters({ createdHour: event.target.value })
+            }
+          >
+            <option value="">{t("実行時すべて")}</option>
+            {(runHistoryCounts?.hours || []).map((entry) => (
+              <option key={entry.hour} value={entry.hour}>
+                {t("{hour}時", { hour: entry.hour })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行時で絞り込み")}
+            value={runFilters.excludeCreatedHour}
+            onChange={(event) =>
+              updateRunFilters({ excludeCreatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行時なし")}</option>
+            {(runHistoryCounts?.hours || []).map((entry) => (
+              <option key={entry.hour} value={entry.hour}>
+                {t("{hour}時", { hour: entry.hour })} ({entry.count})
+              </option>
+            ))}
+          </select>
           <input
             aria-label={t("実行履歴のID文字数下限")}
             placeholder={t("ID ≥ 文字")}
@@ -6517,6 +6611,28 @@ export default function App() {
             value={runFilters.maxLongestLength}
             onChange={(event) =>
               updateRunFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最小最短項目文字数")}
+            placeholder={t("最短 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minShortestLength}
+            onChange={(event) =>
+              updateRunFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最大最短項目文字数")}
+            placeholder={t("最短 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxShortestLength}
+            onChange={(event) =>
+              updateRunFilters({ maxShortestLength: event.target.value })
             }
           />
           <input
@@ -6809,8 +6925,8 @@ export default function App() {
             <option value="extended-category-desc">
               {t("拡張区分逆順")}
             </option>
-            <option value="saved-hour-asc">{t("保存時の早い順")}</option>
-            <option value="saved-hour-desc">{t("保存時の遅い順")}</option>
+            <option value="created-hour-asc">{t("実行時の早い順")}</option>
+            <option value="created-hour-desc">{t("実行時の遅い順")}</option>
             <option value="shortest-length-asc">
               {t("最短項目の短い順")}
             </option>
@@ -6903,7 +7019,10 @@ export default function App() {
                                     "longestLength"
                                   ? t("最長項目の文字数下限は上限以下にしてください。")
                                   : runHistoryFilterError(runFilters) ===
-                                      "createdDay"
+                                      "shortestLength"
+                                    ? t("最短項目の文字数下限は上限以下にしてください。")
+                                    : runHistoryFilterError(runFilters) ===
+                                        "createdDay"
                                     ? t("実行日と実行年月の条件を見直してください。")
                 : runHistoryFilterError(runFilters) === "overlap"
                   ? t("条件と除外条件は別のものにしてください。")

@@ -240,6 +240,68 @@ const runFilterShape = {
   maxTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
   minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
   maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+  // 📊 詳細区分×レシピ版記録の有無の拡張区分・実行時（UTC）と、
+  // ID／レシピID／実行者名の最短項目の文字数範囲。
+  extendedCategory: z
+    .enum([
+      "direct-success-demo-versioned",
+      "direct-success-demo-unversioned",
+      "direct-success-llm-versioned",
+      "direct-success-llm-unversioned",
+      "direct-failed-demo-versioned",
+      "direct-failed-demo-unversioned",
+      "direct-failed-llm-versioned",
+      "direct-failed-llm-unversioned",
+      "webhook-success-demo-versioned",
+      "webhook-success-demo-unversioned",
+      "webhook-success-llm-versioned",
+      "webhook-success-llm-unversioned",
+      "webhook-failed-demo-versioned",
+      "webhook-failed-demo-unversioned",
+      "webhook-failed-llm-versioned",
+      "webhook-failed-llm-unversioned",
+      "schedule-success-demo-versioned",
+      "schedule-success-demo-unversioned",
+      "schedule-success-llm-versioned",
+      "schedule-success-llm-unversioned",
+      "schedule-failed-demo-versioned",
+      "schedule-failed-demo-unversioned",
+      "schedule-failed-llm-versioned",
+      "schedule-failed-llm-unversioned",
+    ])
+    .optional(),
+  excludeExtendedCategory: z
+    .enum([
+      "direct-success-demo-versioned",
+      "direct-success-demo-unversioned",
+      "direct-success-llm-versioned",
+      "direct-success-llm-unversioned",
+      "direct-failed-demo-versioned",
+      "direct-failed-demo-unversioned",
+      "direct-failed-llm-versioned",
+      "direct-failed-llm-unversioned",
+      "webhook-success-demo-versioned",
+      "webhook-success-demo-unversioned",
+      "webhook-success-llm-versioned",
+      "webhook-success-llm-unversioned",
+      "webhook-failed-demo-versioned",
+      "webhook-failed-demo-unversioned",
+      "webhook-failed-llm-versioned",
+      "webhook-failed-llm-unversioned",
+      "schedule-success-demo-versioned",
+      "schedule-success-demo-unversioned",
+      "schedule-success-llm-versioned",
+      "schedule-success-llm-unversioned",
+      "schedule-failed-demo-versioned",
+      "schedule-failed-demo-unversioned",
+      "schedule-failed-llm-versioned",
+      "schedule-failed-llm-unversioned",
+    ])
+    .optional(),
+  createdHour: z.coerce.number().int().min(0).max(23).optional(),
+  excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+  minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+  maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError: booleanQuery.optional(),
   hasRecipeVersion: booleanQuery.optional(),
@@ -300,6 +362,12 @@ const runFilterShape = {
       "total-length-desc",
       "longest-length-asc",
       "longest-length-desc",
+      "extended-category",
+      "extended-category-desc",
+      "created-hour-asc",
+      "created-hour-desc",
+      "shortest-length-asc",
+      "shortest-length-desc",
     ])
     .optional(),
   from: isoDateTime.optional(),
@@ -376,6 +444,8 @@ const totalLongestLengthRange = (query: {
   maxTotalLength?: number;
   minLongestLength?: number;
   maxLongestLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
 }) => {
   const mins = [
     query.minIdLength,
@@ -413,7 +483,24 @@ const totalLongestLengthRange = (query: {
       query.minLongestLength <= query.maxTotalLength) &&
     (query.minTotalLength === undefined ||
       query.maxLongestLength === undefined ||
-      query.minTotalLength <= query.maxLongestLength * 3)
+      query.minTotalLength <= query.maxLongestLength * 3) &&
+    // 🔤 最短項目と個別・合計・最長の文字数範囲の矛盾。
+    (query.minShortestLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.minShortestLength <= query.maxShortestLength) &&
+    (query.minShortestLength === undefined ||
+      maxes.every(
+        (value) => value === undefined || value >= query.minShortestLength!,
+      )) &&
+    (query.maxShortestLength === undefined ||
+      !mins.every((value) => value !== undefined) ||
+      Math.min(...mins.map((v) => v ?? 0)) <= query.maxShortestLength) &&
+    (query.minShortestLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minShortestLength * 3 <= query.maxTotalLength) &&
+    (query.minShortestLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minShortestLength <= query.maxLongestLength)
   );
 };
 // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
@@ -450,6 +537,11 @@ const runFilterConsistent = (query: {
   excludeDetailCategory?: string;
   createdDay?: number;
   excludeCreatedDay?: number;
+  extendedCategory?: string;
+  excludeExtendedCategory?: string;
+  createdHour?: number;
+  excludeCreatedHour?: number;
+  minShortestLength?: number;
   minActorNameLength?: number;
   minErrorLength?: number;
   maxErrorLength?: number;
@@ -533,6 +625,58 @@ const runFilterConsistent = (query: {
             query.excludeResultKind !== `${status}-${mode}`
           );
         })()) &&
+      (!query.extendedCategory ||
+        query.extendedCategory !== query.excludeExtendedCategory) &&
+      (query.createdHour === undefined ||
+        query.createdHour !== query.excludeCreatedHour) &&
+      // 📊 拡張区分は詳細区分・起動経路・成否・モード・実行区分・
+      // 複合区分・レシピ版記録の有無と矛盾しないこと。
+      (!query.extendedCategory ||
+        (() => {
+          const versioned = query.extendedCategory.endsWith("-versioned");
+          const detail = query.extendedCategory.replace(
+            /-(?:un)?versioned$/,
+            "",
+          );
+          const [source, status, mode] = detail.split("-");
+          return (
+            (!query.detailCategory || query.detailCategory === detail) &&
+            query.excludeDetailCategory !== detail &&
+            (!query.source || query.source === source) &&
+            (!query.status || query.status === status) &&
+            (!query.mode || query.mode === mode) &&
+            query.excludeSource !== source &&
+            query.excludeStatus !== status &&
+            query.excludeMode !== mode &&
+            (!query.originKind ||
+              query.originKind === `${source}-${status}`) &&
+            (!query.resultKind ||
+              query.resultKind === `${status}-${mode}`) &&
+            query.excludeOriginKind !== `${source}-${status}` &&
+            query.excludeResultKind !== `${status}-${mode}` &&
+            (query.hasRecipeVersion === undefined ||
+              query.hasRecipeVersion === versioned) &&
+            (versioned || query.recipeVersion === undefined)
+          );
+        })()) &&
+      // 📊 他の条件で拡張区分が固定され、除外と一致する場合は拒否する。
+      (() => {
+        if (!query.excludeExtendedCategory) return true;
+        const versioned =
+          query.hasRecipeVersion ??
+          (query.recipeVersion !== undefined ? true : undefined);
+        const detail =
+          query.detailCategory ??
+          (query.source && query.status && query.mode
+            ? `${query.source}-${query.status}-${query.mode}`
+            : undefined);
+        return (
+          detail === undefined ||
+          versioned === undefined ||
+          `${detail}-${versioned ? "versioned" : "unversioned"}` !==
+            query.excludeExtendedCategory
+        );
+      })() &&
       // 🗓️ 指定月に存在しない実行日は拒否する
       // （年が不明な 2 月はうるう年を許容）。
       (() => {
@@ -569,6 +713,11 @@ const runFilterConsistent = (query: {
       !(
         (query.minActorNameLength ?? 0) > 0 &&
         (query.actorKind === "anonymous" || query.actorKind === "unknown")
+      ) &&
+      // 👤 名前の記録が無い実行者種別では最短項目が 0 文字になる。
+      !(
+        (query.minShortestLength ?? 0) > 0 &&
+        (query.actorKind === "anonymous" || query.actorKind === "unknown")
       )
     : false;
 export const runQuerySchema = z
@@ -599,7 +748,7 @@ export const runQuerySchema = z
     message: "minActorNameLength must not exceed maxActorNameLength",
   })
   .refine(totalLongestLengthRange, {
-    message: "total/longest length filters must not contradict",
+    message: "total/longest/shortest length filters must not contradict",
   })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
@@ -635,7 +784,7 @@ export const runExportQuerySchema = z
     message: "minActorNameLength must not exceed maxActorNameLength",
   })
   .refine(totalLongestLengthRange, {
-    message: "total/longest length filters must not contradict",
+    message: "total/longest/shortest length filters must not contradict",
   })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",

@@ -307,6 +307,24 @@ const english: Record<string, string> = {
   "実行日の遅い順": "Latest run day first",
   "合計の文字数下限は上限以下にしてください。": "Minimum total length must not exceed the maximum.",
   "最長項目の文字数下限は上限以下にしてください。": "Minimum longest-field length must not exceed the maximum.",
+  "実行履歴の拡張区分で絞り込み": "Filter run history by extended state",
+  "実行履歴の除外拡張区分で絞り込み":
+    "Filter run history by excluded extended state",
+  "実行履歴の実行時で絞り込み": "Filter run history by run hour",
+  "実行時すべて": "All run hours",
+  "実行履歴の除外実行時で絞り込み":
+    "Filter run history by excluded run hour",
+  "除外実行時なし": "No excluded run hour",
+  "実行履歴の最小最短項目文字数":
+    "Minimum run history shortest-field length",
+  "最短 ≥ 文字": "Shortest ≥ chars",
+  "実行履歴の最大最短項目文字数":
+    "Maximum run history shortest-field length",
+  "最短 ≤ 文字": "Shortest ≤ chars",
+  "実行時の早い順": "Earliest run hour first",
+  "実行時の遅い順": "Latest run hour first",
+  "最短項目の文字数下限は上限以下にしてください。":
+    "Minimum shortest-field length must not exceed the maximum.",
   "実行日と実行年月の条件を見直してください。": "Check the run day against the run year-month filters.",
   "実行履歴の出力文字数下限": "Minimum run history output length",
   "出力 ≥ 文字": "Output ≥ chars",

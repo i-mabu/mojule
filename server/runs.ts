@@ -158,6 +158,14 @@ export type RunFilter = {
   maxTotalLength?: number;
   minLongestLength?: number;
   maxLongestLength?: number;
+  // 📊 詳細区分×レシピ版記録の有無の拡張区分・実行時（UTC）と、
+  // ID／レシピID／実行者名の最短項目の文字数範囲。
+  extendedCategory?: RunExtendedCategory;
+  excludeExtendedCategory?: RunExtendedCategory;
+  createdHour?: number;
+  excludeCreatedHour?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError?: boolean;
   hasRecipeVersion?: boolean;
@@ -216,7 +224,13 @@ export type RunFilter = {
     | "total-length-asc"
     | "total-length-desc"
     | "longest-length-asc"
-    | "longest-length-desc";
+    | "longest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "created-hour-asc"
+    | "created-hour-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   from?: string;
   to?: string;
   limit?: number;
@@ -264,6 +278,10 @@ export type RunDetailCategory =
   | "schedule-success-llm"
   | "schedule-failed-demo"
   | "schedule-failed-llm";
+// 📊 詳細区分×レシピ版記録の有無の拡張区分。詳細区分の順に、
+// 版の記録あり・なしを並べる。
+export type RunExtendedCategory =
+  `${RunDetailCategory}-${"versioned" | "unversioned"}`;
 const runDetailCategories: RunDetailCategory[] = [
   "direct-success-demo",
   "direct-success-llm",
@@ -278,6 +296,11 @@ const runDetailCategories: RunDetailCategory[] = [
   "schedule-failed-demo",
   "schedule-failed-llm",
 ];
+const runExtendedCategories: RunExtendedCategory[] =
+  runDetailCategories.flatMap((detailCategory) => [
+    `${detailCategory}-versioned` as RunExtendedCategory,
+    `${detailCategory}-unversioned` as RunExtendedCategory,
+  ]);
 
 export type RecipeRunStats = {
   recipeId: string;
@@ -770,6 +793,28 @@ function longestLengthOf(record: RunRecord) {
     actorNameLengthOf(record),
   );
 }
+// 📊 拡張区分は詳細区分にレシピ版記録の有無を重ねる。
+function extendedCategoryOf(record: RunRecord): RunExtendedCategory {
+  return `${detailCategoryOf(record)}-${
+    record.recipeVersion !== undefined ? "versioned" : "unversioned"
+  }` as RunExtendedCategory;
+}
+const extendedCategoryRank = (record: RunRecord) =>
+  runExtendedCategories.indexOf(extendedCategoryOf(record));
+// 🗓️ 実行時は UTC の時。日時として読めない旧レコードは対象外。
+function createdHourOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  return Number.isNaN(created) ? null : new Date(created).getUTCHours();
+}
+// 🔤 最短項目は ID・レシピID・実行者名のうち最短。
+// 実行者名の記録が無い実行は 0 文字になる。
+function shortestLengthOf(record: RunRecord) {
+  return Math.min(
+    idLengthOf(record),
+    recipeIdLengthOf(record),
+    actorNameLengthOf(record),
+  );
+}
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
 // 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
 // 各種 ID も拾う（従来の対象を落とさない）。
@@ -1074,6 +1119,36 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter(
       (record) =>
+        !filter.extendedCategory ||
+        extendedCategoryOf(record) === filter.extendedCategory,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeExtendedCategory ||
+        extendedCategoryOf(record) !== filter.excludeExtendedCategory,
+    )
+    .filter(
+      (record) =>
+        filter.createdHour === undefined ||
+        createdHourOf(record) === filter.createdHour,
+    )
+    .filter(
+      (record) =>
+        filter.excludeCreatedHour === undefined ||
+        createdHourOf(record) !== filter.excludeCreatedHour,
+    )
+    .filter(
+      (record) =>
+        filter.minShortestLength === undefined ||
+        shortestLengthOf(record) >= filter.minShortestLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxShortestLength === undefined ||
+        shortestLengthOf(record) <= filter.maxShortestLength,
+    )
+    .filter(
+      (record) =>
         filter.hasError === undefined ||
         Boolean(record.error) === filter.hasError,
     )
@@ -1247,6 +1322,19 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
           return longestLengthOf(a) - longestLengthOf(b) || newest;
         case "longest-length-desc":
           return longestLengthOf(b) - longestLengthOf(a) || newest;
+        case "extended-category":
+          return extendedCategoryRank(a) - extendedCategoryRank(b) || newest;
+        case "extended-category-desc":
+          return extendedCategoryRank(b) - extendedCategoryRank(a) || newest;
+        // 🗓️ 時の記録が無い実行は、どちらの向きでも後ろ。
+        case "created-hour-asc":
+          return (createdHourOf(a) ?? 24) - (createdHourOf(b) ?? 24) || newest;
+        case "created-hour-desc":
+          return (createdHourOf(b) ?? -1) - (createdHourOf(a) ?? -1) || newest;
+        case "shortest-length-asc":
+          return shortestLengthOf(a) - shortestLengthOf(b) || newest;
+        case "shortest-length-desc":
+          return shortestLengthOf(b) - shortestLengthOf(a) || newest;
         default:
           return (
             direction *
@@ -1457,6 +1545,19 @@ function runHistoryCounts(records: RunRecord[]) {
     })
       .map(({ key, count }) => ({ day: Number(key), count }))
       .sort((a, b) => a.day - b.day),
+    // 📊 拡張区分・実行時の集計。時は記録がある実行だけ数える。
+    extendedCategories: runExtendedCategories.map((extendedCategory) => ({
+      extendedCategory,
+      count: countWhere(
+        (record) => extendedCategoryOf(record) === extendedCategory,
+      ),
+    })),
+    hours: tally((record) => {
+      const hour = createdHourOf(record);
+      return hour === null ? [] : [String(hour)];
+    })
+      .map(({ key, count }) => ({ hour: Number(key), count }))
+      .sort((a, b) => a.hour - b.hour),
   };
 }
 
