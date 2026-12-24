@@ -1715,7 +1715,8 @@ export const scheduleListQuerySchema = z
 // 照合し、match で対象を絞れる。status / usage / lifecycle とその除外、
 // 発行年・最終利用年・失効年と発行・最終利用・失効年月は完全一致、
 // 名前・公開接頭辞・ID の文字数と有効期間（発行から失効までの日数）、
-// 発行・最終利用・失効は範囲で絞る。
+// 状態区分（状態×利用有無×同名の有無）と発行・最終利用・失効の曜日・日、
+// 合計・最長項目・レシピ ID の文字数、発行・最終利用・失効は範囲で絞る。
 // 未知のパラメータは 400 で拒否する。
 export const webhookListQuerySchema = z
   .object({
@@ -1782,6 +1783,48 @@ export const webhookListQuerySchema = z
     // 🔤 ID の文字数（コードポイント数）の範囲。
     minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 状態区分（状態×利用有無×同名の有無）とその除外。
+    stateCategory: z.enum([
+        "active-used-shared",
+        "active-used-solo",
+        "active-unused-shared",
+        "active-unused-solo",
+        "revoked-used-shared",
+        "revoked-used-solo",
+        "revoked-unused-shared",
+        "revoked-unused-solo",
+      ]).optional(),
+    excludeStateCategory: z.enum([
+        "active-used-shared",
+        "active-used-solo",
+        "active-unused-shared",
+        "active-unused-solo",
+        "revoked-used-shared",
+        "revoked-used-solo",
+        "revoked-unused-shared",
+        "revoked-unused-solo",
+      ]).optional(),
+    // 🗓️ 発行・最終利用・失効曜日（UTC、0=日曜）とその除外。
+    createdWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeCreatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    lastUsedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeLastUsedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    revokedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeRevokedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    // 🗓️ 発行・最終利用・失効日（UTC、1〜31）とその除外。
+    createdDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeCreatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    lastUsedDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeLastUsedDay: z.coerce.number().int().min(1).max(31).optional(),
+    revokedDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeRevokedDay: z.coerce.number().int().min(1).max(31).optional(),
+    // 🔤 合計・最長項目（名前・公開接頭辞・ID）とレシピ ID の文字数範囲。
+    minTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -1818,6 +1861,26 @@ export const webhookListQuerySchema = z
         "revoked-month-desc",
         "id-length-asc",
         "id-length-desc",
+        "state-category",
+        "state-category-desc",
+        "created-weekday-asc",
+        "created-weekday-desc",
+        "last-used-weekday-asc",
+        "last-used-weekday-desc",
+        "revoked-weekday-asc",
+        "revoked-weekday-desc",
+        "created-day-asc",
+        "created-day-desc",
+        "last-used-day-asc",
+        "last-used-day-desc",
+        "revoked-day-asc",
+        "revoked-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
+        "recipe-id-length-asc",
+        "recipe-id-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -1961,6 +2024,16 @@ export const webhookListQuerySchema = z
         return false;
       if (usage === "unused" && query.lastUsedMonth !== undefined)
         return false;
+      if (
+        status === "active" &&
+        (query.revokedWeekday !== undefined || query.revokedDay !== undefined)
+      )
+        return false;
+      if (
+        usage === "unused" &&
+        (query.lastUsedWeekday !== undefined || query.lastUsedDay !== undefined)
+      )
+        return false;
       return true;
     },
     { message: "lifecycle conflicts with status, usage, or period filters" },
@@ -2021,6 +2094,144 @@ export const webhookListQuerySchema = z
       query.maxIdLength === undefined ||
       query.minIdLength <= query.maxIdLength,
     { message: "minIdLength must not exceed maxIdLength" },
+  )
+  .refine(
+    (query) =>
+      (!query.stateCategory ||
+        query.stateCategory !== query.excludeStateCategory) &&
+      (query.createdWeekday === undefined ||
+        query.createdWeekday !== query.excludeCreatedWeekday) &&
+      (query.lastUsedWeekday === undefined ||
+        query.lastUsedWeekday !== query.excludeLastUsedWeekday) &&
+      (query.revokedWeekday === undefined ||
+        query.revokedWeekday !== query.excludeRevokedWeekday) &&
+      (query.createdDay === undefined ||
+        query.createdDay !== query.excludeCreatedDay) &&
+      (query.lastUsedDay === undefined ||
+        query.lastUsedDay !== query.excludeLastUsedDay) &&
+      (query.revokedDay === undefined ||
+        query.revokedDay !== query.excludeRevokedDay),
+    { message: "state category, weekday, and day must differ from exclusions" },
+  )
+  .refine(
+    (query) => {
+      // 🧩 状態区分と状態・利用有無・複合区分・期間・年・年月・曜日・日・
+      // 有効期間の矛盾を弾く。
+      if (!query.stateCategory) return true;
+      const [status, usage] = query.stateCategory.split("-");
+      const lifecycle = `${status}-${usage}`;
+      if (query.status && query.status !== status) return false;
+      if (query.usage && query.usage !== usage) return false;
+      if (query.excludeStatus === status) return false;
+      if (query.excludeUsage === usage) return false;
+      if (query.lifecycle && query.lifecycle !== lifecycle) return false;
+      if (query.excludeLifecycle === lifecycle) return false;
+      if (
+        status === "active" &&
+        (query.revokedFrom ||
+          query.revokedTo ||
+          query.revokedYear !== undefined ||
+          query.revokedMonth !== undefined ||
+          query.revokedWeekday !== undefined ||
+          query.revokedDay !== undefined ||
+          query.minLifetimeDays !== undefined ||
+          query.maxLifetimeDays !== undefined)
+      )
+        return false;
+      if (
+        usage === "unused" &&
+        (query.lastUsedFrom ||
+          query.lastUsedTo ||
+          query.lastUsedYear !== undefined ||
+          query.lastUsedMonth !== undefined ||
+          query.lastUsedWeekday !== undefined ||
+          query.lastUsedDay !== undefined)
+      )
+        return false;
+      return true;
+    },
+    { message: "state category conflicts with other filters" },
+  )
+  // 🗓️ 未利用には最終利用曜日・日が無く、有効なものには失効曜日・日が無い。
+  .refine(
+    (query) =>
+      query.usage !== "unused" && query.excludeUsage !== "used"
+        ? true
+        : query.lastUsedWeekday === undefined &&
+          query.lastUsedDay === undefined,
+    { message: "unused triggers have no last-used weekday or day" },
+  )
+  .refine(
+    (query) =>
+      query.status !== "active" && query.excludeStatus !== "revoked"
+        ? true
+        : query.revokedWeekday === undefined &&
+          query.revokedDay === undefined,
+    { message: "active triggers have no revoked weekday or day" },
+  )
+  .refine(
+    (query) => {
+      // 🗓️ 指定年月に存在しない日は矛盾として拒否する（2月はうるう年を許容）。
+      const exists = (month?: string, day?: number) => {
+        if (!month || day === undefined) return true;
+        const monthNumber = Number(month.slice(5, 7));
+        const maxDay =
+          monthNumber === 2 ? 29 : [4, 6, 9, 11].includes(monthNumber) ? 30 : 31;
+        return day <= maxDay;
+      };
+      return (
+        exists(query.createdMonth, query.createdDay) &&
+        exists(query.lastUsedMonth, query.lastUsedDay) &&
+        exists(query.revokedMonth, query.revokedDay)
+      );
+    },
+    { message: "day does not exist in the specified month" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 合計・最長項目と個別文字数範囲の矛盾を弾く。
+      const mins = [
+        query.minNameLength,
+        query.minPrefixLength,
+        query.minIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxPrefixLength,
+        query.maxIdLength,
+      ];
+      const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+      return (
+        (query.minTotalLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minTotalLength <= query.maxTotalLength) &&
+        (query.minLongestLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minLongestLength <= query.maxLongestLength) &&
+        (query.minRecipeIdLength === undefined ||
+          query.maxRecipeIdLength === undefined ||
+          query.minRecipeIdLength <= query.maxRecipeIdLength) &&
+        (query.maxTotalLength === undefined || sumMins <= query.maxTotalLength) &&
+        (query.minTotalLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minTotalLength <=
+            maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) &&
+        (query.maxLongestLength === undefined ||
+          mins.every(
+            (value) => value === undefined || value <= query.maxLongestLength!,
+          )) &&
+        (query.minLongestLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minLongestLength <= Math.max(...maxes.map((v) => v ?? 0))) &&
+        (query.minLongestLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minLongestLength <= query.maxTotalLength) &&
+        (query.minTotalLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minTotalLength <= query.maxLongestLength * 3)
+      );
+    },
+    { message: "total/longest/recipe id length filters must not contradict" },
   );
 
 // 🕘 レシピのバージョン履歴の絞り込み。q は複数語・引用句・除外語で

@@ -1162,6 +1162,23 @@ export default function App() {
   const [triggerRevokedMonthCounts, setTriggerRevokedMonthCounts] = useState<
     Array<{ month: string; count: number }>
   >([]);
+  const [triggerStateCategoryCounts, setTriggerStateCategoryCounts] =
+    useState<Array<{ stateCategory: string; count: number }>>([]);
+  const [triggerCreatedWeekdayCounts, setTriggerCreatedWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [triggerLastUsedWeekdayCounts, setTriggerLastUsedWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [triggerRevokedWeekdayCounts, setTriggerRevokedWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [triggerCreatedDayCounts, setTriggerCreatedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
+  const [triggerLastUsedDayCounts, setTriggerLastUsedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
+  const [triggerRevokedDayCounts, setTriggerRevokedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
   const [triggerVisible, setTriggerVisible] = useState(webhookListPageSize);
   const [triggerLoadingMore, setTriggerLoadingMore] = useState(false);
   const [webhookListStatus, setWebhookListStatus] = useState("");
@@ -2359,6 +2376,13 @@ export default function App() {
       setTriggerCreatedMonthCounts([]);
       setTriggerLastUsedMonthCounts([]);
       setTriggerRevokedMonthCounts([]);
+      setTriggerStateCategoryCounts([]);
+      setTriggerCreatedWeekdayCounts([]);
+      setTriggerLastUsedWeekdayCounts([]);
+      setTriggerRevokedWeekdayCounts([]);
+      setTriggerCreatedDayCounts([]);
+      setTriggerLastUsedDayCounts([]);
+      setTriggerRevokedDayCounts([]);
       setTriggerVisible(webhookListPageSize);
       setWebhookListStatus("");
       return;
@@ -2389,6 +2413,13 @@ export default function App() {
       setTriggerCreatedMonthCounts(data.createdMonths || []);
       setTriggerLastUsedMonthCounts(data.lastUsedMonths || []);
       setTriggerRevokedMonthCounts(data.revokedMonths || []);
+      setTriggerStateCategoryCounts(data.stateCategories || []);
+      setTriggerCreatedWeekdayCounts(data.createdWeekdays || []);
+      setTriggerLastUsedWeekdayCounts(data.lastUsedWeekdays || []);
+      setTriggerRevokedWeekdayCounts(data.revokedWeekdays || []);
+      setTriggerCreatedDayCounts(data.createdDays || []);
+      setTriggerLastUsedDayCounts(data.lastUsedDays || []);
+      setTriggerRevokedDayCounts(data.revokedDays || []);
       setTriggerVisible(webhookListPageSize);
       if (!triggersLoaded) triggerSkipNextAutoRef.current = true;
       setTriggersLoaded(true);
@@ -2467,6 +2498,23 @@ export default function App() {
       setTriggerRevokedMonthCounts(
         data.revokedMonths || triggerRevokedMonthCounts,
       );
+      setTriggerStateCategoryCounts(
+        data.stateCategories || triggerStateCategoryCounts,
+      );
+      setTriggerCreatedWeekdayCounts(
+        data.createdWeekdays || triggerCreatedWeekdayCounts,
+      );
+      setTriggerLastUsedWeekdayCounts(
+        data.lastUsedWeekdays || triggerLastUsedWeekdayCounts,
+      );
+      setTriggerRevokedWeekdayCounts(
+        data.revokedWeekdays || triggerRevokedWeekdayCounts,
+      );
+      setTriggerCreatedDayCounts(data.createdDays || triggerCreatedDayCounts);
+      setTriggerLastUsedDayCounts(
+        data.lastUsedDays || triggerLastUsedDayCounts,
+      );
+      setTriggerRevokedDayCounts(data.revokedDays || triggerRevokedDayCounts);
       setTriggerVisible(nextVisible);
       setWebhookListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -10801,6 +10849,390 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("Webhookの状態区分で絞り込み")}
+            value={webhookFilters.stateCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ stateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("状態区分すべて")}</option>
+            {(
+              [
+                ["active-used-shared", t("有効・利用あり・同名あり")],
+                ["active-used-solo", t("有効・利用あり・同名なし")],
+                ["active-unused-shared", t("有効・未利用・同名あり")],
+                ["active-unused-solo", t("有効・未利用・同名なし")],
+                ["revoked-used-shared", t("失効済み・利用あり・同名あり")],
+                ["revoked-used-solo", t("失効済み・利用あり・同名なし")],
+                ["revoked-unused-shared", t("失効済み・未利用・同名あり")],
+                ["revoked-unused-solo", t("失効済み・未利用・同名なし")],
+              ] as const
+            ).map(([stateCategory, label]) => {
+              const count = triggerStateCategoryCounts.find(
+                (entry) => entry.stateCategory === stateCategory,
+              )?.count;
+              return (
+                <option key={stateCategory} value={stateCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外状態区分で絞り込み")}
+            value={webhookFilters.excludeStateCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeStateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態区分なし")}</option>
+            {(
+              [
+                ["active-used-shared", t("有効・利用あり・同名あり")],
+                ["active-used-solo", t("有効・利用あり・同名なし")],
+                ["active-unused-shared", t("有効・未利用・同名あり")],
+                ["active-unused-solo", t("有効・未利用・同名なし")],
+                ["revoked-used-shared", t("失効済み・利用あり・同名あり")],
+                ["revoked-used-solo", t("失効済み・利用あり・同名なし")],
+                ["revoked-unused-shared", t("失効済み・未利用・同名あり")],
+                ["revoked-unused-solo", t("失効済み・未利用・同名なし")],
+              ] as const
+            ).map(([stateCategory, label]) => {
+              const count = triggerStateCategoryCounts.find(
+                (entry) => entry.stateCategory === stateCategory,
+              )?.count;
+              return (
+                <option key={stateCategory} value={stateCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの発行曜日で絞り込み")}
+            value={webhookFilters.createdWeekday}
+            onChange={(event) =>
+              updateWebhookFilters({ createdWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("発行曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = triggerCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外発行曜日で絞り込み")}
+            value={webhookFilters.excludeCreatedWeekday}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeCreatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = triggerCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの最終利用曜日で絞り込み")}
+            value={webhookFilters.lastUsedWeekday}
+            onChange={(event) =>
+              updateWebhookFilters({ lastUsedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = triggerLastUsedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外最終利用曜日で絞り込み")}
+            value={webhookFilters.excludeLastUsedWeekday}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeLastUsedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = triggerLastUsedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの失効曜日で絞り込み")}
+            value={webhookFilters.revokedWeekday}
+            onChange={(event) =>
+              updateWebhookFilters({ revokedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("失効曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = triggerRevokedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外失効曜日で絞り込み")}
+            value={webhookFilters.excludeRevokedWeekday}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeRevokedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = triggerRevokedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの発行日で絞り込み")}
+            value={webhookFilters.createdDay}
+            onChange={(event) =>
+              updateWebhookFilters({ createdDay: event.target.value })
+            }
+          >
+            <option value="">{t("発行日すべて")}</option>
+            {triggerCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外発行日で絞り込み")}
+            value={webhookFilters.excludeCreatedDay}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeCreatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行日なし")}</option>
+            {triggerCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの最終利用日で絞り込み")}
+            value={webhookFilters.lastUsedDay}
+            onChange={(event) =>
+              updateWebhookFilters({ lastUsedDay: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用日すべて")}</option>
+            {triggerLastUsedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外最終利用日で絞り込み")}
+            value={webhookFilters.excludeLastUsedDay}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeLastUsedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用日なし")}</option>
+            {triggerLastUsedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの失効日で絞り込み")}
+            value={webhookFilters.revokedDay}
+            onChange={(event) =>
+              updateWebhookFilters({ revokedDay: event.target.value })
+            }
+          >
+            <option value="">{t("失効日すべて")}</option>
+            {triggerRevokedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外失効日で絞り込み")}
+            value={webhookFilters.excludeRevokedDay}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeRevokedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効日なし")}</option>
+            {triggerRevokedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("Webhookの最小合計文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計文字数 ≥")}
+            value={webhookFilters.minTotalLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最大合計文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計文字数 ≤")}
+            value={webhookFilters.maxTotalLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最小最長項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目文字数 ≥")}
+            value={webhookFilters.minLongestLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最大最長項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目文字数 ≤")}
+            value={webhookFilters.maxLongestLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最小レシピID文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("レシピID文字数 ≥")}
+            value={webhookFilters.minRecipeIdLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minRecipeIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最大レシピID文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("レシピID文字数 ≤")}
+            value={webhookFilters.maxRecipeIdLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxRecipeIdLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("Webhookの並び順")}
             value={webhookFilters.sort}
             onChange={(event) =>
@@ -10857,24 +11289,20 @@ export default function App() {
             </option>
             <option value="id-length-asc">{t("IDの短い順")}</option>
             <option value="id-length-desc">{t("IDの長い順")}</option>
-            <option value="state-category">{t("詳細状態区分順")}</option>
-            <option value="state-category-desc">{t("詳細状態区分逆順")}</option>
-            <option value="created-weekday-asc">{t("登録曜日の早い順")}</option>
-            <option value="created-weekday-desc">{t("登録曜日の遅い順")}</option>
-            <option value="updated-weekday-asc">{t("更新曜日の早い順")}</option>
-            <option value="updated-weekday-desc">{t("更新曜日の遅い順")}</option>
-            <option value="last-run-weekday-asc">{t("最終実行曜日の早い順")}</option>
-            <option value="last-run-weekday-desc">{t("最終実行曜日の遅い順")}</option>
-            <option value="next-weekday-asc">{t("次回曜日の早い順")}</option>
-            <option value="next-weekday-desc">{t("次回曜日の遅い順")}</option>
-            <option value="created-day-asc">{t("登録日の早い順")}</option>
-            <option value="created-day-desc">{t("登録日の遅い順")}</option>
-            <option value="updated-day-asc">{t("更新日の早い順")}</option>
-            <option value="updated-day-desc">{t("更新日の遅い順")}</option>
-            <option value="last-run-day-asc">{t("最終実行日の早い順")}</option>
-            <option value="last-run-day-desc">{t("最終実行日の遅い順")}</option>
-            <option value="next-day-asc">{t("次回日の早い順")}</option>
-            <option value="next-day-desc">{t("次回日の遅い順")}</option>
+            <option value="state-category">{t("状態区分順")}</option>
+            <option value="state-category-desc">{t("状態区分逆順")}</option>
+            <option value="created-weekday-asc">{t("発行曜日の早い順")}</option>
+            <option value="created-weekday-desc">{t("発行曜日の遅い順")}</option>
+            <option value="last-used-weekday-asc">{t("最終利用曜日の早い順")}</option>
+            <option value="last-used-weekday-desc">{t("最終利用曜日の遅い順")}</option>
+            <option value="revoked-weekday-asc">{t("失効曜日の早い順")}</option>
+            <option value="revoked-weekday-desc">{t("失効曜日の遅い順")}</option>
+            <option value="created-day-asc">{t("発行日の早い順")}</option>
+            <option value="created-day-desc">{t("発行日の遅い順")}</option>
+            <option value="last-used-day-asc">{t("最終利用日の早い順")}</option>
+            <option value="last-used-day-desc">{t("最終利用日の遅い順")}</option>
+            <option value="revoked-day-asc">{t("失効日の早い順")}</option>
+            <option value="revoked-day-desc">{t("失効日の遅い順")}</option>
             <option value="total-length-asc">{t("合計の短い順")}</option>
             <option value="total-length-desc">{t("合計の長い順")}</option>
             <option value="longest-length-asc">{t("最長項目の短い順")}</option>
@@ -11020,9 +11448,45 @@ export default function App() {
                                       ? t(
                                           "IDの文字数下限は上限以下にしてください。",
                                         )
-                                      : t(
-                                          "開始日は終了日以前にしてください。",
-                                        )}
+                                      : webhookListFilterError(
+                                            webhookFilters,
+                                          ) === "state-category"
+                                        ? t(
+                                            "状態区分と他の条件が矛盾しています。",
+                                          )
+                                        : webhookListFilterError(
+                                              webhookFilters,
+                                            ) === "weekday"
+                                          ? t(
+                                              "曜日と除外曜日・利用有無・状態の条件を見直してください。",
+                                            )
+                                          : webhookListFilterError(
+                                                webhookFilters,
+                                              ) === "day"
+                                            ? t(
+                                                "日と除外日・年月・利用有無・状態の条件を見直してください。",
+                                              )
+                                            : webhookListFilterError(
+                                                  webhookFilters,
+                                                ) === "totalLength"
+                                              ? t(
+                                                  "合計文字数の範囲と個別の文字数範囲を見直してください。",
+                                                )
+                                              : webhookListFilterError(
+                                                    webhookFilters,
+                                                  ) === "longestLength"
+                                                ? t(
+                                                    "最長項目文字数の範囲と個別の文字数範囲を見直してください。",
+                                                  )
+                                                : webhookListFilterError(
+                                                      webhookFilters,
+                                                    ) === "recipeIdLength"
+                                                  ? t(
+                                                      "レシピID文字数の下限は上限以下にしてください。",
+                                                    )
+                                                  : t(
+                                                      "開始日は終了日以前にしてください。",
+                                                    )}
           </p>
         )}
         {webhookListStatus && (
@@ -12238,6 +12702,30 @@ export default function App() {
             <option value="next-month-desc">{t("次回年月の新しい順")}</option>
             <option value="id-length-asc">{t("IDの短い順")}</option>
             <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="state-category">{t("詳細状態区分順")}</option>
+            <option value="state-category-desc">{t("詳細状態区分逆順")}</option>
+            <option value="created-weekday-asc">{t("登録曜日の早い順")}</option>
+            <option value="created-weekday-desc">{t("登録曜日の遅い順")}</option>
+            <option value="updated-weekday-asc">{t("更新曜日の早い順")}</option>
+            <option value="updated-weekday-desc">{t("更新曜日の遅い順")}</option>
+            <option value="last-run-weekday-asc">{t("最終実行曜日の早い順")}</option>
+            <option value="last-run-weekday-desc">{t("最終実行曜日の遅い順")}</option>
+            <option value="next-weekday-asc">{t("次回曜日の早い順")}</option>
+            <option value="next-weekday-desc">{t("次回曜日の遅い順")}</option>
+            <option value="created-day-asc">{t("登録日の早い順")}</option>
+            <option value="created-day-desc">{t("登録日の遅い順")}</option>
+            <option value="updated-day-asc">{t("更新日の早い順")}</option>
+            <option value="updated-day-desc">{t("更新日の遅い順")}</option>
+            <option value="last-run-day-asc">{t("最終実行日の早い順")}</option>
+            <option value="last-run-day-desc">{t("最終実行日の遅い順")}</option>
+            <option value="next-day-asc">{t("次回日の早い順")}</option>
+            <option value="next-day-desc">{t("次回日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
+            <option value="recipe-id-length-asc">{t("レシピIDの短い順")}</option>
+            <option value="recipe-id-length-desc">{t("レシピIDの長い順")}</option>
           </select>
           <input
             aria-label={t("間隔の下限（分）")}

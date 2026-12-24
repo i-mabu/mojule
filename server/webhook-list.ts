@@ -62,6 +62,32 @@ export interface WebhookListQuery {
   // 🔤 ID の文字数（コードポイント数）の範囲。
   minIdLength?: number;
   maxIdLength?: number;
+  // 🧩 状態区分（状態×利用有無×同名の有無）とその除外。
+  // 同名は同じレシピ内に同じ名前のトリガーが他にもあること。
+  stateCategory?: WebhookStateCategory;
+  excludeStateCategory?: WebhookStateCategory;
+  // 🗓️ 発行・最終利用・失効曜日（UTC、0=日曜）とその除外。
+  // 最終利用・失効の記録が無いものは曜日の対象外で、除外では残る。
+  createdWeekday?: number;
+  excludeCreatedWeekday?: number;
+  lastUsedWeekday?: number;
+  excludeLastUsedWeekday?: number;
+  revokedWeekday?: number;
+  excludeRevokedWeekday?: number;
+  // 🗓️ 発行・最終利用・失効日（UTC、1〜31）とその除外。
+  createdDay?: number;
+  excludeCreatedDay?: number;
+  lastUsedDay?: number;
+  excludeLastUsedDay?: number;
+  revokedDay?: number;
+  excludeRevokedDay?: number;
+  // 🔤 合計・最長項目（名前・公開接頭辞・ID）とレシピ ID の文字数範囲。
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minRecipeIdLength?: number;
+  maxRecipeIdLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -96,7 +122,27 @@ export interface WebhookListQuery {
     | "revoked-month-asc"
     | "revoked-month-desc"
     | "id-length-asc"
-    | "id-length-desc";
+    | "id-length-desc"
+    | "state-category"
+    | "state-category-desc"
+    | "created-weekday-asc"
+    | "created-weekday-desc"
+    | "last-used-weekday-asc"
+    | "last-used-weekday-desc"
+    | "revoked-weekday-asc"
+    | "revoked-weekday-desc"
+    | "created-day-asc"
+    | "created-day-desc"
+    | "last-used-day-asc"
+    | "last-used-day-desc"
+    | "revoked-day-asc"
+    | "revoked-day-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc"
+    | "recipe-id-length-asc"
+    | "recipe-id-length-desc";
   createdFrom?: string;
   createdTo?: string;
   lastUsedFrom?: string;
@@ -189,6 +235,97 @@ function monthCounts(values: Array<string | undefined>) {
 // 🔤 ID の文字数はコードポイント数で数える。
 function idLengthOf(trigger: WebhookTrigger): number {
   return [...trigger.id].length;
+}
+
+
+// 🧩 状態区分（状態×利用有無×同名の有無）。
+// 有効・利用あり・同名ありを先頭に置く。
+export type WebhookStateCategory =
+  | "active-used-shared"
+  | "active-used-solo"
+  | "active-unused-shared"
+  | "active-unused-solo"
+  | "revoked-used-shared"
+  | "revoked-used-solo"
+  | "revoked-unused-shared"
+  | "revoked-unused-solo";
+
+const stateCategories = [
+  "active-used-shared",
+  "active-used-solo",
+  "active-unused-shared",
+  "active-unused-solo",
+  "revoked-used-shared",
+  "revoked-used-solo",
+  "revoked-unused-shared",
+  "revoked-unused-solo",
+] as const;
+
+function stateCategoryOf(
+  trigger: WebhookTrigger,
+  nameCounts: Map<string, number>,
+): (typeof stateCategories)[number] {
+  const shared = (nameCounts.get(trigger.name) || 0) > 1 ? "shared" : "solo";
+  return `${lifecycleOf(trigger)}-${shared}` as (typeof stateCategories)[number];
+}
+
+// 🗓️ 曜日（UTC、0=日曜）と日（UTC、1〜31）。
+// 記録なし・読めなければ undefined。
+function utcWeekday(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDay();
+}
+
+function utcDay(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDate();
+}
+
+// 🗓️ 曜日・日の集計。記録なし・読めない日時は含めない。
+function weekdayCounts(values: Array<string | undefined>) {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const weekday = utcWeekday(value);
+    if (weekday !== undefined)
+      counts.set(weekday, (counts.get(weekday) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([weekday, count]) => ({ weekday, count }));
+}
+
+function dayCounts(values: Array<string | undefined>) {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const day = utcDay(value);
+    if (day !== undefined) counts.set(day, (counts.get(day) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([day, count]) => ({ day, count }));
+}
+
+// 🔤 合計・最長項目の文字数（名前・公開接頭辞・ID、コードポイント数）。
+function textLengths(trigger: WebhookTrigger): number[] {
+  return [
+    nameLengthOf(trigger),
+    prefixLengthOf(trigger),
+    idLengthOf(trigger),
+  ];
+}
+
+function totalLength(trigger: WebhookTrigger): number {
+  return textLengths(trigger).reduce((sum, length) => sum + length, 0);
+}
+
+function longestLength(trigger: WebhookTrigger): number {
+  return Math.max(...textLengths(trigger));
+}
+
+function recipeIdLengthOf(trigger: WebhookTrigger): number {
+  return [...trigger.recipeId].length;
 }
 
 function compareMonth(
@@ -291,6 +428,10 @@ export function searchWebhooks(
   query: WebhookListQuery,
 ) {
   const terms = parseKeywordTerms(query.q);
+  // 🧩 同名の判定は絞り込み前の全件（同じレシピ内）から数える。
+  const nameCounts = new Map<string, number>();
+  for (const trigger of triggers)
+    nameCounts.set(trigger.name, (nameCounts.get(trigger.name) || 0) + 1);
   const filtered = triggers.filter((trigger) => {
     if (terms.length > 0) {
       const fields = webhookKeywordFields(trigger).filter(
@@ -406,6 +547,64 @@ export function searchWebhooks(
     if (
       query.maxIdLength !== undefined &&
       idLengthOf(trigger) > query.maxIdLength
+    )
+      return false;
+    if (
+      query.stateCategory &&
+      stateCategoryOf(trigger, nameCounts) !== query.stateCategory
+    )
+      return false;
+    if (
+      query.excludeStateCategory &&
+      stateCategoryOf(trigger, nameCounts) === query.excludeStateCategory
+    )
+      return false;
+    // 🗓️ 記録なし・読めない日時は曜日・日条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [trigger.createdAt, query.createdWeekday, query.excludeCreatedWeekday],
+      [trigger.lastUsedAt, query.lastUsedWeekday, query.excludeLastUsedWeekday],
+      [trigger.revokedAt, query.revokedWeekday, query.excludeRevokedWeekday],
+    ] as const) {
+      if (wanted !== undefined && utcWeekday(value) !== wanted) return false;
+      if (excluded !== undefined && utcWeekday(value) === excluded)
+        return false;
+    }
+    for (const [value, wanted, excluded] of [
+      [trigger.createdAt, query.createdDay, query.excludeCreatedDay],
+      [trigger.lastUsedAt, query.lastUsedDay, query.excludeLastUsedDay],
+      [trigger.revokedAt, query.revokedDay, query.excludeRevokedDay],
+    ] as const) {
+      if (wanted !== undefined && utcDay(value) !== wanted) return false;
+      if (excluded !== undefined && utcDay(value) === excluded) return false;
+    }
+    if (
+      query.minTotalLength !== undefined &&
+      totalLength(trigger) < query.minTotalLength
+    )
+      return false;
+    if (
+      query.maxTotalLength !== undefined &&
+      totalLength(trigger) > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.minLongestLength !== undefined &&
+      longestLength(trigger) < query.minLongestLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      longestLength(trigger) > query.maxLongestLength
+    )
+      return false;
+    if (
+      query.minRecipeIdLength !== undefined &&
+      recipeIdLengthOf(trigger) < query.minRecipeIdLength
+    )
+      return false;
+    if (
+      query.maxRecipeIdLength !== undefined &&
+      recipeIdLengthOf(trigger) > query.maxRecipeIdLength
     )
       return false;
     if (query.createdFrom && trigger.createdAt < query.createdFrom)
@@ -555,6 +754,84 @@ export function searchWebhooks(
           idLengthOf(right) - idLengthOf(left) ||
           left.id.localeCompare(right.id)
         );
+      case "state-category":
+        return (
+          stateCategories.indexOf(stateCategoryOf(left, nameCounts)) -
+            stateCategories.indexOf(stateCategoryOf(right, nameCounts)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "state-category-desc":
+        return (
+          stateCategories.indexOf(stateCategoryOf(right, nameCounts)) -
+            stateCategories.indexOf(stateCategoryOf(left, nameCounts)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-weekday-asc":
+      case "created-weekday-desc":
+      case "last-used-weekday-asc":
+      case "last-used-weekday-desc":
+      case "revoked-weekday-asc":
+      case "revoked-weekday-desc":
+      case "created-day-asc":
+      case "created-day-desc":
+      case "last-used-day-asc":
+      case "last-used-day-desc":
+      case "revoked-day-asc":
+      case "revoked-day-desc": {
+        // 🗓️ 記録なしは向きによらず後ろへ置く。
+        const pick = (trigger: WebhookTrigger) => {
+          const value = query.sort?.startsWith("created")
+            ? trigger.createdAt
+            : query.sort?.startsWith("last-used")
+              ? trigger.lastUsedAt
+              : trigger.revokedAt;
+          return query.sort?.includes("weekday")
+            ? utcWeekday(value)
+            : utcDay(value);
+        };
+        const leftValue = pick(left);
+        const rightValue = pick(right);
+        if (leftValue === undefined && rightValue === undefined)
+          return left.createdAt.localeCompare(right.createdAt);
+        if (leftValue === undefined) return 1;
+        if (rightValue === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftValue - rightValue
+            : rightValue - leftValue) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      }
+      case "total-length-asc":
+        return (
+          totalLength(left) - totalLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "total-length-desc":
+        return (
+          totalLength(right) - totalLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "longest-length-asc":
+        return (
+          longestLength(left) - longestLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "longest-length-desc":
+        return (
+          longestLength(right) - longestLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "recipe-id-length-asc":
+        return (
+          recipeIdLengthOf(left) - recipeIdLengthOf(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "recipe-id-length-desc":
+        return (
+          recipeIdLengthOf(right) - recipeIdLengthOf(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
       default:
         return 0;
     }
@@ -624,5 +901,23 @@ export function searchWebhooks(
       triggers.map((trigger) => trigger.lastUsedAt),
     ),
     revokedMonths: monthCounts(triggers.map((trigger) => trigger.revokedAt)),
+    stateCategories: stateCategories.map((stateCategory) => ({
+      stateCategory,
+      count: triggers.filter(
+        (trigger) => stateCategoryOf(trigger, nameCounts) === stateCategory,
+      ).length,
+    })),
+    createdWeekdays: weekdayCounts(
+      triggers.map((trigger) => trigger.createdAt),
+    ),
+    lastUsedWeekdays: weekdayCounts(
+      triggers.map((trigger) => trigger.lastUsedAt),
+    ),
+    revokedWeekdays: weekdayCounts(
+      triggers.map((trigger) => trigger.revokedAt),
+    ),
+    createdDays: dayCounts(triggers.map((trigger) => trigger.createdAt)),
+    lastUsedDays: dayCounts(triggers.map((trigger) => trigger.lastUsedAt)),
+    revokedDays: dayCounts(triggers.map((trigger) => trigger.revokedAt)),
   };
 }

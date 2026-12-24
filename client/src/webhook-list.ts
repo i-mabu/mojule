@@ -45,6 +45,30 @@ export interface WebhookListFilters {
   // 🔤 ID の文字数範囲。
   minIdLength: string;
   maxIdLength: string;
+  // 🧩 状態区分（状態×利用有無×同名の有無）とその除外。
+  stateCategory: string;
+  excludeStateCategory: string;
+  // 🗓️ 発行・最終利用・失効曜日（UTC、0=日曜）とその除外。
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  lastUsedWeekday: string;
+  excludeLastUsedWeekday: string;
+  revokedWeekday: string;
+  excludeRevokedWeekday: string;
+  // 🗓️ 発行・最終利用・失効日（UTC、1〜31）とその除外。
+  createdDay: string;
+  excludeCreatedDay: string;
+  lastUsedDay: string;
+  excludeLastUsedDay: string;
+  revokedDay: string;
+  excludeRevokedDay: string;
+  // 🔤 合計・最長項目（名前・公開接頭辞・ID）とレシピ ID の文字数範囲。
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minRecipeIdLength: string;
+  maxRecipeIdLength: string;
   sort: string;
   from: string;
   to: string;
@@ -88,6 +112,26 @@ export const emptyWebhookListFilters: WebhookListFilters = {
   excludeRevokedMonth: "",
   minIdLength: "",
   maxIdLength: "",
+  stateCategory: "",
+  excludeStateCategory: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  lastUsedWeekday: "",
+  excludeLastUsedWeekday: "",
+  revokedWeekday: "",
+  excludeRevokedWeekday: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  lastUsedDay: "",
+  excludeLastUsedDay: "",
+  revokedDay: "",
+  excludeRevokedDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
+  minRecipeIdLength: "",
+  maxRecipeIdLength: "",
   sort: "registered",
   from: "",
   to: "",
@@ -149,6 +193,23 @@ export function activeWebhookListFilterCount(
     filters.revokedMonth,
     filters.excludeRevokedMonth,
     filters.minIdLength || filters.maxIdLength,
+    filters.stateCategory,
+    filters.excludeStateCategory,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.lastUsedWeekday,
+    filters.excludeLastUsedWeekday,
+    filters.revokedWeekday,
+    filters.excludeRevokedWeekday,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.lastUsedDay,
+    filters.excludeLastUsedDay,
+    filters.revokedDay,
+    filters.excludeRevokedDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
+    filters.minRecipeIdLength || filters.maxRecipeIdLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastFrom || filters.lastTo,
@@ -176,6 +237,12 @@ export function webhookListFilterError(
   | "lastUsedMonth"
   | "revokedMonth"
   | "idLength"
+  | "state-category"
+  | "weekday"
+  | "day"
+  | "totalLength"
+  | "longestLength"
+  | "recipeIdLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -206,7 +273,9 @@ export function webhookListFilterError(
         (filters.minLifetimeDays || filters.maxLifetimeDays)) ||
       (usage === "unused" && filters.lastUsedYear) ||
       (status === "active" && filters.revokedMonth) ||
-      (usage === "unused" && filters.lastUsedMonth)
+      (usage === "unused" && filters.lastUsedMonth) ||
+      (status === "active" && (filters.revokedWeekday || filters.revokedDay)) ||
+      (usage === "unused" && (filters.lastUsedWeekday || filters.lastUsedDay))
     )
       return "lifecycle";
   }
@@ -308,6 +377,133 @@ export function webhookListFilterError(
     Number(filters.minIdLength) > Number(filters.maxIdLength)
   )
     return "idLength";
+  // 🧩 状態区分と他の条件の矛盾を送信前に知らせる。
+  if (filters.stateCategory) {
+    const [status, usage] = filters.stateCategory.split("-");
+    const lifecycle = `${status}-${usage}`;
+    if (
+      filters.stateCategory === filters.excludeStateCategory ||
+      (filters.status && filters.status !== status) ||
+      (filters.usage && filters.usage !== usage) ||
+      filters.excludeStatus === status ||
+      filters.excludeUsage === usage ||
+      (filters.lifecycle && filters.lifecycle !== lifecycle) ||
+      filters.excludeLifecycle === lifecycle ||
+      (status === "active" &&
+        (filters.revokedFrom ||
+          filters.revokedTo ||
+          filters.revokedYear ||
+          filters.revokedMonth ||
+          filters.revokedWeekday ||
+          filters.revokedDay ||
+          filters.minLifetimeDays ||
+          filters.maxLifetimeDays)) ||
+      (usage === "unused" &&
+        (filters.lastFrom ||
+          filters.lastTo ||
+          filters.lastUsedYear ||
+          filters.lastUsedMonth ||
+          filters.lastUsedWeekday ||
+          filters.lastUsedDay))
+    )
+      return "state-category";
+  }
+  // 🗓️ 曜日・日とその除外の重なり、記録なしとの矛盾。
+  const weekdayPairs: Array<[string, string]> = [
+    [filters.createdWeekday, filters.excludeCreatedWeekday],
+    [filters.lastUsedWeekday, filters.excludeLastUsedWeekday],
+    [filters.revokedWeekday, filters.excludeRevokedWeekday],
+  ];
+  if (weekdayPairs.some(([value, excluded]) => value && value === excluded))
+    return "weekday";
+  if (
+    (filters.usage === "unused" || filters.excludeUsage === "used") &&
+    filters.lastUsedWeekday
+  )
+    return "weekday";
+  if (
+    (filters.status === "active" || filters.excludeStatus === "revoked") &&
+    filters.revokedWeekday
+  )
+    return "weekday";
+  const dayPairs: Array<[string, string, string]> = [
+    [filters.createdDay, filters.excludeCreatedDay, filters.createdMonth],
+    [filters.lastUsedDay, filters.excludeLastUsedDay, filters.lastUsedMonth],
+    [filters.revokedDay, filters.excludeRevokedDay, filters.revokedMonth],
+  ];
+  const dayExists = (month: string, day: string) => {
+    if (!month || !day) return true;
+    const monthNumber = Number(month.slice(5, 7));
+    const maxDay =
+      monthNumber === 2 ? 29 : [4, 6, 9, 11].includes(monthNumber) ? 30 : 31;
+    return Number(day) <= maxDay;
+  };
+  if (
+    dayPairs.some(
+      ([value, excluded, month]) =>
+        (value && value === excluded) || !dayExists(month, value),
+    )
+  )
+    return "day";
+  if (
+    (filters.usage === "unused" || filters.excludeUsage === "used") &&
+    filters.lastUsedDay
+  )
+    return "day";
+  if (
+    (filters.status === "active" || filters.excludeStatus === "revoked") &&
+    filters.revokedDay
+  )
+    return "day";
+  // 🔤 合計・最長項目と個別文字数範囲の矛盾。
+  const lengthMins = [
+    filters.minNameLength,
+    filters.minPrefixLength,
+    filters.minIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const lengthMaxes = [
+    filters.maxNameLength,
+    filters.maxPrefixLength,
+    filters.maxIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const sumMins = lengthMins.reduce<number>(
+    (sum, value) => sum + (value ?? 0),
+    0,
+  );
+  if (
+    (filters.maxTotalLength && sumMins > Number(filters.maxTotalLength)) ||
+    (filters.minTotalLength &&
+      lengthMaxes.every((value) => value !== undefined) &&
+      Number(filters.minTotalLength) >
+        lengthMaxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) ||
+    (filters.minTotalLength &&
+      filters.maxLongestLength &&
+      Number(filters.minTotalLength) > Number(filters.maxLongestLength) * 3)
+  )
+    return "totalLength";
+  if (
+    (filters.maxLongestLength &&
+      lengthMins.some(
+        (value) =>
+          value !== undefined && value > Number(filters.maxLongestLength),
+      )) ||
+    (filters.minLongestLength &&
+      lengthMaxes.every((value) => value !== undefined) &&
+      Number(filters.minLongestLength) >
+        Math.max(...lengthMaxes.map((value) => value ?? 0))) ||
+    (filters.minLongestLength &&
+      filters.maxTotalLength &&
+      Number(filters.minLongestLength) > Number(filters.maxTotalLength))
+  )
+    return "longestLength";
+  const rangeReversed = (min: string, max: string) =>
+    Boolean(min) && Boolean(max) && Number(min) > Number(max);
+  if (rangeReversed(filters.minTotalLength, filters.maxTotalLength))
+    return "totalLength";
+  if (rangeReversed(filters.minLongestLength, filters.maxLongestLength))
+    return "longestLength";
+  if (rangeReversed(filters.minRecipeIdLength, filters.maxRecipeIdLength))
+    return "recipeIdLength";
   return null;
 }
 
@@ -361,6 +557,26 @@ export function webhookListParams(
     params.set("excludeRevokedMonth", filters.excludeRevokedMonth);
   if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
   if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.stateCategory) params.set("stateCategory", filters.stateCategory);
+  if (filters.excludeStateCategory) params.set("excludeStateCategory", filters.excludeStateCategory);
+  if (filters.createdWeekday) params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday) params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.lastUsedWeekday) params.set("lastUsedWeekday", filters.lastUsedWeekday);
+  if (filters.excludeLastUsedWeekday) params.set("excludeLastUsedWeekday", filters.excludeLastUsedWeekday);
+  if (filters.revokedWeekday) params.set("revokedWeekday", filters.revokedWeekday);
+  if (filters.excludeRevokedWeekday) params.set("excludeRevokedWeekday", filters.excludeRevokedWeekday);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay) params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.lastUsedDay) params.set("lastUsedDay", filters.lastUsedDay);
+  if (filters.excludeLastUsedDay) params.set("excludeLastUsedDay", filters.excludeLastUsedDay);
+  if (filters.revokedDay) params.set("revokedDay", filters.revokedDay);
+  if (filters.excludeRevokedDay) params.set("excludeRevokedDay", filters.excludeRevokedDay);
+  if (filters.minTotalLength) params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength) params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength) params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength) params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.minRecipeIdLength) params.set("minRecipeIdLength", filters.minRecipeIdLength);
+  if (filters.maxRecipeIdLength) params.set("maxRecipeIdLength", filters.maxRecipeIdLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(
