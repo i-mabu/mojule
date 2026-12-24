@@ -1467,6 +1467,16 @@ export const recipeListQuerySchema = z
         "pinned-at-desc",
         "pinned-at-asc",
         "unpinned-first",
+        "lifecycle",
+        "lifecycle-desc",
+        "id-length-asc",
+        "id-length-desc",
+        "longest-tag-asc",
+        "longest-tag-desc",
+        "config-nodes-asc",
+        "config-nodes-desc",
+        "restore-count-asc",
+        "restore-count-desc",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -1520,6 +1530,49 @@ export const recipeListQuerySchema = z
     // 🕘 保持している版履歴の件数範囲（上限 20 版）。
     minHistory: z.coerce.number().int().min(0).max(20).optional(),
     maxHistory: z.coerce.number().int().min(0).max(20).optional(),
+    // 📌 複合区分（お気に入り×説明の有無）とその除外。
+    lifecycle: z
+      .enum([
+        "pinned-described",
+        "pinned-undescribed",
+        "unpinned-described",
+        "unpinned-undescribed",
+      ])
+      .optional(),
+    excludeLifecycle: z
+      .enum([
+        "pinned-described",
+        "pinned-undescribed",
+        "unpinned-described",
+        "unpinned-undescribed",
+      ])
+      .optional(),
+    // 🗓️ 作成月・更新月とその除外（UTC の月）。
+    createdMonth: z.coerce.number().int().min(1).max(12).optional(),
+    excludeCreatedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    updatedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    excludeUpdatedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    // 🔤 ID・最長タグの文字数範囲（コードポイント数、タグなしは 0）。
+    minIdLength: z.coerce.number().int().min(0).max(120).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(120).optional(),
+    minLongestTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_RECIPE_TAG_LENGTH)
+      .optional(),
+    maxLongestTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_RECIPE_TAG_LENGTH)
+      .optional(),
+    // ⚙️ 空でない設定を持つノード数の範囲。
+    minConfigNodes: z.coerce.number().int().min(0).max(24).optional(),
+    maxConfigNodes: z.coerce.number().int().min(0).max(24).optional(),
+    // 🕘 保持履歴の中で復元で生まれた版の件数範囲。
+    minRestoreCount: z.coerce.number().int().min(0).max(20).optional(),
+    maxRestoreCount: z.coerce.number().int().min(0).max(20).optional(),
   })
   .strict()
   .refine(
@@ -1647,6 +1700,60 @@ export const recipeListQuerySchema = z
         (query.hasDescription === true && query.maxDescriptionLength === 0)
       ),
     { message: "hasDescription contradicts description length" },
+  )
+  // 📌 複合区分とその除外、お気に入り・説明の有無との矛盾。
+  .refine(
+    (query) => {
+      if (!query.lifecycle) return true;
+      const pinned = query.lifecycle.startsWith("pinned-");
+      const described = query.lifecycle.endsWith("-described");
+      return !(
+        query.lifecycle === query.excludeLifecycle ||
+        (pinned && query.pinned === false) ||
+        (!pinned && query.pinned === true) ||
+        (described && query.hasDescription === false) ||
+        (!described && query.hasDescription === true)
+      );
+    },
+    { message: "lifecycle contradicts pinned or description conditions" },
+  )
+  // 🗓️ 月とその除外の重なりは矛盾する。
+  .refine(
+    (query) =>
+      !(
+        (query.createdMonth !== undefined &&
+          query.createdMonth === query.excludeCreatedMonth) ||
+        (query.updatedMonth !== undefined &&
+          query.updatedMonth === query.excludeUpdatedMonth)
+      ),
+    { message: "month and exclusion overlap" },
+  )
+  // ⚠️ 逆転した範囲と、タグ・復元の条件との矛盾。
+  .refine(
+    (query) =>
+      (query.minIdLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minIdLength <= query.maxIdLength) &&
+      (query.minLongestTagLength === undefined ||
+        query.maxLongestTagLength === undefined ||
+        query.minLongestTagLength <= query.maxLongestTagLength) &&
+      (query.minConfigNodes === undefined ||
+        query.maxConfigNodes === undefined ||
+        query.minConfigNodes <= query.maxConfigNodes) &&
+      (query.minRestoreCount === undefined ||
+        query.maxRestoreCount === undefined ||
+        query.minRestoreCount <= query.maxRestoreCount) &&
+      !(
+        (query.hasTags === false &&
+          (query.minLongestTagLength || 0) > 0) ||
+        (query.hasTags === true && query.maxLongestTagLength === 0) ||
+        (query.lastSource === "restore" &&
+          query.maxRestoreCount === 0) ||
+        (query.minRestoreCount !== undefined &&
+          query.maxHistory !== undefined &&
+          query.minRestoreCount > query.maxHistory)
+      ),
+    { message: "recipe ranges must not be reversed or contradictory" },
   );
 
 // 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・

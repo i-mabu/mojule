@@ -42,6 +42,20 @@ export interface RecipeListFilters {
   reusesModule: string;
   minHistory: string;
   maxHistory: string;
+  lifecycle: string;
+  excludeLifecycle: string;
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  updatedMonth: string;
+  excludeUpdatedMonth: string;
+  minIdLength: string;
+  maxIdLength: string;
+  minLongestTagLength: string;
+  maxLongestTagLength: string;
+  minConfigNodes: string;
+  maxConfigNodes: string;
+  minRestoreCount: string;
+  maxRestoreCount: string;
 }
 
 export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
@@ -87,6 +101,20 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   reusesModule: "",
   minHistory: "",
   maxHistory: "",
+  lifecycle: "",
+  excludeLifecycle: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  updatedMonth: "",
+  excludeUpdatedMonth: "",
+  minIdLength: "",
+  maxIdLength: "",
+  minLongestTagLength: "",
+  maxLongestTagLength: "",
+  minConfigNodes: "",
+  maxConfigNodes: "",
+  minRestoreCount: "",
+  maxRestoreCount: "",
 };
 
 // 📄 画面で一度に広げる件数。
@@ -150,6 +178,20 @@ export function activeRecipeListFilterCount(
     filters.reusesModule,
     filters.minHistory,
     filters.maxHistory,
+    filters.lifecycle,
+    filters.excludeLifecycle,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.updatedMonth,
+    filters.excludeUpdatedMonth,
+    filters.minIdLength,
+    filters.maxIdLength,
+    filters.minLongestTagLength,
+    filters.maxLongestTagLength,
+    filters.minConfigNodes,
+    filters.maxConfigNodes,
+    filters.minRestoreCount,
+    filters.maxRestoreCount,
   ].filter(Boolean).length;
 }
 
@@ -180,6 +222,12 @@ export function recipeListFilterError(
   | "year"
   | "last-source"
   | "has-description"
+  | "lifecycle"
+  | "month"
+  | "id-length"
+  | "longest-tag-length"
+  | "config-nodes"
+  | "restore-count"
   | null {
   if (
     filters.updatedFrom &&
@@ -278,6 +326,52 @@ export function recipeListFilterError(
       filters.maxDescriptionLength === "0")
   )
     return "has-description";
+  // 📌 複合区分はお気に入りと説明の有無の組み合わせ。
+  const lifecycleParts = (value: string) =>
+    value
+      ? {
+          pinned: value.startsWith("pinned-"),
+          described: value.endsWith("-described"),
+        }
+      : null;
+  const lifecycle = lifecycleParts(filters.lifecycle);
+  if (
+    (filters.lifecycle &&
+      filters.lifecycle === filters.excludeLifecycle) ||
+    (lifecycle &&
+      ((lifecycle.pinned && filters.unpinnedOnly) ||
+        (!lifecycle.pinned && filters.pinnedOnly) ||
+        (lifecycle.described && filters.hasDescription === "false") ||
+        (!lifecycle.described && filters.hasDescription === "true")))
+  )
+    return "lifecycle";
+  if (
+    (filters.createdMonth &&
+      filters.createdMonth === filters.excludeCreatedMonth) ||
+    (filters.updatedMonth &&
+      filters.updatedMonth === filters.excludeUpdatedMonth)
+  )
+    return "month";
+  if (rangeError(filters.minIdLength, filters.maxIdLength))
+    return "id-length";
+  if (
+    rangeError(filters.minLongestTagLength, filters.maxLongestTagLength) ||
+    (filters.hasTags === "false" &&
+      Number(filters.minLongestTagLength) > 0) ||
+    (filters.hasTags === "true" && filters.maxLongestTagLength === "0")
+  )
+    return "longest-tag-length";
+  if (rangeError(filters.minConfigNodes, filters.maxConfigNodes))
+    return "config-nodes";
+  if (
+    rangeError(filters.minRestoreCount, filters.maxRestoreCount) ||
+    (filters.lastSource === "restore" &&
+      filters.maxRestoreCount === "0") ||
+    (filters.minRestoreCount !== "" &&
+      filters.maxHistory !== "" &&
+      Number(filters.minRestoreCount) > Number(filters.maxHistory))
+  )
+    return "restore-count";
   return null;
 }
 
@@ -359,5 +453,28 @@ export function recipeListParams(
   if (filters.reusesModule) params.set("reusesModule", filters.reusesModule);
   if (filters.minHistory) params.set("minHistory", filters.minHistory);
   if (filters.maxHistory) params.set("maxHistory", filters.maxHistory);
+  if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.excludeLifecycle)
+    params.set("excludeLifecycle", filters.excludeLifecycle);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.updatedMonth) params.set("updatedMonth", filters.updatedMonth);
+  if (filters.excludeUpdatedMonth)
+    params.set("excludeUpdatedMonth", filters.excludeUpdatedMonth);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.minLongestTagLength)
+    params.set("minLongestTagLength", filters.minLongestTagLength);
+  if (filters.maxLongestTagLength)
+    params.set("maxLongestTagLength", filters.maxLongestTagLength);
+  if (filters.minConfigNodes)
+    params.set("minConfigNodes", filters.minConfigNodes);
+  if (filters.maxConfigNodes)
+    params.set("maxConfigNodes", filters.maxConfigNodes);
+  if (filters.minRestoreCount)
+    params.set("minRestoreCount", filters.minRestoreCount);
+  if (filters.maxRestoreCount)
+    params.set("maxRestoreCount", filters.maxRestoreCount);
   return params;
 }

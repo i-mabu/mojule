@@ -238,6 +238,16 @@ type RecipeListCounts = {
   };
   lastSource: { save: number; restore: number };
   moduleReuse: { reused: number; single: number };
+  lifecycles: {
+    pinnedDescribed: number;
+    pinnedUndescribed: number;
+    unpinnedDescribed: number;
+    unpinnedUndescribed: number;
+  };
+  months: {
+    created: { month: number; count: number }[];
+    updated: { month: number; count: number }[];
+  };
 };
 // 🔢 モジュール一覧の選択肢の件数（絞り込み前の全件から数える）。
 type ModuleListCounts = {
@@ -6403,6 +6413,20 @@ export default function App() {
             <option value="unpinned-first">
               {t("お気に入りでないものを優先")}
             </option>
+            <option value="lifecycle">{t("レシピ複合区分順")}</option>
+            <option value="lifecycle-desc">{t("レシピ複合区分逆順")}</option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="longest-tag-asc">{t("最長タグの短い順")}</option>
+            <option value="longest-tag-desc">{t("最長タグの長い順")}</option>
+            <option value="config-nodes-asc">
+              {t("設定ノードの少ない順")}
+            </option>
+            <option value="config-nodes-desc">
+              {t("設定ノードの多い順")}
+            </option>
+            <option value="restore-count-asc">{t("復元回数の少ない順")}</option>
+            <option value="restore-count-desc">{t("復元回数の多い順")}</option>
           </select>
           <select
             aria-label={t("更新期間のプリセット")}
@@ -6828,6 +6852,228 @@ export default function App() {
               updateRecipeFilters({ maxHistory: event.target.value })
             }
           />
+          <select
+            aria-label={t("レシピの複合区分で絞り込み")}
+            value={recipeFilters.lifecycle}
+            onChange={(event) =>
+              updateRecipeFilters({ lifecycle: event.target.value })
+            }
+          >
+            <option value="">{t("レシピ複合区分すべて")}</option>
+            <option value="pinned-described">
+              {t("お気に入り・説明あり")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.pinnedDescribed}）`
+                : ""}
+            </option>
+            <option value="pinned-undescribed">
+              {t("お気に入り・説明なし")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.pinnedUndescribed}）`
+                : ""}
+            </option>
+            <option value="unpinned-described">
+              {t("お気に入りでない・説明あり")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.unpinnedDescribed}）`
+                : ""}
+            </option>
+            <option value="unpinned-undescribed">
+              {t("お気に入りでない・説明なし")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.unpinnedUndescribed}）`
+                : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("レシピの除外複合区分で絞り込み")}
+            value={recipeFilters.excludeLifecycle}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeLifecycle: event.target.value })
+            }
+          >
+            <option value="">{t("除外するレシピ複合区分なし")}</option>
+            <option value="pinned-described">
+              {t("お気に入り・説明あり")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.pinnedDescribed}）`
+                : ""}
+            </option>
+            <option value="pinned-undescribed">
+              {t("お気に入り・説明なし")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.pinnedUndescribed}）`
+                : ""}
+            </option>
+            <option value="unpinned-described">
+              {t("お気に入りでない・説明あり")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.unpinnedDescribed}）`
+                : ""}
+            </option>
+            <option value="unpinned-undescribed">
+              {t("お気に入りでない・説明なし")}
+              {recipeCounts
+                ? `（${recipeCounts.lifecycles.unpinnedUndescribed}）`
+                : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("レシピの作成月で絞り込み")}
+            value={recipeFilters.createdMonth}
+            onChange={(event) =>
+              updateRecipeFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("作成月すべて")}</option>
+            {(recipeCounts?.months.created || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("レシピの除外作成月で絞り込み")}
+            value={recipeFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeCreatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外作成月なし")}</option>
+            {(recipeCounts?.months.created || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("レシピの更新月で絞り込み")}
+            value={recipeFilters.updatedMonth}
+            onChange={(event) =>
+              updateRecipeFilters({ updatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("更新月すべて")}</option>
+            {(recipeCounts?.months.updated || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("レシピの除外更新月で絞り込み")}
+            value={recipeFilters.excludeUpdatedMonth}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeUpdatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新月なし")}</option>
+            {(recipeCounts?.months.updated || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {entry.month}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("レシピの最小ID文字数")}
+            placeholder={t("ID文字数 ≥")}
+            type="number"
+            min="0"
+            max="120"
+            step="1"
+            value={recipeFilters.minIdLength}
+            onChange={(event) =>
+              updateRecipeFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大ID文字数")}
+            placeholder={t("ID文字数 ≤")}
+            type="number"
+            min="0"
+            max="120"
+            step="1"
+            value={recipeFilters.maxIdLength}
+            onChange={(event) =>
+              updateRecipeFilters({ maxIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最小最長タグ文字数")}
+            placeholder={t("最長タグ文字数 ≥")}
+            type="number"
+            min="0"
+            max="40"
+            step="1"
+            value={recipeFilters.minLongestTagLength}
+            onChange={(event) =>
+              updateRecipeFilters({
+                minLongestTagLength: event.target.value,
+              })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大最長タグ文字数")}
+            placeholder={t("最長タグ文字数 ≤")}
+            type="number"
+            min="0"
+            max="40"
+            step="1"
+            value={recipeFilters.maxLongestTagLength}
+            onChange={(event) =>
+              updateRecipeFilters({
+                maxLongestTagLength: event.target.value,
+              })
+            }
+          />
+          <input
+            aria-label={t("レシピの最小設定ノード数")}
+            placeholder={t("設定ノード数 ≥")}
+            type="number"
+            min="0"
+            max="24"
+            step="1"
+            value={recipeFilters.minConfigNodes}
+            onChange={(event) =>
+              updateRecipeFilters({ minConfigNodes: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大設定ノード数")}
+            placeholder={t("設定ノード数 ≤")}
+            type="number"
+            min="0"
+            max="24"
+            step="1"
+            value={recipeFilters.maxConfigNodes}
+            onChange={(event) =>
+              updateRecipeFilters({ maxConfigNodes: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最小復元回数")}
+            placeholder={t("復元回数 ≥")}
+            type="number"
+            min="0"
+            max="20"
+            step="1"
+            value={recipeFilters.minRestoreCount}
+            onChange={(event) =>
+              updateRecipeFilters({ minRestoreCount: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大復元回数")}
+            placeholder={t("復元回数 ≤")}
+            type="number"
+            min="0"
+            max="20"
+            step="1"
+            value={recipeFilters.maxRestoreCount}
+            onChange={(event) =>
+              updateRecipeFilters({ maxRestoreCount: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -6914,9 +7160,48 @@ export default function App() {
                                               ? t(
                                                   "説明の有無と説明文字数の範囲が矛盾しています。",
                                                 )
-                                              : t(
-                                                  "ステップ数の下限は上限以下にしてください。",
-                                                )}
+                                              : recipeListFilterError(
+                                                    recipeFilters,
+                                                  ) === "lifecycle"
+                                                ? t(
+                                                    "レシピ複合区分とお気に入り・説明の条件が矛盾しています。",
+                                                  )
+                                                : recipeListFilterError(
+                                                      recipeFilters,
+                                                    ) === "month"
+                                                  ? t(
+                                                      "作成月・更新月とその除外は別の月にしてください。",
+                                                    )
+                                                  : recipeListFilterError(
+                                                        recipeFilters,
+                                                      ) === "id-length"
+                                                    ? t(
+                                                        "最小ID文字数は最大ID文字数以下にしてください。",
+                                                      )
+                                                    : recipeListFilterError(
+                                                          recipeFilters,
+                                                        ) ===
+                                                        "longest-tag-length"
+                                                      ? t(
+                                                          "最長タグ文字数の範囲とタグの有無が矛盾しています。",
+                                                        )
+                                                      : recipeListFilterError(
+                                                            recipeFilters,
+                                                          ) ===
+                                                          "config-nodes"
+                                                        ? t(
+                                                            "最小設定ノード数は最大設定ノード数以下にしてください。",
+                                                          )
+                                                        : recipeListFilterError(
+                                                              recipeFilters,
+                                                            ) ===
+                                                            "restore-count"
+                                                          ? t(
+                                                              "復元回数の範囲と最新版の由来・履歴件数が矛盾しています。",
+                                                            )
+                                                          : t(
+                                                              "ステップ数の下限は上限以下にしてください。",
+                                                            )}
           </p>
         )}
         <p className="history-stats" role="status">

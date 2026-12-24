@@ -163,7 +163,17 @@ export type RecipeListSort =
   | "history-desc"
   | "pinned-at-desc"
   | "pinned-at-asc"
-  | "unpinned-first";
+  | "unpinned-first"
+  | "lifecycle"
+  | "lifecycle-desc"
+  | "id-length-asc"
+  | "id-length-desc"
+  | "longest-tag-asc"
+  | "longest-tag-desc"
+  | "config-nodes-asc"
+  | "config-nodes-desc"
+  | "restore-count-asc"
+  | "restore-count-desc";
 // 🔎 キーワードの対象。all はノード設定の文字列まで含む。
 export type RecipeListMatch =
   | "all"
@@ -188,6 +198,44 @@ function utcYear(value: string): number {
 // 🕘 最新版の由来。履歴の最後の版が現在の版に対応する。
 function lastSource(recipe: StoredRecord): "save" | "restore" {
   return recipe.history[recipe.history.length - 1]?.source || "save";
+}
+// 📌 複合区分はお気に入り×説明の有無。順序はお気に入り・説明ありを先にする。
+export type RecipeLifecycle =
+  | "pinned-described"
+  | "pinned-undescribed"
+  | "unpinned-described"
+  | "unpinned-undescribed";
+const lifecycleOrder: RecipeLifecycle[] = [
+  "pinned-described",
+  "pinned-undescribed",
+  "unpinned-described",
+  "unpinned-undescribed",
+];
+function lifecycleOf(recipe: StoredRecord): RecipeLifecycle {
+  return `${recipe.pinned ? "pinned" : "unpinned"}-${
+    recipe.description.trim().length > 0 ? "described" : "undescribed"
+  }` as RecipeLifecycle;
+}
+// 🗓️ 作成・更新月は UTC の月で数える。
+function utcMonth(value: string): number {
+  return new Date(value).getUTCMonth() + 1;
+}
+// 🏷️ 最も長いタグの文字数。タグが無ければ 0 とする。
+function longestTagLength(recipe: StoredRecord): number {
+  return Math.max(
+    0,
+    ...(recipe.tags || []).map((tag) => textLength(tag)),
+  );
+}
+// ⚙️ 空でない設定を持つノード数。
+function configNodeCount(recipe: StoredRecord): number {
+  return recipe.nodes.filter(
+    (node) => node.config && Object.keys(node.config).length > 0,
+  ).length;
+}
+// 🕘 保持している履歴の中で復元で生まれた版の件数。
+function restoreCount(recipe: StoredRecord): number {
+  return recipe.history.filter((entry) => entry.source === "restore").length;
 }
 function recipeComparator(
   sort: RecipeListSort = "pinned",
@@ -274,6 +322,32 @@ function recipeComparator(
         Number(a.pinned) - Number(b.pinned) ||
         b.updatedAt.localeCompare(a.updatedAt) ||
         tie(a, b);
+    case "lifecycle":
+    case "lifecycle-desc":
+      return (a, b) => {
+        const diff =
+          lifecycleOrder.indexOf(lifecycleOf(a)) -
+          lifecycleOrder.indexOf(lifecycleOf(b));
+        return (sort === "lifecycle" ? diff : -diff) || tie(a, b);
+      };
+    case "id-length-asc":
+      return (a, b) => textLength(a.id) - textLength(b.id) || tie(a, b);
+    case "id-length-desc":
+      return (a, b) => textLength(b.id) - textLength(a.id) || tie(a, b);
+    case "longest-tag-asc":
+      return (a, b) =>
+        longestTagLength(a) - longestTagLength(b) || tie(a, b);
+    case "longest-tag-desc":
+      return (a, b) =>
+        longestTagLength(b) - longestTagLength(a) || tie(a, b);
+    case "config-nodes-asc":
+      return (a, b) => configNodeCount(a) - configNodeCount(b) || tie(a, b);
+    case "config-nodes-desc":
+      return (a, b) => configNodeCount(b) - configNodeCount(a) || tie(a, b);
+    case "restore-count-asc":
+      return (a, b) => restoreCount(a) - restoreCount(b) || tie(a, b);
+    case "restore-count-desc":
+      return (a, b) => restoreCount(b) - restoreCount(a) || tie(a, b);
     default:
       return byPinnedThenUpdated;
   }
@@ -421,6 +495,20 @@ export const recipes = {
       reusesModule?: boolean;
       minHistory?: number;
       maxHistory?: number;
+      lifecycle?: RecipeLifecycle;
+      excludeLifecycle?: RecipeLifecycle;
+      createdMonth?: number;
+      excludeCreatedMonth?: number;
+      updatedMonth?: number;
+      excludeUpdatedMonth?: number;
+      minIdLength?: number;
+      maxIdLength?: number;
+      minLongestTagLength?: number;
+      maxLongestTagLength?: number;
+      minConfigNodes?: number;
+      maxConfigNodes?: number;
+      minRestoreCount?: number;
+      maxRestoreCount?: number;
     } = {},
   ) => {
     const all = (await store.read()).map(normalize);
@@ -605,6 +693,76 @@ export const recipes = {
           recipe.history.length > filter.maxHistory
         )
           return false;
+        if (
+          filter.lifecycle !== undefined &&
+          lifecycleOf(recipe) !== filter.lifecycle
+        )
+          return false;
+        if (
+          filter.excludeLifecycle !== undefined &&
+          lifecycleOf(recipe) === filter.excludeLifecycle
+        )
+          return false;
+        if (
+          filter.createdMonth !== undefined &&
+          utcMonth(recipe.createdAt) !== filter.createdMonth
+        )
+          return false;
+        if (
+          filter.excludeCreatedMonth !== undefined &&
+          utcMonth(recipe.createdAt) === filter.excludeCreatedMonth
+        )
+          return false;
+        if (
+          filter.updatedMonth !== undefined &&
+          utcMonth(recipe.updatedAt) !== filter.updatedMonth
+        )
+          return false;
+        if (
+          filter.excludeUpdatedMonth !== undefined &&
+          utcMonth(recipe.updatedAt) === filter.excludeUpdatedMonth
+        )
+          return false;
+        if (
+          filter.minIdLength !== undefined &&
+          textLength(recipe.id) < filter.minIdLength
+        )
+          return false;
+        if (
+          filter.maxIdLength !== undefined &&
+          textLength(recipe.id) > filter.maxIdLength
+        )
+          return false;
+        if (
+          filter.minLongestTagLength !== undefined &&
+          longestTagLength(recipe) < filter.minLongestTagLength
+        )
+          return false;
+        if (
+          filter.maxLongestTagLength !== undefined &&
+          longestTagLength(recipe) > filter.maxLongestTagLength
+        )
+          return false;
+        if (
+          filter.minConfigNodes !== undefined &&
+          configNodeCount(recipe) < filter.minConfigNodes
+        )
+          return false;
+        if (
+          filter.maxConfigNodes !== undefined &&
+          configNodeCount(recipe) > filter.maxConfigNodes
+        )
+          return false;
+        if (
+          filter.minRestoreCount !== undefined &&
+          restoreCount(recipe) < filter.minRestoreCount
+        )
+          return false;
+        if (
+          filter.maxRestoreCount !== undefined &&
+          restoreCount(recipe) > filter.maxRestoreCount
+        )
+          return false;
         if (terms.length === 0) return true;
         const fields = searchFields(recipe, match);
         return terms.every((term) =>
@@ -632,6 +790,17 @@ export const recipes = {
       return [...byYear.entries()]
         .map(([year, count]) => ({ year, count }))
         .sort((a, b) => b.year - a.year);
+    };
+    // 🗓️ 月集計も絞り込み前の全件から数え、1 月から並べる。
+    const monthCounts = (pick: (recipe: StoredRecord) => string) => {
+      const byMonth = new Map<number, number>();
+      for (const recipe of all) {
+        const month = utcMonth(pick(recipe));
+        byMonth.set(month, (byMonth.get(month) || 0) + 1);
+      }
+      return [...byMonth.entries()]
+        .map(([month, count]) => ({ month, count }))
+        .sort((a, b) => a.month - b.month);
     };
     return {
       recipes: matched.map(publicRecipe),
@@ -678,6 +847,24 @@ export const recipes = {
           single: all.filter(
             (recipe) => recipe.nodes.length <= moduleKindCount(recipe),
           ).length,
+        },
+        lifecycles: {
+          pinnedDescribed: all.filter(
+            (recipe) => lifecycleOf(recipe) === "pinned-described",
+          ).length,
+          pinnedUndescribed: all.filter(
+            (recipe) => lifecycleOf(recipe) === "pinned-undescribed",
+          ).length,
+          unpinnedDescribed: all.filter(
+            (recipe) => lifecycleOf(recipe) === "unpinned-described",
+          ).length,
+          unpinnedUndescribed: all.filter(
+            (recipe) => lifecycleOf(recipe) === "unpinned-undescribed",
+          ).length,
+        },
+        months: {
+          created: monthCounts((recipe) => recipe.createdAt),
+          updated: monthCounts((recipe) => recipe.updatedAt),
         },
       },
       tags: [...counts.values()].sort(

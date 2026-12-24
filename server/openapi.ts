@@ -282,7 +282,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.88.0",
+    version: "1.89.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2856,6 +2856,16 @@ export const openapiDocument = {
                 "pinned-at-desc",
                 "pinned-at-asc",
                 "unpinned-first",
+                "lifecycle",
+                "lifecycle-desc",
+                "id-length-asc",
+                "id-length-desc",
+                "longest-tag-asc",
+                "longest-tag-desc",
+                "config-nodes-asc",
+                "config-nodes-desc",
+                "restore-count-asc",
+                "restore-count-desc",
               ],
             },
             description:
@@ -3071,11 +3081,116 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 20 },
             description: "Maximum number of retained history versions",
           },
+          {
+            name: "lifecycle",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "pinned-described",
+                "pinned-undescribed",
+                "unpinned-described",
+                "unpinned-undescribed",
+              ],
+            },
+            description:
+              "Only recipes in this favorite/description lifecycle",
+          },
+          {
+            name: "excludeLifecycle",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "pinned-described",
+                "pinned-undescribed",
+                "unpinned-described",
+                "unpinned-undescribed",
+              ],
+            },
+            description: "Exclude recipes in this lifecycle",
+          },
+          {
+            name: "createdMonth",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 12 },
+            description: "Only recipes created in this UTC month",
+          },
+          {
+            name: "excludeCreatedMonth",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 12 },
+            description: "Exclude recipes created in this UTC month",
+          },
+          {
+            name: "updatedMonth",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 12 },
+            description: "Only recipes updated in this UTC month",
+          },
+          {
+            name: "excludeUpdatedMonth",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 12 },
+            description: "Exclude recipes updated in this UTC month",
+          },
+          {
+            name: "minIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 120 },
+            description: "Minimum ID length in code points",
+          },
+          {
+            name: "maxIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 120 },
+            description: "Maximum ID length in code points",
+          },
+          {
+            name: "minLongestTagLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 40 },
+            description:
+              "Minimum longest tag length in code points (0 when untagged)",
+          },
+          {
+            name: "maxLongestTagLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 40 },
+            description:
+              "Maximum longest tag length in code points (0 when untagged)",
+          },
+          {
+            name: "minConfigNodes",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 24 },
+            description: "Minimum number of nodes with non-empty config",
+          },
+          {
+            name: "maxConfigNodes",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 24 },
+            description: "Maximum number of nodes with non-empty config",
+          },
+          {
+            name: "minRestoreCount",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 20 },
+            description:
+              "Minimum number of restore entries in retained history",
+          },
+          {
+            name: "maxRestoreCount",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 20 },
+            description:
+              "Maximum number of restore entries in retained history",
+          },
         ],
         responses: {
           "200": {
             description:
-              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout/created and updated years/latest version source/module reuse, taken before filtering). Years are UTC years and lengths are code-point counts",
+              "Saved recipes with matched total, overall total (totalAll), pinned count, tag/module counts, and counts (pinned/tags/description/timeout/created and updated years/latest version source/module reuse/lifecycles/created and updated months, taken before filtering). Years and months are UTC and lengths are code-point counts",
           },
           "400": { description: "Invalid search query" },
         },
