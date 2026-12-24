@@ -47,6 +47,21 @@ export interface ApiKeyListFilters {
   excludeLastUsedYear: string;
   revokedYear: string;
   excludeRevokedYear: string;
+  // 🧩 状態×レート制限有無の複合区分と除外複合区分（空欄はすべて／なし）。
+  category: string;
+  excludeCategory: string;
+  // 🗓️ 発行年月・最終利用年月・失効年月とその除外（空欄は指定なし）。
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  lastUsedMonth: string;
+  excludeLastUsedMonth: string;
+  revokedMonth: string;
+  excludeRevokedMonth: string;
+  // 🔤 接頭辞とIDの文字数の範囲（空欄は指定なし）。
+  minPrefixLength: string;
+  maxPrefixLength: string;
+  minIdLength: string;
+  maxIdLength: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -83,6 +98,18 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   excludeLastUsedYear: "",
   revokedYear: "",
   excludeRevokedYear: "",
+  category: "",
+  excludeCategory: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  lastUsedMonth: "",
+  excludeLastUsedMonth: "",
+  revokedMonth: "",
+  excludeRevokedMonth: "",
+  minPrefixLength: "",
+  maxPrefixLength: "",
+  minIdLength: "",
+  maxIdLength: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -133,6 +160,16 @@ export function activeApiKeyListFilterCount(
     filters.excludeLastUsedYear,
     filters.revokedYear,
     filters.excludeRevokedYear,
+    filters.category,
+    filters.excludeCategory,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.lastUsedMonth,
+    filters.excludeLastUsedMonth,
+    filters.revokedMonth,
+    filters.excludeRevokedMonth,
+    filters.minPrefixLength || filters.maxPrefixLength,
+    filters.minIdLength || filters.maxIdLength,
   ].filter(Boolean).length;
 }
 
@@ -152,6 +189,12 @@ export function apiKeyListFilterError(
   | "access"
   | "lastUsedYear"
   | "revokedYear"
+  | "category"
+  | "createdMonth"
+  | "lastUsedMonth"
+  | "revokedMonth"
+  | "prefixLength"
+  | "idLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -244,6 +287,68 @@ export function apiKeyListFilterError(
     (filters.status === "active" && filters.revokedYear)
   )
     return "revokedYear";
+  if (
+    (filters.category && filters.category === filters.excludeCategory) ||
+    (filters.category &&
+      filters.status &&
+      !filters.category.startsWith(filters.status)) ||
+    (filters.category &&
+      filters.rateLimit &&
+      filters.category.split("-")[1] !== filters.rateLimit) ||
+    (filters.category &&
+      filters.lifecycle &&
+      !filters.category.startsWith(filters.lifecycle.split("-")[0])) ||
+    (filters.category.endsWith("unlimited") &&
+      (filters.minRateLimit || filters.maxRateLimit))
+  )
+    return "category";
+  if (
+    (filters.createdMonth &&
+      filters.createdMonth === filters.excludeCreatedMonth) ||
+    (filters.createdMonth &&
+      filters.createdYear &&
+      filters.createdMonth.slice(0, 4) !== filters.createdYear) ||
+    (filters.createdMonth &&
+      filters.excludeCreatedYear &&
+      filters.createdMonth.slice(0, 4) === filters.excludeCreatedYear)
+  )
+    return "createdMonth";
+  if (
+    (filters.lastUsedMonth &&
+      filters.lastUsedMonth === filters.excludeLastUsedMonth) ||
+    (filters.usage === "unused" && filters.lastUsedMonth) ||
+    (filters.lastUsedMonth &&
+      filters.lastUsedYear &&
+      filters.lastUsedMonth.slice(0, 4) !== filters.lastUsedYear) ||
+    (filters.lastUsedMonth &&
+      filters.excludeLastUsedYear &&
+      filters.lastUsedMonth.slice(0, 4) === filters.excludeLastUsedYear)
+  )
+    return "lastUsedMonth";
+  if (
+    (filters.revokedMonth &&
+      filters.revokedMonth === filters.excludeRevokedMonth) ||
+    (filters.status === "active" && filters.revokedMonth) ||
+    (filters.revokedMonth &&
+      filters.revokedYear &&
+      filters.revokedMonth.slice(0, 4) !== filters.revokedYear) ||
+    (filters.revokedMonth &&
+      filters.excludeRevokedYear &&
+      filters.revokedMonth.slice(0, 4) === filters.excludeRevokedYear)
+  )
+    return "revokedMonth";
+  const rangeError = (minValue: string, maxValue: string) => {
+    const min = minValue ? Number(minValue) : null;
+    const max = maxValue ? Number(maxValue) : null;
+    return (
+      (min !== null && (!Number.isInteger(min) || min < 0 || min > 1000)) ||
+      (max !== null && (!Number.isInteger(max) || max < 0 || max > 1000)) ||
+      (min !== null && max !== null && min > max)
+    );
+  };
+  if (rangeError(filters.minPrefixLength, filters.maxPrefixLength))
+    return "prefixLength";
+  if (rangeError(filters.minIdLength, filters.maxIdLength)) return "idLength";
   return null;
 }
 
@@ -313,6 +418,25 @@ export function apiKeyListParams(
   if (filters.revokedYear) params.set("revokedYear", filters.revokedYear);
   if (filters.excludeRevokedYear)
     params.set("excludeRevokedYear", filters.excludeRevokedYear);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory)
+    params.set("excludeCategory", filters.excludeCategory);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.lastUsedMonth)
+    params.set("lastUsedMonth", filters.lastUsedMonth);
+  if (filters.excludeLastUsedMonth)
+    params.set("excludeLastUsedMonth", filters.excludeLastUsedMonth);
+  if (filters.revokedMonth) params.set("revokedMonth", filters.revokedMonth);
+  if (filters.excludeRevokedMonth)
+    params.set("excludeRevokedMonth", filters.excludeRevokedMonth);
+  if (filters.minPrefixLength)
+    params.set("minPrefixLength", filters.minPrefixLength);
+  if (filters.maxPrefixLength)
+    params.set("maxPrefixLength", filters.maxPrefixLength);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

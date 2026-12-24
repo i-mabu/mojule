@@ -2826,6 +2826,53 @@ export const apiKeyListQuerySchema = z
       .min(1900)
       .max(9999)
       .optional(),
+    // 🧩 状態×レート制限有無の複合区分と除外複合区分。
+    category: z
+      .enum([
+        "active-limited",
+        "active-unlimited",
+        "revoked-limited",
+        "revoked-unlimited",
+      ])
+      .optional(),
+    excludeCategory: z
+      .enum([
+        "active-limited",
+        "active-unlimited",
+        "revoked-limited",
+        "revoked-unlimited",
+      ])
+      .optional(),
+    // 🗓️ 発行年月・最終利用年月・失効年月（UTC、YYYY-MM）とその除外。
+    createdMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    excludeCreatedMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    lastUsedMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    excludeLastUsedMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    revokedMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    excludeRevokedMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    // 🔤 接頭辞とIDの文字数の範囲。
+    minPrefixLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxPrefixLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -2852,6 +2899,15 @@ export const apiKeyListQuerySchema = z
         "lifecycle",
         "access-desc",
         "access-asc",
+        "lifecycle-desc",
+        "category",
+        "category-desc",
+        "created-month-asc",
+        "created-month-desc",
+        "prefix-length-asc",
+        "prefix-length-desc",
+        "id-length-asc",
+        "id-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -2968,6 +3024,89 @@ export const apiKeyListQuerySchema = z
   .refine(
     (query) => query.status !== "active" || query.revokedYear === undefined,
     { message: "revoked year requires revoked keys" },
+  )
+  .refine(
+    (query) => !query.category || query.category !== query.excludeCategory,
+    { message: "category and excludeCategory must differ" },
+  )
+  // 🧩 複合区分と状態・レート制限・複合区分（状態×利用）の矛盾。
+  .refine(
+    (query) =>
+      !query.category ||
+      ((!query.status || query.category.startsWith(query.status)) &&
+        (!query.rateLimit || query.category.split("-")[1] === query.rateLimit) &&
+        (!query.lifecycle ||
+          query.category.startsWith(query.lifecycle.split("-")[0]))),
+    { message: "category conflicts with status, rate limit, or lifecycle" },
+  )
+  .refine(
+    (query) =>
+      !query.category ||
+      !query.category.endsWith("unlimited") ||
+      (query.minRateLimit === undefined && query.maxRateLimit === undefined),
+    { message: "rate limit range requires limited keys" },
+  )
+  .refine(
+    (query) =>
+      !query.createdMonth ||
+      query.createdMonth !== query.excludeCreatedMonth,
+    { message: "createdMonth and excludeCreatedMonth must differ" },
+  )
+  // 🗓️ 年月と年の矛盾（発行・最終利用・失効で共通の形）。
+  .refine(
+    (query) =>
+      (!query.createdMonth ||
+        ((query.createdYear === undefined ||
+          Number(query.createdMonth.slice(0, 4)) === query.createdYear) &&
+          (query.excludeCreatedYear === undefined ||
+            Number(query.createdMonth.slice(0, 4)) !==
+              query.excludeCreatedYear))) &&
+      (!query.lastUsedMonth ||
+        ((query.lastUsedYear === undefined ||
+          Number(query.lastUsedMonth.slice(0, 4)) === query.lastUsedYear) &&
+          (query.excludeLastUsedYear === undefined ||
+            Number(query.lastUsedMonth.slice(0, 4)) !==
+              query.excludeLastUsedYear))) &&
+      (!query.revokedMonth ||
+        ((query.revokedYear === undefined ||
+          Number(query.revokedMonth.slice(0, 4)) === query.revokedYear) &&
+          (query.excludeRevokedYear === undefined ||
+            Number(query.revokedMonth.slice(0, 4)) !==
+              query.excludeRevokedYear))),
+    { message: "month conflicts with year" },
+  )
+  .refine(
+    (query) =>
+      !query.lastUsedMonth ||
+      query.lastUsedMonth !== query.excludeLastUsedMonth,
+    { message: "lastUsedMonth and excludeLastUsedMonth must differ" },
+  )
+  .refine(
+    (query) => query.hasLastUsed !== false || !query.lastUsedMonth,
+    { message: "last used month requires used keys" },
+  )
+  .refine(
+    (query) =>
+      !query.revokedMonth || query.revokedMonth !== query.excludeRevokedMonth,
+    { message: "revokedMonth and excludeRevokedMonth must differ" },
+  )
+  .refine(
+    (query) => query.status !== "active" || !query.revokedMonth,
+    { message: "revoked month requires revoked keys" },
+  )
+  .refine(
+    (query) =>
+      query.minPrefixLength === undefined ||
+      query.maxPrefixLength === undefined ||
+      query.minPrefixLength <= query.maxPrefixLength,
+    { message: "minPrefixLength must not exceed maxPrefixLength" },
+  )
+  .refine(
+    (query) =>
+      query.minIdLength === undefined ||
+      query.maxIdLength === undefined ||
+      query.minIdLength <= query.maxIdLength,
+    { message: "minIdLength must not exceed maxIdLength" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

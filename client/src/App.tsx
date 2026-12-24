@@ -1241,6 +1241,18 @@ export default function App() {
   const [apiKeyRevokedYearCounts, setApiKeyRevokedYearCounts] = useState<
     Array<{ year: number; count: number }>
   >([]);
+  const [apiKeyCategoryCounts, setApiKeyCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [apiKeyCreatedMonthCounts, setApiKeyCreatedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
+  const [apiKeyLastUsedMonthCounts, setApiKeyLastUsedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
+  const [apiKeyRevokedMonthCounts, setApiKeyRevokedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -2657,6 +2669,10 @@ export default function App() {
       setApiKeyAccessCounts(data.accesses || []);
       setApiKeyLastUsedYearCounts(data.lastUsedYears || []);
       setApiKeyRevokedYearCounts(data.revokedYears || []);
+      setApiKeyCategoryCounts(data.categories || []);
+      setApiKeyCreatedMonthCounts(data.createdMonths || []);
+      setApiKeyLastUsedMonthCounts(data.lastUsedMonths || []);
+      setApiKeyRevokedMonthCounts(data.revokedMonths || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -2716,6 +2732,16 @@ export default function App() {
         data.lastUsedYears || apiKeyLastUsedYearCounts,
       );
       setApiKeyRevokedYearCounts(data.revokedYears || apiKeyRevokedYearCounts);
+      setApiKeyCategoryCounts(data.categories || apiKeyCategoryCounts);
+      setApiKeyCreatedMonthCounts(
+        data.createdMonths || apiKeyCreatedMonthCounts,
+      );
+      setApiKeyLastUsedMonthCounts(
+        data.lastUsedMonths || apiKeyLastUsedMonthCounts,
+      );
+      setApiKeyRevokedMonthCounts(
+        data.revokedMonths || apiKeyRevokedMonthCounts,
+      );
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -9939,6 +9965,15 @@ export default function App() {
             <option value="lifecycle">{t("複合区分順")}</option>
             <option value="access-desc">{t("権限の強い順")}</option>
             <option value="access-asc">{t("権限の弱い順")}</option>
+            <option value="lifecycle-desc">{t("複合区分逆順")}</option>
+            <option value="category">{t("制限区分順")}</option>
+            <option value="category-desc">{t("制限区分逆順")}</option>
+            <option value="created-month-asc">{t("発行年月の古い順")}</option>
+            <option value="created-month-desc">{t("発行年月の新しい順")}</option>
+            <option value="prefix-length-asc">{t("接頭辞の短い順")}</option>
+            <option value="prefix-length-desc">{t("接頭辞の長い順")}</option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -10228,6 +10263,186 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("APIキーの制限区分で絞り込み")}
+            value={apiKeyFilters.category}
+            onChange={(event) =>
+              updateApiKeyFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("制限区分すべて")}</option>
+            {(
+              [
+                ["active-limited", t("有効・制限あり")],
+                ["active-unlimited", t("有効・制限なし")],
+                ["revoked-limited", t("失効済み・制限あり")],
+                ["revoked-unlimited", t("失効済み・制限なし")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外制限区分で絞り込み")}
+            value={apiKeyFilters.excludeCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外制限区分なし")}</option>
+            {(
+              [
+                ["active-limited", t("有効・制限あり")],
+                ["active-unlimited", t("有効・制限なし")],
+                ["revoked-limited", t("失効済み・制限あり")],
+                ["revoked-unlimited", t("失効済み・制限なし")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = apiKeyCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("APIキーの発行年月で絞り込み")}
+            value={apiKeyFilters.createdMonth}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("発行年月すべて")}</option>
+            {apiKeyCreatedMonthCounts.map(({ month, count }) => (
+              <option key={month} value={month}>
+                {`${month} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外発行年月で絞り込み")}
+            value={apiKeyFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行年月なし")}</option>
+            {apiKeyCreatedMonthCounts.map(({ month, count }) => (
+              <option key={month} value={month}>
+                {`${month} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの最終利用年月で絞り込み")}
+            value={apiKeyFilters.lastUsedMonth}
+            onChange={(event) =>
+              updateApiKeyFilters({ lastUsedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用年月すべて")}</option>
+            {apiKeyLastUsedMonthCounts.map(({ month, count }) => (
+              <option key={month} value={month}>
+                {`${month} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外最終利用年月で絞り込み")}
+            value={apiKeyFilters.excludeLastUsedMonth}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeLastUsedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用年月なし")}</option>
+            {apiKeyLastUsedMonthCounts.map(({ month, count }) => (
+              <option key={month} value={month}>
+                {`${month} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの失効年月で絞り込み")}
+            value={apiKeyFilters.revokedMonth}
+            onChange={(event) =>
+              updateApiKeyFilters({ revokedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("失効年月すべて")}</option>
+            {apiKeyRevokedMonthCounts.map(({ month, count }) => (
+              <option key={month} value={month}>
+                {`${month} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外失効年月で絞り込み")}
+            value={apiKeyFilters.excludeRevokedMonth}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeRevokedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効年月なし")}</option>
+            {apiKeyRevokedMonthCounts.map(({ month, count }) => (
+              <option key={month} value={month}>
+                {`${month} (${count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("APIキーの接頭辞の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("接頭辞文字数下限")}
+            value={apiKeyFilters.minPrefixLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minPrefixLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの接頭辞の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("接頭辞文字数上限")}
+            value={apiKeyFilters.maxPrefixLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxPrefixLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーのIDの最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ID文字数下限")}
+            value={apiKeyFilters.minIdLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーのIDの最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("ID文字数上限")}
+            value={apiKeyFilters.maxIdLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxIdLength: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -10269,7 +10484,27 @@ export default function App() {
                             : apiKeyListFilterError(apiKeyFilters) ===
                                 "revokedYear"
                               ? t("失効年と除外失効年・状態を確認してください。")
-                              : t("開始日は終了日以前にしてください。")}
+                              : apiKeyListFilterError(apiKeyFilters) ===
+                                  "category"
+                                ? t("制限区分と状態・レート制限・除外制限区分を確認してください。")
+                                : apiKeyListFilterError(apiKeyFilters) ===
+                                    "createdMonth"
+                                  ? t("発行年月と除外発行年月・発行年を確認してください。")
+                                  : apiKeyListFilterError(apiKeyFilters) ===
+                                      "lastUsedMonth"
+                                    ? t("最終利用年月と除外最終利用年月・利用有無を確認してください。")
+                                    : apiKeyListFilterError(apiKeyFilters) ===
+                                        "revokedMonth"
+                                      ? t("失効年月と除外失効年月・状態を確認してください。")
+                                      : apiKeyListFilterError(
+                                            apiKeyFilters,
+                                          ) === "prefixLength"
+                                        ? t("接頭辞の文字数の範囲を確認してください。")
+                                        : apiKeyListFilterError(
+                                              apiKeyFilters,
+                                            ) === "idLength"
+                                          ? t("IDの文字数の範囲を確認してください。")
+                                          : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {issuedApiKey && (

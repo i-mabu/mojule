@@ -34,6 +34,13 @@ export type ApiKeyLifecycle =
 // 🛡️ 権限区分。持つスコープの中で最も強いものを区分にする。
 export type ApiKeyAccess = "admin" | "write" | "run" | "read";
 
+// 🧩 状態（有効／失効済み）とレート制限有無の複合区分。
+export type ApiKeyCategory =
+  | "active-limited"
+  | "active-unlimited"
+  | "revoked-limited"
+  | "revoked-unlimited";
+
 export const API_KEY_LIFECYCLES: ApiKeyLifecycle[] = [
   "active-used",
   "active-unused",
@@ -45,6 +52,12 @@ export const API_KEY_ACCESSES: ApiKeyAccess[] = [
   "write",
   "run",
   "read",
+];
+export const API_KEY_CATEGORIES: ApiKeyCategory[] = [
+  "active-limited",
+  "active-unlimited",
+  "revoked-limited",
+  "revoked-unlimited",
 ];
 
 export interface ApiKeyListQuery {
@@ -86,6 +99,22 @@ export interface ApiKeyListQuery {
   excludeLastUsedYear?: number;
   revokedYear?: number;
   excludeRevokedYear?: number;
+  // 🧩 状態×レート制限有無の複合区分と除外複合区分。
+  category?: ApiKeyCategory;
+  excludeCategory?: ApiKeyCategory;
+  // 🗓️ 発行年月・最終利用年月・失効年月（UTC、YYYY-MM）とその除外。
+  // 記録が無いキーは年月指定時に除く。
+  createdMonth?: string;
+  excludeCreatedMonth?: string;
+  lastUsedMonth?: string;
+  excludeLastUsedMonth?: string;
+  revokedMonth?: string;
+  excludeRevokedMonth?: string;
+  // 🔤 接頭辞とIDの文字数（コードポイント数）の範囲。
+  minPrefixLength?: number;
+  maxPrefixLength?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -110,7 +139,16 @@ export interface ApiKeyListQuery {
     | "revoked-asc"
     | "lifecycle"
     | "access-desc"
-    | "access-asc";
+    | "access-asc"
+    | "lifecycle-desc"
+    | "category"
+    | "category-desc"
+    | "created-month-asc"
+    | "created-month-desc"
+    | "prefix-length-asc"
+    | "prefix-length-desc"
+    | "id-length-asc"
+    | "id-length-desc";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
@@ -128,6 +166,21 @@ function yearOf(value?: string): number | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date.getUTCFullYear();
+}
+
+// 🗓️ 日時の年月（UTC、YYYY-MM）。記録が無い・読めない場合は undefined。
+function monthOf(value?: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// 🧩 状態×レート制限有無の複合区分。
+function categoryOf(key: ApiKeyListItem): ApiKeyCategory {
+  const status = key.revokedAt ? "revoked" : "active";
+  const limit = key.rateLimitPerMinute === null ? "unlimited" : "limited";
+  return `${status}-${limit}` as ApiKeyCategory;
 }
 
 // 🔀 状態×利用有無の複合区分。
@@ -269,6 +322,56 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       yearOf(key.revokedAt) === query.excludeRevokedYear
     )
       return false;
+    if (query.category && categoryOf(key) !== query.category) return false;
+    if (query.excludeCategory && categoryOf(key) === query.excludeCategory)
+      return false;
+    if (
+      query.createdMonth &&
+      monthOf(key.createdAt) !== query.createdMonth
+    )
+      return false;
+    if (
+      query.excludeCreatedMonth &&
+      monthOf(key.createdAt) === query.excludeCreatedMonth
+    )
+      return false;
+    if (
+      query.lastUsedMonth &&
+      monthOf(key.lastUsedAt) !== query.lastUsedMonth
+    )
+      return false;
+    if (
+      query.excludeLastUsedMonth &&
+      monthOf(key.lastUsedAt) === query.excludeLastUsedMonth
+    )
+      return false;
+    if (query.revokedMonth && monthOf(key.revokedAt) !== query.revokedMonth)
+      return false;
+    if (
+      query.excludeRevokedMonth &&
+      monthOf(key.revokedAt) === query.excludeRevokedMonth
+    )
+      return false;
+    if (
+      query.minPrefixLength !== undefined &&
+      [...key.prefix].length < query.minPrefixLength
+    )
+      return false;
+    if (
+      query.maxPrefixLength !== undefined &&
+      [...key.prefix].length > query.maxPrefixLength
+    )
+      return false;
+    if (
+      query.minIdLength !== undefined &&
+      [...key.id].length < query.minIdLength
+    )
+      return false;
+    if (
+      query.maxIdLength !== undefined &&
+      [...key.id].length > query.maxIdLength
+    )
+      return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
     if (terms.length === 0) return true;
@@ -388,6 +491,52 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
             : rank(right) - rank(left)) || byCreated(left, right)
         );
       }
+      case "lifecycle-desc":
+        return (
+          API_KEY_LIFECYCLES.indexOf(lifecycleOf(right)) -
+            API_KEY_LIFECYCLES.indexOf(lifecycleOf(left)) ||
+          byCreated(left, right)
+        );
+      case "category":
+        // 🧩 有効・制限あり → 有効・制限なし → 失効済み・制限あり →
+        // 失効済み・制限なしの順。
+        return (
+          API_KEY_CATEGORIES.indexOf(categoryOf(left)) -
+            API_KEY_CATEGORIES.indexOf(categoryOf(right)) ||
+          byCreated(left, right)
+        );
+      case "category-desc":
+        return (
+          API_KEY_CATEGORIES.indexOf(categoryOf(right)) -
+            API_KEY_CATEGORIES.indexOf(categoryOf(left)) ||
+          byCreated(left, right)
+        );
+      case "created-month-asc":
+        return (
+          (monthOf(left.createdAt) ?? "9999-99").localeCompare(
+            monthOf(right.createdAt) ?? "9999-99",
+          ) || byCreated(left, right)
+        );
+      case "created-month-desc":
+        return (
+          (monthOf(right.createdAt) ?? "").localeCompare(
+            monthOf(left.createdAt) ?? "",
+          ) || byCreated(left, right)
+        );
+      case "prefix-length-asc":
+        return (
+          [...left.prefix].length - [...right.prefix].length ||
+          byCreated(left, right)
+        );
+      case "prefix-length-desc":
+        return (
+          [...right.prefix].length - [...left.prefix].length ||
+          byCreated(left, right)
+        );
+      case "id-length-asc":
+        return [...left.id].length - [...right.id].length || byCreated(left, right);
+      case "id-length-desc":
+        return [...right.id].length - [...left.id].length || byCreated(left, right);
       default:
         return byCreated(left, right);
     }
@@ -416,6 +565,27 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         (revokedYearCounts.get(revokedYear) || 0) + 1,
       );
   }
+  const createdMonthCounts = new Map<string, number>();
+  const lastUsedMonthCounts = new Map<string, number>();
+  const revokedMonthCounts = new Map<string, number>();
+  for (const key of keys) {
+    const created = monthOf(key.createdAt);
+    if (created)
+      createdMonthCounts.set(created, (createdMonthCounts.get(created) || 0) + 1);
+    const lastUsed = monthOf(key.lastUsedAt);
+    if (lastUsed)
+      lastUsedMonthCounts.set(
+        lastUsed,
+        (lastUsedMonthCounts.get(lastUsed) || 0) + 1,
+      );
+    const revoked = monthOf(key.revokedAt);
+    if (revoked)
+      revokedMonthCounts.set(revoked, (revokedMonthCounts.get(revoked) || 0) + 1);
+  }
+  const toMonthCounts = (counts: Map<string, number>) =>
+    [...counts.entries()]
+      .map(([month, count]) => ({ month, count }))
+      .sort((left, right) => right.month.localeCompare(left.month));
   const toYearCounts = (counts: Map<number, number>) =>
     [...counts.entries()]
       .map(([year, count]) => ({ year, count }))
@@ -459,5 +629,12 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
     })),
     lastUsedYears: toYearCounts(lastUsedYearCounts),
     revokedYears: toYearCounts(revokedYearCounts),
+    categories: API_KEY_CATEGORIES.map((category) => ({
+      category,
+      count: keys.filter((key) => categoryOf(key) === category).length,
+    })),
+    createdMonths: toMonthCounts(createdMonthCounts),
+    lastUsedMonths: toMonthCounts(lastUsedMonthCounts),
+    revokedMonths: toMonthCounts(revokedMonthCounts),
   };
 }
