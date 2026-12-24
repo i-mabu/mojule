@@ -71,6 +71,24 @@ export interface JobListQuery {
   // 🏃 開始・終了の記録の有無。
   hasStarted?: boolean;
   hasFinished?: boolean;
+  // 🧩 複合区分（実行中／終了済み×エラーの有無）と除外複合区分。
+  category?: JobCategory;
+  excludeCategory?: JobCategory;
+  // 🗓️ 投入・開始・終了年月（UTC、YYYY-MM）とその除外。記録なしは対象外。
+  createdMonth?: string;
+  excludeCreatedMonth?: string;
+  startedMonth?: string;
+  excludeStartedMonth?: string;
+  finishedMonth?: string;
+  excludeFinishedMonth?: string;
+  // 🔤 ID・エラーメッセージ・進捗メッセージの文字数範囲（コードポイント数）。
+  // エラーが無いジョブは 0 文字として数える。
+  minIdLength?: number;
+  maxIdLength?: number;
+  minErrorLength?: number;
+  maxErrorLength?: number;
+  minProgressMessageLength?: number;
+  maxProgressMessageLength?: number;
   sort?:
     | "created-desc"
     | "created-asc"
@@ -100,7 +118,21 @@ export interface JobListQuery {
     | "active-first"
     | "finished-first"
     | "error-first"
-    | "no-error-first";
+    | "no-error-first"
+    | "category"
+    | "category-desc"
+    | "created-month-asc"
+    | "created-month-desc"
+    | "started-month-asc"
+    | "started-month-desc"
+    | "finished-month-asc"
+    | "finished-month-desc"
+    | "id-length-asc"
+    | "id-length-desc"
+    | "error-length-asc"
+    | "error-length-desc"
+    | "progress-message-length-asc"
+    | "progress-message-length-desc";
   createdFrom?: string;
   createdTo?: string;
   startedFrom?: string;
@@ -180,6 +212,38 @@ function lifecycleOf(job: JobListItem): "active" | "finished" {
   return job.status === "queued" || job.status === "running"
     ? "active"
     : "finished";
+}
+
+// 🧩 複合区分（実行中／終了済み×エラーの有無）。
+// 実行中・エラーなしを先頭に置く。
+export type JobCategory =
+  | "active-no-error"
+  | "active-error"
+  | "finished-no-error"
+  | "finished-error";
+
+const categoryOrder: Record<JobCategory, number> = {
+  "active-no-error": 0,
+  "active-error": 1,
+  "finished-no-error": 2,
+  "finished-error": 3,
+};
+
+function categoryOf(job: JobListItem): JobCategory {
+  return `${lifecycleOf(job)}-${job.error ? "error" : "no-error"}` as JobCategory;
+}
+
+// 🗓️ 年月（UTC、YYYY-MM）。記録なし・読めなければ undefined。
+function yearMonth(value?: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+// 🔤 エラーメッセージの文字数。エラーが無ければ 0。
+function errorLength(job: JobListItem): number {
+  return job.error ? textLength(job.error.message) : 0;
 }
 
 function compareStarted(
@@ -391,6 +455,63 @@ export function searchJobs<T extends JobListItem>(
       (job.actor?.kind || "unknown") === query.excludeActorKind
     )
       return false;
+    if (query.category && categoryOf(job) !== query.category) return false;
+    if (query.excludeCategory && categoryOf(job) === query.excludeCategory)
+      return false;
+    if (query.createdMonth && yearMonth(job.createdAt) !== query.createdMonth)
+      return false;
+    if (
+      query.excludeCreatedMonth &&
+      yearMonth(job.createdAt) === query.excludeCreatedMonth
+    )
+      return false;
+    if (query.startedMonth && yearMonth(job.startedAt) !== query.startedMonth)
+      return false;
+    if (
+      query.excludeStartedMonth &&
+      yearMonth(job.startedAt) === query.excludeStartedMonth
+    )
+      return false;
+    if (
+      query.finishedMonth &&
+      yearMonth(job.finishedAt) !== query.finishedMonth
+    )
+      return false;
+    if (
+      query.excludeFinishedMonth &&
+      yearMonth(job.finishedAt) === query.excludeFinishedMonth
+    )
+      return false;
+    if (
+      query.minIdLength !== undefined &&
+      textLength(job.id) < query.minIdLength
+    )
+      return false;
+    if (
+      query.maxIdLength !== undefined &&
+      textLength(job.id) > query.maxIdLength
+    )
+      return false;
+    if (
+      query.minErrorLength !== undefined &&
+      errorLength(job) < query.minErrorLength
+    )
+      return false;
+    if (
+      query.maxErrorLength !== undefined &&
+      errorLength(job) > query.maxErrorLength
+    )
+      return false;
+    if (
+      query.minProgressMessageLength !== undefined &&
+      textLength(job.progress.message) < query.minProgressMessageLength
+    )
+      return false;
+    if (
+      query.maxProgressMessageLength !== undefined &&
+      textLength(job.progress.message) > query.maxProgressMessageLength
+    )
+      return false;
     if (query.createdFrom && job.createdAt < query.createdFrom) return false;
     if (query.createdTo && job.createdAt > query.createdTo) return false;
     if (
@@ -525,10 +646,89 @@ export function searchJobs<T extends JobListItem>(
           (left.error ? 1 : 0) - (right.error ? 1 : 0) ||
           right.createdAt.localeCompare(left.createdAt)
         );
+      case "category":
+        return (
+          categoryOrder[categoryOf(left)] - categoryOrder[categoryOf(right)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "category-desc":
+        return (
+          categoryOrder[categoryOf(right)] - categoryOrder[categoryOf(left)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "created-month-asc":
+      case "created-month-desc":
+      case "started-month-asc":
+      case "started-month-desc":
+      case "finished-month-asc":
+      case "finished-month-desc": {
+        // 🗓️ 記録なしは向きによらず後ろへ置く。
+        const pick = (job: JobListItem) =>
+          yearMonth(
+            query.sort?.startsWith("created")
+              ? job.createdAt
+              : query.sort?.startsWith("started")
+                ? job.startedAt
+                : job.finishedAt,
+          );
+        const leftMonth = pick(left);
+        const rightMonth = pick(right);
+        if (!leftMonth && !rightMonth)
+          return right.createdAt.localeCompare(left.createdAt);
+        if (!leftMonth) return 1;
+        if (!rightMonth) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftMonth.localeCompare(rightMonth)
+            : rightMonth.localeCompare(leftMonth)) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      }
+      case "id-length-asc":
+        return (
+          textLength(left.id) - textLength(right.id) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "id-length-desc":
+        return (
+          textLength(right.id) - textLength(left.id) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "error-length-asc":
+        return (
+          errorLength(left) - errorLength(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "error-length-desc":
+        return (
+          errorLength(right) - errorLength(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "progress-message-length-asc":
+        return (
+          textLength(left.progress.message) -
+            textLength(right.progress.message) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "progress-message-length-desc":
+        return (
+          textLength(right.progress.message) -
+            textLength(left.progress.message) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
   });
+  // 🗓️ 年月（UTC）の集計。記録なし・読めない日時は含めない。
+  const monthCounts = (values: Array<string | undefined>) => {
+    const counts = new Map<string, number>();
+    for (const month of values)
+      if (month) counts.set(month, (counts.get(month) || 0) + 1);
+    return [...counts.entries()]
+      .sort(([left], [right]) => right.localeCompare(left))
+      .map(([month, count]) => ({ month, count }));
+  };
   const offset = query.offset || 0;
   const page =
     query.limit === undefined
@@ -613,5 +813,23 @@ export function searchJobs<T extends JobListItem>(
       count: jobs.filter((job) => Boolean(job.finishedAt) === hasFinished)
         .length,
     })),
+    // 🧩 複合区分（実行中／終了済み×エラーの有無）の集計。
+    categories: (
+      [
+        "active-no-error",
+        "active-error",
+        "finished-no-error",
+        "finished-error",
+      ] as const
+    ).map((category) => ({
+      category,
+      count: jobs.filter((job) => categoryOf(job) === category).length,
+    })),
+    // 🗓️ 投入・開始・終了年月（UTC）の集計。
+    createdMonths: monthCounts(jobs.map((job) => yearMonth(job.createdAt))),
+    startedMonths: monthCounts(jobs.map((job) => yearMonth(job.startedAt))),
+    finishedMonths: monthCounts(
+      jobs.map((job) => yearMonth(job.finishedAt)),
+    ),
   };
 }

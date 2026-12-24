@@ -46,6 +46,23 @@ export interface JobListFilters {
   // 🏃 開始・終了の記録の有無（"" / with / without）。
   startedPresence: string;
   finishedPresence: string;
+  // 🧩 複合区分（実行中／終了済み×エラーの有無）と除外複合区分。
+  category: string;
+  excludeCategory: string;
+  // 🗓️ 投入・開始・終了年月（UTC、YYYY-MM）とその除外。
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  startedMonth: string;
+  excludeStartedMonth: string;
+  finishedMonth: string;
+  excludeFinishedMonth: string;
+  // 🔤 ID・エラーメッセージ・進捗メッセージの文字数範囲。空欄は制限なし。
+  minIdLength: string;
+  maxIdLength: string;
+  minErrorLength: string;
+  maxErrorLength: string;
+  minProgressMessageLength: string;
+  maxProgressMessageLength: string;
   // ⏱️ 所要時間の範囲（秒）。空欄は制限なし。
   minDurationSeconds: string;
   maxDurationSeconds: string;
@@ -93,6 +110,20 @@ export const emptyJobListFilters: JobListFilters = {
   maxRecipeNameLength: "",
   startedPresence: "",
   finishedPresence: "",
+  category: "",
+  excludeCategory: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  startedMonth: "",
+  excludeStartedMonth: "",
+  finishedMonth: "",
+  excludeFinishedMonth: "",
+  minIdLength: "",
+  maxIdLength: "",
+  minErrorLength: "",
+  maxErrorLength: "",
+  minProgressMessageLength: "",
+  maxProgressMessageLength: "",
   minDurationSeconds: "",
   maxDurationSeconds: "",
   sort: "created-desc",
@@ -151,6 +182,17 @@ export function activeJobListFilterCount(filters: JobListFilters): number {
     filters.minRecipeNameLength || filters.maxRecipeNameLength,
     filters.startedPresence,
     filters.finishedPresence,
+    filters.category,
+    filters.excludeCategory,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.startedMonth,
+    filters.excludeStartedMonth,
+    filters.finishedMonth,
+    filters.excludeFinishedMonth,
+    filters.minIdLength || filters.maxIdLength,
+    filters.minErrorLength || filters.maxErrorLength,
+    filters.minProgressMessageLength || filters.maxProgressMessageLength,
     filters.minDurationSeconds || filters.maxDurationSeconds,
     filters.sort === "created-desc" ? "" : filters.sort,
     filters.from || filters.to,
@@ -174,6 +216,7 @@ export function jobListFilterError(
   | "finished-period"
   | "length"
   | "presence"
+  | "category"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -198,7 +241,18 @@ export function jobListFilterError(
     (filters.stage && filters.stage === filters.excludeStage) ||
     (filters.createdYear &&
       filters.createdYear === filters.excludeCreatedYear) ||
-    (filters.actorRole && filters.actorRole === filters.excludeActorRole)
+    (filters.actorRole && filters.actorRole === filters.excludeActorRole) ||
+    (filters.category && filters.category === filters.excludeCategory) ||
+    (filters.createdMonth &&
+      filters.createdMonth === filters.excludeCreatedMonth) ||
+    (filters.startedMonth &&
+      filters.startedMonth === filters.excludeStartedMonth) ||
+    (filters.finishedMonth &&
+      filters.finishedMonth === filters.excludeFinishedMonth) ||
+    (filters.createdMonth &&
+      ((filters.createdYear &&
+        filters.createdMonth.slice(0, 4) !== filters.createdYear) ||
+        filters.createdMonth.slice(0, 4) === filters.excludeCreatedYear))
   )
     return "overlap";
   if (
@@ -209,6 +263,36 @@ export function jobListFilterError(
         ["queued", "running"].includes(filters.status)))
   )
     return "lifecycle";
+  // 🧩 複合区分と実行中／終了済み・状態・エラーの有無・エラー種別の矛盾。
+  if (filters.category) {
+    const active = filters.category.startsWith("active");
+    const withError =
+      filters.category.endsWith("-error") &&
+      !filters.category.endsWith("no-error");
+    if (
+      (filters.lifecycle &&
+        filters.lifecycle !== (active ? "active" : "finished")) ||
+      (filters.errorPresence &&
+        (filters.errorPresence === "with") !== withError) ||
+      (active &&
+        ["completed", "failed", "cancelled"].includes(filters.status)) ||
+      (!active && ["queued", "running"].includes(filters.status)) ||
+      (!withError && filters.errorCode)
+    )
+      return "category";
+  }
+  if (filters.excludeCategory) {
+    const active = filters.excludeCategory.startsWith("active");
+    const withError =
+      filters.excludeCategory.endsWith("-error") &&
+      !filters.excludeCategory.endsWith("no-error");
+    if (
+      filters.lifecycle === (active ? "active" : "finished") &&
+      filters.errorPresence &&
+      (filters.errorPresence === "with") === withError
+    )
+      return "category";
+  }
   const minProgress = Number(filters.minProgress);
   const maxProgress = Number(filters.maxProgress);
   if (
@@ -240,12 +324,16 @@ export function jobListFilterError(
         filters.minDurationSeconds ||
         filters.maxDurationSeconds ||
         filters.finishedPresence === "with")) ||
+    (filters.startedPresence === "without" &&
+      (filters.startedMonth || filters.excludeStartedMonth)) ||
     (filters.finishedPresence === "without" &&
       (filters.finishedFrom ||
         filters.finishedTo ||
         filters.minDurationSeconds ||
         filters.maxDurationSeconds ||
-        filters.lifecycle === "finished"))
+        filters.lifecycle === "finished" ||
+        filters.finishedMonth ||
+        filters.excludeFinishedMonth))
   )
     return "presence";
   const lengthRange = (minValue: string, maxValue: string) =>
@@ -256,7 +344,16 @@ export function jobListFilterError(
     Number(minValue) > Number(maxValue);
   if (
     lengthRange(filters.minMessageLength, filters.maxMessageLength) ||
-    lengthRange(filters.minRecipeNameLength, filters.maxRecipeNameLength)
+    lengthRange(filters.minRecipeNameLength, filters.maxRecipeNameLength) ||
+    lengthRange(filters.minIdLength, filters.maxIdLength) ||
+    lengthRange(filters.minErrorLength, filters.maxErrorLength) ||
+    lengthRange(
+      filters.minProgressMessageLength,
+      filters.maxProgressMessageLength,
+    ) ||
+    (filters.errorPresence === "without" &&
+      Number(filters.minErrorLength) > 0) ||
+    (filters.errorPresence === "with" && filters.maxErrorLength === "0")
   )
     return "length";
   const min = Number(filters.minDurationSeconds);
@@ -334,6 +431,29 @@ export function jobListParams(
       "hasFinished",
       filters.finishedPresence === "with" ? "true" : "false",
     );
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory)
+    params.set("excludeCategory", filters.excludeCategory);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.startedMonth) params.set("startedMonth", filters.startedMonth);
+  if (filters.excludeStartedMonth)
+    params.set("excludeStartedMonth", filters.excludeStartedMonth);
+  if (filters.finishedMonth)
+    params.set("finishedMonth", filters.finishedMonth);
+  if (filters.excludeFinishedMonth)
+    params.set("excludeFinishedMonth", filters.excludeFinishedMonth);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.minErrorLength)
+    params.set("minErrorLength", filters.minErrorLength);
+  if (filters.maxErrorLength)
+    params.set("maxErrorLength", filters.maxErrorLength);
+  if (filters.minProgressMessageLength)
+    params.set("minProgressMessageLength", filters.minProgressMessageLength);
+  if (filters.maxProgressMessageLength)
+    params.set("maxProgressMessageLength", filters.maxProgressMessageLength);
   if (filters.cancelRequest)
     params.set(
       "cancelRequested",

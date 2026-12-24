@@ -457,6 +457,37 @@ export const jobListQuerySchema = z
     // 🏃 開始・終了の記録の有無。
     hasStarted: booleanQuery.optional(),
     hasFinished: booleanQuery.optional(),
+    // 🧩 複合区分（実行中／終了済み×エラーの有無）と除外複合区分。
+    category: z
+      .enum([
+        "active-no-error",
+        "active-error",
+        "finished-no-error",
+        "finished-error",
+      ])
+      .optional(),
+    excludeCategory: z
+      .enum([
+        "active-no-error",
+        "active-error",
+        "finished-no-error",
+        "finished-error",
+      ])
+      .optional(),
+    // 🗓️ 投入・開始・終了年月（UTC、YYYY-MM）とその除外。
+    createdMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeCreatedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    startedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeStartedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    finishedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    excludeFinishedMonth: z.string().regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/).optional(),
+    // 🔤 ID・エラーメッセージ・進捗メッセージの文字数範囲。
+    minIdLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxIdLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minErrorLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxErrorLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minProgressMessageLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxProgressMessageLength: z.coerce.number().int().min(0).max(100000).optional(),
     // ⏱️ 所要時間の範囲（ミリ秒）。
     minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
@@ -491,6 +522,20 @@ export const jobListQuerySchema = z
         "finished-first",
         "error-first",
         "no-error-first",
+        "category",
+        "category-desc",
+        "created-month-asc",
+        "created-month-desc",
+        "started-month-asc",
+        "started-month-desc",
+        "finished-month-asc",
+        "finished-month-desc",
+        "id-length-asc",
+        "id-length-desc",
+        "error-length-asc",
+        "error-length-desc",
+        "progress-message-length-asc",
+        "progress-message-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -616,6 +661,91 @@ export const jobListQuerySchema = z
         : !active(query.status);
     },
     { message: "lifecycle and status filters must not contradict" },
+  )
+  .refine(
+    (query) => !query.category || query.category !== query.excludeCategory,
+    { message: "category and excludeCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      if (!query.category) return true;
+      const active = query.category.startsWith("active");
+      const withError = query.category.endsWith("-error") &&
+        !query.category.endsWith("no-error");
+      const statusActive =
+        query.status === "queued" || query.status === "running";
+      const statusFinished =
+        query.status === "completed" ||
+        query.status === "failed" ||
+        query.status === "cancelled";
+      return (
+        (!query.lifecycle ||
+          query.lifecycle === (active ? "active" : "finished")) &&
+        (query.hasError === undefined || query.hasError === withError) &&
+        !(active && statusFinished) &&
+        !(!active && statusActive) &&
+        !(!withError && query.errorCode)
+      );
+    },
+    { message: "category conflicts with lifecycle or error filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeCategory) return true;
+      const active = query.excludeCategory.startsWith("active");
+      const withError =
+        query.excludeCategory.endsWith("-error") &&
+        !query.excludeCategory.endsWith("no-error");
+      return !(
+        query.lifecycle === (active ? "active" : "finished") &&
+        query.hasError === withError
+      );
+    },
+    { message: "excludeCategory conflicts with lifecycle and error filters" },
+  )
+  .refine(
+    (query) =>
+      (!query.createdMonth ||
+        query.createdMonth !== query.excludeCreatedMonth) &&
+      (!query.startedMonth ||
+        query.startedMonth !== query.excludeStartedMonth) &&
+      (!query.finishedMonth ||
+        query.finishedMonth !== query.excludeFinishedMonth),
+    { message: "month and excluded month must differ" },
+  )
+  .refine(
+    (query) => {
+      if (!query.createdMonth) return true;
+      const year = Number(query.createdMonth.slice(0, 4));
+      return (
+        (query.createdYear === undefined || query.createdYear === year) &&
+        query.excludeCreatedYear !== year
+      );
+    },
+    { message: "createdMonth conflicts with created year filters" },
+  )
+  .refine(
+    (query) =>
+      (query.hasStarted !== false ||
+        (!query.startedMonth && !query.excludeStartedMonth)) &&
+      (query.hasFinished !== false ||
+        (!query.finishedMonth && !query.excludeFinishedMonth)),
+    { message: "month filters require recorded jobs" },
+  )
+  .refine(
+    (query) =>
+      (query.minIdLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minIdLength <= query.maxIdLength) &&
+      (query.minErrorLength === undefined ||
+        query.maxErrorLength === undefined ||
+        query.minErrorLength <= query.maxErrorLength) &&
+      (query.minProgressMessageLength === undefined ||
+        query.maxProgressMessageLength === undefined ||
+        query.minProgressMessageLength <= query.maxProgressMessageLength) &&
+      !(query.hasError === false && (query.minErrorLength ?? 0) > 0) &&
+      !(query.hasError === true && query.maxErrorLength === 0),
+    { message: "length range must not be reversed or contradict error presence" },
   );
 
 // 📋 スケジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・

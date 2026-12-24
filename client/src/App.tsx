@@ -1041,6 +1041,18 @@ export default function App() {
   const [jobFinishedPresenceCounts, setJobFinishedPresenceCounts] = useState<
     Array<{ hasFinished: boolean; count: number }>
   >([]);
+  const [jobCategoryCounts, setJobCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [jobCreatedMonthCounts, setJobCreatedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
+  const [jobStartedMonthCounts, setJobStartedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
+  const [jobFinishedMonthCounts, setJobFinishedMonthCounts] = useState<
+    Array<{ month: string; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -3463,6 +3475,10 @@ export default function App() {
       setJobActorRoleCounts(data.actorRoles || []);
       setJobStartedPresenceCounts(data.startedPresence || []);
       setJobFinishedPresenceCounts(data.finishedPresence || []);
+      setJobCategoryCounts(data.categories || []);
+      setJobCreatedMonthCounts(data.createdMonths || []);
+      setJobStartedMonthCounts(data.startedMonths || []);
+      setJobFinishedMonthCounts(data.finishedMonths || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -3521,6 +3537,12 @@ export default function App() {
       setJobLifecycleCounts(data.lifecycles || jobLifecycleCounts);
       setJobCancelRequestCounts(
         data.cancelRequests || jobCancelRequestCounts,
+      );
+      setJobCategoryCounts(data.categories || jobCategoryCounts);
+      setJobCreatedMonthCounts(data.createdMonths || jobCreatedMonthCounts);
+      setJobStartedMonthCounts(data.startedMonths || jobStartedMonthCounts);
+      setJobFinishedMonthCounts(
+        data.finishedMonths || jobFinishedMonthCounts,
       );
       setJobRetention(data.retention || jobRetention);
       setJobVisible(nextVisible);
@@ -6274,6 +6296,202 @@ export default function App() {
               );
             })}
           </select>
+          <select
+            aria-label={t("ジョブの複合区分で絞り込み")}
+            value={jobFilters.category}
+            onChange={(event) =>
+              updateJobFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("複合区分すべて")}</option>
+            {(
+              [
+                ["active-no-error", t("実行中・待機中／エラーなし")],
+                ["active-error", t("実行中・待機中／エラーあり")],
+                ["finished-no-error", t("終了済み／エラーなし")],
+                ["finished-error", t("終了済み／エラーあり")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = jobCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外複合区分で絞り込み")}
+            value={jobFilters.excludeCategory}
+            onChange={(event) =>
+              updateJobFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外複合区分なし")}</option>
+            {(
+              [
+                ["active-no-error", t("実行中・待機中／エラーなし")],
+                ["active-error", t("実行中・待機中／エラーあり")],
+                ["finished-no-error", t("終了済み／エラーなし")],
+                ["finished-error", t("終了済み／エラーあり")],
+              ] as const
+            ).map(([category, label]) => {
+              const count = jobCategoryCounts.find(
+                (entry) => entry.category === category,
+              )?.count;
+              return (
+                <option key={category} value={category}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの投入年月で絞り込み")}
+            value={jobFilters.createdMonth}
+            onChange={(event) =>
+              updateJobFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("投入年月すべて")}</option>
+            {jobCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外投入年月で絞り込み")}
+            value={jobFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateJobFilters({ excludeCreatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外投入年月なし")}</option>
+            {jobCreatedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの開始年月で絞り込み")}
+            value={jobFilters.startedMonth}
+            onChange={(event) =>
+              updateJobFilters({ startedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("開始年月すべて")}</option>
+            {jobStartedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外開始年月で絞り込み")}
+            value={jobFilters.excludeStartedMonth}
+            onChange={(event) =>
+              updateJobFilters({ excludeStartedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外開始年月なし")}</option>
+            {jobStartedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの終了年月で絞り込み")}
+            value={jobFilters.finishedMonth}
+            onChange={(event) =>
+              updateJobFilters({ finishedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("終了年月すべて")}</option>
+            {jobFinishedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外終了年月で絞り込み")}
+            value={jobFilters.excludeFinishedMonth}
+            onChange={(event) =>
+              updateJobFilters({ excludeFinishedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外終了年月なし")}</option>
+            {jobFinishedMonthCounts.map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {`${entry.month} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("ジョブの最小ID文字数")}
+            type="number"
+            min="0"
+            placeholder={t("ID文字数 ≥")}
+            value={jobFilters.minIdLength}
+            onChange={(event) =>
+              updateJobFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大ID文字数")}
+            type="number"
+            min="0"
+            placeholder={t("ID文字数 ≤")}
+            value={jobFilters.maxIdLength}
+            onChange={(event) =>
+              updateJobFilters({ maxIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最小エラーメッセージ文字数")}
+            type="number"
+            min="0"
+            placeholder={t("エラーメッセージ文字数 ≥")}
+            value={jobFilters.minErrorLength}
+            onChange={(event) =>
+              updateJobFilters({ minErrorLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大エラーメッセージ文字数")}
+            type="number"
+            min="0"
+            placeholder={t("エラーメッセージ文字数 ≤")}
+            value={jobFilters.maxErrorLength}
+            onChange={(event) =>
+              updateJobFilters({ maxErrorLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最小進捗メッセージ文字数")}
+            type="number"
+            min="0"
+            placeholder={t("進捗メッセージ文字数 ≥")}
+            value={jobFilters.minProgressMessageLength}
+            onChange={(event) =>
+              updateJobFilters({ minProgressMessageLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大進捗メッセージ文字数")}
+            type="number"
+            min="0"
+            placeholder={t("進捗メッセージ文字数 ≤")}
+            value={jobFilters.maxProgressMessageLength}
+            onChange={(event) =>
+              updateJobFilters({ maxProgressMessageLength: event.target.value })
+            }
+          />
           <input
             aria-label={t("ジョブの最小所要時間（秒）")}
             type="number"
@@ -6334,6 +6552,30 @@ export default function App() {
             <option value="error-first">{t("エラーありを優先")}</option>
             <option value="no-error-first">{t("エラーなしを優先")}</option>
             <option value="stage">{t("進捗段階順")}</option>
+            <option value="category">{t("複合区分順")}</option>
+            <option value="category-desc">{t("複合区分逆順")}</option>
+            <option value="created-month-asc">{t("投入年月の古い順")}</option>
+            <option value="created-month-desc">{t("投入年月の新しい順")}</option>
+            <option value="started-month-asc">{t("開始年月の古い順")}</option>
+            <option value="started-month-desc">{t("開始年月の新しい順")}</option>
+            <option value="finished-month-asc">{t("終了年月の古い順")}</option>
+            <option value="finished-month-desc">
+              {t("終了年月の新しい順")}
+            </option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="error-length-asc">
+              {t("エラーメッセージの短い順")}
+            </option>
+            <option value="error-length-desc">
+              {t("エラーメッセージの長い順")}
+            </option>
+            <option value="progress-message-length-asc">
+              {t("進捗メッセージの短い順")}
+            </option>
+            <option value="progress-message-length-desc">
+              {t("進捗メッセージの長い順")}
+            </option>
           </select>
           <select
             aria-label={t("ジョブの投入期間プリセット")}
@@ -6439,6 +6681,8 @@ export default function App() {
                               ? t("最小文字数は最大文字数以下にしてください。")
                               : jobListFilterError(jobFilters) === "presence"
                                 ? t("開始・終了記録の有無と他の条件が矛盾しています。")
+                                : jobListFilterError(jobFilters) === "category"
+                                  ? t("複合区分と他の条件が矛盾しています。")
                                 : t("開始日は終了日以前にしてください。")}
           </p>
         )}
