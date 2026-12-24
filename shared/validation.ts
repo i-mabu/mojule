@@ -3173,6 +3173,19 @@ export const webhookListQuerySchema = z
     maxCombinedLength: z.coerce.number().int().min(0).max(4000).optional(),
     minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 拡張区分（詳細区分×名前の空白の有無）とその除外。
+    extendedCategory: z.enum(["active-used-name-shared-prefix-shared-spaced", "active-used-name-shared-prefix-shared-compact", "active-used-name-shared-prefix-solo-spaced", "active-used-name-shared-prefix-solo-compact", "active-used-name-solo-prefix-shared-spaced", "active-used-name-solo-prefix-shared-compact", "active-used-name-solo-prefix-solo-spaced", "active-used-name-solo-prefix-solo-compact", "active-unused-name-shared-prefix-shared-spaced", "active-unused-name-shared-prefix-shared-compact", "active-unused-name-shared-prefix-solo-spaced", "active-unused-name-shared-prefix-solo-compact", "active-unused-name-solo-prefix-shared-spaced", "active-unused-name-solo-prefix-shared-compact", "active-unused-name-solo-prefix-solo-spaced", "active-unused-name-solo-prefix-solo-compact", "revoked-used-name-shared-prefix-shared-spaced", "revoked-used-name-shared-prefix-shared-compact", "revoked-used-name-shared-prefix-solo-spaced", "revoked-used-name-shared-prefix-solo-compact", "revoked-used-name-solo-prefix-shared-spaced", "revoked-used-name-solo-prefix-shared-compact", "revoked-used-name-solo-prefix-solo-spaced", "revoked-used-name-solo-prefix-solo-compact", "revoked-unused-name-shared-prefix-shared-spaced", "revoked-unused-name-shared-prefix-shared-compact", "revoked-unused-name-shared-prefix-solo-spaced", "revoked-unused-name-shared-prefix-solo-compact", "revoked-unused-name-solo-prefix-shared-spaced", "revoked-unused-name-solo-prefix-shared-compact", "revoked-unused-name-solo-prefix-solo-spaced", "revoked-unused-name-solo-prefix-solo-compact"]).optional(),
+    excludeExtendedCategory: z.enum(["active-used-name-shared-prefix-shared-spaced", "active-used-name-shared-prefix-shared-compact", "active-used-name-shared-prefix-solo-spaced", "active-used-name-shared-prefix-solo-compact", "active-used-name-solo-prefix-shared-spaced", "active-used-name-solo-prefix-shared-compact", "active-used-name-solo-prefix-solo-spaced", "active-used-name-solo-prefix-solo-compact", "active-unused-name-shared-prefix-shared-spaced", "active-unused-name-shared-prefix-shared-compact", "active-unused-name-shared-prefix-solo-spaced", "active-unused-name-shared-prefix-solo-compact", "active-unused-name-solo-prefix-shared-spaced", "active-unused-name-solo-prefix-shared-compact", "active-unused-name-solo-prefix-solo-spaced", "active-unused-name-solo-prefix-solo-compact", "revoked-used-name-shared-prefix-shared-spaced", "revoked-used-name-shared-prefix-shared-compact", "revoked-used-name-shared-prefix-solo-spaced", "revoked-used-name-shared-prefix-solo-compact", "revoked-used-name-solo-prefix-shared-spaced", "revoked-used-name-solo-prefix-shared-compact", "revoked-used-name-solo-prefix-solo-spaced", "revoked-used-name-solo-prefix-solo-compact", "revoked-unused-name-shared-prefix-shared-spaced", "revoked-unused-name-shared-prefix-shared-compact", "revoked-unused-name-shared-prefix-solo-spaced", "revoked-unused-name-shared-prefix-solo-compact", "revoked-unused-name-solo-prefix-shared-spaced", "revoked-unused-name-solo-prefix-shared-compact", "revoked-unused-name-solo-prefix-solo-spaced", "revoked-unused-name-solo-prefix-solo-compact"]).optional(),
+    // 🕐 発行・最終利用・失効分（UTC、0〜59）とその除外。
+    createdMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    lastUsedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeLastUsedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    revokedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeRevokedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 文字数差（最長−最短）の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -3241,6 +3254,16 @@ export const webhookListQuerySchema = z
         "combined-length-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "created-minute-asc",
+        "created-minute-desc",
+        "last-used-minute-asc",
+        "last-used-minute-desc",
+        "revoked-minute-asc",
+        "revoked-minute-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -3738,6 +3761,232 @@ export const webhookListQuerySchema = z
       );
     },
     { message: "combined/shortest length filters must not contradict" },
+  )
+  .refine(
+    (query) => {
+      // 🧩 拡張区分と詳細区分・状態・利用有無・複合区分・状態区分・期間・
+      // 年・年月・曜日・日・時・分・有効期間・名前文字数の矛盾を弾く。
+      const parse = (value: string) => {
+        const spaced = value.endsWith("-spaced");
+        const detail = value.replace(/-(spaced|compact)$/, "");
+        const [status, usage, , nameShared] = detail.split("-");
+        return { spaced, detail, status, usage, nameShared };
+      };
+      if (
+        query.extendedCategory &&
+        query.extendedCategory === query.excludeExtendedCategory
+      ) {
+        return false;
+      }
+      if (query.extendedCategory) {
+        const ext = parse(query.extendedCategory);
+        const lifecycle = `${ext.status}-${ext.usage}`;
+        const stateCategory = `${lifecycle}-${ext.nameShared}`;
+        if (query.detailCategory && query.detailCategory !== ext.detail)
+          return false;
+        if (query.excludeDetailCategory === ext.detail) return false;
+        if (query.status && query.status !== ext.status) return false;
+        if (query.usage && query.usage !== ext.usage) return false;
+        if (query.excludeStatus === ext.status) return false;
+        if (query.excludeUsage === ext.usage) return false;
+        if (query.lifecycle && query.lifecycle !== lifecycle) return false;
+        if (query.excludeLifecycle === lifecycle) return false;
+        if (query.stateCategory && query.stateCategory !== stateCategory)
+          return false;
+        if (query.excludeStateCategory === stateCategory) return false;
+        if (ext.status === "active") {
+          if (
+            query.revokedFrom ||
+            query.revokedTo ||
+            query.revokedYear !== undefined ||
+            query.revokedMonth ||
+            query.revokedWeekday !== undefined ||
+            query.revokedDay !== undefined ||
+            query.revokedHour !== undefined ||
+            query.revokedMinute !== undefined ||
+            query.minLifetimeDays !== undefined ||
+            query.maxLifetimeDays !== undefined
+          ) {
+            return false;
+          }
+        }
+        if (ext.usage === "unused") {
+          if (
+            query.lastUsedFrom ||
+            query.lastUsedTo ||
+            query.lastUsedYear !== undefined ||
+            query.lastUsedMonth ||
+            query.lastUsedWeekday !== undefined ||
+            query.lastUsedDay !== undefined ||
+            query.lastUsedHour !== undefined ||
+            query.lastUsedMinute !== undefined
+          ) {
+            return false;
+          }
+        }
+        if (
+          ext.spaced &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength < 2
+        ) {
+          return false;
+        }
+      }
+      if (query.excludeExtendedCategory) {
+        const excluded = parse(query.excludeExtendedCategory);
+        if (
+          !excluded.spaced &&
+          query.detailCategory === excluded.detail &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength <= 1
+        ) {
+          return false;
+        }
+      }
+      return true;
+    },
+    { message: "extended category filters must not contradict" },
+  )
+  .refine(
+    (query) =>
+      query.createdMinute === undefined ||
+      query.createdMinute !== query.excludeCreatedMinute,
+    { message: "created minute and its exclusion must differ" },
+  )
+  .refine(
+    (query) =>
+      query.lastUsedMinute === undefined ||
+      query.lastUsedMinute !== query.excludeLastUsedMinute,
+    { message: "last-used minute and its exclusion must differ" },
+  )
+  .refine(
+    (query) =>
+      query.revokedMinute === undefined ||
+      query.revokedMinute !== query.excludeRevokedMinute,
+    { message: "revoked minute and its exclusion must differ" },
+  )
+  // 🕐 未利用には最終利用分が無く、有効なものには失効分が無い。
+  .refine(
+    (query) => {
+      if (query.lastUsedMinute === undefined) return true;
+      if (query.usage === "unused" || query.excludeUsage === "used")
+        return false;
+      const categories = [
+        query.lifecycle,
+        query.stateCategory,
+        query.detailCategory,
+        query.extendedCategory,
+      ];
+      return !categories.some(
+        (value) => value && value.split("-")[1] === "unused",
+      );
+    },
+    { message: "unused triggers have no last-used minute" },
+  )
+  .refine(
+    (query) => {
+      if (query.revokedMinute === undefined) return true;
+      if (query.status === "active" || query.excludeStatus === "revoked")
+        return false;
+      const categories = [
+        query.lifecycle,
+        query.stateCategory,
+        query.detailCategory,
+        query.extendedCategory,
+      ];
+      return !categories.some(
+        (value) => value && value.split("-")[0] === "active",
+      );
+    },
+    { message: "active triggers have no revoked minute" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 文字数差と個別・合計・最長・最短の矛盾を弾く。
+      const mins = [
+        query.minNameLength,
+        query.minPrefixLength,
+        query.minIdLength,
+        query.minRecipeIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxPrefixLength,
+        query.maxIdLength,
+        query.maxRecipeIdLength,
+      ];
+      const minSpread = query.minLengthSpread;
+      const maxSpread = query.maxLengthSpread;
+      if (
+        minSpread !== undefined &&
+        maxSpread !== undefined &&
+        minSpread > maxSpread
+      ) {
+        return false;
+      }
+      if (
+        minSpread !== undefined &&
+        query.maxCombinedLength !== undefined &&
+        minSpread > query.maxCombinedLength
+      ) {
+        return false;
+      }
+      if (
+        minSpread !== undefined &&
+        query.minShortestLength !== undefined &&
+        query.maxCombinedLength !== undefined &&
+        minSpread + query.minShortestLength * 4 > query.maxCombinedLength
+      ) {
+        return false;
+      }
+      if (
+        minSpread !== undefined &&
+        query.maxLongestLength !== undefined &&
+        query.maxRecipeIdLength !== undefined &&
+        minSpread > Math.max(query.maxLongestLength, query.maxRecipeIdLength)
+      ) {
+        return false;
+      }
+      if (
+        minSpread !== undefined &&
+        maxes.every((value) => value !== undefined) &&
+        minSpread > Math.max(...maxes.map((v) => v ?? 0))
+      ) {
+        return false;
+      }
+      if (
+        maxSpread !== undefined &&
+        query.minCombinedLength !== undefined &&
+        query.maxShortestLength !== undefined &&
+        maxSpread <
+          Math.ceil(query.minCombinedLength / 4) - query.maxShortestLength
+      ) {
+        return false;
+      }
+      if (
+        maxSpread !== undefined &&
+        query.minLongestLength !== undefined &&
+        query.maxShortestLength !== undefined &&
+        maxSpread < query.minLongestLength - query.maxShortestLength
+      ) {
+        return false;
+      }
+      for (let i = 0; i < mins.length; i++) {
+        for (let j = 0; j < maxes.length; j++) {
+          if (i === j) continue;
+          if (
+            maxSpread !== undefined &&
+            mins[i] !== undefined &&
+            maxes[j] !== undefined &&
+            mins[i]! - maxes[j]! > maxSpread
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
+    },
+    { message: "length spread filters must not contradict" },
   );
 
 // 🕘 レシピのバージョン履歴の絞り込み。q は複数語・引用句・除外語で

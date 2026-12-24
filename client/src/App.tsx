@@ -1257,6 +1257,16 @@ export default function App() {
   const [triggerRevokedHourCounts, setTriggerRevokedHourCounts] = useState<
     Array<{ hour: number; count: number }>
   >([]);
+  const [triggerExtendedCategoryCounts, setTriggerExtendedCategoryCounts] =
+    useState<Array<{ extendedCategory: string; count: number }>>([]);
+  const [triggerCreatedMinuteCounts, setTriggerCreatedMinuteCounts] = useState<
+    Array<{ minute: number; count: number }>
+  >([]);
+  const [triggerLastUsedMinuteCounts, setTriggerLastUsedMinuteCounts] =
+    useState<Array<{ minute: number; count: number }>>([]);
+  const [triggerRevokedMinuteCounts, setTriggerRevokedMinuteCounts] = useState<
+    Array<{ minute: number; count: number }>
+  >([]);
   const [triggerVisible, setTriggerVisible] = useState(webhookListPageSize);
   const [triggerLoadingMore, setTriggerLoadingMore] = useState(false);
   const [webhookListStatus, setWebhookListStatus] = useState("");
@@ -2586,6 +2596,10 @@ export default function App() {
       setTriggerCreatedHourCounts([]);
       setTriggerLastUsedHourCounts([]);
       setTriggerRevokedHourCounts([]);
+      setTriggerExtendedCategoryCounts([]);
+      setTriggerCreatedMinuteCounts([]);
+      setTriggerLastUsedMinuteCounts([]);
+      setTriggerRevokedMinuteCounts([]);
       setTriggerVisible(webhookListPageSize);
       setWebhookListStatus("");
       return;
@@ -2627,6 +2641,10 @@ export default function App() {
       setTriggerCreatedHourCounts(data.createdHours || []);
       setTriggerLastUsedHourCounts(data.lastUsedHours || []);
       setTriggerRevokedHourCounts(data.revokedHours || []);
+      setTriggerExtendedCategoryCounts(data.extendedCategories || []);
+      setTriggerCreatedMinuteCounts(data.createdMinutes || []);
+      setTriggerLastUsedMinuteCounts(data.lastUsedMinutes || []);
+      setTriggerRevokedMinuteCounts(data.revokedMinutes || []);
       setTriggerVisible(webhookListPageSize);
       if (!triggersLoaded) triggerSkipNextAutoRef.current = true;
       setTriggersLoaded(true);
@@ -2733,6 +2751,18 @@ export default function App() {
       );
       setTriggerRevokedHourCounts(
         data.revokedHours || triggerRevokedHourCounts,
+      );
+      setTriggerExtendedCategoryCounts(
+        data.extendedCategories || triggerExtendedCategoryCounts,
+      );
+      setTriggerCreatedMinuteCounts(
+        data.createdMinutes || triggerCreatedMinuteCounts,
+      );
+      setTriggerLastUsedMinuteCounts(
+        data.lastUsedMinutes || triggerLastUsedMinuteCounts,
+      );
+      setTriggerRevokedMinuteCounts(
+        data.revokedMinutes || triggerRevokedMinuteCounts,
       );
       setTriggerVisible(nextVisible);
       setWebhookListStatus(
@@ -13599,6 +13629,220 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("Webhookの拡張区分で絞り込み")}
+            value={webhookFilters.extendedCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ extendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("拡張区分すべて")}</option>
+            {(
+              [
+                ["active-used-name-shared-prefix-shared-spaced", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白あり")],
+                ["active-used-name-shared-prefix-shared-compact", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白なし")],
+                ["active-used-name-shared-prefix-solo-spaced", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白あり")],
+                ["active-used-name-shared-prefix-solo-compact", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白なし")],
+                ["active-used-name-solo-prefix-shared-spaced", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白あり")],
+                ["active-used-name-solo-prefix-shared-compact", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白なし")],
+                ["active-used-name-solo-prefix-solo-spaced", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白あり")],
+                ["active-used-name-solo-prefix-solo-compact", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白なし")],
+                ["active-unused-name-shared-prefix-shared-spaced", t("有効・未利用・同名あり・同接頭辞あり・名前の空白あり")],
+                ["active-unused-name-shared-prefix-shared-compact", t("有効・未利用・同名あり・同接頭辞あり・名前の空白なし")],
+                ["active-unused-name-shared-prefix-solo-spaced", t("有効・未利用・同名あり・同接頭辞なし・名前の空白あり")],
+                ["active-unused-name-shared-prefix-solo-compact", t("有効・未利用・同名あり・同接頭辞なし・名前の空白なし")],
+                ["active-unused-name-solo-prefix-shared-spaced", t("有効・未利用・同名なし・同接頭辞あり・名前の空白あり")],
+                ["active-unused-name-solo-prefix-shared-compact", t("有効・未利用・同名なし・同接頭辞あり・名前の空白なし")],
+                ["active-unused-name-solo-prefix-solo-spaced", t("有効・未利用・同名なし・同接頭辞なし・名前の空白あり")],
+                ["active-unused-name-solo-prefix-solo-compact", t("有効・未利用・同名なし・同接頭辞なし・名前の空白なし")],
+                ["revoked-used-name-shared-prefix-shared-spaced", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白あり")],
+                ["revoked-used-name-shared-prefix-shared-compact", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白なし")],
+                ["revoked-used-name-shared-prefix-solo-spaced", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白あり")],
+                ["revoked-used-name-shared-prefix-solo-compact", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白なし")],
+                ["revoked-used-name-solo-prefix-shared-spaced", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白あり")],
+                ["revoked-used-name-solo-prefix-shared-compact", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白なし")],
+                ["revoked-used-name-solo-prefix-solo-spaced", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白あり")],
+                ["revoked-used-name-solo-prefix-solo-compact", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白なし")],
+                ["revoked-unused-name-shared-prefix-shared-spaced", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白あり")],
+                ["revoked-unused-name-shared-prefix-shared-compact", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白なし")],
+                ["revoked-unused-name-shared-prefix-solo-spaced", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白あり")],
+                ["revoked-unused-name-shared-prefix-solo-compact", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白なし")],
+                ["revoked-unused-name-solo-prefix-shared-spaced", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白あり")],
+                ["revoked-unused-name-solo-prefix-shared-compact", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白なし")],
+                ["revoked-unused-name-solo-prefix-solo-spaced", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白あり")],
+                ["revoked-unused-name-solo-prefix-solo-compact", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白なし")],
+              ] as const
+            ).map(([extendedCategory, label]) => {
+              const count = triggerExtendedCategoryCounts.find(
+                (entry) => entry.extendedCategory === extendedCategory,
+              )?.count;
+              return (
+                <option key={extendedCategory} value={extendedCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外拡張区分で絞り込み")}
+            value={webhookFilters.excludeExtendedCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeExtendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外拡張区分なし")}</option>
+            {(
+              [
+                ["active-used-name-shared-prefix-shared-spaced", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白あり")],
+                ["active-used-name-shared-prefix-shared-compact", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白なし")],
+                ["active-used-name-shared-prefix-solo-spaced", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白あり")],
+                ["active-used-name-shared-prefix-solo-compact", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白なし")],
+                ["active-used-name-solo-prefix-shared-spaced", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白あり")],
+                ["active-used-name-solo-prefix-shared-compact", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白なし")],
+                ["active-used-name-solo-prefix-solo-spaced", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白あり")],
+                ["active-used-name-solo-prefix-solo-compact", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白なし")],
+                ["active-unused-name-shared-prefix-shared-spaced", t("有効・未利用・同名あり・同接頭辞あり・名前の空白あり")],
+                ["active-unused-name-shared-prefix-shared-compact", t("有効・未利用・同名あり・同接頭辞あり・名前の空白なし")],
+                ["active-unused-name-shared-prefix-solo-spaced", t("有効・未利用・同名あり・同接頭辞なし・名前の空白あり")],
+                ["active-unused-name-shared-prefix-solo-compact", t("有効・未利用・同名あり・同接頭辞なし・名前の空白なし")],
+                ["active-unused-name-solo-prefix-shared-spaced", t("有効・未利用・同名なし・同接頭辞あり・名前の空白あり")],
+                ["active-unused-name-solo-prefix-shared-compact", t("有効・未利用・同名なし・同接頭辞あり・名前の空白なし")],
+                ["active-unused-name-solo-prefix-solo-spaced", t("有効・未利用・同名なし・同接頭辞なし・名前の空白あり")],
+                ["active-unused-name-solo-prefix-solo-compact", t("有効・未利用・同名なし・同接頭辞なし・名前の空白なし")],
+                ["revoked-used-name-shared-prefix-shared-spaced", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白あり")],
+                ["revoked-used-name-shared-prefix-shared-compact", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白なし")],
+                ["revoked-used-name-shared-prefix-solo-spaced", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白あり")],
+                ["revoked-used-name-shared-prefix-solo-compact", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白なし")],
+                ["revoked-used-name-solo-prefix-shared-spaced", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白あり")],
+                ["revoked-used-name-solo-prefix-shared-compact", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白なし")],
+                ["revoked-used-name-solo-prefix-solo-spaced", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白あり")],
+                ["revoked-used-name-solo-prefix-solo-compact", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白なし")],
+                ["revoked-unused-name-shared-prefix-shared-spaced", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白あり")],
+                ["revoked-unused-name-shared-prefix-shared-compact", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白なし")],
+                ["revoked-unused-name-shared-prefix-solo-spaced", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白あり")],
+                ["revoked-unused-name-shared-prefix-solo-compact", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白なし")],
+                ["revoked-unused-name-solo-prefix-shared-spaced", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白あり")],
+                ["revoked-unused-name-solo-prefix-shared-compact", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白なし")],
+                ["revoked-unused-name-solo-prefix-solo-spaced", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白あり")],
+                ["revoked-unused-name-solo-prefix-solo-compact", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白なし")],
+              ] as const
+            ).map(([extendedCategory, label]) => {
+              const count = triggerExtendedCategoryCounts.find(
+                (entry) => entry.extendedCategory === extendedCategory,
+              )?.count;
+              return (
+                <option key={extendedCategory} value={extendedCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの発行分で絞り込み")}
+            value={webhookFilters.createdMinute}
+            onChange={(event) =>
+              updateWebhookFilters({ createdMinute: event.target.value })
+            }
+          >
+            <option value="">{t("発行分すべて")}</option>
+            {triggerCreatedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外発行分で絞り込み")}
+            value={webhookFilters.excludeCreatedMinute}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeCreatedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行分なし")}</option>
+            {triggerCreatedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの最終利用分で絞り込み")}
+            value={webhookFilters.lastUsedMinute}
+            onChange={(event) =>
+              updateWebhookFilters({ lastUsedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用分すべて")}</option>
+            {triggerLastUsedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外最終利用分で絞り込み")}
+            value={webhookFilters.excludeLastUsedMinute}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeLastUsedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用分なし")}</option>
+            {triggerLastUsedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの失効分で絞り込み")}
+            value={webhookFilters.revokedMinute}
+            onChange={(event) =>
+              updateWebhookFilters({ revokedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("失効分すべて")}</option>
+            {triggerRevokedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外失効分で絞り込み")}
+            value={webhookFilters.excludeRevokedMinute}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeRevokedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効分なし")}</option>
+            {triggerRevokedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("Webhookの文字数差の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("文字数差の最小値")}
+            value={webhookFilters.minLengthSpread}
+            onChange={(event) =>
+              updateWebhookFilters({ minLengthSpread: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの文字数差の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("文字数差の最大値")}
+            value={webhookFilters.maxLengthSpread}
+            onChange={(event) =>
+              updateWebhookFilters({ maxLengthSpread: event.target.value })
+            }
+          />
+          <select
             aria-label={t("Webhookの並び順")}
             value={webhookFilters.sort}
             onChange={(event) =>
@@ -13687,6 +13931,16 @@ export default function App() {
             <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
             <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
             <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
+            <option value="extended-category">{t("拡張区分順")}</option>
+            <option value="extended-category-desc">{t("拡張区分逆順")}</option>
+            <option value="created-minute-asc">{t("発行分の早い順")}</option>
+            <option value="created-minute-desc">{t("発行分の遅い順")}</option>
+            <option value="last-used-minute-asc">{t("最終利用分の早い順")}</option>
+            <option value="last-used-minute-desc">{t("最終利用分の遅い順")}</option>
+            <option value="revoked-minute-asc">{t("失効分の早い順")}</option>
+            <option value="revoked-minute-desc">{t("失効分の遅い順")}</option>
+            <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
+            <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
           </select>
           <select
             aria-label={t("Webhookの発行期間プリセット")}
@@ -13887,7 +14141,42 @@ export default function App() {
                                                           ? t(
                                                               "最短項目文字数の範囲と個別の文字数範囲を見直してください。",
                                                             )
-                                                          : t(
+                                                          : webhookListFilterError(
+                                                                webhookFilters,
+                                                              ) ===
+                                                              "extended-category"
+                                                            ? t(
+                                                                "拡張区分と他の条件が矛盾しています。",
+                                                              )
+                                                            : webhookListFilterError(
+                                                                  webhookFilters,
+                                                                ) ===
+                                                                "created-minute"
+                                                              ? t(
+                                                                  "発行分と除外発行分は違うものにしてください。",
+                                                                )
+                                                              : webhookListFilterError(
+                                                                    webhookFilters,
+                                                                  ) ===
+                                                                  "last-used-minute"
+                                                                ? t(
+                                                                    "最終利用分と除外最終利用分・利用有無の条件を見直してください。",
+                                                                  )
+                                                                : webhookListFilterError(
+                                                                      webhookFilters,
+                                                                    ) ===
+                                                                    "revoked-minute"
+                                                                  ? t(
+                                                                      "失効分と除外失効分・状態の条件を見直してください。",
+                                                                    )
+                                                                  : webhookListFilterError(
+                                                                        webhookFilters,
+                                                                      ) ===
+                                                                      "length-spread"
+                                                                    ? t(
+                                                                        "文字数差の範囲と個別の文字数範囲を確認してください。",
+                                                                      )
+                                                                    : t(
                                                       "開始日は終了日以前にしてください。",
                                                     )}
           </p>

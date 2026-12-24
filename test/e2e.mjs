@@ -676,6 +676,16 @@ describe("e2e", () => {
       "Webhookの最大合計（レシピID含む）文字数",
       "Webhookの最小最短項目文字数",
       "Webhookの最大最短項目文字数",
+      "Webhookの拡張区分で絞り込み",
+      "Webhookの除外拡張区分で絞り込み",
+      "Webhookの発行分で絞り込み",
+      "Webhookの除外発行分で絞り込み",
+      "Webhookの最終利用分で絞り込み",
+      "Webhookの除外最終利用分で絞り込み",
+      "Webhookの失効分で絞り込み",
+      "Webhookの除外失効分で絞り込み",
+      "Webhookの文字数差の最小値",
+      "Webhookの文字数差の最大値",
     ])
       assert.ok(labels.includes(label), label);
   });

@@ -84,6 +84,19 @@ export interface WebhookListFilters {
   maxCombinedLength: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 拡張区分（詳細区分×名前の空白の有無）とその除外。
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  // 🕐 発行・最終利用・失効分（UTC、0〜59）とその除外。
+  createdMinute: string;
+  excludeCreatedMinute: string;
+  lastUsedMinute: string;
+  excludeLastUsedMinute: string;
+  revokedMinute: string;
+  excludeRevokedMinute: string;
+  // 🔤 文字数差（最長−最短）の範囲。
+  minLengthSpread: string;
+  maxLengthSpread: string;
   sort: string;
   from: string;
   to: string;
@@ -159,6 +172,16 @@ export const emptyWebhookListFilters: WebhookListFilters = {
   maxCombinedLength: "",
   minShortestLength: "",
   maxShortestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  createdMinute: "",
+  excludeCreatedMinute: "",
+  lastUsedMinute: "",
+  excludeLastUsedMinute: "",
+  revokedMinute: "",
+  excludeRevokedMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   sort: "registered",
   from: "",
   to: "",
@@ -247,6 +270,15 @@ export function activeWebhookListFilterCount(
     filters.excludeRevokedHour,
     filters.minCombinedLength || filters.maxCombinedLength,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.createdMinute,
+    filters.excludeCreatedMinute,
+    filters.lastUsedMinute,
+    filters.excludeLastUsedMinute,
+    filters.revokedMinute,
+    filters.excludeRevokedMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastFrom || filters.lastTo,
@@ -284,6 +316,11 @@ export function webhookListFilterError(
   | "hour"
   | "combinedLength"
   | "shortestLength"
+  | "extended-category"
+  | "created-minute"
+  | "last-used-minute"
+  | "revoked-minute"
+  | "length-spread"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -659,6 +696,158 @@ export function webhookListFilterError(
       Number(filters.minShortestLength) * 4 > Number(filters.maxCombinedLength))
   )
     return "shortestLength";
+  // 🧩 拡張区分と他の条件の矛盾を送信前に知らせる。
+  const parseExtended = (value: string) => {
+    const spaced = value.endsWith("-spaced");
+    const detail = value.replace(/-(spaced|compact)$/, "");
+    const [status, usage, , nameShared] = detail.split("-");
+    return { spaced, detail, status, usage, nameShared };
+  };
+  if (
+    filters.extendedCategory &&
+    filters.extendedCategory === filters.excludeExtendedCategory
+  )
+    return "extended-category";
+  if (filters.extendedCategory) {
+    const ext = parseExtended(filters.extendedCategory);
+    const lifecycle = `${ext.status}-${ext.usage}`;
+    const stateCategory = `${lifecycle}-${ext.nameShared}`;
+    if (
+      (filters.detailCategory && filters.detailCategory !== ext.detail) ||
+      filters.excludeDetailCategory === ext.detail ||
+      (filters.status && filters.status !== ext.status) ||
+      (filters.usage && filters.usage !== ext.usage) ||
+      filters.excludeStatus === ext.status ||
+      filters.excludeUsage === ext.usage ||
+      (filters.lifecycle && filters.lifecycle !== lifecycle) ||
+      filters.excludeLifecycle === lifecycle ||
+      (filters.stateCategory && filters.stateCategory !== stateCategory) ||
+      filters.excludeStateCategory === stateCategory ||
+      (ext.status === "active" &&
+        (filters.revokedFrom ||
+          filters.revokedTo ||
+          filters.revokedYear ||
+          filters.revokedMonth ||
+          filters.revokedWeekday ||
+          filters.revokedDay ||
+          filters.revokedHour ||
+          filters.revokedMinute ||
+          filters.minLifetimeDays ||
+          filters.maxLifetimeDays)) ||
+      (ext.usage === "unused" &&
+        (filters.lastFrom ||
+          filters.lastTo ||
+          filters.lastUsedYear ||
+          filters.lastUsedMonth ||
+          filters.lastUsedWeekday ||
+          filters.lastUsedDay ||
+          filters.lastUsedHour ||
+          filters.lastUsedMinute)) ||
+      (ext.spaced &&
+        filters.maxNameLength &&
+        Number(filters.maxNameLength) < 2)
+    )
+      return "extended-category";
+  }
+  if (filters.excludeExtendedCategory) {
+    const excluded = parseExtended(filters.excludeExtendedCategory);
+    if (
+      !excluded.spaced &&
+      filters.detailCategory === excluded.detail &&
+      filters.maxNameLength &&
+      Number(filters.maxNameLength) <= 1
+    )
+      return "extended-category";
+  }
+  // 🕐 分とその除外の重なり、記録なしとの矛盾。
+  if (
+    filters.createdMinute &&
+    filters.createdMinute === filters.excludeCreatedMinute
+  )
+    return "created-minute";
+  const unusedCategory = [
+    filters.lifecycle,
+    filters.stateCategory,
+    filters.detailCategory,
+    filters.extendedCategory,
+  ].some((value) => value && value.split("-")[1] === "unused");
+  const activeCategory = [
+    filters.lifecycle,
+    filters.stateCategory,
+    filters.detailCategory,
+    filters.extendedCategory,
+  ].some((value) => value && value.split("-")[0] === "active");
+  if (
+    (filters.lastUsedMinute &&
+      filters.lastUsedMinute === filters.excludeLastUsedMinute) ||
+    (filters.lastUsedMinute &&
+      (filters.usage === "unused" ||
+        filters.excludeUsage === "used" ||
+        unusedCategory))
+  )
+    return "last-used-minute";
+  if (
+    (filters.revokedMinute &&
+      filters.revokedMinute === filters.excludeRevokedMinute) ||
+    (filters.revokedMinute &&
+      (filters.status === "active" ||
+        filters.excludeStatus === "revoked" ||
+        activeCategory))
+  )
+    return "revoked-minute";
+  // 🔤 文字数差と個別・合計・最長・最短の矛盾。
+  const spreadMins = combinedMins;
+  const spreadMaxes = combinedMaxes;
+  const minSpread = filters.minLengthSpread
+    ? Number(filters.minLengthSpread)
+    : undefined;
+  const maxSpread = filters.maxLengthSpread
+    ? Number(filters.maxLengthSpread)
+    : undefined;
+  if (
+    (minSpread !== undefined &&
+      maxSpread !== undefined &&
+      minSpread > maxSpread) ||
+    (minSpread !== undefined &&
+      filters.maxCombinedLength &&
+      minSpread > Number(filters.maxCombinedLength)) ||
+    (minSpread !== undefined &&
+      filters.minShortestLength &&
+      filters.maxCombinedLength &&
+      minSpread + Number(filters.minShortestLength) * 4 >
+        Number(filters.maxCombinedLength)) ||
+    (minSpread !== undefined &&
+      filters.maxLongestLength &&
+      filters.maxRecipeIdLength &&
+      minSpread >
+        Math.max(
+          Number(filters.maxLongestLength),
+          Number(filters.maxRecipeIdLength),
+        )) ||
+    (minSpread !== undefined &&
+      spreadMaxes.every((value) => value !== undefined) &&
+      minSpread > Math.max(...spreadMaxes.map((value) => value ?? 0))) ||
+    (maxSpread !== undefined &&
+      filters.minCombinedLength &&
+      filters.maxShortestLength &&
+      maxSpread <
+        Math.ceil(Number(filters.minCombinedLength) / 4) -
+          Number(filters.maxShortestLength)) ||
+    (maxSpread !== undefined &&
+      filters.minLongestLength &&
+      filters.maxShortestLength &&
+      maxSpread <
+        Number(filters.minLongestLength) - Number(filters.maxShortestLength)) ||
+    (maxSpread !== undefined &&
+      spreadMins.some(
+        (min, i) =>
+          min !== undefined &&
+          spreadMaxes.some(
+            (max, j) => i !== j && max !== undefined && min - max > maxSpread,
+          ),
+      ))
+  )
+    return "length-spread";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) && Boolean(max) && Number(min) > Number(max);
   if (rangeReversed(filters.minTotalLength, filters.maxTotalLength))
@@ -756,6 +945,16 @@ export function webhookListParams(
   if (filters.maxCombinedLength) params.set("maxCombinedLength", filters.maxCombinedLength);
   if (filters.minShortestLength) params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength) params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.extendedCategory) params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory) params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.createdMinute) params.set("createdMinute", filters.createdMinute);
+  if (filters.excludeCreatedMinute) params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
+  if (filters.lastUsedMinute) params.set("lastUsedMinute", filters.lastUsedMinute);
+  if (filters.excludeLastUsedMinute) params.set("excludeLastUsedMinute", filters.excludeLastUsedMinute);
+  if (filters.revokedMinute) params.set("revokedMinute", filters.revokedMinute);
+  if (filters.excludeRevokedMinute) params.set("excludeRevokedMinute", filters.excludeRevokedMinute);
+  if (filters.minLengthSpread) params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread) params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

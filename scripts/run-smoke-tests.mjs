@@ -221,6 +221,7 @@ try {
       "test/webhook-list-search4.mjs",
       "test/webhook-list-search5.mjs",
       "test/webhook-list-search6.mjs",
+      "test/webhook-list-search7.mjs",
       "test/usage-list-search.mjs",
       "test/usage-list-search2.mjs",
       "test/usage-list-search3.mjs",
