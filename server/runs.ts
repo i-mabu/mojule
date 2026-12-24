@@ -134,6 +134,20 @@ export type RunFilter = {
   maxErrorLength?: number;
   minMessageLength?: number;
   maxMessageLength?: number;
+  // 📊 起動経路×成否の実行区分・実行年月（UTC）・実行曜日（UTC）と、
+  // ID／レシピID／実行者名の文字数範囲。
+  originKind?: RunOriginKind;
+  excludeOriginKind?: RunOriginKind;
+  createdYearMonth?: string;
+  excludeCreatedYearMonth?: string;
+  createdWeekday?: number;
+  excludeCreatedWeekday?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
+  minRecipeIdLength?: number;
+  maxRecipeIdLength?: number;
+  minActorNameLength?: number;
+  maxActorNameLength?: number;
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError?: boolean;
   hasRecipeVersion?: boolean;
@@ -172,7 +186,19 @@ export type RunFilter = {
     | "error-length-asc"
     | "error-length-desc"
     | "id-asc"
-    | "id-desc";
+    | "id-desc"
+    | "origin-kind"
+    | "origin-kind-desc"
+    | "created-year-month-asc"
+    | "created-year-month-desc"
+    | "created-weekday-asc"
+    | "created-weekday-desc"
+    | "id-length-asc"
+    | "id-length-desc"
+    | "recipe-id-length-asc"
+    | "recipe-id-length-desc"
+    | "actor-name-length-asc"
+    | "actor-name-length-desc";
   from?: string;
   to?: string;
   limit?: number;
@@ -186,6 +212,24 @@ export type RunResultKind =
   | "success-llm"
   | "failed-demo"
   | "failed-llm";
+
+// 📊 起動経路×成否の実行区分。順序は通常・成功→通常・失敗→
+// Webhook・成功→Webhook・失敗→定期実行・成功→定期実行・失敗とする。
+export type RunOriginKind =
+  | "direct-success"
+  | "direct-failed"
+  | "webhook-success"
+  | "webhook-failed"
+  | "schedule-success"
+  | "schedule-failed";
+const runOriginKinds: RunOriginKind[] = [
+  "direct-success",
+  "direct-failed",
+  "webhook-success",
+  "webhook-failed",
+  "schedule-success",
+  "schedule-failed",
+];
 
 export type RecipeRunStats = {
   recipeId: string;
@@ -506,6 +550,35 @@ function outputLengthOf(record: RunRecord) {
 function errorLengthOf(record: RunRecord) {
   return [...(record.error || "")].length;
 }
+// 📊 起動経路×成否の実行区分。起動経路は件数集計とそろえる。
+function originKindOf(record: RunRecord): RunOriginKind {
+  return `${sourceOf(record)}-${statusOf(record)}` as RunOriginKind;
+}
+const originKindRank = (record: RunRecord) =>
+  runOriginKinds.indexOf(originKindOf(record));
+// 🗓️ 実行年月は UTC の年月。日時として読めない旧レコードは対象外。
+function createdYearMonthOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  if (Number.isNaN(created)) return null;
+  const date = new Date(created);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+// 🗓️ 実行曜日は UTC の曜日（日曜が 0）。読めない旧レコードは対象外。
+function createdWeekdayOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  return Number.isNaN(created) ? null : new Date(created).getUTCDay();
+}
+// 🔤 ID・レシピID・実行者名の文字数はコードポイント数。
+// 実行者名の記録が無い実行は 0 文字として数える。
+function idLengthOf(record: RunRecord) {
+  return [...record.id].length;
+}
+function recipeIdLengthOf(record: RunRecord) {
+  return [...record.recipeId].length;
+}
+function actorNameLengthOf(record: RunRecord) {
+  return [...(actorOf(record).name || "")].length;
+}
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
 // 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
 // 各種 ID も拾う（従来の対象を落とさない）。
@@ -711,6 +784,65 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter(
       (record) =>
+        !filter.originKind || originKindOf(record) === filter.originKind,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeOriginKind ||
+        originKindOf(record) !== filter.excludeOriginKind,
+    )
+    .filter(
+      (record) =>
+        !filter.createdYearMonth ||
+        createdYearMonthOf(record) === filter.createdYearMonth,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeCreatedYearMonth ||
+        createdYearMonthOf(record) !== filter.excludeCreatedYearMonth,
+    )
+    .filter(
+      (record) =>
+        filter.createdWeekday === undefined ||
+        createdWeekdayOf(record) === filter.createdWeekday,
+    )
+    .filter(
+      (record) =>
+        filter.excludeCreatedWeekday === undefined ||
+        createdWeekdayOf(record) !== filter.excludeCreatedWeekday,
+    )
+    .filter(
+      (record) =>
+        filter.minIdLength === undefined ||
+        idLengthOf(record) >= filter.minIdLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxIdLength === undefined ||
+        idLengthOf(record) <= filter.maxIdLength,
+    )
+    .filter(
+      (record) =>
+        filter.minRecipeIdLength === undefined ||
+        recipeIdLengthOf(record) >= filter.minRecipeIdLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxRecipeIdLength === undefined ||
+        recipeIdLengthOf(record) <= filter.maxRecipeIdLength,
+    )
+    .filter(
+      (record) =>
+        filter.minActorNameLength === undefined ||
+        actorNameLengthOf(record) >= filter.minActorNameLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxActorNameLength === undefined ||
+        actorNameLengthOf(record) <= filter.maxActorNameLength,
+    )
+    .filter(
+      (record) =>
         filter.hasError === undefined ||
         Boolean(record.error) === filter.hasError,
     )
@@ -829,6 +961,44 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
           return a.id.localeCompare(b.id) || newest;
         case "id-desc":
           return b.id.localeCompare(a.id) || newest;
+        case "origin-kind":
+          return originKindRank(a) - originKindRank(b) || newest;
+        case "origin-kind-desc":
+          return originKindRank(b) - originKindRank(a) || newest;
+        // 🗓️ 年月・曜日の記録が無い実行は、どちらの向きでも後ろ。
+        case "created-year-month-asc":
+          return (
+            (createdYearMonthOf(a) || "9999-99").localeCompare(
+              createdYearMonthOf(b) || "9999-99",
+            ) || newest
+          );
+        case "created-year-month-desc":
+          return (
+            (createdYearMonthOf(b) || "").localeCompare(
+              createdYearMonthOf(a) || "",
+            ) || newest
+          );
+        case "created-weekday-asc":
+          return (
+            (createdWeekdayOf(a) ?? 7) - (createdWeekdayOf(b) ?? 7) || newest
+          );
+        case "created-weekday-desc":
+          return (
+            (createdWeekdayOf(b) ?? -1) - (createdWeekdayOf(a) ?? -1) ||
+            newest
+          );
+        case "id-length-asc":
+          return idLengthOf(a) - idLengthOf(b) || newest;
+        case "id-length-desc":
+          return idLengthOf(b) - idLengthOf(a) || newest;
+        case "recipe-id-length-asc":
+          return recipeIdLengthOf(a) - recipeIdLengthOf(b) || newest;
+        case "recipe-id-length-desc":
+          return recipeIdLengthOf(b) - recipeIdLengthOf(a) || newest;
+        case "actor-name-length-asc":
+          return actorNameLengthOf(a) - actorNameLengthOf(b) || newest;
+        case "actor-name-length-desc":
+          return actorNameLengthOf(b) - actorNameLengthOf(a) || newest;
         default:
           return (
             direction *
@@ -1000,6 +1170,24 @@ function runHistoryCounts(records: RunRecord[]) {
     })
       .map(({ key, count }) => ({ month: Number(key), count }))
       .sort((a, b) => a.month - b.month),
+    // 📊 実行区分・実行年月・実行曜日の集計。
+    // 年月・曜日は記録がある実行だけ数える。
+    originKinds: runOriginKinds.map((originKind) => ({
+      originKind,
+      count: countWhere((record) => originKindOf(record) === originKind),
+    })),
+    yearMonths: tally((record) => {
+      const yearMonth = createdYearMonthOf(record);
+      return yearMonth === null ? [] : [yearMonth];
+    })
+      .map(({ key, count }) => ({ yearMonth: key, count }))
+      .sort((a, b) => a.yearMonth.localeCompare(b.yearMonth)),
+    weekdays: tally((record) => {
+      const weekday = createdWeekdayOf(record);
+      return weekday === null ? [] : [String(weekday)];
+    })
+      .map(({ key, count }) => ({ weekday: Number(key), count }))
+      .sort((a, b) => a.weekday - b.weekday),
   };
 }
 

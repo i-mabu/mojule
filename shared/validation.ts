@@ -162,6 +162,44 @@ const runFilterShape = {
   // 🔤 入力の文字数（コードポイント数）の範囲。
   minMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
   maxMessageLength: z.coerce.number().int().min(0).max(12000).optional(),
+  // 📊 起動経路×成否の実行区分・実行年月（UTC）・実行曜日（UTC）と、
+  // ID／レシピID／実行者名の文字数範囲。
+  originKind: z
+    .enum([
+      "direct-success",
+      "direct-failed",
+      "webhook-success",
+      "webhook-failed",
+      "schedule-success",
+      "schedule-failed",
+    ])
+    .optional(),
+  excludeOriginKind: z
+    .enum([
+      "direct-success",
+      "direct-failed",
+      "webhook-success",
+      "webhook-failed",
+      "schedule-success",
+      "schedule-failed",
+    ])
+    .optional(),
+  createdYearMonth: z
+    .string()
+    .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+    .optional(),
+  excludeCreatedYearMonth: z
+    .string()
+    .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+    .optional(),
+  createdWeekday: z.coerce.number().int().min(0).max(6).optional(),
+  excludeCreatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+  minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+  maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+  minRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+  maxRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+  minActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+  maxActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError: booleanQuery.optional(),
   hasRecipeVersion: booleanQuery.optional(),
@@ -202,6 +240,18 @@ const runFilterShape = {
       "error-length-desc",
       "id-asc",
       "id-desc",
+      "origin-kind",
+      "origin-kind-desc",
+      "created-year-month-asc",
+      "created-year-month-desc",
+      "created-weekday-asc",
+      "created-weekday-desc",
+      "id-length-asc",
+      "id-length-desc",
+      "recipe-id-length-asc",
+      "recipe-id-length-desc",
+      "actor-name-length-asc",
+      "actor-name-length-desc",
     ])
     .optional(),
   from: isoDateTime.optional(),
@@ -248,6 +298,24 @@ const errorLengthRange = (query: {
   query.minErrorLength === undefined ||
   query.maxErrorLength === undefined ||
   query.minErrorLength <= query.maxErrorLength;
+const idLengthRange = (query: { minIdLength?: number; maxIdLength?: number }) =>
+  query.minIdLength === undefined ||
+  query.maxIdLength === undefined ||
+  query.minIdLength <= query.maxIdLength;
+const recipeIdLengthRange = (query: {
+  minRecipeIdLength?: number;
+  maxRecipeIdLength?: number;
+}) =>
+  query.minRecipeIdLength === undefined ||
+  query.maxRecipeIdLength === undefined ||
+  query.minRecipeIdLength <= query.maxRecipeIdLength;
+const actorNameLengthRange = (query: {
+  minActorNameLength?: number;
+  maxActorNameLength?: number;
+}) =>
+  query.minActorNameLength === undefined ||
+  query.maxActorNameLength === undefined ||
+  query.minActorNameLength <= query.maxActorNameLength;
 // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
 const runFilterConsistent = (query: {
   status?: string;
@@ -272,6 +340,13 @@ const runFilterConsistent = (query: {
   excludeResultKind?: string;
   createdMonth?: number;
   excludeCreatedMonth?: number;
+  originKind?: string;
+  excludeOriginKind?: string;
+  createdYearMonth?: string;
+  excludeCreatedYearMonth?: string;
+  createdWeekday?: number;
+  excludeCreatedWeekday?: number;
+  minActorNameLength?: number;
   minErrorLength?: number;
   maxErrorLength?: number;
   hasError?: boolean;
@@ -303,7 +378,38 @@ const runFilterConsistent = (query: {
           (!query.excludeMode ||
             !query.resultKind.endsWith(`-${query.excludeMode}`)))) &&
       !(query.hasError === false && (query.minErrorLength ?? 0) > 0) &&
-      !(query.hasError === true && query.maxErrorLength === 0)
+      !(query.hasError === true && query.maxErrorLength === 0) &&
+      (!query.originKind || query.originKind !== query.excludeOriginKind) &&
+      (!query.createdYearMonth ||
+        query.createdYearMonth !== query.excludeCreatedYearMonth) &&
+      (query.createdWeekday === undefined ||
+        query.createdWeekday !== query.excludeCreatedWeekday) &&
+      // 📊 実行区分は起動経路・成否の条件と矛盾しないこと。
+      (!query.originKind ||
+        ((!query.source || query.originKind.startsWith(`${query.source}-`)) &&
+          (!query.status || query.originKind.endsWith(`-${query.status}`)) &&
+          (!query.excludeSource ||
+            !query.originKind.startsWith(`${query.excludeSource}-`)) &&
+          (!query.excludeStatus ||
+            !query.originKind.endsWith(`-${query.excludeStatus}`)))) &&
+      // 🗓️ 実行年月は実行年・実行月の条件と矛盾しないこと。
+      (!query.createdYearMonth ||
+        ((query.createdYear === undefined ||
+          Number(query.createdYearMonth.slice(0, 4)) === query.createdYear) &&
+          (query.excludeCreatedYear === undefined ||
+            Number(query.createdYearMonth.slice(0, 4)) !==
+              query.excludeCreatedYear) &&
+          (query.createdMonth === undefined ||
+            Number(query.createdYearMonth.slice(5, 7)) ===
+              query.createdMonth) &&
+          (query.excludeCreatedMonth === undefined ||
+            Number(query.createdYearMonth.slice(5, 7)) !==
+              query.excludeCreatedMonth))) &&
+      // 👤 名前の記録が無い実行者種別と名前文字数の下限は両立しない。
+      !(
+        (query.minActorNameLength ?? 0) > 0 &&
+        (query.actorKind === "anonymous" || query.actorKind === "unknown")
+      )
     : false;
 export const runQuerySchema = z
   .object(runFilterShape)
@@ -322,6 +428,15 @@ export const runQuerySchema = z
   })
   .refine(errorLengthRange, {
     message: "minErrorLength must not exceed maxErrorLength",
+  })
+  .refine(idLengthRange, {
+    message: "minIdLength must not exceed maxIdLength",
+  })
+  .refine(recipeIdLengthRange, {
+    message: "minRecipeIdLength must not exceed maxRecipeIdLength",
+  })
+  .refine(actorNameLengthRange, {
+    message: "minActorNameLength must not exceed maxActorNameLength",
   })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
@@ -346,6 +461,15 @@ export const runExportQuerySchema = z
   })
   .refine(errorLengthRange, {
     message: "minErrorLength must not exceed maxErrorLength",
+  })
+  .refine(idLengthRange, {
+    message: "minIdLength must not exceed maxIdLength",
+  })
+  .refine(recipeIdLengthRange, {
+    message: "minRecipeIdLength must not exceed maxRecipeIdLength",
+  })
+  .refine(actorNameLengthRange, {
+    message: "minActorNameLength must not exceed maxActorNameLength",
   })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",

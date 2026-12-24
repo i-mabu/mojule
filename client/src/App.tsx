@@ -346,6 +346,9 @@ type RunHistoryCounts = {
   years: { year: number; count: number }[];
   resultKinds: { resultKind: string; count: number }[];
   months: { month: number; count: number }[];
+  originKinds: { originKind: string; count: number }[];
+  yearMonths: { yearMonth: string; count: number }[];
+  weekdays: { weekday: number; count: number }[];
 };
 type RecipeStats = {
   recipeId: string;
@@ -5376,6 +5379,228 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("実行履歴の実行区分で絞り込み")}
+            value={runFilters.originKind}
+            onChange={(event) =>
+              updateRunFilters({ originKind: event.target.value })
+            }
+          >
+            <option value="">{t("実行区分すべて")}</option>
+            <option value="direct-success">
+              {runCountLabel(t("通常・成功"), runHistoryCounts?.originKinds, 0)}
+            </option>
+            <option value="direct-failed">
+              {runCountLabel(t("通常・失敗"), runHistoryCounts?.originKinds, 1)}
+            </option>
+            <option value="webhook-success">
+              {runCountLabel(t("Webhook・成功"), runHistoryCounts?.originKinds, 2)}
+            </option>
+            <option value="webhook-failed">
+              {runCountLabel(t("Webhook・失敗"), runHistoryCounts?.originKinds, 3)}
+            </option>
+            <option value="schedule-success">
+              {runCountLabel(t("定期実行・成功"), runHistoryCounts?.originKinds, 4)}
+            </option>
+            <option value="schedule-failed">
+              {runCountLabel(t("定期実行・失敗"), runHistoryCounts?.originKinds, 5)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行区分で絞り込み")}
+            value={runFilters.excludeOriginKind}
+            onChange={(event) =>
+              updateRunFilters({ excludeOriginKind: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行区分なし")}</option>
+            <option value="direct-success">
+              {runCountLabel(t("通常・成功"), runHistoryCounts?.originKinds, 0)}
+            </option>
+            <option value="direct-failed">
+              {runCountLabel(t("通常・失敗"), runHistoryCounts?.originKinds, 1)}
+            </option>
+            <option value="webhook-success">
+              {runCountLabel(t("Webhook・成功"), runHistoryCounts?.originKinds, 2)}
+            </option>
+            <option value="webhook-failed">
+              {runCountLabel(t("Webhook・失敗"), runHistoryCounts?.originKinds, 3)}
+            </option>
+            <option value="schedule-success">
+              {runCountLabel(t("定期実行・成功"), runHistoryCounts?.originKinds, 4)}
+            </option>
+            <option value="schedule-failed">
+              {runCountLabel(t("定期実行・失敗"), runHistoryCounts?.originKinds, 5)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の実行年月で絞り込み")}
+            value={runFilters.createdYearMonth}
+            onChange={(event) =>
+              updateRunFilters({ createdYearMonth: event.target.value })
+            }
+          >
+            <option value="">{t("実行年月すべて")}</option>
+            {runFilters.createdYearMonth &&
+              !runHistoryCounts?.yearMonths.some(
+                (entry) => entry.yearMonth === runFilters.createdYearMonth,
+              ) && (
+                <option value={runFilters.createdYearMonth}>
+                  {runFilters.createdYearMonth}
+                </option>
+              )}
+            {(runHistoryCounts?.yearMonths || []).map((entry) => (
+              <option key={entry.yearMonth} value={entry.yearMonth}>
+                {entry.yearMonth} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行年月で絞り込み")}
+            value={runFilters.excludeCreatedYearMonth}
+            onChange={(event) =>
+              updateRunFilters({ excludeCreatedYearMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行年月なし")}</option>
+            {runFilters.excludeCreatedYearMonth &&
+              !runHistoryCounts?.yearMonths.some(
+                (entry) => entry.yearMonth === runFilters.excludeCreatedYearMonth,
+              ) && (
+                <option value={runFilters.excludeCreatedYearMonth}>
+                  {runFilters.excludeCreatedYearMonth}
+                </option>
+              )}
+            {(runHistoryCounts?.yearMonths || []).map((entry) => (
+              <option key={entry.yearMonth} value={entry.yearMonth}>
+                {entry.yearMonth} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の実行曜日で絞り込み")}
+            value={runFilters.createdWeekday}
+            onChange={(event) =>
+              updateRunFilters({ createdWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("実行曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = runHistoryCounts?.weekdays.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行曜日で絞り込み")}
+            value={runFilters.excludeCreatedWeekday}
+            onChange={(event) =>
+              updateRunFilters({ excludeCreatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = runHistoryCounts?.weekdays.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <input
+            aria-label={t("実行履歴のID文字数下限")}
+            placeholder={t("ID ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minIdLength}
+            onChange={(event) =>
+              updateRunFilters({ minIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴のID文字数上限")}
+            placeholder={t("ID ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxIdLength}
+            onChange={(event) =>
+              updateRunFilters({ maxIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴のレシピID文字数下限")}
+            placeholder={t("レシピID ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minRecipeIdLength}
+            onChange={(event) =>
+              updateRunFilters({ minRecipeIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴のレシピID文字数上限")}
+            placeholder={t("レシピID ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxRecipeIdLength}
+            onChange={(event) =>
+              updateRunFilters({ maxRecipeIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の実行者名文字数下限")}
+            placeholder={t("実行者名 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minActorNameLength}
+            onChange={(event) =>
+              updateRunFilters({ minActorNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の実行者名文字数上限")}
+            placeholder={t("実行者名 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxActorNameLength}
+            onChange={(event) =>
+              updateRunFilters({ maxActorNameLength: event.target.value })
+            }
+          />
           <input
             aria-label={t("実行履歴の入力文字数下限")}
             placeholder={t("入力 ≥ 文字")}
@@ -5626,6 +5851,32 @@ export default function App() {
             <option value="error-length-desc">{t("エラーの長い順")}</option>
             <option value="id-asc">{t("IDの昇順")}</option>
             <option value="id-desc">{t("IDの降順")}</option>
+            <option value="origin-kind">{t("実行区分順")}</option>
+            <option value="origin-kind-desc">{t("実行区分逆順")}</option>
+            <option value="created-year-month-asc">
+              {t("実行年月の古い順")}
+            </option>
+            <option value="created-year-month-desc">
+              {t("実行年月の新しい順")}
+            </option>
+            <option value="created-weekday-asc">{t("実行曜日の早い順")}</option>
+            <option value="created-weekday-desc">
+              {t("実行曜日の遅い順")}
+            </option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="recipe-id-length-asc">
+              {t("レシピIDの短い順")}
+            </option>
+            <option value="recipe-id-length-desc">
+              {t("レシピIDの長い順")}
+            </option>
+            <option value="actor-name-length-asc">
+              {t("実行者名の短い順")}
+            </option>
+            <option value="actor-name-length-desc">
+              {t("実行者名の長い順")}
+            </option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -5697,6 +5948,14 @@ export default function App() {
                       ? t("出力の文字数下限は上限以下にしてください。")
                       : runHistoryFilterError(runFilters) === "errorLength"
                         ? t("エラーの文字数下限は上限以下にしてください。")
+                        : runHistoryFilterError(runFilters) === "idLength"
+                          ? t("IDの文字数下限は上限以下にしてください。")
+                          : runHistoryFilterError(runFilters) ===
+                              "recipeIdLength"
+                            ? t("レシピIDの文字数下限は上限以下にしてください。")
+                            : runHistoryFilterError(runFilters) ===
+                                "actorNameLength"
+                              ? t("実行者名の文字数下限は上限以下にしてください。")
                 : runHistoryFilterError(runFilters) === "overlap"
                   ? t("条件と除外条件は別のものにしてください。")
                   : t("所要時間の下限は上限以下にしてください。")}

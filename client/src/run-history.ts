@@ -32,6 +32,18 @@ export interface RunHistoryFilters {
   maxErrorLength: string;
   minMessageLength: string;
   maxMessageLength: string;
+  originKind: string;
+  excludeOriginKind: string;
+  createdYearMonth: string;
+  excludeCreatedYearMonth: string;
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  minIdLength: string;
+  maxIdLength: string;
+  minRecipeIdLength: string;
+  maxRecipeIdLength: string;
+  minActorNameLength: string;
+  maxActorNameLength: string;
   hasError: string;
   hasRecipeVersion: string;
   recipeVersion: string;
@@ -81,6 +93,18 @@ export const emptyRunHistoryFilters: RunHistoryFilters = {
   maxErrorLength: "",
   minMessageLength: "",
   maxMessageLength: "",
+  originKind: "",
+  excludeOriginKind: "",
+  createdYearMonth: "",
+  excludeCreatedYearMonth: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  minIdLength: "",
+  maxIdLength: "",
+  minRecipeIdLength: "",
+  maxRecipeIdLength: "",
+  minActorNameLength: "",
+  maxActorNameLength: "",
   hasError: "",
   hasRecipeVersion: "",
   recipeVersion: "",
@@ -150,6 +174,18 @@ export function activeRunHistoryFilterCount(
     filters.maxErrorLength,
     filters.minMessageLength,
     filters.maxMessageLength,
+    filters.originKind,
+    filters.excludeOriginKind,
+    filters.createdYearMonth,
+    filters.excludeCreatedYearMonth,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.minIdLength,
+    filters.maxIdLength,
+    filters.minRecipeIdLength,
+    filters.maxRecipeIdLength,
+    filters.minActorNameLength,
+    filters.maxActorNameLength,
     filters.hasError,
     filters.hasRecipeVersion,
     filters.recipeVersion,
@@ -178,6 +214,9 @@ export function runHistoryFilterError(
   | "modules"
   | "outputLength"
   | "errorLength"
+  | "idLength"
+  | "recipeIdLength"
+  | "actorNameLength"
   | "overlap"
   | null {
   // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせ。
@@ -209,7 +248,38 @@ export function runHistoryFilterError(
         (filters.excludeMode &&
           filters.resultKind.endsWith(`-${filters.excludeMode}`)))) ||
     (filters.hasError === "false" && Number(filters.minErrorLength) > 0) ||
-    (filters.hasError === "true" && filters.maxErrorLength === "0")
+    (filters.hasError === "true" && filters.maxErrorLength === "0") ||
+    (filters.originKind &&
+      filters.originKind === filters.excludeOriginKind) ||
+    (filters.createdYearMonth &&
+      filters.createdYearMonth === filters.excludeCreatedYearMonth) ||
+    (filters.createdWeekday &&
+      filters.createdWeekday === filters.excludeCreatedWeekday) ||
+    // 📊 実行区分は起動経路・成否の条件と矛盾しないこと。
+    (filters.originKind &&
+      ((filters.source &&
+        !filters.originKind.startsWith(`${filters.source}-`)) ||
+        (filters.status &&
+          !filters.originKind.endsWith(`-${filters.status}`)) ||
+        (filters.excludeSource &&
+          filters.originKind.startsWith(`${filters.excludeSource}-`)) ||
+        (filters.excludeStatus &&
+          filters.originKind.endsWith(`-${filters.excludeStatus}`)))) ||
+    // 🗓️ 実行年月は実行年・実行月の条件と矛盾しないこと。
+    (filters.createdYearMonth &&
+      ((filters.createdYear &&
+        filters.createdYearMonth.slice(0, 4) !== filters.createdYear) ||
+        (filters.excludeCreatedYear &&
+          filters.createdYearMonth.slice(0, 4) ===
+            filters.excludeCreatedYear) ||
+        (filters.createdMonth &&
+          Number(filters.createdYearMonth.slice(5, 7)) !==
+            Number(filters.createdMonth)) ||
+        (filters.excludeCreatedMonth &&
+          Number(filters.createdYearMonth.slice(5, 7)) ===
+            Number(filters.excludeCreatedMonth)))) ||
+    (Number(filters.minActorNameLength) > 0 &&
+      (filters.actorKind === "anonymous" || filters.actorKind === "unknown"))
   )
     return "overlap";
   if (filters.from && filters.to && filters.from > filters.to) return "period";
@@ -273,6 +343,17 @@ export function runHistoryFilterError(
     minErrorLength > maxErrorLength
   )
     return "errorLength";
+  const reversed = (min: string, max: string) =>
+    min !== "" &&
+    max !== "" &&
+    Number.isFinite(Number(min)) &&
+    Number.isFinite(Number(max)) &&
+    Number(min) > Number(max);
+  if (reversed(filters.minIdLength, filters.maxIdLength)) return "idLength";
+  if (reversed(filters.minRecipeIdLength, filters.maxRecipeIdLength))
+    return "recipeIdLength";
+  if (reversed(filters.minActorNameLength, filters.maxActorNameLength))
+    return "actorNameLength";
   return null;
 }
 
@@ -326,6 +407,18 @@ export function runHistoryParams(
     params.set("minMessageLength", filters.minMessageLength);
   if (filters.maxMessageLength)
     params.set("maxMessageLength", filters.maxMessageLength);
+  if (filters.originKind) params.set("originKind", filters.originKind);
+  if (filters.excludeOriginKind) params.set("excludeOriginKind", filters.excludeOriginKind);
+  if (filters.createdYearMonth) params.set("createdYearMonth", filters.createdYearMonth);
+  if (filters.excludeCreatedYearMonth) params.set("excludeCreatedYearMonth", filters.excludeCreatedYearMonth);
+  if (filters.createdWeekday) params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday) params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.minRecipeIdLength) params.set("minRecipeIdLength", filters.minRecipeIdLength);
+  if (filters.maxRecipeIdLength) params.set("maxRecipeIdLength", filters.maxRecipeIdLength);
+  if (filters.minActorNameLength) params.set("minActorNameLength", filters.minActorNameLength);
+  if (filters.maxActorNameLength) params.set("maxActorNameLength", filters.maxActorNameLength);
   if (filters.hasError) params.set("hasError", filters.hasError);
   if (filters.hasRecipeVersion)
     params.set("hasRecipeVersion", filters.hasRecipeVersion);
@@ -369,6 +462,18 @@ export function runHistoryParams(
       "error-length-desc",
       "id-asc",
       "id-desc",
+      "origin-kind",
+      "origin-kind-desc",
+      "created-year-month-asc",
+      "created-year-month-desc",
+      "created-weekday-asc",
+      "created-weekday-desc",
+      "id-length-asc",
+      "id-length-desc",
+      "recipe-id-length-asc",
+      "recipe-id-length-desc",
+      "actor-name-length-asc",
+      "actor-name-length-desc",
     ].includes(filters.order)
   )
     params.set("sort", filters.order);
