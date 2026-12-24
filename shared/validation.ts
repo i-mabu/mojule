@@ -1191,6 +1191,52 @@ export const scheduleListQuerySchema = z
     // 🔤 ID の文字数範囲。
     minIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 状態区分（有効状態×エラーの有無×最終実行の記録の有無）とその除外。
+    stateCategory: z.enum([
+        "enabled-no-error-run",
+        "enabled-no-error-no-run",
+        "enabled-error-run",
+        "enabled-error-no-run",
+        "disabled-no-error-run",
+        "disabled-no-error-no-run",
+        "disabled-error-run",
+        "disabled-error-no-run",
+      ]).optional(),
+    excludeStateCategory: z.enum([
+        "enabled-no-error-run",
+        "enabled-no-error-no-run",
+        "enabled-error-run",
+        "enabled-error-no-run",
+        "disabled-no-error-run",
+        "disabled-no-error-no-run",
+        "disabled-error-run",
+        "disabled-error-no-run",
+      ]).optional(),
+    // 🗓️ 登録・更新・最終実行・次回曜日（UTC、0=日曜）とその除外。
+    createdWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeCreatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    updatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeUpdatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    lastRunWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeLastRunWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    nextWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeNextWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    // 🗓️ 登録・更新・最終実行・次回日（UTC、1〜31）とその除外。
+    createdDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeCreatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    updatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeUpdatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    lastRunDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeLastRunDay: z.coerce.number().int().min(1).max(31).optional(),
+    nextDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeNextDay: z.coerce.number().int().min(1).max(31).optional(),
+    // 🔤 合計・最長項目（名前・入力・エラー・ID）とレシピ ID の文字数範囲。
+    minTotalLength: z.coerce.number().int().min(0).max(26000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(26000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(12000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(12000).optional(),
+    minRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -1236,6 +1282,30 @@ export const scheduleListQuerySchema = z
         "next-month-desc",
         "id-length-asc",
         "id-length-desc",
+        "state-category",
+        "state-category-desc",
+        "created-weekday-asc",
+        "created-weekday-desc",
+        "updated-weekday-asc",
+        "updated-weekday-desc",
+        "last-run-weekday-asc",
+        "last-run-weekday-desc",
+        "next-weekday-asc",
+        "next-weekday-desc",
+        "created-day-asc",
+        "created-day-desc",
+        "updated-day-asc",
+        "updated-day-desc",
+        "last-run-day-asc",
+        "last-run-day-desc",
+        "next-day-asc",
+        "next-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
+        "recipe-id-length-asc",
+        "recipe-id-length-desc",
       ])
       .optional(),
     minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
@@ -1474,6 +1544,170 @@ export const scheduleListQuerySchema = z
       query.maxIdLength === undefined ||
       query.minIdLength <= query.maxIdLength,
     { message: "minIdLength must not exceed maxIdLength" },
+  )
+  .refine(
+    (query) =>
+      (!query.stateCategory ||
+        query.stateCategory !== query.excludeStateCategory) &&
+      (query.createdWeekday === undefined ||
+        query.createdWeekday !== query.excludeCreatedWeekday) &&
+      (query.updatedWeekday === undefined ||
+        query.updatedWeekday !== query.excludeUpdatedWeekday) &&
+      (query.lastRunWeekday === undefined ||
+        query.lastRunWeekday !== query.excludeLastRunWeekday) &&
+      (query.nextWeekday === undefined ||
+        query.nextWeekday !== query.excludeNextWeekday) &&
+      (query.createdDay === undefined ||
+        query.createdDay !== query.excludeCreatedDay) &&
+      (query.updatedDay === undefined ||
+        query.updatedDay !== query.excludeUpdatedDay) &&
+      (query.lastRunDay === undefined ||
+        query.lastRunDay !== query.excludeLastRunDay) &&
+      (query.nextDay === undefined || query.nextDay !== query.excludeNextDay),
+    { message: "state category, weekday, and day must differ from exclusions" },
+  )
+  .refine(
+    (query) => {
+      // 🧩 状態区分と有効状態・エラー・最終実行記録・複合区分・状態区分
+      // （category）・期限状態・最終結果・エラー文字数の矛盾を弾く。
+      const parse = (value?: string) =>
+        value
+          ? {
+              enabled: value.startsWith("enabled"),
+              withError:
+                value.includes("-error-") && !value.includes("no-error"),
+              hasRun: value.endsWith("-run") && !value.endsWith("no-run"),
+            }
+          : undefined;
+      const state = parse(query.stateCategory);
+      if (state) {
+        const category = `${state.enabled ? "enabled" : "disabled"}-${state.withError ? "error" : "no-error"}`;
+        if (
+          (query.enabled !== undefined && query.enabled !== state.enabled) ||
+          (query.hasError !== undefined && query.hasError !== state.withError) ||
+          (query.hasLastRun !== undefined &&
+            query.hasLastRun !== state.hasRun) ||
+          (state.enabled
+            ? query.lifecycle === "disabled"
+            : Boolean(query.lifecycle) && query.lifecycle !== "disabled") ||
+          (!state.enabled && Boolean(query.dueState)) ||
+          (query.category !== undefined && query.category !== category) ||
+          (!state.hasRun &&
+            Boolean(query.lastStatus) &&
+            query.lastStatus !== "none") ||
+          (state.hasRun && query.lastStatus === "none") ||
+          (!state.withError && (query.minErrorLength ?? 0) > 0) ||
+          (state.withError && query.maxErrorLength === 0)
+        )
+          return false;
+      }
+      const excluded = parse(query.excludeStateCategory);
+      if (excluded) {
+        const category = `${excluded.enabled ? "enabled" : "disabled"}-${excluded.withError ? "error" : "no-error"}`;
+        const fixedByCategory =
+          query.category === category &&
+          query.hasLastRun === excluded.hasRun;
+        if (
+          fixedByCategory ||
+          (query.enabled === excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun) ||
+          (query.lifecycle === "disabled" &&
+            !excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun) ||
+          (Boolean(query.lifecycle) &&
+            query.lifecycle !== "disabled" &&
+            excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun) ||
+          (Boolean(query.dueState) &&
+            excluded.enabled &&
+            query.hasError === excluded.withError &&
+            query.hasLastRun === excluded.hasRun)
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "state category conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      // 🏃 最終実行記録なしと最終実行曜日／日は矛盾として拒否する。
+      query.hasLastRun !== false ||
+      (query.lastRunWeekday === undefined &&
+        query.excludeLastRunWeekday === undefined &&
+        query.lastRunDay === undefined &&
+        query.excludeLastRunDay === undefined),
+    { message: "last-run weekday/day filters require recorded schedules" },
+  )
+  .refine(
+    (query) => {
+      // 🗓️ 指定年月に存在しない日は矛盾として拒否する（2月はうるう年を許容）。
+      const exists = (month?: string, day?: number) => {
+        if (!month || day === undefined) return true;
+        const monthNumber = Number(month.slice(5, 7));
+        const maxDay =
+          monthNumber === 2 ? 29 : [4, 6, 9, 11].includes(monthNumber) ? 30 : 31;
+        return day <= maxDay;
+      };
+      return (
+        exists(query.createdMonth, query.createdDay) &&
+        exists(query.updatedMonth, query.updatedDay) &&
+        exists(query.lastRunMonth, query.lastRunDay) &&
+        exists(query.nextMonth, query.nextDay)
+      );
+    },
+    { message: "day does not exist in the specified month" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 合計・最長項目と個別文字数範囲の矛盾を弾く。
+      const mins = [
+        query.minNameLength,
+        query.minMessageLength,
+        query.minErrorLength,
+        query.minIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxMessageLength,
+        query.maxErrorLength,
+        query.maxIdLength,
+      ];
+      const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+      return (
+        (query.minTotalLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minTotalLength <= query.maxTotalLength) &&
+        (query.minLongestLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minLongestLength <= query.maxLongestLength) &&
+        (query.minRecipeIdLength === undefined ||
+          query.maxRecipeIdLength === undefined ||
+          query.minRecipeIdLength <= query.maxRecipeIdLength) &&
+        (query.maxTotalLength === undefined || sumMins <= query.maxTotalLength) &&
+        (query.minTotalLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minTotalLength <=
+            maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) &&
+        (query.maxLongestLength === undefined ||
+          mins.every(
+            (value) => value === undefined || value <= query.maxLongestLength!,
+          )) &&
+        (query.minLongestLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minLongestLength <= Math.max(...maxes.map((v) => v ?? 0))) &&
+        (query.minLongestLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minLongestLength <= query.maxTotalLength) &&
+        (query.minTotalLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minTotalLength <= query.maxLongestLength * 4)
+      );
+    },
+    { message: "total/longest/recipe id length filters must not contradict" },
   );
 
 // 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・

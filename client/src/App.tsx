@@ -1224,6 +1224,29 @@ export default function App() {
   const [scheduleNextMonthCounts, setScheduleNextMonthCounts] = useState<
     Array<{ month: string; count: number }>
   >([]);
+  const [scheduleStateCategoryCounts, setScheduleStateCategoryCounts] =
+    useState<Array<{ stateCategory: string; count: number }>>([]);
+  const [scheduleCreatedWeekdayCounts, setScheduleCreatedWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [scheduleUpdatedWeekdayCounts, setScheduleUpdatedWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [scheduleLastRunWeekdayCounts, setScheduleLastRunWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [scheduleNextWeekdayCounts, setScheduleNextWeekdayCounts] = useState<
+    Array<{ weekday: number; count: number }>
+  >([]);
+  const [scheduleCreatedDayCounts, setScheduleCreatedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
+  const [scheduleUpdatedDayCounts, setScheduleUpdatedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
+  const [scheduleLastRunDayCounts, setScheduleLastRunDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
+  const [scheduleNextDayCounts, setScheduleNextDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
   const [scheduleVisible, setScheduleVisible] =
     useState(scheduleListPageSize);
   const [scheduleLoadingMore, setScheduleLoadingMore] = useState(false);
@@ -2573,6 +2596,15 @@ export default function App() {
       setScheduleUpdatedMonthCounts(data.updatedMonths || []);
       setScheduleLastRunMonthCounts(data.lastRunMonths || []);
       setScheduleNextMonthCounts(data.nextMonths || []);
+      setScheduleStateCategoryCounts(data.stateCategories || []);
+      setScheduleCreatedWeekdayCounts(data.createdWeekdays || []);
+      setScheduleUpdatedWeekdayCounts(data.updatedWeekdays || []);
+      setScheduleLastRunWeekdayCounts(data.lastRunWeekdays || []);
+      setScheduleNextWeekdayCounts(data.nextWeekdays || []);
+      setScheduleCreatedDayCounts(data.createdDays || []);
+      setScheduleUpdatedDayCounts(data.updatedDays || []);
+      setScheduleLastRunDayCounts(data.lastRunDays || []);
+      setScheduleNextDayCounts(data.nextDays || []);
       setScheduleVisible(scheduleListPageSize);
       if (!schedulesLoaded) scheduleSkipNextAutoRef.current = true;
       setSchedulesLoaded(true);
@@ -2668,6 +2700,25 @@ export default function App() {
         data.lastRunMonths || scheduleLastRunMonthCounts,
       );
       setScheduleNextMonthCounts(data.nextMonths || scheduleNextMonthCounts);
+      setScheduleStateCategoryCounts(
+        data.stateCategories || scheduleStateCategoryCounts,
+      );
+      setScheduleCreatedWeekdayCounts(
+        data.createdWeekdays || scheduleCreatedWeekdayCounts,
+      );
+      setScheduleUpdatedWeekdayCounts(
+        data.updatedWeekdays || scheduleUpdatedWeekdayCounts,
+      );
+      setScheduleLastRunWeekdayCounts(
+        data.lastRunWeekdays || scheduleLastRunWeekdayCounts,
+      );
+      setScheduleNextWeekdayCounts(
+        data.nextWeekdays || scheduleNextWeekdayCounts,
+      );
+      setScheduleCreatedDayCounts(data.createdDays || scheduleCreatedDayCounts);
+      setScheduleUpdatedDayCounts(data.updatedDays || scheduleUpdatedDayCounts);
+      setScheduleLastRunDayCounts(data.lastRunDays || scheduleLastRunDayCounts);
+      setScheduleNextDayCounts(data.nextDays || scheduleNextDayCounts);
       setScheduleVisible(nextVisible);
       setScheduleListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -10806,6 +10857,30 @@ export default function App() {
             </option>
             <option value="id-length-asc">{t("IDの短い順")}</option>
             <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="state-category">{t("詳細状態区分順")}</option>
+            <option value="state-category-desc">{t("詳細状態区分逆順")}</option>
+            <option value="created-weekday-asc">{t("登録曜日の早い順")}</option>
+            <option value="created-weekday-desc">{t("登録曜日の遅い順")}</option>
+            <option value="updated-weekday-asc">{t("更新曜日の早い順")}</option>
+            <option value="updated-weekday-desc">{t("更新曜日の遅い順")}</option>
+            <option value="last-run-weekday-asc">{t("最終実行曜日の早い順")}</option>
+            <option value="last-run-weekday-desc">{t("最終実行曜日の遅い順")}</option>
+            <option value="next-weekday-asc">{t("次回曜日の早い順")}</option>
+            <option value="next-weekday-desc">{t("次回曜日の遅い順")}</option>
+            <option value="created-day-asc">{t("登録日の早い順")}</option>
+            <option value="created-day-desc">{t("登録日の遅い順")}</option>
+            <option value="updated-day-asc">{t("更新日の早い順")}</option>
+            <option value="updated-day-desc">{t("更新日の遅い順")}</option>
+            <option value="last-run-day-asc">{t("最終実行日の早い順")}</option>
+            <option value="last-run-day-desc">{t("最終実行日の遅い順")}</option>
+            <option value="next-day-asc">{t("次回日の早い順")}</option>
+            <option value="next-day-desc">{t("次回日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
+            <option value="recipe-id-length-asc">{t("レシピIDの短い順")}</option>
+            <option value="recipe-id-length-desc">{t("レシピIDの長い順")}</option>
           </select>
           <select
             aria-label={t("Webhookの発行期間プリセット")}
@@ -11640,6 +11715,476 @@ export default function App() {
             ))}
           </select>
           <select
+            aria-label={t("スケジュールの詳細状態区分で絞り込み")}
+            value={scheduleFilters.stateCategory}
+            onChange={(event) =>
+              updateScheduleFilters({ stateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細状態区分すべて")}</option>
+            {(
+              [
+                ["enabled-no-error-run", t("有効／エラーなし／最終実行あり")],
+                ["enabled-no-error-no-run", t("有効／エラーなし／最終実行なし")],
+                ["enabled-error-run", t("有効／エラーあり／最終実行あり")],
+                ["enabled-error-no-run", t("有効／エラーあり／最終実行なし")],
+                ["disabled-no-error-run", t("無効／エラーなし／最終実行あり")],
+                ["disabled-no-error-no-run", t("無効／エラーなし／最終実行なし")],
+                ["disabled-error-run", t("無効／エラーあり／最終実行あり")],
+                ["disabled-error-no-run", t("無効／エラーあり／最終実行なし")],
+              ] as const
+            ).map(([stateCategory, label]) => {
+              const count = scheduleStateCategoryCounts.find(
+                (entry) => entry.stateCategory === stateCategory,
+              )?.count;
+              return (
+                <option key={stateCategory} value={stateCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外詳細状態区分で絞り込み")}
+            value={scheduleFilters.excludeStateCategory}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeStateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細状態区分なし")}</option>
+            {(
+              [
+                ["enabled-no-error-run", t("有効／エラーなし／最終実行あり")],
+                ["enabled-no-error-no-run", t("有効／エラーなし／最終実行なし")],
+                ["enabled-error-run", t("有効／エラーあり／最終実行あり")],
+                ["enabled-error-no-run", t("有効／エラーあり／最終実行なし")],
+                ["disabled-no-error-run", t("無効／エラーなし／最終実行あり")],
+                ["disabled-no-error-no-run", t("無効／エラーなし／最終実行なし")],
+                ["disabled-error-run", t("無効／エラーあり／最終実行あり")],
+                ["disabled-error-no-run", t("無効／エラーあり／最終実行なし")],
+              ] as const
+            ).map(([stateCategory, label]) => {
+              const count = scheduleStateCategoryCounts.find(
+                (entry) => entry.stateCategory === stateCategory,
+              )?.count;
+              return (
+                <option key={stateCategory} value={stateCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの登録曜日で絞り込み")}
+            value={scheduleFilters.createdWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ createdWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("登録曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外登録曜日で絞り込み")}
+            value={scheduleFilters.excludeCreatedWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeCreatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外登録曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの更新曜日で絞り込み")}
+            value={scheduleFilters.updatedWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ updatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("更新曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleUpdatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外更新曜日で絞り込み")}
+            value={scheduleFilters.excludeUpdatedWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeUpdatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleUpdatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの最終実行曜日で絞り込み")}
+            value={scheduleFilters.lastRunWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ lastRunWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("最終実行曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleLastRunWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外最終実行曜日で絞り込み")}
+            value={scheduleFilters.excludeLastRunWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeLastRunWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終実行曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleLastRunWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの次回曜日で絞り込み")}
+            value={scheduleFilters.nextWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ nextWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("次回曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleNextWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外次回曜日で絞り込み")}
+            value={scheduleFilters.excludeNextWeekday}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeNextWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外次回曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = scheduleNextWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの登録日で絞り込み")}
+            value={scheduleFilters.createdDay}
+            onChange={(event) =>
+              updateScheduleFilters({ createdDay: event.target.value })
+            }
+          >
+            <option value="">{t("登録日すべて")}</option>
+            {scheduleCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外登録日で絞り込み")}
+            value={scheduleFilters.excludeCreatedDay}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeCreatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外登録日なし")}</option>
+            {scheduleCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの更新日で絞り込み")}
+            value={scheduleFilters.updatedDay}
+            onChange={(event) =>
+              updateScheduleFilters({ updatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("更新日すべて")}</option>
+            {scheduleUpdatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外更新日で絞り込み")}
+            value={scheduleFilters.excludeUpdatedDay}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeUpdatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新日なし")}</option>
+            {scheduleUpdatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの最終実行日で絞り込み")}
+            value={scheduleFilters.lastRunDay}
+            onChange={(event) =>
+              updateScheduleFilters({ lastRunDay: event.target.value })
+            }
+          >
+            <option value="">{t("最終実行日すべて")}</option>
+            {scheduleLastRunDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外最終実行日で絞り込み")}
+            value={scheduleFilters.excludeLastRunDay}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeLastRunDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終実行日なし")}</option>
+            {scheduleLastRunDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの次回日で絞り込み")}
+            value={scheduleFilters.nextDay}
+            onChange={(event) =>
+              updateScheduleFilters({ nextDay: event.target.value })
+            }
+          >
+            <option value="">{t("次回日すべて")}</option>
+            {scheduleNextDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外次回日で絞り込み")}
+            value={scheduleFilters.excludeNextDay}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeNextDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外次回日なし")}</option>
+            {scheduleNextDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("スケジュールの最小合計文字数")}
+            type="number"
+            min="0"
+            max="26000"
+            placeholder={t("合計文字数 ≥")}
+            value={scheduleFilters.minTotalLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最大合計文字数")}
+            type="number"
+            min="0"
+            max="26000"
+            placeholder={t("合計文字数 ≤")}
+            value={scheduleFilters.maxTotalLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最小最長項目文字数")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("最長項目文字数 ≥")}
+            value={scheduleFilters.minLongestLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最大最長項目文字数")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("最長項目文字数 ≤")}
+            value={scheduleFilters.maxLongestLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最小レシピID文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("レシピID文字数 ≥")}
+            value={scheduleFilters.minRecipeIdLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minRecipeIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの最大レシピID文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("レシピID文字数 ≤")}
+            value={scheduleFilters.maxRecipeIdLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxRecipeIdLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("スケジュールの並び順")}
             value={scheduleFilters.sort}
             onChange={(event) =>
@@ -11915,7 +12460,33 @@ export default function App() {
                                                     scheduleFilters,
                                                   ) === "idLength"
                                                 ? t("IDの文字数下限は上限以下にしてください。")
-                                                : t("開始日は終了日以前にしてください。")}
+                                                : scheduleListFilterError(
+                                                      scheduleFilters,
+                                                    ) === "state-category"
+                                                  ? t("詳細状態区分と他の条件が矛盾しています。")
+                                                  : scheduleListFilterError(
+                                                        scheduleFilters,
+                                                      ) === "weekday"
+                                                    ? t("曜日と除外曜日・最終実行の有無の条件を見直してください。")
+                                                    : scheduleListFilterError(
+                                                          scheduleFilters,
+                                                        ) === "day"
+                                                      ? t("日と除外日・年月・最終実行の有無の条件を見直してください。")
+                                                      : scheduleListFilterError(
+                                                            scheduleFilters,
+                                                          ) === "totalLength"
+                                                        ? t("合計文字数の範囲と個別の文字数範囲を見直してください。")
+                                                        : scheduleListFilterError(
+                                                              scheduleFilters,
+                                                            ) ===
+                                                            "longestLength"
+                                                          ? t("最長項目文字数の範囲と個別の文字数範囲を見直してください。")
+                                                          : scheduleListFilterError(
+                                                                scheduleFilters,
+                                                              ) ===
+                                                              "recipeIdLength"
+                                                            ? t("レシピIDの文字数下限は上限以下にしてください。")
+                                                            : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {scheduleListStatus && (

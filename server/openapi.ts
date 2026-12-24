@@ -380,7 +380,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.6.0",
+    version: "2.7.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -5792,6 +5792,150 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "stateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "enabled-no-error-run",
+                "enabled-no-error-no-run",
+                "enabled-error-run",
+                "enabled-error-no-run",
+                "disabled-no-error-run",
+                "disabled-no-error-no-run",
+                "disabled-error-run",
+                "disabled-error-no-run",
+              ],
+            },
+          },
+          {
+            name: "excludeStateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "enabled-no-error-run",
+                "enabled-no-error-no-run",
+                "enabled-error-run",
+                "enabled-error-no-run",
+                "disabled-no-error-run",
+                "disabled-no-error-no-run",
+                "disabled-error-run",
+                "disabled-error-no-run",
+              ],
+            },
+          },
+          {
+            name: "createdWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeCreatedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "updatedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeUpdatedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "lastRunWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeLastRunWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "nextWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeNextWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "createdDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeCreatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "updatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeUpdatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "lastRunDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeLastRunDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "nextDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeNextDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "minTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 26000 },
+          },
+          {
+            name: "maxTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 26000 },
+          },
+          {
+            name: "minLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 12000 },
+          },
+          {
+            name: "maxLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 12000 },
+          },
+          {
+            name: "minRecipeIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxRecipeIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -5840,6 +5984,30 @@ export const openapiDocument = {
                 "next-month-desc",
                 "id-length-asc",
                 "id-length-desc",
+                "state-category",
+                "state-category-desc",
+                "created-weekday-asc",
+                "created-weekday-desc",
+                "updated-weekday-asc",
+                "updated-weekday-desc",
+                "last-run-weekday-asc",
+                "last-run-weekday-desc",
+                "next-weekday-asc",
+                "next-weekday-desc",
+                "created-day-asc",
+                "created-day-desc",
+                "updated-day-asc",
+                "updated-day-desc",
+                "last-run-day-asc",
+                "last-run-day-desc",
+                "next-day-asc",
+                "next-day-desc",
+                "total-length-asc",
+                "total-length-desc",
+                "longest-length-asc",
+                "longest-length-desc",
+                "recipe-id-length-asc",
+                "recipe-id-length-desc",
               ],
             },
           },
@@ -5907,7 +6075,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Recipe schedules (owner only) optionally filtered by keyword (whitespace-separated terms, quoted phrases, and -term exclusions over id, recipe id, name, message, last status, last error, and enabled state, optionally narrowed by match target), enabled state, last status (none means never run), excluded last status, error presence, due state (overdue or upcoming, enabled schedules only), excluded due state, interval band (hourly up to 60 minutes, daily up to 1440, weekly beyond) and its exclusion, last-run presence, registered year (UTC) and its exclusion, name and message length ranges, combined enabled/due state (enabled-overdue, enabled-upcoming, or disabled) and its exclusion, updated and last-run years (UTC) and their exclusions (never-run schedules are excluded from last-run year but kept by its exclusion), change-record presence (updated time differs from registered time), error length range (no error counts as 0), state category (enabled or disabled by error presence, enabled-no-error first) and its exclusion, registered, updated, last-run, and next-run months (UTC YYYY-MM) and their exclusions (never-run schedules are excluded from last-run month but kept by its exclusion and placed last for last-run month sorts), ID length range, interval range, next-run period, last-run period, created period, and updated period and sorted (default is registered order; never-run schedules last for last-run sorts; relevance weighs name, id, message, status, error, and state), with total, totalAll, and per-enabled-state, per-last-status, error-presence, due-state, interval-band, last-run-presence, registered-year, combined-state, updated-year, last-run-year, change-record-presence, state-category, registered-month, updated-month, last-run-month, and next-run-month counts computed before filtering.",
+              "Recipe schedules (owner only) optionally filtered by keyword (whitespace-separated terms, quoted phrases, and -term exclusions over id, recipe id, name, message, last status, last error, and enabled state, optionally narrowed by match target), enabled state, last status (none means never run), excluded last status, error presence, due state (overdue or upcoming, enabled schedules only), excluded due state, interval band (hourly up to 60 minutes, daily up to 1440, weekly beyond) and its exclusion, last-run presence, registered year (UTC) and its exclusion, name and message length ranges, combined enabled/due state (enabled-overdue, enabled-upcoming, or disabled) and its exclusion, updated and last-run years (UTC) and their exclusions (never-run schedules are excluded from last-run year but kept by its exclusion), change-record presence (updated time differs from registered time), error length range (no error counts as 0), state category (enabled or disabled by error presence, enabled-no-error first) and its exclusion, registered, updated, last-run, and next-run months (UTC YYYY-MM) and their exclusions (never-run schedules are excluded from last-run month but kept by its exclusion and placed last for last-run month sorts), detailed state category (enabled or disabled by error presence by last-run presence, enabled-no-error-run first) and its exclusion, registered, updated, last-run, and next-run weekdays (UTC, 0=Sunday) and days (UTC 1-31) and their exclusions (never-run schedules are excluded from last-run weekday/day but kept by their exclusions and placed last for last-run weekday/day sorts), total and longest item (name, message, error, and id; no error counts as 0) and recipe ID length ranges, ID length range, interval range, next-run period, last-run period, created period, and updated period and sorted (default is registered order; never-run schedules last for last-run sorts; relevance weighs name, id, message, status, error, and state), with total, totalAll, and per-enabled-state, per-last-status, error-presence, due-state, interval-band, last-run-presence, registered-year, combined-state, updated-year, last-run-year, change-record-presence, state-category, registered-month, updated-month, last-run-month, next-run-month, detailed-state-category, registered-weekday, updated-weekday, last-run-weekday, next-run-weekday, registered-day, updated-day, last-run-day, and next-run-day counts computed before filtering.",
             content: {
               "application/json": {
                 schema: {
@@ -5932,6 +6100,15 @@ export const openapiDocument = {
                     "updatedMonths",
                     "lastRunMonths",
                     "nextMonths",
+                    "stateCategories",
+                    "createdWeekdays",
+                    "updatedWeekdays",
+                    "lastRunWeekdays",
+                    "nextWeekdays",
+                    "createdDays",
+                    "updatedDays",
+                    "lastRunDays",
+                    "nextDays",
                   ],
                   properties: {
                     schedules: { type: "array", items: { type: "object" } },
@@ -5998,6 +6175,42 @@ export const openapiDocument = {
                       items: { type: "object" },
                     },
                     nextMonths: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    stateCategories: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    createdWeekdays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    updatedWeekdays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    lastRunWeekdays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    nextWeekdays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    createdDays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    updatedDays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    lastRunDays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    nextDays: {
                       type: "array",
                       items: { type: "object" },
                     },

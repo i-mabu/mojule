@@ -56,6 +56,33 @@ export interface ScheduleListFilters {
   excludeNextMonth: string;
   minIdLength: string;
   maxIdLength: string;
+  // 🧩 状態区分（有効状態×エラーの有無×最終実行の記録の有無）とその除外。
+  stateCategory: string;
+  excludeStateCategory: string;
+  // 🗓️ 登録・更新・最終実行・次回曜日（UTC、0=日曜）とその除外。
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  updatedWeekday: string;
+  excludeUpdatedWeekday: string;
+  lastRunWeekday: string;
+  excludeLastRunWeekday: string;
+  nextWeekday: string;
+  excludeNextWeekday: string;
+  // 🗓️ 登録・更新・最終実行・次回日（UTC、1〜31）とその除外。
+  createdDay: string;
+  excludeCreatedDay: string;
+  updatedDay: string;
+  excludeUpdatedDay: string;
+  lastRunDay: string;
+  excludeLastRunDay: string;
+  nextDay: string;
+  excludeNextDay: string;
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minRecipeIdLength: string;
+  maxRecipeIdLength: string;
   sort: string;
   minInterval: string;
   maxInterval: string;
@@ -105,6 +132,30 @@ export const emptyScheduleListFilters: ScheduleListFilters = {
   excludeNextMonth: "",
   minIdLength: "",
   maxIdLength: "",
+  stateCategory: "",
+  excludeStateCategory: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  updatedWeekday: "",
+  excludeUpdatedWeekday: "",
+  lastRunWeekday: "",
+  excludeLastRunWeekday: "",
+  nextWeekday: "",
+  excludeNextWeekday: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  updatedDay: "",
+  excludeUpdatedDay: "",
+  lastRunDay: "",
+  excludeLastRunDay: "",
+  nextDay: "",
+  excludeNextDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
+  minRecipeIdLength: "",
+  maxRecipeIdLength: "",
   sort: "registered",
   minInterval: "",
   maxInterval: "",
@@ -170,6 +221,27 @@ export function activeScheduleListFilterCount(
     filters.nextMonth,
     filters.excludeNextMonth,
     filters.minIdLength || filters.maxIdLength,
+    filters.stateCategory,
+    filters.excludeStateCategory,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.updatedWeekday,
+    filters.excludeUpdatedWeekday,
+    filters.lastRunWeekday,
+    filters.excludeLastRunWeekday,
+    filters.nextWeekday,
+    filters.excludeNextWeekday,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.updatedDay,
+    filters.excludeUpdatedDay,
+    filters.lastRunDay,
+    filters.excludeLastRunDay,
+    filters.nextDay,
+    filters.excludeNextDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
+    filters.minRecipeIdLength || filters.maxRecipeIdLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.minInterval || filters.maxInterval,
     filters.from || filters.to,
@@ -199,6 +271,12 @@ export function scheduleListFilterError(
   | "lastRunMonth"
   | "nextMonth"
   | "idLength"
+  | "state-category"
+  | "weekday"
+  | "day"
+  | "totalLength"
+  | "longestLength"
+  | "recipeIdLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -342,6 +420,155 @@ export function scheduleListFilterError(
     return "lastRunMonth";
   if (filters.nextMonth && filters.nextMonth === filters.excludeNextMonth)
     return "nextMonth";
+  // 🧩 状態区分と他の条件の矛盾を送信前に知らせる。
+  const parseStateCategory = (value: string) =>
+    value
+      ? {
+          enabled: value.startsWith("enabled"),
+          withError: value.includes("-error-") && !value.includes("no-error"),
+          hasRun: value.endsWith("-run") && !value.endsWith("no-run"),
+        }
+      : undefined;
+  const stateCategory = parseStateCategory(filters.stateCategory);
+  if (stateCategory) {
+    const category = `${stateCategory.enabled ? "enabled" : "disabled"}-${stateCategory.withError ? "error" : "no-error"}`;
+    if (
+      filters.stateCategory === filters.excludeStateCategory ||
+      (filters.enabled &&
+        filters.enabled !== String(stateCategory.enabled)) ||
+      (filters.errorPresence &&
+        filters.errorPresence !==
+          (stateCategory.withError ? "with" : "without")) ||
+      (filters.runPresence &&
+        filters.runPresence !== (stateCategory.hasRun ? "with" : "without")) ||
+      (stateCategory.enabled
+        ? filters.lifecycle === "disabled"
+        : Boolean(filters.lifecycle) && filters.lifecycle !== "disabled") ||
+      (!stateCategory.enabled && Boolean(filters.dueState)) ||
+      (filters.category && filters.category !== category) ||
+      (!stateCategory.hasRun &&
+        Boolean(filters.lastStatus) &&
+        filters.lastStatus !== "none") ||
+      (stateCategory.hasRun && filters.lastStatus === "none") ||
+      (!stateCategory.withError && Number(filters.minErrorLength) > 0) ||
+      (stateCategory.withError && filters.maxErrorLength === "0")
+    )
+      return "state-category";
+  }
+  const excludedStateCategory = parseStateCategory(
+    filters.excludeStateCategory,
+  );
+  if (excludedStateCategory) {
+    const category = `${excludedStateCategory.enabled ? "enabled" : "disabled"}-${excludedStateCategory.withError ? "error" : "no-error"}`;
+    const errorMatches =
+      filters.errorPresence ===
+      (excludedStateCategory.withError ? "with" : "without");
+    const runMatches =
+      filters.runPresence ===
+      (excludedStateCategory.hasRun ? "with" : "without");
+    if (
+      (filters.category === category && runMatches) ||
+      (filters.enabled === String(excludedStateCategory.enabled) &&
+        errorMatches &&
+        runMatches) ||
+      (filters.lifecycle === "disabled" &&
+        !excludedStateCategory.enabled &&
+        errorMatches &&
+        runMatches) ||
+      (Boolean(filters.lifecycle) &&
+        filters.lifecycle !== "disabled" &&
+        excludedStateCategory.enabled &&
+        errorMatches &&
+        runMatches) ||
+      (Boolean(filters.dueState) &&
+        excludedStateCategory.enabled &&
+        errorMatches &&
+        runMatches)
+    )
+      return "state-category";
+  }
+  // 🗓️ 曜日・日とその除外の重なり、記録なしとの矛盾。
+  const weekdayPairs: Array<[string, string]> = [
+    [filters.createdWeekday, filters.excludeCreatedWeekday],
+    [filters.updatedWeekday, filters.excludeUpdatedWeekday],
+    [filters.lastRunWeekday, filters.excludeLastRunWeekday],
+    [filters.nextWeekday, filters.excludeNextWeekday],
+  ];
+  if (weekdayPairs.some(([value, excluded]) => value && value === excluded))
+    return "weekday";
+  if (
+    filters.runPresence === "without" &&
+    (filters.lastRunWeekday || filters.excludeLastRunWeekday)
+  )
+    return "weekday";
+  const dayPairs: Array<[string, string, string]> = [
+    [filters.createdDay, filters.excludeCreatedDay, filters.createdMonth],
+    [filters.updatedDay, filters.excludeUpdatedDay, filters.updatedMonth],
+    [filters.lastRunDay, filters.excludeLastRunDay, filters.lastRunMonth],
+    [filters.nextDay, filters.excludeNextDay, filters.nextMonth],
+  ];
+  const dayExists = (month: string, day: string) => {
+    if (!month || !day) return true;
+    const monthNumber = Number(month.slice(5, 7));
+    const maxDay =
+      monthNumber === 2 ? 29 : [4, 6, 9, 11].includes(monthNumber) ? 30 : 31;
+    return Number(day) <= maxDay;
+  };
+  if (
+    dayPairs.some(
+      ([value, excluded, month]) =>
+        (value && value === excluded) || !dayExists(month, value),
+    )
+  )
+    return "day";
+  if (
+    filters.runPresence === "without" &&
+    (filters.lastRunDay || filters.excludeLastRunDay)
+  )
+    return "day";
+  // 🔤 合計・最長項目と個別文字数範囲の矛盾。
+  const lengthMins = [
+    filters.minNameLength,
+    filters.minMessageLength,
+    filters.minErrorLength,
+    filters.minIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const lengthMaxes = [
+    filters.maxNameLength,
+    filters.maxMessageLength,
+    filters.maxErrorLength,
+    filters.maxIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const sumMins = lengthMins.reduce<number>(
+    (sum, value) => sum + (value ?? 0),
+    0,
+  );
+  if (
+    (filters.maxTotalLength && sumMins > Number(filters.maxTotalLength)) ||
+    (filters.minTotalLength &&
+      lengthMaxes.every((value) => value !== undefined) &&
+      Number(filters.minTotalLength) >
+        lengthMaxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) ||
+    (filters.minTotalLength &&
+      filters.maxLongestLength &&
+      Number(filters.minTotalLength) > Number(filters.maxLongestLength) * 4)
+  )
+    return "totalLength";
+  if (
+    (filters.maxLongestLength &&
+      lengthMins.some(
+        (value) =>
+          value !== undefined && value > Number(filters.maxLongestLength),
+      )) ||
+    (filters.minLongestLength &&
+      lengthMaxes.every((value) => value !== undefined) &&
+      Number(filters.minLongestLength) >
+        Math.max(...lengthMaxes.map((value) => value ?? 0))) ||
+    (filters.minLongestLength &&
+      filters.maxTotalLength &&
+      Number(filters.minLongestLength) > Number(filters.maxTotalLength))
+  )
+    return "longestLength";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) &&
     Boolean(max) &&
@@ -356,6 +583,12 @@ export function scheduleListFilterError(
     return "errorLength";
   if (rangeReversed(filters.minIdLength, filters.maxIdLength))
     return "idLength";
+  if (rangeReversed(filters.minTotalLength, filters.maxTotalLength))
+    return "totalLength";
+  if (rangeReversed(filters.minLongestLength, filters.maxLongestLength))
+    return "longestLength";
+  if (rangeReversed(filters.minRecipeIdLength, filters.maxRecipeIdLength))
+    return "recipeIdLength";
   const min = Number(filters.minInterval);
   const max = Number(filters.maxInterval);
   if (
@@ -435,6 +668,30 @@ export function scheduleListParams(
     params.set("excludeNextMonth", filters.excludeNextMonth);
   if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
   if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.stateCategory) params.set("stateCategory", filters.stateCategory);
+  if (filters.excludeStateCategory) params.set("excludeStateCategory", filters.excludeStateCategory);
+  if (filters.createdWeekday) params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday) params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.updatedWeekday) params.set("updatedWeekday", filters.updatedWeekday);
+  if (filters.excludeUpdatedWeekday) params.set("excludeUpdatedWeekday", filters.excludeUpdatedWeekday);
+  if (filters.lastRunWeekday) params.set("lastRunWeekday", filters.lastRunWeekday);
+  if (filters.excludeLastRunWeekday) params.set("excludeLastRunWeekday", filters.excludeLastRunWeekday);
+  if (filters.nextWeekday) params.set("nextWeekday", filters.nextWeekday);
+  if (filters.excludeNextWeekday) params.set("excludeNextWeekday", filters.excludeNextWeekday);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay) params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.updatedDay) params.set("updatedDay", filters.updatedDay);
+  if (filters.excludeUpdatedDay) params.set("excludeUpdatedDay", filters.excludeUpdatedDay);
+  if (filters.lastRunDay) params.set("lastRunDay", filters.lastRunDay);
+  if (filters.excludeLastRunDay) params.set("excludeLastRunDay", filters.excludeLastRunDay);
+  if (filters.nextDay) params.set("nextDay", filters.nextDay);
+  if (filters.excludeNextDay) params.set("excludeNextDay", filters.excludeNextDay);
+  if (filters.minTotalLength) params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength) params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength) params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength) params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.minRecipeIdLength) params.set("minRecipeIdLength", filters.minRecipeIdLength);
+  if (filters.maxRecipeIdLength) params.set("maxRecipeIdLength", filters.maxRecipeIdLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.minInterval)
     params.set("minIntervalMinutes", filters.minInterval);
