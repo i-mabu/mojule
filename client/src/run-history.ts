@@ -44,6 +44,14 @@ export interface RunHistoryFilters {
   maxRecipeIdLength: string;
   minActorNameLength: string;
   maxActorNameLength: string;
+  detailCategory: string;
+  excludeDetailCategory: string;
+  createdDay: string;
+  excludeCreatedDay: string;
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
   hasError: string;
   hasRecipeVersion: string;
   recipeVersion: string;
@@ -105,6 +113,14 @@ export const emptyRunHistoryFilters: RunHistoryFilters = {
   maxRecipeIdLength: "",
   minActorNameLength: "",
   maxActorNameLength: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
   hasError: "",
   hasRecipeVersion: "",
   recipeVersion: "",
@@ -186,6 +202,14 @@ export function activeRunHistoryFilterCount(
     filters.maxRecipeIdLength,
     filters.minActorNameLength,
     filters.maxActorNameLength,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.minTotalLength,
+    filters.maxTotalLength,
+    filters.minLongestLength,
+    filters.maxLongestLength,
     filters.hasError,
     filters.hasRecipeVersion,
     filters.recipeVersion,
@@ -217,6 +241,9 @@ export function runHistoryFilterError(
   | "idLength"
   | "recipeIdLength"
   | "actorNameLength"
+  | "totalLength"
+  | "longestLength"
+  | "createdDay"
   | "overlap"
   | null {
   // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせ。
@@ -278,6 +305,83 @@ export function runHistoryFilterError(
         (filters.excludeCreatedMonth &&
           Number(filters.createdYearMonth.slice(5, 7)) ===
             Number(filters.excludeCreatedMonth)))) ||
+    (filters.detailCategory &&
+      filters.detailCategory === filters.excludeDetailCategory) ||
+    (filters.createdDay &&
+      filters.createdDay === filters.excludeCreatedDay) ||
+    // 📊 詳細区分は起動経路・成否・モード・実行区分・複合区分と
+    // 矛盾しないこと。
+    (filters.detailCategory &&
+      (() => {
+        const [source, status, mode] = filters.detailCategory.split("-");
+        return (
+          (filters.source && filters.source !== source) ||
+          (filters.status && filters.status !== status) ||
+          (filters.mode && filters.mode !== mode) ||
+          filters.excludeSource === source ||
+          filters.excludeStatus === status ||
+          filters.excludeMode === mode ||
+          (filters.originKind &&
+            filters.originKind !== `${source}-${status}`) ||
+          (filters.resultKind &&
+            filters.resultKind !== `${status}-${mode}`) ||
+          filters.excludeOriginKind === `${source}-${status}` ||
+          filters.excludeResultKind === `${status}-${mode}`
+        );
+      })()) ||
+    // 🔤 合計・最長項目と個別文字数範囲の矛盾。
+    (() => {
+      const mins = [
+        filters.minIdLength,
+        filters.minRecipeIdLength,
+        filters.minActorNameLength,
+      ].map((value) => (value === "" ? undefined : Number(value)));
+      const maxes = [
+        filters.maxIdLength,
+        filters.maxRecipeIdLength,
+        filters.maxActorNameLength,
+      ].map((value) => (value === "" ? undefined : Number(value)));
+      const minTotal =
+        filters.minTotalLength === ""
+          ? undefined
+          : Number(filters.minTotalLength);
+      const maxTotal =
+        filters.maxTotalLength === ""
+          ? undefined
+          : Number(filters.maxTotalLength);
+      const minLongest =
+        filters.minLongestLength === ""
+          ? undefined
+          : Number(filters.minLongestLength);
+      const maxLongest =
+        filters.maxLongestLength === ""
+          ? undefined
+          : Number(filters.maxLongestLength);
+      const sumMins = mins.reduce<number>(
+        (sum, value) => sum + (value ?? 0),
+        0,
+      );
+      return (
+        (maxTotal !== undefined && sumMins > maxTotal) ||
+        (minTotal !== undefined &&
+          maxes.every((value) => value !== undefined) &&
+          minTotal >
+            maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) ||
+        (maxLongest !== undefined &&
+          mins.some(
+            (value) => value !== undefined && value > maxLongest,
+          )) ||
+        (minLongest !== undefined &&
+          maxes.every((value) => value !== undefined) &&
+          minLongest > Math.max(...maxes.map((v) => v ?? 0))) ||
+        (minLongest !== undefined &&
+          maxTotal !== undefined &&
+          minLongest > maxTotal) ||
+        (minTotal !== undefined &&
+          maxLongest !== undefined &&
+          minTotal > maxLongest * 3)
+      );
+    })() ||
     (Number(filters.minActorNameLength) > 0 &&
       (filters.actorKind === "anonymous" || filters.actorKind === "unknown"))
   )
@@ -354,6 +458,44 @@ export function runHistoryFilterError(
     return "recipeIdLength";
   if (reversed(filters.minActorNameLength, filters.maxActorNameLength))
     return "actorNameLength";
+  if (reversed(filters.minTotalLength, filters.maxTotalLength))
+    return "totalLength";
+  if (reversed(filters.minLongestLength, filters.maxLongestLength))
+    return "longestLength";
+  // 🗓️ 指定月に存在しない実行日は送信前に知らせる
+  // （年が不明な 2 月はうるう年を許容）。
+  if (filters.createdDay) {
+    const month = filters.createdMonth
+      ? Number(filters.createdMonth)
+      : filters.createdYearMonth
+        ? Number(filters.createdYearMonth.slice(5, 7))
+        : undefined;
+    if (month !== undefined) {
+      const year = filters.createdYearMonth
+        ? Number(filters.createdYearMonth.slice(0, 4))
+        : filters.createdYear
+          ? Number(filters.createdYear)
+          : undefined;
+      const leap =
+        year === undefined ||
+        (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0));
+      const days = [
+        31,
+        leap ? 29 : 28,
+        31,
+        30,
+        31,
+        30,
+        31,
+        31,
+        30,
+        31,
+        30,
+        31,
+      ][month - 1];
+      if (Number(filters.createdDay) > days) return "createdDay";
+    }
+  }
   return null;
 }
 
@@ -419,6 +561,14 @@ export function runHistoryParams(
   if (filters.maxRecipeIdLength) params.set("maxRecipeIdLength", filters.maxRecipeIdLength);
   if (filters.minActorNameLength) params.set("minActorNameLength", filters.minActorNameLength);
   if (filters.maxActorNameLength) params.set("maxActorNameLength", filters.maxActorNameLength);
+  if (filters.detailCategory) params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory) params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay) params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.minTotalLength) params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength) params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength) params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength) params.set("maxLongestLength", filters.maxLongestLength);
   if (filters.hasError) params.set("hasError", filters.hasError);
   if (filters.hasRecipeVersion)
     params.set("hasRecipeVersion", filters.hasRecipeVersion);
@@ -474,6 +624,14 @@ export function runHistoryParams(
       "recipe-id-length-desc",
       "actor-name-length-asc",
       "actor-name-length-desc",
+      "detail-category",
+      "detail-category-desc",
+      "created-day-asc",
+      "created-day-desc",
+      "total-length-asc",
+      "total-length-desc",
+      "longest-length-asc",
+      "longest-length-desc",
     ].includes(filters.order)
   )
     params.set("sort", filters.order);

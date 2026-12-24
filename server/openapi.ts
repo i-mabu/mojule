@@ -258,6 +258,84 @@ const runSearchParameters = [
     schema: { type: "integer", minimum: 0, maximum: 1000 },
   },
   {
+    name: "detailCategory",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: [
+        "direct-success-demo",
+        "direct-success-llm",
+        "direct-failed-demo",
+        "direct-failed-llm",
+        "webhook-success-demo",
+        "webhook-success-llm",
+        "webhook-failed-demo",
+        "webhook-failed-llm",
+        "schedule-success-demo",
+        "schedule-success-llm",
+        "schedule-failed-demo",
+        "schedule-failed-llm",
+      ],
+    },
+    description: "Combined entry point, status, and mode",
+  },
+  {
+    name: "excludeDetailCategory",
+    in: "query",
+    schema: {
+      type: "string",
+      enum: [
+        "direct-success-demo",
+        "direct-success-llm",
+        "direct-failed-demo",
+        "direct-failed-llm",
+        "webhook-success-demo",
+        "webhook-success-llm",
+        "webhook-failed-demo",
+        "webhook-failed-llm",
+        "schedule-success-demo",
+        "schedule-success-llm",
+        "schedule-failed-demo",
+        "schedule-failed-llm",
+      ],
+    },
+  },
+  {
+    name: "createdDay",
+    in: "query",
+    schema: { type: "integer", minimum: 1, maximum: 31 },
+    description: "Run day of month in UTC",
+  },
+  {
+    name: "excludeCreatedDay",
+    in: "query",
+    schema: { type: "integer", minimum: 1, maximum: 31 },
+  },
+  {
+    name: "minTotalLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 3000 },
+    description:
+      "Combined id, recipe id, and actor name length in code points",
+  },
+  {
+    name: "maxTotalLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 3000 },
+  },
+  {
+    name: "minLongestLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 1000 },
+    description:
+      "Longest of id, recipe id, and actor name in code points",
+  },
+  {
+    name: "maxLongestLength",
+    in: "query",
+    schema: { type: "integer", minimum: 0, maximum: 1000 },
+  },
+  {
     name: "hasError",
     in: "query",
     schema: { type: "boolean" },
@@ -363,10 +441,18 @@ const runSearchParameters = [
         "recipe-id-length-desc",
         "actor-name-length-asc",
         "actor-name-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-day-asc",
+        "created-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
       ],
     },
     description:
-      "Sort by keyword relevance, total duration, step count, recipe id, recorded recipe version (runs without a version last), failed/success first, input length, distinct module kinds, combined status/mode, output length, error length, id, combined entry point/status, run year-month or weekday (runs without a readable date last), id length, recipe id length, or actor name length (ties newest first); takes precedence over order",
+      "Sort by keyword relevance, total duration, step count, recipe id, recorded recipe version (runs without a version last), failed/success first, input length, distinct module kinds, combined status/mode, output length, error length, id, combined entry point/status, run year-month or weekday (runs without a readable date last), id length, recipe id length, actor name length, combined entry point/status/mode, run day of month (runs without a readable date last), combined id/recipe id/actor name length, or longest of those fields (ties newest first); takes precedence over order",
   },
   {
     name: "from",
@@ -380,7 +466,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.10.0",
+    version: "2.11.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -6755,7 +6841,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Execution history searchable by keyword (space-separated terms, quoted phrases, -term exclusions, with a selectable target), recipe, status and excluded status, mode and excluded mode, actor and excluded actor kind, entry point and excluded entry point, error code and excluded error code, actor role and excluded role, run year and excluded year, combined status/mode and its exclusion, run month and excluded month, output and error length, input length, combined entry point/status and its exclusion, run year-month and excluded year-month, run weekday and excluded weekday, id, recipe id, and actor name length, error presence, recorded recipe version presence and value, duration, module used and excluded module, distinct module kinds, step count, and period, sortable by recency, relevance, duration, step count, recipe, or recorded version, with matching total, overall totalAll, per-choice counts computed before filtering, and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only. Contradictory filter/exclusion combinations return 400.",
+              "Execution history searchable by keyword (space-separated terms, quoted phrases, -term exclusions, with a selectable target), recipe, status and excluded status, mode and excluded mode, actor and excluded actor kind, entry point and excluded entry point, error code and excluded error code, actor role and excluded role, run year and excluded year, combined status/mode and its exclusion, run month and excluded month, output and error length, input length, combined entry point/status and its exclusion, run year-month and excluded year-month, run weekday and excluded weekday, id, recipe id, and actor name length, combined entry point/status/mode and its exclusion, run day of month and excluded day, combined and longest id/recipe id/actor name length, error presence, recorded recipe version presence and value, duration, module used and excluded module, distinct module kinds, step count, and period, sortable by recency, relevance, duration, step count, recipe, or recorded version, with matching total, overall totalAll, per-choice counts computed before filtering, and retention policy (maxRuns/retentionDays, 0 disables that limit) plus prune record (totalPruned and lastPrune). Search covers retained runs only. Contradictory filter/exclusion combinations return 400.",
             content: {
               "application/json": {
                 schema: {
@@ -6815,6 +6901,14 @@ export const openapiDocument = {
                           items: { type: "object" },
                         },
                         weekdays: {
+                          type: "array",
+                          items: { type: "object" },
+                        },
+                        detailCategories: {
+                          type: "array",
+                          items: { type: "object" },
+                        },
+                        days: {
                           type: "array",
                           items: { type: "object" },
                         },

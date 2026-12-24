@@ -200,6 +200,46 @@ const runFilterShape = {
   maxRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
   minActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
   maxActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+  // 📊 起動経路×成否×モードの詳細区分・実行日（UTC）と、
+  // ID／レシピID／実行者名の合計・最長項目の文字数範囲。
+  detailCategory: z
+    .enum([
+      "direct-success-demo",
+      "direct-success-llm",
+      "direct-failed-demo",
+      "direct-failed-llm",
+      "webhook-success-demo",
+      "webhook-success-llm",
+      "webhook-failed-demo",
+      "webhook-failed-llm",
+      "schedule-success-demo",
+      "schedule-success-llm",
+      "schedule-failed-demo",
+      "schedule-failed-llm",
+    ])
+    .optional(),
+  excludeDetailCategory: z
+    .enum([
+      "direct-success-demo",
+      "direct-success-llm",
+      "direct-failed-demo",
+      "direct-failed-llm",
+      "webhook-success-demo",
+      "webhook-success-llm",
+      "webhook-failed-demo",
+      "webhook-failed-llm",
+      "schedule-success-demo",
+      "schedule-success-llm",
+      "schedule-failed-demo",
+      "schedule-failed-llm",
+    ])
+    .optional(),
+  createdDay: z.coerce.number().int().min(1).max(31).optional(),
+  excludeCreatedDay: z.coerce.number().int().min(1).max(31).optional(),
+  minTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+  maxTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+  minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+  maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError: booleanQuery.optional(),
   hasRecipeVersion: booleanQuery.optional(),
@@ -252,6 +292,14 @@ const runFilterShape = {
       "recipe-id-length-desc",
       "actor-name-length-asc",
       "actor-name-length-desc",
+      "detail-category",
+      "detail-category-desc",
+      "created-day-asc",
+      "created-day-desc",
+      "total-length-asc",
+      "total-length-desc",
+      "longest-length-asc",
+      "longest-length-desc",
     ])
     .optional(),
   from: isoDateTime.optional(),
@@ -316,6 +364,58 @@ const actorNameLengthRange = (query: {
   query.minActorNameLength === undefined ||
   query.maxActorNameLength === undefined ||
   query.minActorNameLength <= query.maxActorNameLength;
+// 🔤 合計・最長項目と個別文字数範囲の矛盾も 400 にする。
+const totalLongestLengthRange = (query: {
+  minIdLength?: number;
+  maxIdLength?: number;
+  minRecipeIdLength?: number;
+  maxRecipeIdLength?: number;
+  minActorNameLength?: number;
+  maxActorNameLength?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+}) => {
+  const mins = [
+    query.minIdLength,
+    query.minRecipeIdLength,
+    query.minActorNameLength,
+  ];
+  const maxes = [
+    query.maxIdLength,
+    query.maxRecipeIdLength,
+    query.maxActorNameLength,
+  ];
+  const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  return (
+    (query.minTotalLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minTotalLength <= query.maxTotalLength) &&
+    (query.minLongestLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minLongestLength <= query.maxLongestLength) &&
+    (query.maxTotalLength === undefined ||
+      sumMins <= query.maxTotalLength) &&
+    (query.minTotalLength === undefined ||
+      !maxes.every((value) => value !== undefined) ||
+      query.minTotalLength <=
+        maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) &&
+    (query.maxLongestLength === undefined ||
+      mins.every(
+        (value) => value === undefined || value <= query.maxLongestLength!,
+      )) &&
+    (query.minLongestLength === undefined ||
+      !maxes.every((value) => value !== undefined) ||
+      query.minLongestLength <= Math.max(...maxes.map((v) => v ?? 0))) &&
+    (query.minLongestLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minLongestLength <= query.maxTotalLength) &&
+    (query.minTotalLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minTotalLength <= query.maxLongestLength * 3)
+  );
+};
 // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
 const runFilterConsistent = (query: {
   status?: string;
@@ -346,6 +446,10 @@ const runFilterConsistent = (query: {
   excludeCreatedYearMonth?: string;
   createdWeekday?: number;
   excludeCreatedWeekday?: number;
+  detailCategory?: string;
+  excludeDetailCategory?: string;
+  createdDay?: number;
+  excludeCreatedDay?: number;
   minActorNameLength?: number;
   minErrorLength?: number;
   maxErrorLength?: number;
@@ -405,6 +509,62 @@ const runFilterConsistent = (query: {
           (query.excludeCreatedMonth === undefined ||
             Number(query.createdYearMonth.slice(5, 7)) !==
               query.excludeCreatedMonth))) &&
+      (!query.detailCategory ||
+        query.detailCategory !== query.excludeDetailCategory) &&
+      (query.createdDay === undefined ||
+        query.createdDay !== query.excludeCreatedDay) &&
+      // 📊 詳細区分は起動経路・成否・モード・実行区分・複合区分と
+      // 矛盾しないこと。
+      (!query.detailCategory ||
+        (() => {
+          const [source, status, mode] = query.detailCategory.split("-");
+          return (
+            (!query.source || query.source === source) &&
+            (!query.status || query.status === status) &&
+            (!query.mode || query.mode === mode) &&
+            query.excludeSource !== source &&
+            query.excludeStatus !== status &&
+            query.excludeMode !== mode &&
+            (!query.originKind ||
+              query.originKind === `${source}-${status}`) &&
+            (!query.resultKind ||
+              query.resultKind === `${status}-${mode}`) &&
+            query.excludeOriginKind !== `${source}-${status}` &&
+            query.excludeResultKind !== `${status}-${mode}`
+          );
+        })()) &&
+      // 🗓️ 指定月に存在しない実行日は拒否する
+      // （年が不明な 2 月はうるう年を許容）。
+      (() => {
+        if (query.createdDay === undefined) return true;
+        const month =
+          query.createdMonth ??
+          (query.createdYearMonth
+            ? Number(query.createdYearMonth.slice(5, 7))
+            : undefined);
+        if (month === undefined) return true;
+        const year = query.createdYearMonth
+          ? Number(query.createdYearMonth.slice(0, 4))
+          : query.createdYear;
+        const leap =
+          year === undefined ||
+          (year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0));
+        const days = [
+          31,
+          leap ? 29 : 28,
+          31,
+          30,
+          31,
+          30,
+          31,
+          31,
+          30,
+          31,
+          30,
+          31,
+        ][month - 1];
+        return query.createdDay <= days;
+      })() &&
       // 👤 名前の記録が無い実行者種別と名前文字数の下限は両立しない。
       !(
         (query.minActorNameLength ?? 0) > 0 &&
@@ -438,6 +598,9 @@ export const runQuerySchema = z
   .refine(actorNameLengthRange, {
     message: "minActorNameLength must not exceed maxActorNameLength",
   })
+  .refine(totalLongestLengthRange, {
+    message: "total/longest length filters must not contradict",
+  })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
   });
@@ -470,6 +633,9 @@ export const runExportQuerySchema = z
   })
   .refine(actorNameLengthRange, {
     message: "minActorNameLength must not exceed maxActorNameLength",
+  })
+  .refine(totalLongestLengthRange, {
+    message: "total/longest length filters must not contradict",
   })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",

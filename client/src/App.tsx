@@ -387,6 +387,8 @@ type RunHistoryCounts = {
   originKinds: { originKind: string; count: number }[];
   yearMonths: { yearMonth: string; count: number }[];
   weekdays: { weekday: number; count: number }[];
+  detailCategories: { detailCategory: string; count: number }[];
+  days: { day: number; count: number }[];
 };
 type RecipeStats = {
   recipeId: string;
@@ -5987,6 +5989,124 @@ export default function App() {
               );
             })}
           </select>
+          <select
+            aria-label={t("実行履歴の詳細区分で絞り込み")}
+            value={runFilters.detailCategory}
+            onChange={(event) =>
+              updateRunFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            <option value="direct-success-demo">
+              {runCountLabel(t("通常・成功・デモ"), runHistoryCounts?.detailCategories, 0)}
+            </option>
+            <option value="direct-success-llm">
+              {runCountLabel(t("通常・成功・LLM"), runHistoryCounts?.detailCategories, 1)}
+            </option>
+            <option value="direct-failed-demo">
+              {runCountLabel(t("通常・失敗・デモ"), runHistoryCounts?.detailCategories, 2)}
+            </option>
+            <option value="direct-failed-llm">
+              {runCountLabel(t("通常・失敗・LLM"), runHistoryCounts?.detailCategories, 3)}
+            </option>
+            <option value="webhook-success-demo">
+              {runCountLabel(t("Webhook・成功・デモ"), runHistoryCounts?.detailCategories, 4)}
+            </option>
+            <option value="webhook-success-llm">
+              {runCountLabel(t("Webhook・成功・LLM"), runHistoryCounts?.detailCategories, 5)}
+            </option>
+            <option value="webhook-failed-demo">
+              {runCountLabel(t("Webhook・失敗・デモ"), runHistoryCounts?.detailCategories, 6)}
+            </option>
+            <option value="webhook-failed-llm">
+              {runCountLabel(t("Webhook・失敗・LLM"), runHistoryCounts?.detailCategories, 7)}
+            </option>
+            <option value="schedule-success-demo">
+              {runCountLabel(t("定期実行・成功・デモ"), runHistoryCounts?.detailCategories, 8)}
+            </option>
+            <option value="schedule-success-llm">
+              {runCountLabel(t("定期実行・成功・LLM"), runHistoryCounts?.detailCategories, 9)}
+            </option>
+            <option value="schedule-failed-demo">
+              {runCountLabel(t("定期実行・失敗・デモ"), runHistoryCounts?.detailCategories, 10)}
+            </option>
+            <option value="schedule-failed-llm">
+              {runCountLabel(t("定期実行・失敗・LLM"), runHistoryCounts?.detailCategories, 11)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の除外詳細区分で絞り込み")}
+            value={runFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateRunFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            <option value="direct-success-demo">
+              {runCountLabel(t("通常・成功・デモ"), runHistoryCounts?.detailCategories, 0)}
+            </option>
+            <option value="direct-success-llm">
+              {runCountLabel(t("通常・成功・LLM"), runHistoryCounts?.detailCategories, 1)}
+            </option>
+            <option value="direct-failed-demo">
+              {runCountLabel(t("通常・失敗・デモ"), runHistoryCounts?.detailCategories, 2)}
+            </option>
+            <option value="direct-failed-llm">
+              {runCountLabel(t("通常・失敗・LLM"), runHistoryCounts?.detailCategories, 3)}
+            </option>
+            <option value="webhook-success-demo">
+              {runCountLabel(t("Webhook・成功・デモ"), runHistoryCounts?.detailCategories, 4)}
+            </option>
+            <option value="webhook-success-llm">
+              {runCountLabel(t("Webhook・成功・LLM"), runHistoryCounts?.detailCategories, 5)}
+            </option>
+            <option value="webhook-failed-demo">
+              {runCountLabel(t("Webhook・失敗・デモ"), runHistoryCounts?.detailCategories, 6)}
+            </option>
+            <option value="webhook-failed-llm">
+              {runCountLabel(t("Webhook・失敗・LLM"), runHistoryCounts?.detailCategories, 7)}
+            </option>
+            <option value="schedule-success-demo">
+              {runCountLabel(t("定期実行・成功・デモ"), runHistoryCounts?.detailCategories, 8)}
+            </option>
+            <option value="schedule-success-llm">
+              {runCountLabel(t("定期実行・成功・LLM"), runHistoryCounts?.detailCategories, 9)}
+            </option>
+            <option value="schedule-failed-demo">
+              {runCountLabel(t("定期実行・失敗・デモ"), runHistoryCounts?.detailCategories, 10)}
+            </option>
+            <option value="schedule-failed-llm">
+              {runCountLabel(t("定期実行・失敗・LLM"), runHistoryCounts?.detailCategories, 11)}
+            </option>
+          </select>
+          <select
+            aria-label={t("実行履歴の実行日で絞り込み")}
+            value={runFilters.createdDay}
+            onChange={(event) =>
+              updateRunFilters({ createdDay: event.target.value })
+            }
+          >
+            <option value="">{t("実行日すべて")}</option>
+            {(runHistoryCounts?.days || []).map((entry) => (
+              <option key={entry.day} value={entry.day}>
+                {t("{day}日", { day: entry.day })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行日で絞り込み")}
+            value={runFilters.excludeCreatedDay}
+            onChange={(event) =>
+              updateRunFilters({ excludeCreatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行日なし")}</option>
+            {(runHistoryCounts?.days || []).map((entry) => (
+              <option key={entry.day} value={entry.day}>
+                {t("{day}日", { day: entry.day })} ({entry.count})
+              </option>
+            ))}
+          </select>
           <input
             aria-label={t("実行履歴のID文字数下限")}
             placeholder={t("ID ≥ 文字")}
@@ -6051,6 +6171,50 @@ export default function App() {
             value={runFilters.maxActorNameLength}
             onChange={(event) =>
               updateRunFilters({ maxActorNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最小合計文字数")}
+            placeholder={t("合計 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minTotalLength}
+            onChange={(event) =>
+              updateRunFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最大合計文字数")}
+            placeholder={t("合計 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxTotalLength}
+            onChange={(event) =>
+              updateRunFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最小最長項目文字数")}
+            placeholder={t("最長 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minLongestLength}
+            onChange={(event) =>
+              updateRunFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最大最長項目文字数")}
+            placeholder={t("最長 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxLongestLength}
+            onChange={(event) =>
+              updateRunFilters({ maxLongestLength: event.target.value })
             }
           />
           <input
@@ -6329,6 +6493,16 @@ export default function App() {
             <option value="actor-name-length-desc">
               {t("実行者名の長い順")}
             </option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="created-day-asc">{t("実行日の早い順")}</option>
+            <option value="created-day-desc">{t("実行日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">
+              {t("最長項目の長い順")}
+            </option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -6408,6 +6582,15 @@ export default function App() {
                             : runHistoryFilterError(runFilters) ===
                                 "actorNameLength"
                               ? t("実行者名の文字数下限は上限以下にしてください。")
+                              : runHistoryFilterError(runFilters) ===
+                                  "totalLength"
+                                ? t("合計の文字数下限は上限以下にしてください。")
+                                : runHistoryFilterError(runFilters) ===
+                                    "longestLength"
+                                  ? t("最長項目の文字数下限は上限以下にしてください。")
+                                  : runHistoryFilterError(runFilters) ===
+                                      "createdDay"
+                                    ? t("実行日と実行年月の条件を見直してください。")
                 : runHistoryFilterError(runFilters) === "overlap"
                   ? t("条件と除外条件は別のものにしてください。")
                   : t("所要時間の下限は上限以下にしてください。")}

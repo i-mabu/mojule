@@ -148,6 +148,16 @@ export type RunFilter = {
   maxRecipeIdLength?: number;
   minActorNameLength?: number;
   maxActorNameLength?: number;
+  // 📊 起動経路×成否×モードの詳細区分・実行日（UTC）と、
+  // ID／レシピID／実行者名の合計・最長項目の文字数範囲。
+  detailCategory?: RunDetailCategory;
+  excludeDetailCategory?: RunDetailCategory;
+  createdDay?: number;
+  excludeCreatedDay?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError?: boolean;
   hasRecipeVersion?: boolean;
@@ -198,7 +208,15 @@ export type RunFilter = {
     | "recipe-id-length-asc"
     | "recipe-id-length-desc"
     | "actor-name-length-asc"
-    | "actor-name-length-desc";
+    | "actor-name-length-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "created-day-asc"
+    | "created-day-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc";
   from?: string;
   to?: string;
   limit?: number;
@@ -229,6 +247,36 @@ const runOriginKinds: RunOriginKind[] = [
   "webhook-failed",
   "schedule-success",
   "schedule-failed",
+];
+
+// 📊 起動経路×成否×モードの詳細区分。順序は通常・成功・デモを
+// 先に、起動経路→成否→モードの順に並べる。
+export type RunDetailCategory =
+  | "direct-success-demo"
+  | "direct-success-llm"
+  | "direct-failed-demo"
+  | "direct-failed-llm"
+  | "webhook-success-demo"
+  | "webhook-success-llm"
+  | "webhook-failed-demo"
+  | "webhook-failed-llm"
+  | "schedule-success-demo"
+  | "schedule-success-llm"
+  | "schedule-failed-demo"
+  | "schedule-failed-llm";
+const runDetailCategories: RunDetailCategory[] = [
+  "direct-success-demo",
+  "direct-success-llm",
+  "direct-failed-demo",
+  "direct-failed-llm",
+  "webhook-success-demo",
+  "webhook-success-llm",
+  "webhook-failed-demo",
+  "webhook-failed-llm",
+  "schedule-success-demo",
+  "schedule-success-llm",
+  "schedule-failed-demo",
+  "schedule-failed-llm",
 ];
 
 export type RecipeRunStats = {
@@ -634,6 +682,32 @@ function recipeIdLengthOf(record: RunRecord) {
 function actorNameLengthOf(record: RunRecord) {
   return [...(actorOf(record).name || "")].length;
 }
+// 📊 起動経路×成否×モードの詳細区分。モード判定は件数集計と
+// そろえ、llm 以外はデモとして扱う。
+function detailCategoryOf(record: RunRecord): RunDetailCategory {
+  const mode = record.result?.mode === "llm" ? "llm" : "demo";
+  return `${sourceOf(record)}-${statusOf(record)}-${mode}` as RunDetailCategory;
+}
+const detailCategoryRank = (record: RunRecord) =>
+  runDetailCategories.indexOf(detailCategoryOf(record));
+// 🗓️ 実行日は UTC の日。日時として読めない旧レコードは対象外。
+function createdDayOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  return Number.isNaN(created) ? null : new Date(created).getUTCDate();
+}
+// 🔤 合計は ID・レシピID・実行者名の合計、最長項目はそのうち最長。
+function totalLengthOf(record: RunRecord) {
+  return (
+    idLengthOf(record) + recipeIdLengthOf(record) + actorNameLengthOf(record)
+  );
+}
+function longestLengthOf(record: RunRecord) {
+  return Math.max(
+    idLengthOf(record),
+    recipeIdLengthOf(record),
+    actorNameLengthOf(record),
+  );
+}
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
 // 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
 // 各種 ID も拾う（従来の対象を落とさない）。
@@ -898,6 +972,46 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter(
       (record) =>
+        !filter.detailCategory ||
+        detailCategoryOf(record) === filter.detailCategory,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeDetailCategory ||
+        detailCategoryOf(record) !== filter.excludeDetailCategory,
+    )
+    .filter(
+      (record) =>
+        filter.createdDay === undefined ||
+        createdDayOf(record) === filter.createdDay,
+    )
+    .filter(
+      (record) =>
+        filter.excludeCreatedDay === undefined ||
+        createdDayOf(record) !== filter.excludeCreatedDay,
+    )
+    .filter(
+      (record) =>
+        filter.minTotalLength === undefined ||
+        totalLengthOf(record) >= filter.minTotalLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxTotalLength === undefined ||
+        totalLengthOf(record) <= filter.maxTotalLength,
+    )
+    .filter(
+      (record) =>
+        filter.minLongestLength === undefined ||
+        longestLengthOf(record) >= filter.minLongestLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxLongestLength === undefined ||
+        longestLengthOf(record) <= filter.maxLongestLength,
+    )
+    .filter(
+      (record) =>
         filter.hasError === undefined ||
         Boolean(record.error) === filter.hasError,
     )
@@ -1054,6 +1168,23 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
           return actorNameLengthOf(a) - actorNameLengthOf(b) || newest;
         case "actor-name-length-desc":
           return actorNameLengthOf(b) - actorNameLengthOf(a) || newest;
+        case "detail-category":
+          return detailCategoryRank(a) - detailCategoryRank(b) || newest;
+        case "detail-category-desc":
+          return detailCategoryRank(b) - detailCategoryRank(a) || newest;
+        // 🗓️ 日の記録が無い実行は、どちらの向きでも後ろ。
+        case "created-day-asc":
+          return (createdDayOf(a) ?? 32) - (createdDayOf(b) ?? 32) || newest;
+        case "created-day-desc":
+          return (createdDayOf(b) ?? 0) - (createdDayOf(a) ?? 0) || newest;
+        case "total-length-asc":
+          return totalLengthOf(a) - totalLengthOf(b) || newest;
+        case "total-length-desc":
+          return totalLengthOf(b) - totalLengthOf(a) || newest;
+        case "longest-length-asc":
+          return longestLengthOf(a) - longestLengthOf(b) || newest;
+        case "longest-length-desc":
+          return longestLengthOf(b) - longestLengthOf(a) || newest;
         default:
           return (
             direction *
@@ -1243,6 +1374,19 @@ function runHistoryCounts(records: RunRecord[]) {
     })
       .map(({ key, count }) => ({ weekday: Number(key), count }))
       .sort((a, b) => a.weekday - b.weekday),
+    // 📊 詳細区分・実行日の集計。日は記録がある実行だけ数える。
+    detailCategories: runDetailCategories.map((detailCategory) => ({
+      detailCategory,
+      count: countWhere(
+        (record) => detailCategoryOf(record) === detailCategory,
+      ),
+    })),
+    days: tally((record) => {
+      const day = createdDayOf(record);
+      return day === null ? [] : [String(day)];
+    })
+      .map(({ key, count }) => ({ day: Number(key), count }))
+      .sort((a, b) => a.day - b.day),
   };
 }
 
