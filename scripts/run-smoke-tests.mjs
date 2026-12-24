@@ -173,6 +173,7 @@ try {
       "test/invitation-list-search3.mjs",
       "test/invitation-list-search4.mjs",
       "test/invitation-list-search5.mjs",
+      "test/invitation-list-search6.mjs",
       "test/job-list-search.mjs",
       "test/job-list-search2.mjs",
       "test/job-list-search3.mjs",

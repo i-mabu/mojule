@@ -71,6 +71,19 @@ export interface InvitationListFilters {
   maxLongestLength: string;
   minDomainLabels: string;
   maxDomainLabels: string;
+  // 🧩 詳細区分（ロール×状態×発行日時記録×ドメイン形状）と除外詳細区分。
+  detailCategory: string;
+  excludeDetailCategory: string;
+  // 🕒 発行時・期限時（UTC、0〜23）とその除外。
+  createdHour: string;
+  excludeCreatedHour: string;
+  expiresHour: string;
+  excludeExpiresHour: string;
+  // 🔤 名前・@より前・ドメインの合計／最短項目の文字数範囲。
+  minCombinedLength: string;
+  maxCombinedLength: string;
+  minShortestLength: string;
+  maxShortestLength: string;
   sort: string;
   from: string;
   to: string;
@@ -127,6 +140,16 @@ export const emptyInvitationListFilters: InvitationListFilters = {
   maxLongestLength: "",
   minDomainLabels: "",
   maxDomainLabels: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  createdHour: "",
+  excludeCreatedHour: "",
+  expiresHour: "",
+  excludeExpiresHour: "",
+  minCombinedLength: "",
+  maxCombinedLength: "",
+  minShortestLength: "",
+  maxShortestLength: "",
   sort: "created-asc",
   from: "",
   to: "",
@@ -195,6 +218,14 @@ export function activeInvitationListFilterCount(
     filters.minTotalLength || filters.maxTotalLength,
     filters.minLongestLength || filters.maxLongestLength,
     filters.minDomainLabels || filters.maxDomainLabels,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.createdHour,
+    filters.excludeCreatedHour,
+    filters.expiresHour,
+    filters.excludeExpiresHour,
+    filters.minCombinedLength || filters.maxCombinedLength,
+    filters.minShortestLength || filters.maxShortestLength,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -227,6 +258,11 @@ export function invitationListFilterError(
   | "totalLength"
   | "longestLength"
   | "domainLabels"
+  | "detailCategory"
+  | "createdHour"
+  | "expiresHour"
+  | "combinedLength"
+  | "shortestLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -456,6 +492,119 @@ export function invitationListFilterError(
       Number(filters.minDomainLength) >= 1)
   )
     return "domainLabels";
+  // 🧩 詳細区分とロール・状態・記録・複合／記録／状態区分・ドメイン形状。
+  const shapeFromLabels =
+    filters.minDomainLabels && Number(filters.minDomainLabels) >= 3
+      ? "multi"
+      : filters.maxDomainLabels && Number(filters.maxDomainLabels) <= 2
+        ? "single"
+        : "";
+  const shapeFromDomain = filters.domain
+    ? filters.domain.trim().toLowerCase().split(".").length >= 3
+      ? "multi"
+      : "single"
+    : "";
+  const shapeFixed = shapeFromLabels || shapeFromDomain;
+  if (
+    filters.detailCategory &&
+    filters.detailCategory === filters.excludeDetailCategory
+  )
+    return "detailCategory";
+  if (filters.detailCategory) {
+    const [role, status, record, shape] = filters.detailCategory.split("-");
+    if (
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.status && filters.status !== status) ||
+      filters.excludeStatus === status ||
+      (filters.createdRecord && filters.createdRecord !== record) ||
+      (filters.lifecycle && filters.lifecycle !== `${role}-${status}`) ||
+      filters.excludeLifecycle === `${role}-${status}` ||
+      (filters.category && filters.category !== `${status}-${record}`) ||
+      filters.excludeCategory === `${status}-${record}` ||
+      (filters.stateCategory &&
+        filters.stateCategory !== `${role}-${status}-${record}`) ||
+      filters.excludeStateCategory === `${role}-${status}-${record}` ||
+      (shapeFixed && shapeFixed !== shape)
+    )
+      return "detailCategory";
+  }
+  if (filters.excludeDetailCategory) {
+    const [role, status, record, shape] =
+      filters.excludeDetailCategory.split("-");
+    if (
+      (filters.role === role &&
+        filters.status === status &&
+        filters.createdRecord === record &&
+        shapeFixed === shape) ||
+      (filters.stateCategory === `${role}-${status}-${record}` &&
+        shapeFixed === shape) ||
+      (filters.lifecycle === `${role}-${status}` &&
+        filters.createdRecord === record &&
+        shapeFixed === shape) ||
+      (filters.category === `${status}-${record}` &&
+        filters.role === role &&
+        shapeFixed === shape)
+    )
+      return "detailCategory";
+  }
+  if (
+    (filters.createdHour &&
+      filters.createdHour === filters.excludeCreatedHour) ||
+    (filters.createdRecord === "missing" &&
+      (filters.createdHour || filters.excludeCreatedHour))
+  )
+    return "createdHour";
+  if (
+    filters.expiresHour &&
+    filters.expiresHour === filters.excludeExpiresHour
+  )
+    return "expiresHour";
+  if (
+    (filters.minCombinedLength &&
+      filters.maxCombinedLength &&
+      Number(filters.minCombinedLength) > Number(filters.maxCombinedLength)) ||
+    (filters.maxCombinedLength &&
+      Number(filters.minNameLength || 0) +
+        Number(filters.minLocalLength || 0) +
+        Number(filters.minDomainLength || 0) >
+        Number(filters.maxCombinedLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxNameLength &&
+      filters.maxLocalLength &&
+      filters.maxDomainLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxNameLength) +
+          Number(filters.maxLocalLength) +
+          Number(filters.maxDomainLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxTotalLength &&
+      Number(filters.minCombinedLength) > Number(filters.maxTotalLength)) ||
+    (filters.maxCombinedLength &&
+      filters.minTotalLength &&
+      Number(filters.minTotalLength) > Number(filters.maxCombinedLength) + 1)
+  )
+    return "combinedLength";
+  if (
+    (filters.minShortestLength &&
+      filters.maxShortestLength &&
+      Number(filters.minShortestLength) > Number(filters.maxShortestLength)) ||
+    (filters.minShortestLength &&
+      ((filters.maxNameLength &&
+        Number(filters.minShortestLength) > Number(filters.maxNameLength)) ||
+        (filters.maxLocalLength &&
+          Number(filters.minShortestLength) > Number(filters.maxLocalLength)) ||
+        (filters.maxDomainLength &&
+          Number(filters.minShortestLength) > Number(filters.maxDomainLength)))) ||
+    (filters.minShortestLength &&
+      filters.maxLongestLength &&
+      Number(filters.minShortestLength) > Number(filters.maxLongestLength)) ||
+    (filters.minShortestLength &&
+      filters.maxCombinedLength &&
+      Number(filters.minShortestLength) * 3 >
+        Number(filters.maxCombinedLength))
+  )
+    return "shortestLength";
   return null;
 }
 
@@ -544,6 +693,24 @@ export function invitationListParams(
     params.set("minDomainLabels", filters.minDomainLabels);
   if (filters.maxDomainLabels)
     params.set("maxDomainLabels", filters.maxDomainLabels);
+  if (filters.detailCategory)
+    params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory)
+    params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.createdHour) params.set("createdHour", filters.createdHour);
+  if (filters.excludeCreatedHour)
+    params.set("excludeCreatedHour", filters.excludeCreatedHour);
+  if (filters.expiresHour) params.set("expiresHour", filters.expiresHour);
+  if (filters.excludeExpiresHour)
+    params.set("excludeExpiresHour", filters.excludeExpiresHour);
+  if (filters.minCombinedLength)
+    params.set("minCombinedLength", filters.minCombinedLength);
+  if (filters.maxCombinedLength)
+    params.set("maxCombinedLength", filters.maxCombinedLength);
+  if (filters.minShortestLength)
+    params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength)
+    params.set("maxShortestLength", filters.maxShortestLength);
   if (filters.sort !== "created-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

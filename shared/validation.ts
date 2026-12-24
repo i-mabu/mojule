@@ -5265,6 +5265,57 @@ export const invitationListQuerySchema = z
     maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
     minDomainLabels: z.coerce.number().int().min(0).max(100).optional(),
     maxDomainLabels: z.coerce.number().int().min(0).max(100).optional(),
+    // 🧩 詳細区分（ロール×状態×発行日時記録×ドメイン形状）と除外詳細区分。
+    detailCategory: z
+      .enum([
+        "editor-active-recorded-multi",
+        "editor-active-recorded-single",
+        "viewer-active-recorded-multi",
+        "viewer-active-recorded-single",
+        "editor-active-missing-multi",
+        "editor-active-missing-single",
+        "viewer-active-missing-multi",
+        "viewer-active-missing-single",
+        "editor-expired-recorded-multi",
+        "editor-expired-recorded-single",
+        "viewer-expired-recorded-multi",
+        "viewer-expired-recorded-single",
+        "editor-expired-missing-multi",
+        "editor-expired-missing-single",
+        "viewer-expired-missing-multi",
+        "viewer-expired-missing-single",
+      ])
+      .optional(),
+    excludeDetailCategory: z
+      .enum([
+        "editor-active-recorded-multi",
+        "editor-active-recorded-single",
+        "viewer-active-recorded-multi",
+        "viewer-active-recorded-single",
+        "editor-active-missing-multi",
+        "editor-active-missing-single",
+        "viewer-active-missing-multi",
+        "viewer-active-missing-single",
+        "editor-expired-recorded-multi",
+        "editor-expired-recorded-single",
+        "viewer-expired-recorded-multi",
+        "viewer-expired-recorded-single",
+        "editor-expired-missing-multi",
+        "editor-expired-missing-single",
+        "viewer-expired-missing-multi",
+        "viewer-expired-missing-single",
+      ])
+      .optional(),
+    // 🕒 発行時・期限時（UTC、0〜23）とその除外。
+    createdHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    expiresHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeExpiresHour: z.coerce.number().int().min(0).max(23).optional(),
+    // 🔤 名前・@より前・ドメインの合計／最短項目の文字数範囲。
+    minCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
+    maxCombinedLength: z.coerce.number().int().min(0).max(3000).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -5316,6 +5367,16 @@ export const invitationListQuerySchema = z
         "longest-length-desc",
         "domain-labels-asc",
         "domain-labels-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-hour-asc",
+        "created-hour-desc",
+        "expires-hour-asc",
+        "expires-hour-desc",
+        "combined-length-asc",
+        "combined-length-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -5697,6 +5758,182 @@ export const invitationListQuerySchema = z
       );
     },
     { message: "domain labels conflict with domain or domain length" },
+  )
+  .refine(
+    (query) =>
+      !query.detailCategory ||
+      query.detailCategory !== query.excludeDetailCategory,
+    { message: "detailCategory and excludeDetailCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      if (!query.detailCategory) return true;
+      const [role, status, record, shape] = query.detailCategory.split("-");
+      // 📧 ドメイン形状はラベル数範囲・ドメイン完全一致からも決まる。
+      const shapeFromLabels =
+        query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : undefined;
+      const shapeFromDomain = query.domain
+        ? query.domain.trim().toLowerCase().split(".").length >= 3
+          ? "multi"
+          : "single"
+        : undefined;
+      return (
+        (!query.role || query.role === role) &&
+        query.excludeRole !== role &&
+        (!query.status || query.status === status) &&
+        query.excludeStatus !== status &&
+        (query.hasCreated === undefined ||
+          query.hasCreated === (record === "recorded")) &&
+        (!query.lifecycle || query.lifecycle === `${role}-${status}`) &&
+        query.excludeLifecycle !== `${role}-${status}` &&
+        (!query.category || query.category === `${status}-${record}`) &&
+        query.excludeCategory !== `${status}-${record}` &&
+        (!query.stateCategory ||
+          query.stateCategory === `${role}-${status}-${record}`) &&
+        query.excludeStateCategory !== `${role}-${status}-${record}` &&
+        (!shapeFromLabels || shapeFromLabels === shape) &&
+        (!shapeFromDomain || shapeFromDomain === shape)
+      );
+    },
+    {
+      message:
+        "detailCategory conflicts with role, status, record or domain shape filters",
+    },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeDetailCategory) return true;
+      const [role, status, record, shape] =
+        query.excludeDetailCategory.split("-");
+      const recorded = record === "recorded";
+      const shapeFromLabels =
+        query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : undefined;
+      const shapeFromDomain = query.domain
+        ? query.domain.trim().toLowerCase().split(".").length >= 3
+          ? "multi"
+          : "single"
+        : undefined;
+      const shapeFixed = shapeFromLabels || shapeFromDomain;
+      return !(
+        (query.role === role &&
+          query.status === status &&
+          query.hasCreated === recorded &&
+          shapeFixed === shape) ||
+        (query.stateCategory === `${role}-${status}-${record}` &&
+          shapeFixed === shape) ||
+        (query.lifecycle === `${role}-${status}` &&
+          query.hasCreated === recorded &&
+          shapeFixed === shape) ||
+        (query.category === `${status}-${record}` &&
+          query.role === role &&
+          shapeFixed === shape)
+      );
+    },
+    {
+      message:
+        "excludeDetailCategory conflicts with role, status, record and domain shape filters",
+    },
+  )
+  .refine(
+    (query) =>
+      query.createdHour === undefined ||
+      query.createdHour !== query.excludeCreatedHour,
+    { message: "createdHour and excludeCreatedHour must differ" },
+  )
+  .refine(
+    (query) =>
+      query.expiresHour === undefined ||
+      query.expiresHour !== query.excludeExpiresHour,
+    { message: "expiresHour and excludeExpiresHour must differ" },
+  )
+  .refine(
+    (query) =>
+      query.hasCreated !== false ||
+      (query.createdHour === undefined &&
+        query.excludeCreatedHour === undefined),
+    { message: "created hour requires recorded invitations" },
+  )
+  .refine(
+    (query) =>
+      query.minCombinedLength === undefined ||
+      query.maxCombinedLength === undefined ||
+      query.minCombinedLength <= query.maxCombinedLength,
+    { message: "minCombinedLength must not exceed maxCombinedLength" },
+  )
+  .refine(
+    (query) =>
+      query.minShortestLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.minShortestLength <= query.maxShortestLength,
+    { message: "minShortestLength must not exceed maxShortestLength" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 合計（名前・@より前・ドメイン）と個別範囲の矛盾。
+      if (
+        query.maxCombinedLength !== undefined &&
+        (query.minNameLength || 0) +
+          (query.minLocalLength || 0) +
+          (query.minDomainLength || 0) >
+          query.maxCombinedLength
+      )
+        return false;
+      if (
+        query.minCombinedLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.maxLocalLength !== undefined &&
+        query.maxDomainLength !== undefined &&
+        query.minCombinedLength >
+          query.maxNameLength + query.maxLocalLength + query.maxDomainLength
+      )
+        return false;
+      // 🔤 合計は名前とメールの合計以下で、差は @ の有無で最大 1。
+      if (
+        query.minCombinedLength !== undefined &&
+        query.maxTotalLength !== undefined &&
+        query.minCombinedLength > query.maxTotalLength
+      )
+        return false;
+      if (
+        query.maxCombinedLength !== undefined &&
+        query.minTotalLength !== undefined &&
+        query.minTotalLength > query.maxCombinedLength + 1
+      )
+        return false;
+      // 🔤 最短項目と個別範囲・最長項目・合計の矛盾。
+      if (
+        query.minShortestLength !== undefined &&
+        ((query.maxNameLength !== undefined &&
+          query.minShortestLength > query.maxNameLength) ||
+          (query.maxLocalLength !== undefined &&
+            query.minShortestLength > query.maxLocalLength) ||
+          (query.maxDomainLength !== undefined &&
+            query.minShortestLength > query.maxDomainLength))
+      )
+        return false;
+      if (
+        query.minShortestLength !== undefined &&
+        query.maxLongestLength !== undefined &&
+        query.minShortestLength > query.maxLongestLength
+      )
+        return false;
+      if (
+        query.minShortestLength !== undefined &&
+        query.maxCombinedLength !== undefined &&
+        query.minShortestLength * 3 > query.maxCombinedLength
+      )
+        return false;
+      return true;
+    },
+    { message: "combined or shortest length conflicts with length filters" },
   );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),

@@ -1580,6 +1580,12 @@ export default function App() {
     useState<Array<{ day: number; count: number }>>([]);
   const [invitationExpiresDayCounts, setInvitationExpiresDayCounts] =
     useState<Array<{ day: number; count: number }>>([]);
+  const [invitationDetailCategoryCounts, setInvitationDetailCategoryCounts] =
+    useState<Array<{ category: string; count: number }>>([]);
+  const [invitationCreatedHourCounts, setInvitationCreatedHourCounts] =
+    useState<Array<{ hour: number; count: number }>>([]);
+  const [invitationExpiresHourCounts, setInvitationExpiresHourCounts] =
+    useState<Array<{ hour: number; count: number }>>([]);
   const [invitationVisible, setInvitationVisible] =
     useState(invitationListPageSize);
   const [invitationLoadingMore, setInvitationLoadingMore] = useState(false);
@@ -3604,6 +3610,9 @@ export default function App() {
       setInvitationExpiresWeekdayCounts(data.expiresWeekdays || []);
       setInvitationCreatedDayCounts(data.createdDays || []);
       setInvitationExpiresDayCounts(data.expiresDays || []);
+      setInvitationDetailCategoryCounts(data.detailCategories || []);
+      setInvitationCreatedHourCounts(data.createdHours || []);
+      setInvitationExpiresHourCounts(data.expiresHours || []);
       setInvitationVisible(invitationListPageSize);
       if (!invitationsLoaded) invitationSkipNextAutoRef.current = true;
       setInvitationsLoaded(true);
@@ -3688,6 +3697,15 @@ export default function App() {
       );
       setInvitationExpiresDayCounts(
         data.expiresDays || invitationExpiresDayCounts,
+      );
+      setInvitationDetailCategoryCounts(
+        data.detailCategories || invitationDetailCategoryCounts,
+      );
+      setInvitationCreatedHourCounts(
+        data.createdHours || invitationCreatedHourCounts,
+      );
+      setInvitationExpiresHourCounts(
+        data.expiresHours || invitationExpiresHourCounts,
       );
       setInvitationVisible(nextVisible);
       setInvitationStatus(
@@ -16147,7 +16165,7 @@ export default function App() {
           <b>{invitationTotalAll} invitations</b>
         </div>
         <p className="empty-state">
-          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
+          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・発行時・除外発行時・期限時・除外期限時・名前と@より前とドメインの合計・最短項目・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
         </p>
         <div className="history-tools">
           <input
@@ -16920,6 +16938,202 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("招待の詳細区分で絞り込み")}
+            value={invitationFilters.detailCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            {invitationDetailCategoryCounts.map((entry) => {
+              const label =
+                entry.category === "editor-active-recorded-multi"
+                  ? t("editor・有効・記録あり・ラベル3つ以上")
+                : entry.category === "editor-active-recorded-single"
+                  ? t("editor・有効・記録あり・ラベル2つ以下")
+                : entry.category === "viewer-active-recorded-multi"
+                  ? t("viewer・有効・記録あり・ラベル3つ以上")
+                : entry.category === "viewer-active-recorded-single"
+                  ? t("viewer・有効・記録あり・ラベル2つ以下")
+                : entry.category === "editor-active-missing-multi"
+                  ? t("editor・有効・記録なし・ラベル3つ以上")
+                : entry.category === "editor-active-missing-single"
+                  ? t("editor・有効・記録なし・ラベル2つ以下")
+                : entry.category === "viewer-active-missing-multi"
+                  ? t("viewer・有効・記録なし・ラベル3つ以上")
+                : entry.category === "viewer-active-missing-single"
+                  ? t("viewer・有効・記録なし・ラベル2つ以下")
+                : entry.category === "editor-expired-recorded-multi"
+                  ? t("editor・期限切れ・記録あり・ラベル3つ以上")
+                : entry.category === "editor-expired-recorded-single"
+                  ? t("editor・期限切れ・記録あり・ラベル2つ以下")
+                : entry.category === "viewer-expired-recorded-multi"
+                  ? t("viewer・期限切れ・記録あり・ラベル3つ以上")
+                : entry.category === "viewer-expired-recorded-single"
+                  ? t("viewer・期限切れ・記録あり・ラベル2つ以下")
+                : entry.category === "editor-expired-missing-multi"
+                  ? t("editor・期限切れ・記録なし・ラベル3つ以上")
+                : entry.category === "editor-expired-missing-single"
+                  ? t("editor・期限切れ・記録なし・ラベル2つ以下")
+                : entry.category === "viewer-expired-missing-multi"
+                  ? t("viewer・期限切れ・記録なし・ラベル3つ以上")
+                : t("viewer・期限切れ・記録なし・ラベル2つ以下");
+              return (
+                <option key={entry.category} value={entry.category}>
+                  {label}（{entry.count}）
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の除外詳細区分で絞り込み")}
+            value={invitationFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            {invitationDetailCategoryCounts.map((entry) => {
+              const label =
+                entry.category === "editor-active-recorded-multi"
+                  ? t("editor・有効・記録あり・ラベル3つ以上")
+                : entry.category === "editor-active-recorded-single"
+                  ? t("editor・有効・記録あり・ラベル2つ以下")
+                : entry.category === "viewer-active-recorded-multi"
+                  ? t("viewer・有効・記録あり・ラベル3つ以上")
+                : entry.category === "viewer-active-recorded-single"
+                  ? t("viewer・有効・記録あり・ラベル2つ以下")
+                : entry.category === "editor-active-missing-multi"
+                  ? t("editor・有効・記録なし・ラベル3つ以上")
+                : entry.category === "editor-active-missing-single"
+                  ? t("editor・有効・記録なし・ラベル2つ以下")
+                : entry.category === "viewer-active-missing-multi"
+                  ? t("viewer・有効・記録なし・ラベル3つ以上")
+                : entry.category === "viewer-active-missing-single"
+                  ? t("viewer・有効・記録なし・ラベル2つ以下")
+                : entry.category === "editor-expired-recorded-multi"
+                  ? t("editor・期限切れ・記録あり・ラベル3つ以上")
+                : entry.category === "editor-expired-recorded-single"
+                  ? t("editor・期限切れ・記録あり・ラベル2つ以下")
+                : entry.category === "viewer-expired-recorded-multi"
+                  ? t("viewer・期限切れ・記録あり・ラベル3つ以上")
+                : entry.category === "viewer-expired-recorded-single"
+                  ? t("viewer・期限切れ・記録あり・ラベル2つ以下")
+                : entry.category === "editor-expired-missing-multi"
+                  ? t("editor・期限切れ・記録なし・ラベル3つ以上")
+                : entry.category === "editor-expired-missing-single"
+                  ? t("editor・期限切れ・記録なし・ラベル2つ以下")
+                : entry.category === "viewer-expired-missing-multi"
+                  ? t("viewer・期限切れ・記録なし・ラベル3つ以上")
+                : t("viewer・期限切れ・記録なし・ラベル2つ以下");
+              return (
+                <option key={entry.category} value={entry.category}>
+                  {label}（{entry.count}）
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の発行時で絞り込み")}
+            value={invitationFilters.createdHour}
+            onChange={(event) =>
+              updateInvitationFilters({ createdHour: event.target.value })
+            }
+          >
+            <option value="">{t("発行時すべて")}</option>
+            {invitationCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {entry.hour}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外発行時で絞り込み")}
+            value={invitationFilters.excludeCreatedHour}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeCreatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行時なし")}</option>
+            {invitationCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {entry.hour}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の期限時で絞り込み")}
+            value={invitationFilters.expiresHour}
+            onChange={(event) =>
+              updateInvitationFilters({ expiresHour: event.target.value })
+            }
+          >
+            <option value="">{t("期限時すべて")}</option>
+            {invitationExpiresHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {entry.hour}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外期限時で絞り込み")}
+            value={invitationFilters.excludeExpiresHour}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeExpiresHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外期限時なし")}</option>
+            {invitationExpiresHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {entry.hour}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("招待の名前と@より前とドメインの合計最小文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計（項目別）の最小文字数")}
+            value={invitationFilters.minCombinedLength}
+            onChange={(event) =>
+              updateInvitationFilters({ minCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の名前と@より前とドメインの合計最大文字数")}
+            type="number"
+            min="0"
+            max="3000"
+            placeholder={t("合計（項目別）の最大文字数")}
+            value={invitationFilters.maxCombinedLength}
+            onChange={(event) =>
+              updateInvitationFilters({ maxCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の最短項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目の最小文字数")}
+            value={invitationFilters.minShortestLength}
+            onChange={(event) =>
+              updateInvitationFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の最短項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目の最大文字数")}
+            value={invitationFilters.maxShortestLength}
+            onChange={(event) =>
+              updateInvitationFilters({ maxShortestLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("招待の並び順")}
             value={invitationFilters.sort}
             onChange={(event) =>
@@ -16975,6 +17189,16 @@ export default function App() {
             <option value="longest-length-desc">{t("最長項目の長い順")}</option>
             <option value="domain-labels-asc">{t("ドメインのラベル数の少ない順")}</option>
             <option value="domain-labels-desc">{t("ドメインのラベル数の多い順")}</option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="created-hour-asc">{t("発行時の早い順")}</option>
+            <option value="created-hour-desc">{t("発行時の遅い順")}</option>
+            <option value="expires-hour-asc">{t("期限時の早い順")}</option>
+            <option value="expires-hour-desc">{t("期限時の遅い順")}</option>
+            <option value="combined-length-asc">{t("合計（項目別）の短い順")}</option>
+            <option value="combined-length-desc">{t("合計（項目別）の長い順")}</option>
+            <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
+            <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
           </select>
           <select
             aria-label={t("招待の発行期間プリセット")}
@@ -17105,7 +17329,27 @@ export default function App() {
                                                         invitationFilters,
                                                       ) === "domainLabels"
                                                         ? t("ドメインのラベル数の範囲とドメイン・ドメイン文字数の条件を確認してください。")
-                                                        : t("開始日は終了日以前にしてください。")}
+                                                        : invitationListFilterError(
+                                                          invitationFilters,
+                                                        ) === "detailCategory"
+                                                          ? t("詳細区分とロール・状態・発行日時の記録・ドメイン形状の条件が矛盾しています。")
+                                                          : invitationListFilterError(
+                                                            invitationFilters,
+                                                          ) === "createdHour"
+                                                            ? t("発行時と除外発行時・発行日時の記録の条件を確認してください。")
+                                                            : invitationListFilterError(
+                                                              invitationFilters,
+                                                            ) === "expiresHour"
+                                                              ? t("期限時と除外期限時は違うものにしてください。")
+                                                              : invitationListFilterError(
+                                                                invitationFilters,
+                                                              ) === "combinedLength"
+                                                                ? t("名前と@より前とドメインの合計文字数の範囲と個別の文字数範囲を確認してください。")
+                                                                : invitationListFilterError(
+                                                                  invitationFilters,
+                                                                ) === "shortestLength"
+                                                                  ? t("最短項目の文字数の範囲と個別の文字数範囲を確認してください。")
+                                                                  : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {invitationStatus && (

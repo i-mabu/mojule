@@ -466,7 +466,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.16.0",
+    version: "2.17.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2311,6 +2311,62 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 100 },
           },
           {
+            name: "detailCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["editor-active-recorded-multi","editor-active-recorded-single","viewer-active-recorded-multi","viewer-active-recorded-single","editor-active-missing-multi","editor-active-missing-single","viewer-active-missing-multi","viewer-active-missing-single","editor-expired-recorded-multi","editor-expired-recorded-single","viewer-expired-recorded-multi","viewer-expired-recorded-single","editor-expired-missing-multi","editor-expired-missing-single","viewer-expired-missing-multi","viewer-expired-missing-single"],
+            },
+          },
+          {
+            name: "excludeDetailCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["editor-active-recorded-multi","editor-active-recorded-single","viewer-active-recorded-multi","viewer-active-recorded-single","editor-active-missing-multi","editor-active-missing-single","viewer-active-missing-multi","viewer-active-missing-single","editor-expired-recorded-multi","editor-expired-recorded-single","viewer-expired-recorded-multi","viewer-expired-recorded-single","editor-expired-missing-multi","editor-expired-missing-single","viewer-expired-missing-multi","viewer-expired-missing-single"],
+            },
+          },
+          {
+            name: "createdHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeCreatedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "expiresHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeExpiresHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "minCombinedLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 3000 },
+          },
+          {
+            name: "maxCombinedLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 3000 },
+          },
+          {
+            name: "minShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -2365,6 +2421,16 @@ export const openapiDocument = {
                 "longest-length-desc",
                 "domain-labels-asc",
                 "domain-labels-desc",
+                "detail-category",
+                "detail-category-desc",
+                "created-hour-asc",
+                "created-hour-desc",
+                "expires-hour-asc",
+                "expires-hour-desc",
+                "combined-length-asc",
+                "combined-length-desc",
+                "shortest-length-asc",
+                "shortest-length-desc",
               ],
             },
           },
@@ -2402,7 +2468,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, combined role/status state, excluded combined state, expiry year (UTC), excluded expiry year, email length range, validity period in days, creation-time record, record category (status combined with creation-time record) and excluded record category, created month and excluded created month, expiry month and excluded expiry month (UTC, YYYY-MM), local-part and domain length ranges, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last, including in validity and created-month orders), with total, totalAll, and per-role, per-status, per-domain, creation-record, per-created-year, per-combined-state, per-record-category, per-created-month, per-expiry-month, and per-expiry-year counts computed before filtering. Invitation tokens and their digests are never included.",
+              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, combined role/status state, excluded combined state, expiry year (UTC), excluded expiry year, email length range, validity period in days, creation-time record, record category (status combined with creation-time record) and excluded record category, created month and excluded created month, expiry month and excluded expiry month (UTC, YYYY-MM), local-part and domain length ranges, state category (role combined with status and creation-time record) and excluded state category, created weekday and excluded created weekday, expiry weekday and excluded expiry weekday, created day and excluded created day, expiry day and excluded expiry day (UTC), combined name-and-email length, longest-field (name, local part, or domain) length, and domain label count ranges, detail category (role combined with status, creation-time record, and domain shape) and excluded detail category, created hour and excluded created hour, expiry hour and excluded expiry hour (UTC), and combined name, local-part, and domain length and shortest-field length ranges, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last, including in validity, created-month, created-weekday, created-day, and created-hour orders), with total, totalAll, and per-role, per-status, per-domain, creation-record, per-created-year, per-combined-state, per-record-category, per-created-month, per-expiry-month, per-expiry-year, per-state-category, per-created-weekday, per-expiry-weekday, per-created-day, per-expiry-day, per-detail-category, per-created-hour, and per-expiry-hour counts computed before filtering. Invitation tokens and their digests are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -2421,6 +2487,14 @@ export const openapiDocument = {
                     "createdMonths",
                     "expiresMonths",
                     "expiryYears",
+                    "stateCategories",
+                    "createdWeekdays",
+                    "expiresWeekdays",
+                    "createdDays",
+                    "expiresDays",
+                    "detailCategories",
+                    "createdHours",
+                    "expiresHours",
                   ],
                   properties: {
                     invitations: {
@@ -2629,6 +2703,42 @@ export const openapiDocument = {
                         required: ["day", "count"],
                         properties: {
                           day: { type: "integer" },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    detailCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["editor-active-recorded-multi","editor-active-recorded-single","viewer-active-recorded-multi","viewer-active-recorded-single","editor-active-missing-multi","editor-active-missing-single","viewer-active-missing-multi","viewer-active-missing-single","editor-expired-recorded-multi","editor-expired-recorded-single","viewer-expired-recorded-multi","viewer-expired-recorded-single","editor-expired-missing-multi","editor-expired-missing-single","viewer-expired-missing-multi","viewer-expired-missing-single"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdHours: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["hour", "count"],
+                        properties: {
+                          hour: { type: "integer", minimum: 0, maximum: 23 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    expiresHours: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["hour", "count"],
+                        properties: {
+                          hour: { type: "integer", minimum: 0, maximum: 23 },
                           count: { type: "integer", minimum: 0 },
                         },
                       },
