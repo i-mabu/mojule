@@ -8343,6 +8343,49 @@ function usageModeCountsAgree(query: UsageStateQuery): boolean {
   return true;
 }
 
+// 📊 利用状況の詳細区分（実行者種別×詳細状態区分）と、
+// 実行者種別・詳細状態区分や集計値範囲が矛盾しないかを見る。
+type UsageDetailQuery = UsageStateQuery & {
+  actorKind?: string;
+  excludeActorKind?: string;
+  stateCategory?: string;
+  excludeStateCategory?: string;
+};
+function usageDetailParts(detailCategory: string) {
+  const member = detailCategory.startsWith("member-");
+  return {
+    kind: member ? "member" : "api_key",
+    state: detailCategory.slice(member ? "member-".length : "api-key-".length),
+  };
+}
+function usageDetailAgrees(
+  detailCategory: string | undefined,
+  query: UsageDetailQuery,
+): boolean {
+  if (!detailCategory) return true;
+  const { kind, state } = usageDetailParts(detailCategory);
+  if (query.actorKind && query.actorKind !== kind) return false;
+  if (query.excludeActorKind === kind) return false;
+  if (query.stateCategory && query.stateCategory !== state) return false;
+  if (query.excludeStateCategory === state) return false;
+  return usageStateAgrees(state, query);
+}
+function usageDetailExclusionAgrees(
+  excludeDetailCategory: string | undefined,
+  query: UsageDetailQuery,
+): boolean {
+  if (!excludeDetailCategory) return true;
+  // 📌 他の条件が除外区分そのものへ固定される場合だけ矛盾とする。
+  const { kind, state } = usageDetailParts(excludeDetailCategory);
+  const otherKind = kind === "member" ? "api_key" : "member";
+  const kindFixed =
+    query.actorKind === kind || query.excludeActorKind === otherKind;
+  const stateFixed =
+    query.stateCategory === state ||
+    !usageStateExclusionAgrees(state, query);
+  return !(kindFixed && stateFixed);
+}
+
 // 📊 利用状況の集計条件。期間・キーワード・実行者種別・成否・
 // モード・レシピ・並び順・ページングを指定でき、未知パラメータは拒否する。
 export const usageQuerySchema = z
@@ -8418,6 +8461,15 @@ export const usageQuerySchema = z
     maxLlmCount: z.coerce.number().int().min(0).max(100000).optional(),
     minDemoCount: z.coerce.number().int().min(0).max(100000).optional(),
     maxDemoCount: z.coerce.number().int().min(0).max(100000).optional(),
+    // 📊 集計後の詳細区分・最終／最初の実行時（UTC）・最短項目の文字数。
+    detailCategory: z.enum(["member-clean-llm-multiple", "member-clean-llm-single", "member-clean-demo-multiple", "member-clean-demo-single", "member-failed-llm-multiple", "member-failed-llm-single", "member-failed-demo-multiple", "member-failed-demo-single", "api-key-clean-llm-multiple", "api-key-clean-llm-single", "api-key-clean-demo-multiple", "api-key-clean-demo-single", "api-key-failed-llm-multiple", "api-key-failed-llm-single", "api-key-failed-demo-multiple", "api-key-failed-demo-single"]).optional(),
+    excludeDetailCategory: z.enum(["member-clean-llm-multiple", "member-clean-llm-single", "member-clean-demo-multiple", "member-clean-demo-single", "member-failed-llm-multiple", "member-failed-llm-single", "member-failed-demo-multiple", "member-failed-demo-single", "api-key-clean-llm-multiple", "api-key-clean-llm-single", "api-key-clean-demo-multiple", "api-key-clean-demo-single", "api-key-failed-llm-multiple", "api-key-failed-llm-single", "api-key-failed-demo-multiple", "api-key-failed-demo-single"]).optional(),
+    lastRunHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeLastRunHour: z.coerce.number().int().min(0).max(23).optional(),
+    firstRunHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeFirstRunHour: z.coerce.number().int().min(0).max(23).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "relevance",
@@ -8461,6 +8513,14 @@ export const usageQuerySchema = z
         "total-length-desc",
         "longest-length-asc",
         "longest-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "last-run-hour-asc",
+        "last-run-hour-desc",
+        "first-run-hour-asc",
+        "first-run-hour-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     from: isoDateTime.optional(),
@@ -8541,7 +8601,27 @@ export const usageQuerySchema = z
           (query.minIdLength || 0) <= query.maxLongestLength)) &&
       (query.minLongestLength === undefined ||
         query.maxTotalLength === undefined ||
-        query.minLongestLength <= query.maxTotalLength),
+        query.minLongestLength <= query.maxTotalLength) &&
+      // 📊 詳細区分・最終／最初の実行時とその除外の重なり、
+      // 詳細区分と実行者種別・詳細状態区分・集計値範囲、
+      // 最短と個別・合計・最長の文字数範囲の矛盾。
+      (!query.detailCategory ||
+        query.detailCategory !== query.excludeDetailCategory) &&
+      (query.lastRunHour === undefined ||
+        query.lastRunHour !== query.excludeLastRunHour) &&
+      (query.firstRunHour === undefined ||
+        query.firstRunHour !== query.excludeFirstRunHour) &&
+      usageDetailAgrees(query.detailCategory, query) &&
+      usageDetailExclusionAgrees(query.excludeDetailCategory, query) &&
+      (query.minShortestLength === undefined ||
+        ((query.maxNameLength === undefined ||
+          query.minShortestLength <= query.maxNameLength) &&
+          (query.maxIdLength === undefined ||
+            query.minShortestLength <= query.maxIdLength) &&
+          (query.maxTotalLength === undefined ||
+            query.minShortestLength * 3 <= query.maxTotalLength) &&
+          (query.maxLongestLength === undefined ||
+            query.minShortestLength <= query.maxLongestLength))),
     { message: "conflicting usage filters" },
   )
   .refine(
@@ -8581,6 +8661,9 @@ export const usageQuerySchema = z
         query.minLlmCount <= query.maxLlmCount) &&
       (query.minDemoCount === undefined ||
         query.maxDemoCount === undefined ||
-        query.minDemoCount <= query.maxDemoCount),
+        query.minDemoCount <= query.maxDemoCount) &&
+      (query.minShortestLength === undefined ||
+        query.maxShortestLength === undefined ||
+        query.minShortestLength <= query.maxShortestLength),
     { message: "usage range minimum must be at most maximum" },
   );

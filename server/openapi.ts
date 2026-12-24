@@ -466,7 +466,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.20.0",
+    version: "2.21.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -4599,6 +4599,93 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 100000 },
           },
           {
+            name: "detailCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member-clean-llm-multiple",
+                "member-clean-llm-single",
+                "member-clean-demo-multiple",
+                "member-clean-demo-single",
+                "member-failed-llm-multiple",
+                "member-failed-llm-single",
+                "member-failed-demo-multiple",
+                "member-failed-demo-single",
+                "api-key-clean-llm-multiple",
+                "api-key-clean-llm-single",
+                "api-key-clean-demo-multiple",
+                "api-key-clean-demo-single",
+                "api-key-failed-llm-multiple",
+                "api-key-failed-llm-single",
+                "api-key-failed-demo-multiple",
+                "api-key-failed-demo-single",
+              ],
+            },
+            description:
+              "Aggregated detailed category (actor kind by failure presence, LLM use, and run volume)",
+          },
+          {
+            name: "excludeDetailCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "member-clean-llm-multiple",
+                "member-clean-llm-single",
+                "member-clean-demo-multiple",
+                "member-clean-demo-single",
+                "member-failed-llm-multiple",
+                "member-failed-llm-single",
+                "member-failed-demo-multiple",
+                "member-failed-demo-single",
+                "api-key-clean-llm-multiple",
+                "api-key-clean-llm-single",
+                "api-key-clean-demo-multiple",
+                "api-key-clean-demo-single",
+                "api-key-failed-llm-multiple",
+                "api-key-failed-llm-single",
+                "api-key-failed-demo-multiple",
+                "api-key-failed-demo-single",
+              ],
+            },
+            description: "Exclude this aggregated detailed category",
+          },
+          {
+            name: "lastRunHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+            description: "Aggregated last run hour (UTC)",
+          },
+          {
+            name: "excludeLastRunHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "firstRunHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+            description: "Aggregated first run hour (UTC)",
+          },
+          {
+            name: "excludeFirstRunHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "minShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description:
+              "Minimum shortest field length among name, ID, and role or public prefix (code points)",
+          },
+          {
+            name: "maxShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -4645,6 +4732,14 @@ export const openapiDocument = {
                 "total-length-desc",
                 "longest-length-asc",
                 "longest-length-desc",
+                "detail-category",
+                "detail-category-desc",
+                "last-run-hour-asc",
+                "last-run-hour-desc",
+                "first-run-hour-asc",
+                "first-run-hour-desc",
+                "shortest-length-asc",
+                "shortest-length-desc",
               ],
             },
             description:
@@ -4680,7 +4775,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, aggregated outcome group and its exclusion, last run year (UTC) and its exclusion, success-count and entry name-length (code points) ranges, aggregated combined group (outcome group by mode composition) and its exclusion, last run month (UTC) and its exclusion, entry ID-length (code points) and LLM-share (percent) ranges, aggregated detailed state category (failure presence by LLM use by run volume) and its exclusion, last run weekday (UTC, 0=Sunday) and its exclusion, last run day (UTC) and its exclusion, combined name, ID, and role or public-prefix length and longest-field length (code points) ranges, LLM and demo run-count ranges, and period and sorted (default is most runs first; relevance, failure/success-count, mode-count, outcome-group, name-length, LLM-share, combined-group, last-run-month, ID-length, detailed-state-category, last-run-weekday, last-run-day, combined-length, and longest-field-length orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, aggregated outcome group and its exclusion, last run year (UTC) and its exclusion, success-count and entry name-length (code points) ranges, aggregated combined group (outcome group by mode composition) and its exclusion, last run month (UTC) and its exclusion, entry ID-length (code points) and LLM-share (percent) ranges, aggregated detailed state category (failure presence by LLM use by run volume) and its exclusion, last run weekday (UTC, 0=Sunday) and its exclusion, last run day (UTC) and its exclusion, combined name, ID, and role or public-prefix length and longest-field length (code points) ranges, LLM and demo run-count ranges, aggregated detailed category (actor kind by detailed state category) and its exclusion, last and first run hour (UTC) and their exclusions, shortest-field length (code points) range, and period and sorted (default is most runs first; relevance, failure/success-count, mode-count, outcome-group, name-length, LLM-share, combined-group, last-run-month, ID-length, detailed-state-category, last-run-weekday, last-run-day, combined-length, longest-field-length, detailed-category, last-run-hour, first-run-hour, and shortest-field-length orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
             content: {
               "application/json": {
                 schema: {
@@ -9963,6 +10058,9 @@ export const openapiDocument = {
               "stateCategories",
               "lastRunWeekdays",
               "lastRunDays",
+              "detailCategories",
+              "lastRunHours",
+              "firstRunHours",
             ],
             properties: {
               members: {
@@ -10211,6 +10309,59 @@ export const openapiDocument = {
                   required: ["day", "count"],
                   properties: {
                     day: { type: "integer", minimum: 1, maximum: 31 },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              detailCategories: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["detailCategory", "count"],
+                  properties: {
+                    detailCategory: {
+                      type: "string",
+                      enum: [
+                        "member-clean-llm-multiple",
+                        "member-clean-llm-single",
+                        "member-clean-demo-multiple",
+                        "member-clean-demo-single",
+                        "member-failed-llm-multiple",
+                        "member-failed-llm-single",
+                        "member-failed-demo-multiple",
+                        "member-failed-demo-single",
+                        "api-key-clean-llm-multiple",
+                        "api-key-clean-llm-single",
+                        "api-key-clean-demo-multiple",
+                        "api-key-clean-demo-single",
+                        "api-key-failed-llm-multiple",
+                        "api-key-failed-llm-single",
+                        "api-key-failed-demo-multiple",
+                        "api-key-failed-demo-single",
+                      ],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              lastRunHours: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["hour", "count"],
+                  properties: {
+                    hour: { type: "integer", minimum: 0, maximum: 23 },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              firstRunHours: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["hour", "count"],
+                  properties: {
+                    hour: { type: "integer", minimum: 0, maximum: 23 },
                     count: { type: "integer", minimum: 0 },
                   },
                 },

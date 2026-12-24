@@ -61,6 +61,14 @@ export interface UsageListFilters {
   maxLlmCount: string;
   minDemoCount: string;
   maxDemoCount: string;
+  detailCategory: string;
+  excludeDetailCategory: string;
+  lastRunHour: string;
+  excludeLastRunHour: string;
+  firstRunHour: string;
+  excludeFirstRunHour: string;
+  minShortestLength: string;
+  maxShortestLength: string;
   sort: string;
   from: string;
   to: string;
@@ -128,6 +136,14 @@ export const emptyUsageListFilters: UsageListFilters = {
   maxLlmCount: "",
   minDemoCount: "",
   maxDemoCount: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  lastRunHour: "",
+  excludeLastRunHour: "",
+  firstRunHour: "",
+  excludeFirstRunHour: "",
+  minShortestLength: "",
+  maxShortestLength: "",
   sort: "total-desc",
   from: "",
   to: "",
@@ -211,6 +227,13 @@ export function activeUsageListFilterCount(
     filters.minLongestLength || filters.maxLongestLength,
     filters.minLlmCount || filters.maxLlmCount,
     filters.minDemoCount || filters.maxDemoCount,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.lastRunHour,
+    filters.excludeLastRunHour,
+    filters.firstRunHour,
+    filters.excludeFirstRunHour,
+    filters.minShortestLength || filters.maxShortestLength,
     filters.sort === "total-desc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -253,6 +276,8 @@ export function usageListFilterError(
     [filters.lastRunMonth, filters.excludeLastRunMonth],
     [filters.lastRunWeekday, filters.excludeLastRunWeekday],
     [filters.lastRunDay, filters.excludeLastRunDay],
+    [filters.lastRunHour, filters.excludeLastRunHour],
+    [filters.firstRunHour, filters.excludeFirstRunHour],
   ];
   if (pairs.some(([a, b]) => a && a === b)) return "conflict";
   if (filters.hasError === "false" && filters.errorCode) return "conflict";
@@ -362,17 +387,44 @@ export function usageListFilterError(
       Number(filters.minLlmShare || 0) > 0)
   )
     return "conflict";
+  // 📊 詳細区分と実行者種別・詳細状態区分の矛盾。詳細区分の
+  // 状態部分は詳細状態区分と同じ検査へ回す。
+  const detailParts = (detailCategory: string) => {
+    const member = detailCategory.startsWith("member-");
+    return {
+      kind: member ? "member" : "api_key",
+      state: detailCategory.slice(
+        member ? "member-".length : "api-key-".length,
+      ),
+    };
+  };
+  if (filters.detailCategory) {
+    const { kind, state } = detailParts(filters.detailCategory);
+    if (
+      filters.detailCategory === filters.excludeDetailCategory ||
+      (filters.actorKind && filters.actorKind !== kind) ||
+      filters.excludeActorKind === kind ||
+      (filters.stateCategory && filters.stateCategory !== state) ||
+      filters.excludeStateCategory === state
+    )
+      return "state-category";
+  }
   // 📊 詳細状態区分と成否区分・複合区分・成否・モード・集計値範囲の矛盾。
   const stateParts = (stateCategory: string) => ({
     clean: stateCategory.startsWith("clean-"),
     llm: stateCategory.includes("-llm-"),
     multiple: stateCategory.endsWith("-multiple"),
   });
-  if (filters.stateCategory) {
-    const { clean, llm, multiple } = stateParts(filters.stateCategory);
+  const effectiveStateCategory =
+    filters.stateCategory ||
+    (filters.detailCategory
+      ? detailParts(filters.detailCategory).state
+      : "");
+  if (effectiveStateCategory) {
+    const { clean, llm, multiple } = stateParts(effectiveStateCategory);
     const cat = filters.category ? categoryParts(filters.category) : null;
     if (
-      filters.stateCategory === filters.excludeStateCategory ||
+      effectiveStateCategory === filters.excludeStateCategory ||
       (filters.outcome &&
         (clean
           ? filters.outcome !== "all-success"
@@ -457,6 +509,50 @@ export function usageListFilterError(
     )
       return "state-category";
   }
+  if (filters.excludeDetailCategory) {
+    const { kind, state } = detailParts(filters.excludeDetailCategory);
+    const otherKind = kind === "member" ? "api_key" : "member";
+    const kindFixed =
+      filters.actorKind === kind ||
+      filters.excludeActorKind === otherKind;
+    // 📌 状態部分が他の条件で固定されるかは、除外詳細状態区分の
+    // 検査と同じ考え方で見る。
+    const { clean, llm, multiple } = stateParts(state);
+    const cat = filters.category ? categoryParts(filters.category) : null;
+    const cleanFixed =
+      filters.outcome === "all-success" ||
+      cat?.outcome === "all-success" ||
+      filters.status === "success" ||
+      filters.excludeStatus === "failed" ||
+      filters.maxFailed === "0" ||
+      Number(filters.minSuccessRate || 0) >= 100;
+    const failedFixed =
+      (filters.outcome !== "" && filters.outcome !== "all-success") ||
+      (cat !== null && cat.outcome !== "all-success") ||
+      filters.status === "failed" ||
+      filters.excludeStatus === "success" ||
+      Number(filters.minFailed || 0) > 0;
+    const llmFixed =
+      filters.mode === "llm" ||
+      filters.excludeMode === "demo" ||
+      Number(filters.minLlmShare || 0) > 0 ||
+      Number(filters.minLlmCount || 0) > 0 ||
+      (cat !== null && cat.mode !== "demo-only");
+    const demoFixed =
+      filters.mode === "demo" ||
+      filters.excludeMode === "llm" ||
+      filters.maxLlmShare === "0" ||
+      filters.maxLlmCount === "0" ||
+      cat?.mode === "demo-only";
+    const stateFixed =
+      effectiveStateCategory === state ||
+      ((clean ? cleanFixed : failedFixed) &&
+        (llm ? llmFixed : demoFixed) &&
+        (multiple
+          ? Number(filters.minTotal || 0) >= 2
+          : filters.maxTotal === "1"));
+    if (kindFixed && stateFixed) return "state-category";
+  }
   // 📊 LLM／デモ回数とモード・複合区分・LLM割合・回数範囲の矛盾。
   const catMode = filters.category
     ? categoryParts(filters.category).mode
@@ -513,7 +609,20 @@ export function usageListFilterError(
           Number(filters.maxLongestLength))) ||
     (filters.minLongestLength &&
       filters.maxTotalLength &&
-      Number(filters.minLongestLength) > Number(filters.maxTotalLength))
+      Number(filters.minLongestLength) > Number(filters.maxTotalLength)) ||
+    (filters.minShortestLength &&
+      ((filters.maxNameLength &&
+        Number(filters.minShortestLength) >
+          Number(filters.maxNameLength)) ||
+        (filters.maxIdLength &&
+          Number(filters.minShortestLength) >
+            Number(filters.maxIdLength)) ||
+        (filters.maxTotalLength &&
+          Number(filters.minShortestLength) * 3 >
+            Number(filters.maxTotalLength)) ||
+        (filters.maxLongestLength &&
+          Number(filters.minShortestLength) >
+            Number(filters.maxLongestLength))))
   )
     return "conflict";
   const ranges: Array<[string, string]> = [
@@ -528,6 +637,7 @@ export function usageListFilterError(
     [filters.minLongestLength, filters.maxLongestLength],
     [filters.minLlmCount, filters.maxLlmCount],
     [filters.minDemoCount, filters.maxDemoCount],
+    [filters.minShortestLength, filters.maxShortestLength],
   ];
   if (
     ranges.some(
@@ -634,6 +744,21 @@ export function usageListParams(
     params.set("minDemoCount", filters.minDemoCount);
   if (filters.maxDemoCount)
     params.set("maxDemoCount", filters.maxDemoCount);
+  if (filters.detailCategory)
+    params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory)
+    params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.lastRunHour) params.set("lastRunHour", filters.lastRunHour);
+  if (filters.excludeLastRunHour)
+    params.set("excludeLastRunHour", filters.excludeLastRunHour);
+  if (filters.firstRunHour)
+    params.set("firstRunHour", filters.firstRunHour);
+  if (filters.excludeFirstRunHour)
+    params.set("excludeFirstRunHour", filters.excludeFirstRunHour);
+  if (filters.minShortestLength)
+    params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength)
+    params.set("maxShortestLength", filters.maxShortestLength);
   if (filters.sort !== "total-desc") params.set("sort", filters.sort);
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());
