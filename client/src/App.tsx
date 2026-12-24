@@ -283,6 +283,16 @@ type ModuleListCounts = {
     noneSingle: number;
     noneNone: number;
   };
+  detailCategories: {
+    requiredJsonText: number;
+    requiredJsonNoText: number;
+    requiredNoJsonText: number;
+    requiredNoJsonNoText: number;
+    optionalJsonText: number;
+    optionalJsonNoText: number;
+    optionalNoJsonText: number;
+    optionalNoJsonNoText: number;
+  };
   profiles: {
     requiredJson: number;
     requiredText: number;
@@ -312,6 +322,16 @@ type MarketplaceListCounts = {
   tags: { with: number; without: number };
   linked: { with: number; without: number };
   requiredInput: { with: number; without: number };
+  detailCategories: {
+    bundledAvailableTagged: number;
+    bundledAvailableUntagged: number;
+    bundledUnavailableTagged: number;
+    bundledUnavailableUntagged: number;
+    externalAvailableTagged: number;
+    externalAvailableUntagged: number;
+    externalUnavailableTagged: number;
+    externalUnavailableUntagged: number;
+  };
   profiles: {
     bundledAvailable: number;
     bundledUnavailable: number;
@@ -4986,6 +5006,136 @@ export default function App() {
                 updateModuleFilters({ maxLongestPortDescriptionLength: event.target.value })
               }
             />
+            <select
+              aria-label={t("モジュールの詳細区分で絞り込み")}
+              value={moduleFilters.detailCategory}
+              onChange={(event) =>
+                updateModuleFilters({ detailCategory: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール詳細区分すべて")}</option>
+              <option value="required-json-text">
+                {t("必須入力あり・JSONあり・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredJsonText}）` : ""}
+              </option>
+              <option value="required-json-notext">
+                {t("必須入力あり・JSONあり・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredJsonNoText}）` : ""}
+              </option>
+              <option value="required-nojson-text">
+                {t("必須入力あり・JSONなし・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredNoJsonText}）` : ""}
+              </option>
+              <option value="required-nojson-notext">
+                {t("必須入力あり・JSONなし・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredNoJsonNoText}）` : ""}
+              </option>
+              <option value="optional-json-text">
+                {t("必須入力なし・JSONあり・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalJsonText}）` : ""}
+              </option>
+              <option value="optional-json-notext">
+                {t("必須入力なし・JSONあり・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalJsonNoText}）` : ""}
+              </option>
+              <option value="optional-nojson-text">
+                {t("必須入力なし・JSONなし・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalNoJsonText}）` : ""}
+              </option>
+              <option value="optional-nojson-notext">
+                {t("必須入力なし・JSONなし・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalNoJsonNoText}）` : ""}
+              </option>
+            </select>
+            <select
+              aria-label={t("モジュールの除外詳細区分で絞り込み")}
+              value={moduleFilters.excludeDetailCategory}
+              onChange={(event) =>
+                updateModuleFilters({ excludeDetailCategory: event.target.value })
+              }
+            >
+              <option value="">{t("モジュール除外詳細区分なし")}</option>
+              <option value="required-json-text">
+                {t("必須入力あり・JSONあり・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredJsonText}）` : ""}
+              </option>
+              <option value="required-json-notext">
+                {t("必須入力あり・JSONあり・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredJsonNoText}）` : ""}
+              </option>
+              <option value="required-nojson-text">
+                {t("必須入力あり・JSONなし・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredNoJsonText}）` : ""}
+              </option>
+              <option value="required-nojson-notext">
+                {t("必須入力あり・JSONなし・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.requiredNoJsonNoText}）` : ""}
+              </option>
+              <option value="optional-json-text">
+                {t("必須入力なし・JSONあり・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalJsonText}）` : ""}
+              </option>
+              <option value="optional-json-notext">
+                {t("必須入力なし・JSONあり・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalJsonNoText}）` : ""}
+              </option>
+              <option value="optional-nojson-text">
+                {t("必須入力なし・JSONなし・textあり")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalNoJsonText}）` : ""}
+              </option>
+              <option value="optional-nojson-notext">
+                {t("必須入力なし・JSONなし・textなし")}
+                {moduleCounts ? `（${moduleCounts.detailCategories.optionalNoJsonNoText}）` : ""}
+              </option>
+            </select>
+            <input
+              aria-label={t("モジュールの最小合計文字数")}
+              placeholder={t("合計 ≥ 文字")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="30000"
+              value={moduleFilters.minTotalLength}
+              onChange={(event) =>
+                updateModuleFilters({ minTotalLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大合計文字数")}
+              placeholder={t("合計 ≤ 文字")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="30000"
+              value={moduleFilters.maxTotalLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxTotalLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最小最長項目文字数")}
+              placeholder={t("最長項目 ≥ 文字")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.minLongestLength}
+              onChange={(event) =>
+                updateModuleFilters({ minLongestLength: event.target.value })
+              }
+            />
+            <input
+              aria-label={t("モジュールの最大最長項目文字数")}
+              placeholder={t("最長項目 ≤ 文字")}
+              type="number"
+              inputMode="numeric"
+              min="0"
+              max="10000"
+              value={moduleFilters.maxLongestLength}
+              onChange={(event) =>
+                updateModuleFilters({ maxLongestLength: event.target.value })
+              }
+            />
             <label className="pinned-filter">
               <input
                 type="checkbox"
@@ -5083,6 +5233,20 @@ export default function App() {
               </option>
               <option value="longest-port-description-desc">
                 {t("最長ポート説明の長い順")}
+              </option>
+              <option value="detail-category">
+                {t("モジュール詳細区分順")}
+              </option>
+              <option value="detail-category-desc">
+                {t("モジュール詳細区分逆順")}
+              </option>
+              <option value="total-length-asc">{t("合計の短い順")}</option>
+              <option value="total-length-desc">{t("合計の長い順")}</option>
+              <option value="longest-length-asc">
+                {t("最長項目の短い順")}
+              </option>
+              <option value="longest-length-desc">
+                {t("最長項目の長い順")}
               </option>
             </select>
             <button
@@ -19280,6 +19444,136 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("マーケットプレイスの詳細区分で絞り込み")}
+            value={marketFilters.detailCategory}
+            onChange={(event) =>
+              updateMarketFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス詳細区分すべて")}</option>
+            <option value="bundled-available-tagged">
+              {t("同梱・追加できる・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledAvailableTagged}）` : ""}
+            </option>
+            <option value="bundled-available-untagged">
+              {t("同梱・追加できる・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledAvailableUntagged}）` : ""}
+            </option>
+            <option value="bundled-unavailable-tagged">
+              {t("同梱・メタデータのみ・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledUnavailableTagged}）` : ""}
+            </option>
+            <option value="bundled-unavailable-untagged">
+              {t("同梱・メタデータのみ・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledUnavailableUntagged}）` : ""}
+            </option>
+            <option value="external-available-tagged">
+              {t("外部・追加できる・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalAvailableTagged}）` : ""}
+            </option>
+            <option value="external-available-untagged">
+              {t("外部・追加できる・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalAvailableUntagged}）` : ""}
+            </option>
+            <option value="external-unavailable-tagged">
+              {t("外部・メタデータのみ・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalUnavailableTagged}）` : ""}
+            </option>
+            <option value="external-unavailable-untagged">
+              {t("外部・メタデータのみ・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalUnavailableUntagged}）` : ""}
+            </option>
+          </select>
+          <select
+            aria-label={t("マーケットプレイスの除外詳細区分で絞り込み")}
+            value={marketFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateMarketFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("マーケットプレイス除外詳細区分なし")}</option>
+            <option value="bundled-available-tagged">
+              {t("同梱・追加できる・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledAvailableTagged}）` : ""}
+            </option>
+            <option value="bundled-available-untagged">
+              {t("同梱・追加できる・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledAvailableUntagged}）` : ""}
+            </option>
+            <option value="bundled-unavailable-tagged">
+              {t("同梱・メタデータのみ・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledUnavailableTagged}）` : ""}
+            </option>
+            <option value="bundled-unavailable-untagged">
+              {t("同梱・メタデータのみ・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.bundledUnavailableUntagged}）` : ""}
+            </option>
+            <option value="external-available-tagged">
+              {t("外部・追加できる・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalAvailableTagged}）` : ""}
+            </option>
+            <option value="external-available-untagged">
+              {t("外部・追加できる・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalAvailableUntagged}）` : ""}
+            </option>
+            <option value="external-unavailable-tagged">
+              {t("外部・メタデータのみ・タグあり")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalUnavailableTagged}）` : ""}
+            </option>
+            <option value="external-unavailable-untagged">
+              {t("外部・メタデータのみ・タグなし")}
+              {marketCounts ? `（${marketCounts.detailCategories.externalUnavailableUntagged}）` : ""}
+            </option>
+          </select>
+          <input
+            aria-label={t("マーケットプレイスの最小合計文字数")}
+            placeholder={t("合計 ≥ 文字")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="30000"
+            value={marketFilters.minTotalLength}
+            onChange={(event) =>
+              updateMarketFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大合計文字数")}
+            placeholder={t("合計 ≤ 文字")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="30000"
+            value={marketFilters.maxTotalLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最小最長項目文字数")}
+            placeholder={t("最長項目 ≥ 文字")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.minLongestLength}
+            onChange={(event) =>
+              updateMarketFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("マーケットプレイスの最大最長項目文字数")}
+            placeholder={t("最長項目 ≤ 文字")}
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="10000"
+            value={marketFilters.maxLongestLength}
+            onChange={(event) =>
+              updateMarketFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("モジュールの並び順")}
             value={marketFilters.sort}
             onChange={(event) =>
@@ -19383,6 +19677,20 @@ export default function App() {
             </option>
             <option value="longest-port-description-desc">
               {t("最長ポート説明の長い順")}
+            </option>
+            <option value="detail-category">
+              {t("マーケットプレイス詳細区分順")}
+            </option>
+            <option value="detail-category-desc">
+              {t("マーケットプレイス詳細区分逆順")}
+            </option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">
+              {t("最長項目の短い順")}
+            </option>
+            <option value="longest-length-desc">
+              {t("最長項目の長い順")}
             </option>
           </select>
           <button

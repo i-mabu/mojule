@@ -3658,6 +3658,162 @@ function shapeConflicts(query: {
   );
 }
 
+
+// 🔤 名前・説明・ID の合計／最長項目と個別の文字数範囲、逆転した範囲は矛盾する。
+function totalLongestLengthConflicts(query: {
+  minNameLength?: number;
+  maxNameLength?: number;
+  minDescriptionLength?: number;
+  maxDescriptionLength?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+}): boolean {
+  const mins = [query.minNameLength, query.minDescriptionLength, query.minIdLength];
+  const maxes = [query.maxNameLength, query.maxDescriptionLength, query.maxIdLength];
+  const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+  const allMaxes = maxes.every((value) => value !== undefined);
+  return (
+    (query.minTotalLength !== undefined &&
+      query.maxTotalLength !== undefined &&
+      query.minTotalLength > query.maxTotalLength) ||
+    (query.minLongestLength !== undefined &&
+      query.maxLongestLength !== undefined &&
+      query.minLongestLength > query.maxLongestLength) ||
+    (query.maxTotalLength !== undefined && sumMins > query.maxTotalLength) ||
+    (query.minTotalLength !== undefined &&
+      allMaxes &&
+      query.minTotalLength >
+        maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) ||
+    (query.maxLongestLength !== undefined &&
+      mins.some(
+        (value) => value !== undefined && value > query.maxLongestLength!,
+      )) ||
+    (query.minLongestLength !== undefined &&
+      allMaxes &&
+      query.minLongestLength > Math.max(...maxes.map((v) => v ?? 0))) ||
+    (query.minLongestLength !== undefined &&
+      query.maxTotalLength !== undefined &&
+      query.minLongestLength > query.maxTotalLength) ||
+    (query.minTotalLength !== undefined &&
+      query.maxLongestLength !== undefined &&
+      query.minTotalLength > query.maxLongestLength * 3)
+  );
+}
+
+// 🧩 モジュールの詳細区分（必須入力×JSON×text ポートの有無）と
+// 必須入力・複合区分・ポート型・ポート数の条件は矛盾する。
+function moduleDetailConflicts(query: {
+  detailCategory?: string;
+  excludeDetailCategory?: string;
+  hasRequiredInput?: boolean;
+  profile?: string;
+  portType?: string;
+  excludePortType?: string;
+  inputPortType?: string;
+  outputPortType?: string;
+  shape?: string;
+  minPorts?: number;
+  maxPorts?: number;
+  minInputs?: number;
+  minOutputs?: number;
+  minRequiredInputs?: number;
+  maxRequiredInputs?: number;
+  minTextPorts?: number;
+  maxTextPorts?: number;
+  minJsonPorts?: number;
+  maxJsonPorts?: number;
+  minTotalPortNameLength?: number;
+  minTotalPortDescriptionLength?: number;
+  minLongestPortDescriptionLength?: number;
+}): boolean {
+  if (!query.detailCategory) return false;
+  const [required, json, text] = query.detailCategory.split("-");
+  const profile = query.profile?.split("-");
+  const present = (json === "json" ? 1 : 0) + (text === "text" ? 1 : 0);
+  return (
+    query.detailCategory === query.excludeDetailCategory ||
+    (required === "required" &&
+      (query.hasRequiredInput === false || query.maxRequiredInputs === 0)) ||
+    (required === "optional" &&
+      (query.hasRequiredInput === true ||
+        (query.minRequiredInputs || 0) > 0)) ||
+    (profile !== undefined &&
+      (profile[0] !== required ||
+        (profile[1] === "json" && json !== "json") ||
+        (profile[1] === "text" && json === "json"))) ||
+    (json === "json" &&
+      (query.excludePortType === "json" || query.maxJsonPorts === 0)) ||
+    (json === "nojson" &&
+      (query.portType === "json" ||
+        (query.minJsonPorts || 0) > 0 ||
+        query.inputPortType === "json" ||
+        query.outputPortType === "json")) ||
+    (text === "text" &&
+      (query.excludePortType === "text" || query.maxTextPorts === 0)) ||
+    (text === "notext" &&
+      (query.portType === "text" ||
+        (query.minTextPorts || 0) > 0 ||
+        query.inputPortType === "text" ||
+        query.outputPortType === "text")) ||
+    (query.maxPorts !== undefined && query.maxPorts < present) ||
+    (present === 0 &&
+      ((query.minPorts || 0) > 0 ||
+        (query.minInputs || 0) > 0 ||
+        (query.minOutputs || 0) > 0 ||
+        query.portType !== undefined ||
+        query.inputPortType !== undefined ||
+        query.outputPortType !== undefined ||
+        (query.minTotalPortNameLength || 0) > 0 ||
+        (query.minTotalPortDescriptionLength || 0) > 0 ||
+        (query.minLongestPortDescriptionLength || 0) > 0)) ||
+    (query.shape === "none-none" && present > 0) ||
+    (query.shape?.startsWith("none-") === true && required === "required")
+  );
+}
+
+// 🧩 マーケットプレイスの詳細区分（出所×追加可否×タグの有無）と
+// 出所・追加可否・複合区分・タグの条件は矛盾する。
+function marketplaceDetailConflicts(query: {
+  detailCategory?: string;
+  excludeDetailCategory?: string;
+  source?: string;
+  excludeSource?: string;
+  available?: boolean;
+  profile?: string;
+  hasTags?: boolean;
+  tag?: string[];
+  minTags?: number;
+  maxTags?: number;
+  minLongestTagLength?: number;
+  maxLongestTagLength?: number;
+}): boolean {
+  if (!query.detailCategory) return false;
+  const [source, available, tagged] = query.detailCategory.split("-");
+  const profile = query.profile?.split("-");
+  return (
+    query.detailCategory === query.excludeDetailCategory ||
+    (query.source !== undefined && query.source !== source) ||
+    query.excludeSource === source ||
+    (query.available !== undefined &&
+      query.available !== (available === "available")) ||
+    (profile !== undefined &&
+      (profile[0] !== source || profile[1] !== available)) ||
+    (tagged === "tagged" &&
+      (query.hasTags === false ||
+        query.maxTags === 0 ||
+        query.maxLongestTagLength === 0)) ||
+    (tagged === "untagged" &&
+      (query.hasTags === true ||
+        (query.minTags || 0) > 0 ||
+        (query.tag || []).length > 0 ||
+        (query.minLongestTagLength || 0) > 0))
+  );
+}
+
 // 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として解釈し、対象は match で選べる。category /
 // excludeCategory は完全一致、ポート型・必須入力・ポート総数でも絞れる。
@@ -3790,6 +3946,36 @@ export const moduleListQuerySchema = z
     maxTotalPortDescriptionLength: z.coerce.number().int().min(0).max(100000).optional(),
     minLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
     maxLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🧩 詳細区分（必須入力×JSON×text ポートの有無）とその除外。
+    detailCategory: z
+        .enum([
+          "required-json-text",
+          "required-json-notext",
+          "required-nojson-text",
+          "required-nojson-notext",
+          "optional-json-text",
+          "optional-json-notext",
+          "optional-nojson-text",
+          "optional-nojson-notext",
+        ])
+        .optional(),
+    excludeDetailCategory: z
+        .enum([
+          "required-json-text",
+          "required-json-notext",
+          "required-nojson-text",
+          "required-nojson-notext",
+          "optional-json-text",
+          "optional-json-notext",
+          "optional-nojson-text",
+          "optional-nojson-notext",
+        ])
+        .optional(),
+    // 🔤 名前・説明・ID の合計／最長項目の文字数範囲（コードポイント数）。
+    minTotalLength: z.coerce.number().int().min(0).max(30000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(30000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(10000).optional(),
     // ↕️ 並び順。省略時はレジストリ登録順。
     sort: z
       .enum([
@@ -3837,6 +4023,12 @@ export const moduleListQuerySchema = z
         "total-port-description-desc",
         "longest-port-description-asc",
         "longest-port-description-desc",
+        "detail-category",
+        "detail-category-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
       ])
       .optional(),
   })
@@ -3922,6 +4114,8 @@ export const moduleListQuerySchema = z
           (query.excludePortType === "json" || query.maxJsonPorts === 0)) ||
         (query.profile?.endsWith("-text") &&
           (query.portType === "json" || (query.minJsonPorts || 0) > 0)) ||
+        moduleDetailConflicts(query) ||
+        totalLongestLengthConflicts(query) ||
         (query.portType === "text" && query.maxTextPorts === 0) ||
         (query.portType === "json" && query.maxJsonPorts === 0) ||
         (query.excludePortType === "text" &&
@@ -4087,6 +4281,36 @@ export const marketplaceListQuerySchema = z
     maxTotalPortDescriptionLength: z.coerce.number().int().min(0).max(100000).optional(),
     minLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
     maxLongestPortDescriptionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🧩 詳細区分（出所×追加可否×タグの有無）とその除外。
+    detailCategory: z
+        .enum([
+          "bundled-available-tagged",
+          "bundled-available-untagged",
+          "bundled-unavailable-tagged",
+          "bundled-unavailable-untagged",
+          "external-available-tagged",
+          "external-available-untagged",
+          "external-unavailable-tagged",
+          "external-unavailable-untagged",
+        ])
+        .optional(),
+    excludeDetailCategory: z
+        .enum([
+          "bundled-available-tagged",
+          "bundled-available-untagged",
+          "bundled-unavailable-tagged",
+          "bundled-unavailable-untagged",
+          "external-available-tagged",
+          "external-available-untagged",
+          "external-unavailable-tagged",
+          "external-unavailable-untagged",
+        ])
+        .optional(),
+    // 🔤 名前・説明・ID の合計／最長項目の文字数範囲（コードポイント数）。
+    minTotalLength: z.coerce.number().int().min(0).max(30000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(30000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(10000).optional(),
     sort: z
       .enum([
         "catalog",
@@ -4145,6 +4369,12 @@ export const marketplaceListQuerySchema = z
         "total-port-description-desc",
         "longest-port-description-asc",
         "longest-port-description-desc",
+        "detail-category",
+        "detail-category-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
       ])
       .optional(),
   })
@@ -4246,6 +4476,8 @@ export const marketplaceListQuerySchema = z
           query.available === false) ||
         (query.profile?.endsWith("-unavailable") &&
           query.available === true) ||
+        marketplaceDetailConflicts(query) ||
+        totalLongestLengthConflicts(query) ||
         (query.hasTags === false &&
           (query.minLongestTagLength || 0) > 0) ||
         (query.hasTags === true && query.maxLongestTagLength === 0) ||

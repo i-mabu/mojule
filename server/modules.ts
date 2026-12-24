@@ -341,6 +341,15 @@ export type ModuleProfile =
   | "required-text"
   | "optional-json"
   | "optional-text";
+export type ModuleDetailCategory =
+  | "required-json-text"
+  | "required-json-notext"
+  | "required-nojson-text"
+  | "required-nojson-notext"
+  | "optional-json-text"
+  | "optional-json-notext"
+  | "optional-nojson-text"
+  | "optional-nojson-notext";
 export type ModuleListQuery = {
   q?: string;
   category?: ModuleManifest["category"];
@@ -401,6 +410,14 @@ export type ModuleListQuery = {
   maxTotalPortDescriptionLength?: number;
   minLongestPortDescriptionLength?: number;
   maxLongestPortDescriptionLength?: number;
+  // 🧩 詳細区分（必須入力×JSON×text ポートの有無）と除外。
+  detailCategory?: ModuleDetailCategory;
+  excludeDetailCategory?: ModuleDetailCategory;
+  // 🔢 名前・説明・ID の合計／最長項目の文字数範囲。
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
   sort?:
     | "registry"
     | "relevance"
@@ -445,7 +462,13 @@ export type ModuleListQuery = {
     | "total-port-description-asc"
     | "total-port-description-desc"
     | "longest-port-description-asc"
-    | "longest-port-description-desc";
+    | "longest-port-description-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
@@ -545,6 +568,31 @@ export function searchModules(query: ModuleListQuery = {}) {
       ...[...item.inputs, ...item.outputs].map((port) =>
         textLength(port.description),
       ),
+    );
+  // 🧩 詳細区分は必須入力あり・JSON あり・text ありを先に並べる。
+  const detailOf = (item: ModuleManifest): ModuleDetailCategory =>
+    `${hasRequiredInput(item) ? "required" : "optional"}-${
+      portsOfType(item, "json") > 0 ? "json" : "nojson"
+    }-${portsOfType(item, "text") > 0 ? "text" : "notext"}` as ModuleDetailCategory;
+  const detailRank = (item: ModuleManifest) =>
+    [
+      "required-json-text",
+      "required-json-notext",
+      "required-nojson-text",
+      "required-nojson-notext",
+      "optional-json-text",
+      "optional-json-notext",
+      "optional-nojson-text",
+      "optional-nojson-notext",
+    ].indexOf(detailOf(item));
+  // 🔤 合計は名前・説明・ID の合計、最長項目はそのうち最長。
+  const totalLength = (item: ModuleManifest) =>
+    textLength(item.name) + textLength(item.description) + textLength(item.id);
+  const longestLength = (item: ModuleManifest) =>
+    Math.max(
+      textLength(item.name),
+      textLength(item.description),
+      textLength(item.id),
     );
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
@@ -728,6 +776,33 @@ export function searchModules(query: ModuleListQuery = {}) {
         query.maxLongestPortDescriptionLength
     )
       return false;
+    if (query.detailCategory && detailOf(item) !== query.detailCategory)
+      return false;
+    if (
+      query.excludeDetailCategory &&
+      detailOf(item) === query.excludeDetailCategory
+    )
+      return false;
+    if (
+      query.minTotalLength !== undefined &&
+      totalLength(item) < query.minTotalLength
+    )
+      return false;
+    if (
+      query.maxTotalLength !== undefined &&
+      totalLength(item) > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.minLongestLength !== undefined &&
+      longestLength(item) < query.minLongestLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      longestLength(item) > query.maxLongestLength
+    )
+      return false;
     if (terms.length === 0) return true;
     return keywordTermsMatch(moduleSearchFields(item, match), terms);
   });
@@ -860,7 +935,11 @@ export function searchModules(query: ModuleListQuery = {}) {
     query.sort === "total-port-description-asc" ||
     query.sort === "total-port-description-desc" ||
     query.sort === "longest-port-description-asc" ||
-    query.sort === "longest-port-description-desc"
+    query.sort === "longest-port-description-desc" ||
+    query.sort === "total-length-asc" ||
+    query.sort === "total-length-desc" ||
+    query.sort === "longest-length-asc" ||
+    query.sort === "longest-length-desc"
   ) {
     const direction = query.sort.endsWith("-asc") ? 1 : -1;
     const measure = (item: ModuleManifest) =>
@@ -878,7 +957,11 @@ export function searchModules(query: ModuleListQuery = {}) {
                   ? totalPortNameLength(item)
                   : query.sort?.startsWith("total-port-description")
                     ? totalPortDescriptionLength(item)
-                    : longestPortDescriptionLength(item);
+                    : query.sort?.startsWith("total-length")
+                      ? totalLength(item)
+                      : query.sort?.startsWith("longest-length")
+                        ? longestLength(item)
+                        : longestPortDescriptionLength(item);
     modules.sort(
       (a, b) =>
         direction * (measure(a) - measure(b)) ||
@@ -891,6 +974,18 @@ export function searchModules(query: ModuleListQuery = {}) {
     modules.sort(
       (a, b) =>
         direction * (shapeRank(a) - shapeRank(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  if (
+    query.sort === "detail-category" ||
+    query.sort === "detail-category-desc"
+  ) {
+    const direction = query.sort === "detail-category" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (detailRank(a) - detailRank(b)) ||
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
@@ -959,6 +1054,16 @@ export function searchModules(query: ModuleListQuery = {}) {
         noneMulti: all.filter((item) => shapeOf(item) === "none-multi").length,
         noneSingle: all.filter((item) => shapeOf(item) === "none-single").length,
         noneNone: all.filter((item) => shapeOf(item) === "none-none").length,
+      },
+      detailCategories: {
+        requiredJsonText: all.filter((item) => detailOf(item) === "required-json-text").length,
+        requiredJsonNoText: all.filter((item) => detailOf(item) === "required-json-notext").length,
+        requiredNoJsonText: all.filter((item) => detailOf(item) === "required-nojson-text").length,
+        requiredNoJsonNoText: all.filter((item) => detailOf(item) === "required-nojson-notext").length,
+        optionalJsonText: all.filter((item) => detailOf(item) === "optional-json-text").length,
+        optionalJsonNoText: all.filter((item) => detailOf(item) === "optional-json-notext").length,
+        optionalNoJsonText: all.filter((item) => detailOf(item) === "optional-nojson-text").length,
+        optionalNoJsonNoText: all.filter((item) => detailOf(item) === "optional-nojson-notext").length,
       },
       outputPortTypes: {
         text: all.filter((item) =>

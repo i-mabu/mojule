@@ -155,6 +155,7 @@ try {
       "test/module-list-search3.mjs",
       "test/module-list-search4.mjs",
       "test/module-list-search5.mjs",
+      "test/module-list-search6.mjs",
       "test/member-list-search.mjs",
       "test/member-list-search2.mjs",
       "test/member-list-search3.mjs",

@@ -64,6 +64,16 @@ export type MarketplaceResponse = {
       externalAvailable: number;
       externalUnavailable: number;
     };
+    detailCategories: {
+      bundledAvailableTagged: number;
+      bundledAvailableUntagged: number;
+      bundledUnavailableTagged: number;
+      bundledUnavailableUntagged: number;
+      externalAvailableTagged: number;
+      externalAvailableUntagged: number;
+      externalUnavailableTagged: number;
+      externalUnavailableUntagged: number;
+    };
     shapes: {
       multiMulti: number;
       multiSingle: number;
