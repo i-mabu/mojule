@@ -129,6 +129,20 @@ export interface JobListQuery {
   maxCombinedLength?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 🧩 拡張区分（詳細区分×入力の空白の有無）と除外拡張区分。
+  // spaced は入力に空白を含む、compact は含まない。
+  extendedCategory?: JobExtendedCategory;
+  excludeExtendedCategory?: JobExtendedCategory;
+  // 🕒 投入・開始・終了分（UTC、0〜59）とその除外。記録なしは対象外。
+  createdMinute?: number;
+  excludeCreatedMinute?: number;
+  startedMinute?: number;
+  excludeStartedMinute?: number;
+  finishedMinute?: number;
+  excludeFinishedMinute?: number;
+  // 🔤 入力・レシピ名・ID・レシピ ID の最長と最短の文字数差の範囲。
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   sort?:
     | "created-desc"
     | "created-asc"
@@ -204,7 +218,17 @@ export interface JobListQuery {
     | "combined-length-asc"
     | "combined-length-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "created-minute-asc"
+    | "created-minute-desc"
+    | "started-minute-asc"
+    | "started-minute-desc"
+    | "finished-minute-asc"
+    | "finished-minute-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
   createdFrom?: string;
   createdTo?: string;
   startedFrom?: string;
@@ -375,12 +399,34 @@ function detailCategoryOf(job: JobListItem): JobDetailCategory {
   return `${stateCategoryOf(job)}-${job.actor ? "actor" : "no-actor"}` as JobDetailCategory;
 }
 
+// 🧩 拡張区分（詳細区分×入力の空白の有無）。
+// 詳細区分の順に入力の空白あり（spaced）を空白なし（compact）より先に置く。
+export type JobExtendedCategory = "active-no-error-no-cancel-actor-spaced" | "active-no-error-no-cancel-actor-compact" | "active-no-error-no-cancel-no-actor-spaced" | "active-no-error-no-cancel-no-actor-compact" | "active-no-error-cancel-requested-actor-spaced" | "active-no-error-cancel-requested-actor-compact" | "active-no-error-cancel-requested-no-actor-spaced" | "active-no-error-cancel-requested-no-actor-compact" | "active-error-no-cancel-actor-spaced" | "active-error-no-cancel-actor-compact" | "active-error-no-cancel-no-actor-spaced" | "active-error-no-cancel-no-actor-compact" | "active-error-cancel-requested-actor-spaced" | "active-error-cancel-requested-actor-compact" | "active-error-cancel-requested-no-actor-spaced" | "active-error-cancel-requested-no-actor-compact" | "finished-no-error-no-cancel-actor-spaced" | "finished-no-error-no-cancel-actor-compact" | "finished-no-error-no-cancel-no-actor-spaced" | "finished-no-error-no-cancel-no-actor-compact" | "finished-no-error-cancel-requested-actor-spaced" | "finished-no-error-cancel-requested-actor-compact" | "finished-no-error-cancel-requested-no-actor-spaced" | "finished-no-error-cancel-requested-no-actor-compact" | "finished-error-no-cancel-actor-spaced" | "finished-error-no-cancel-actor-compact" | "finished-error-no-cancel-no-actor-spaced" | "finished-error-no-cancel-no-actor-compact" | "finished-error-cancel-requested-actor-spaced" | "finished-error-cancel-requested-actor-compact" | "finished-error-cancel-requested-no-actor-spaced" | "finished-error-cancel-requested-no-actor-compact";
+
+const extendedCategoryOrder: Record<JobExtendedCategory, number> =
+  Object.fromEntries(
+    ["active-no-error-no-cancel-actor-spaced", "active-no-error-no-cancel-actor-compact", "active-no-error-no-cancel-no-actor-spaced", "active-no-error-no-cancel-no-actor-compact", "active-no-error-cancel-requested-actor-spaced", "active-no-error-cancel-requested-actor-compact", "active-no-error-cancel-requested-no-actor-spaced", "active-no-error-cancel-requested-no-actor-compact", "active-error-no-cancel-actor-spaced", "active-error-no-cancel-actor-compact", "active-error-no-cancel-no-actor-spaced", "active-error-no-cancel-no-actor-compact", "active-error-cancel-requested-actor-spaced", "active-error-cancel-requested-actor-compact", "active-error-cancel-requested-no-actor-spaced", "active-error-cancel-requested-no-actor-compact", "finished-no-error-no-cancel-actor-spaced", "finished-no-error-no-cancel-actor-compact", "finished-no-error-no-cancel-no-actor-spaced", "finished-no-error-no-cancel-no-actor-compact", "finished-no-error-cancel-requested-actor-spaced", "finished-no-error-cancel-requested-actor-compact", "finished-no-error-cancel-requested-no-actor-spaced", "finished-no-error-cancel-requested-no-actor-compact", "finished-error-no-cancel-actor-spaced", "finished-error-no-cancel-actor-compact", "finished-error-no-cancel-no-actor-spaced", "finished-error-no-cancel-no-actor-compact", "finished-error-cancel-requested-actor-spaced", "finished-error-cancel-requested-actor-compact", "finished-error-cancel-requested-no-actor-spaced", "finished-error-cancel-requested-no-actor-compact"].map((category, index) => [category, index]),
+  ) as Record<JobExtendedCategory, number>;
+
+function extendedCategoryOf(job: JobListItem): JobExtendedCategory {
+  return `${detailCategoryOf(job)}-${
+    /\s/.test(job.message) ? "spaced" : "compact"
+  }` as JobExtendedCategory;
+}
+
 // 🗓️ 曜日（UTC、0=日曜）と日（UTC、1〜31）。
 // 記録なし・読めなければ undefined。
 function utcWeekday(value?: string): number | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date.getUTCDay();
+}
+
+// 🕒 分（UTC、0〜59）。記録なし・読めなければ undefined。
+function utcMinute(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMinutes();
 }
 
 // 🕒 時（UTC、0〜23）。記録なし・読めなければ undefined。
@@ -430,6 +476,12 @@ function combinedLength(job: JobListItem): number {
 
 function shortestLength(job: JobListItem): number {
   return Math.min(...combinedLengths(job));
+}
+
+// 🔤 入力・レシピ名・ID・レシピ ID の最長と最短の文字数差。
+function lengthSpread(job: JobListItem): number {
+  const lengths = combinedLengths(job);
+  return Math.max(...lengths) - Math.min(...lengths);
 }
 
 // 🗓️ 年月（UTC、YYYY-MM）。記録なし・読めなければ undefined。
@@ -803,6 +855,36 @@ export function searchJobs<T extends JobListItem>(
       shortestLength(job) > query.maxShortestLength
     )
       return false;
+    if (
+      query.extendedCategory &&
+      extendedCategoryOf(job) !== query.extendedCategory
+    )
+      return false;
+    if (
+      query.excludeExtendedCategory &&
+      extendedCategoryOf(job) === query.excludeExtendedCategory
+    )
+      return false;
+    // 🕒 記録なし・読めない日時は分条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [job.createdAt, query.createdMinute, query.excludeCreatedMinute],
+      [job.startedAt, query.startedMinute, query.excludeStartedMinute],
+      [job.finishedAt, query.finishedMinute, query.excludeFinishedMinute],
+    ] as const) {
+      if (wanted !== undefined && utcMinute(value) !== wanted) return false;
+      if (excluded !== undefined && utcMinute(value) === excluded)
+        return false;
+    }
+    if (
+      query.minLengthSpread !== undefined &&
+      lengthSpread(job) < query.minLengthSpread
+    )
+      return false;
+    if (
+      query.maxLengthSpread !== undefined &&
+      lengthSpread(job) > query.maxLengthSpread
+    )
+      return false;
     if (query.createdFrom && job.createdAt < query.createdFrom) return false;
     if (query.createdTo && job.createdAt > query.createdTo) return false;
     if (
@@ -1145,6 +1227,56 @@ export function searchJobs<T extends JobListItem>(
           shortestLength(right) - shortestLength(left) ||
           right.createdAt.localeCompare(left.createdAt)
         );
+      case "extended-category":
+        return (
+          extendedCategoryOrder[extendedCategoryOf(left)] -
+            extendedCategoryOrder[extendedCategoryOf(right)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "extended-category-desc":
+        return (
+          extendedCategoryOrder[extendedCategoryOf(right)] -
+            extendedCategoryOrder[extendedCategoryOf(left)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "created-minute-asc":
+      case "created-minute-desc":
+      case "started-minute-asc":
+      case "started-minute-desc":
+      case "finished-minute-asc":
+      case "finished-minute-desc": {
+        // 🕒 記録なしは向きによらず後ろへ置く。
+        const pick = (job: JobListItem) =>
+          utcMinute(
+            query.sort?.startsWith("created")
+              ? job.createdAt
+              : query.sort?.startsWith("started")
+                ? job.startedAt
+                : job.finishedAt,
+          );
+        const leftMinute = pick(left);
+        const rightMinute = pick(right);
+        if (leftMinute === undefined && rightMinute === undefined)
+          return right.createdAt.localeCompare(left.createdAt);
+        if (leftMinute === undefined) return 1;
+        if (rightMinute === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftMinute - rightMinute
+            : rightMinute - leftMinute) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      }
+      case "length-spread-asc":
+        return (
+          lengthSpread(left) - lengthSpread(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "length-spread-desc":
+        return (
+          lengthSpread(right) - lengthSpread(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
@@ -1171,6 +1303,17 @@ export function searchJobs<T extends JobListItem>(
     return [...counts.entries()]
       .sort(([left], [right]) => left - right)
       .map(([day, count]) => ({ day, count }));
+  };
+  const minuteCounts = (values: Array<string | undefined>) => {
+    const counts = new Map<number, number>();
+    for (const value of values) {
+      const minute = utcMinute(value);
+      if (minute !== undefined)
+        counts.set(minute, (counts.get(minute) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([minute, count]) => ({ minute, count }));
   };
   const hourCounts = (values: Array<string | undefined>) => {
     const counts = new Map<number, number>();
@@ -1345,5 +1488,18 @@ export function searchJobs<T extends JobListItem>(
     createdHours: hourCounts(jobs.map((job) => job.createdAt)),
     startedHours: hourCounts(jobs.map((job) => job.startedAt)),
     finishedHours: hourCounts(jobs.map((job) => job.finishedAt)),
+    // 🧩 拡張区分（詳細区分×入力の空白の有無）の集計。
+    extendedCategories: (["active-no-error-no-cancel-actor-spaced", "active-no-error-no-cancel-actor-compact", "active-no-error-no-cancel-no-actor-spaced", "active-no-error-no-cancel-no-actor-compact", "active-no-error-cancel-requested-actor-spaced", "active-no-error-cancel-requested-actor-compact", "active-no-error-cancel-requested-no-actor-spaced", "active-no-error-cancel-requested-no-actor-compact", "active-error-no-cancel-actor-spaced", "active-error-no-cancel-actor-compact", "active-error-no-cancel-no-actor-spaced", "active-error-no-cancel-no-actor-compact", "active-error-cancel-requested-actor-spaced", "active-error-cancel-requested-actor-compact", "active-error-cancel-requested-no-actor-spaced", "active-error-cancel-requested-no-actor-compact", "finished-no-error-no-cancel-actor-spaced", "finished-no-error-no-cancel-actor-compact", "finished-no-error-no-cancel-no-actor-spaced", "finished-no-error-no-cancel-no-actor-compact", "finished-no-error-cancel-requested-actor-spaced", "finished-no-error-cancel-requested-actor-compact", "finished-no-error-cancel-requested-no-actor-spaced", "finished-no-error-cancel-requested-no-actor-compact", "finished-error-no-cancel-actor-spaced", "finished-error-no-cancel-actor-compact", "finished-error-no-cancel-no-actor-spaced", "finished-error-no-cancel-no-actor-compact", "finished-error-cancel-requested-actor-spaced", "finished-error-cancel-requested-actor-compact", "finished-error-cancel-requested-no-actor-spaced", "finished-error-cancel-requested-no-actor-compact"] as const).map(
+      (extendedCategory) => ({
+        extendedCategory,
+        count: jobs.filter(
+          (job) => extendedCategoryOf(job) === extendedCategory,
+        ).length,
+      }),
+    ),
+    // 🕒 投入・開始・終了分（UTC）の集計。
+    createdMinutes: minuteCounts(jobs.map((job) => job.createdAt)),
+    startedMinutes: minuteCounts(jobs.map((job) => job.startedAt)),
+    finishedMinutes: minuteCounts(jobs.map((job) => job.finishedAt)),
   };
 }

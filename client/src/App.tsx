@@ -1173,6 +1173,18 @@ export default function App() {
   const [jobFinishedHourCounts, setJobFinishedHourCounts] = useState<
     Array<{ hour: number; count: number }>
   >([]);
+  const [jobExtendedCategoryCounts, setJobExtendedCategoryCounts] = useState<
+    Array<{ extendedCategory: string; count: number }>
+  >([]);
+  const [jobCreatedMinuteCounts, setJobCreatedMinuteCounts] = useState<
+    Array<{ minute: number; count: number }>
+  >([]);
+  const [jobStartedMinuteCounts, setJobStartedMinuteCounts] = useState<
+    Array<{ minute: number; count: number }>
+  >([]);
+  const [jobFinishedMinuteCounts, setJobFinishedMinuteCounts] = useState<
+    Array<{ minute: number; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -4043,6 +4055,10 @@ export default function App() {
       setJobCreatedHourCounts(data.createdHours || []);
       setJobStartedHourCounts(data.startedHours || []);
       setJobFinishedHourCounts(data.finishedHours || []);
+      setJobExtendedCategoryCounts(data.extendedCategories || []);
+      setJobCreatedMinuteCounts(data.createdMinutes || []);
+      setJobStartedMinuteCounts(data.startedMinutes || []);
+      setJobFinishedMinuteCounts(data.finishedMinutes || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -4129,6 +4145,18 @@ export default function App() {
       setJobCreatedHourCounts(data.createdHours || jobCreatedHourCounts);
       setJobStartedHourCounts(data.startedHours || jobStartedHourCounts);
       setJobFinishedHourCounts(data.finishedHours || jobFinishedHourCounts);
+      setJobExtendedCategoryCounts(
+        data.extendedCategories || jobExtendedCategoryCounts,
+      );
+      setJobCreatedMinuteCounts(
+        data.createdMinutes || jobCreatedMinuteCounts,
+      );
+      setJobStartedMinuteCounts(
+        data.startedMinutes || jobStartedMinuteCounts,
+      );
+      setJobFinishedMinuteCounts(
+        data.finishedMinutes || jobFinishedMinuteCounts,
+      );
       setJobRetention(data.retention || jobRetention);
       setJobVisible(nextVisible);
       setJobListStatus(
@@ -8757,6 +8785,218 @@ export default function App() {
               updateJobFilters({ maxShortestLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("ジョブの拡張区分で絞り込み")}
+            value={jobFilters.extendedCategory}
+            onChange={(event) =>
+              updateJobFilters({ extendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("拡張区分すべて")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["active-no-error-no-cancel-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["active-no-error-no-cancel-no-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["active-no-error-no-cancel-no-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["active-no-error-cancel-requested-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["active-no-error-cancel-requested-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["active-no-error-cancel-requested-no-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["active-no-error-cancel-requested-no-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+                ["active-error-no-cancel-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["active-error-no-cancel-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["active-error-no-cancel-no-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["active-error-no-cancel-no-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["active-error-cancel-requested-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["active-error-cancel-requested-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["active-error-cancel-requested-no-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["active-error-cancel-requested-no-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+                ["finished-no-error-no-cancel-actor-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["finished-no-error-no-cancel-actor-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["finished-no-error-no-cancel-no-actor-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["finished-no-error-no-cancel-no-actor-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["finished-no-error-cancel-requested-actor-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["finished-no-error-cancel-requested-actor-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["finished-no-error-cancel-requested-no-actor-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["finished-no-error-cancel-requested-no-actor-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+                ["finished-error-no-cancel-actor-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["finished-error-no-cancel-actor-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["finished-error-no-cancel-no-actor-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["finished-error-no-cancel-no-actor-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["finished-error-cancel-requested-actor-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["finished-error-cancel-requested-actor-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["finished-error-cancel-requested-no-actor-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["finished-error-cancel-requested-no-actor-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+              ] as const
+            ).map(([extendedCategory, label]) => {
+              const count = jobExtendedCategoryCounts.find(
+                (entry) => entry.extendedCategory === extendedCategory,
+              )?.count;
+              return (
+                <option key={extendedCategory} value={extendedCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外拡張区分で絞り込み")}
+            value={jobFilters.excludeExtendedCategory}
+            onChange={(event) =>
+              updateJobFilters({ excludeExtendedCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外拡張区分なし")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["active-no-error-no-cancel-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["active-no-error-no-cancel-no-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["active-no-error-no-cancel-no-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["active-no-error-cancel-requested-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["active-no-error-cancel-requested-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["active-no-error-cancel-requested-no-actor-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["active-no-error-cancel-requested-no-actor-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+                ["active-error-no-cancel-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["active-error-no-cancel-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["active-error-no-cancel-no-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["active-error-no-cancel-no-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["active-error-cancel-requested-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["active-error-cancel-requested-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["active-error-cancel-requested-no-actor-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["active-error-cancel-requested-no-actor-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+                ["finished-no-error-no-cancel-actor-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["finished-no-error-no-cancel-actor-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["finished-no-error-no-cancel-no-actor-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["finished-no-error-no-cancel-no-actor-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["finished-no-error-cancel-requested-actor-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["finished-no-error-cancel-requested-actor-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["finished-no-error-cancel-requested-no-actor-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["finished-no-error-cancel-requested-no-actor-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+                ["finished-error-no-cancel-actor-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり")],
+                ["finished-error-no-cancel-actor-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし")],
+                ["finished-error-no-cancel-no-actor-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり")],
+                ["finished-error-no-cancel-no-actor-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし")],
+                ["finished-error-cancel-requested-actor-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり")],
+                ["finished-error-cancel-requested-actor-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし")],
+                ["finished-error-cancel-requested-no-actor-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり")],
+                ["finished-error-cancel-requested-no-actor-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし")],
+              ] as const
+            ).map(([extendedCategory, label]) => {
+              const count = jobExtendedCategoryCounts.find(
+                (entry) => entry.extendedCategory === extendedCategory,
+              )?.count;
+              return (
+                <option key={extendedCategory} value={extendedCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの投入分で絞り込み")}
+            value={jobFilters.createdMinute}
+            onChange={(event) =>
+              updateJobFilters({ createdMinute: event.target.value })
+            }
+          >
+            <option value="">{t("投入分すべて")}</option>
+            {jobCreatedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外投入分で絞り込み")}
+            value={jobFilters.excludeCreatedMinute}
+            onChange={(event) =>
+              updateJobFilters({ excludeCreatedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外投入分なし")}</option>
+            {jobCreatedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの開始分で絞り込み")}
+            value={jobFilters.startedMinute}
+            onChange={(event) =>
+              updateJobFilters({ startedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("開始分すべて")}</option>
+            {jobStartedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外開始分で絞り込み")}
+            value={jobFilters.excludeStartedMinute}
+            onChange={(event) =>
+              updateJobFilters({ excludeStartedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外開始分なし")}</option>
+            {jobStartedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの終了分で絞り込み")}
+            value={jobFilters.finishedMinute}
+            onChange={(event) =>
+              updateJobFilters({ finishedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("終了分すべて")}</option>
+            {jobFinishedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外終了分で絞り込み")}
+            value={jobFilters.excludeFinishedMinute}
+            onChange={(event) =>
+              updateJobFilters({ excludeFinishedMinute: event.target.value })
+            }
+          >
+            <option value="">{t("除外終了分なし")}</option>
+            {jobFinishedMinuteCounts.map((entry) => (
+              <option key={entry.minute} value={String(entry.minute)}>
+                {`${entry.minute} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("ジョブの文字数差の最小値")}
+            type="number"
+            min="0"
+            placeholder={t("文字数差の最小値")}
+            value={jobFilters.minLengthSpread}
+            onChange={(event) =>
+              updateJobFilters({ minLengthSpread: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの文字数差の最大値")}
+            type="number"
+            min="0"
+            placeholder={t("文字数差の最大値")}
+            value={jobFilters.maxLengthSpread}
+            onChange={(event) =>
+              updateJobFilters({ maxLengthSpread: event.target.value })
+            }
+          />
           <input
             aria-label={t("ジョブの最小所要時間（秒）")}
             type="number"
@@ -8875,8 +9115,12 @@ export default function App() {
             <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
             <option value="extended-category">{t("拡張区分順")}</option>
             <option value="extended-category-desc">{t("拡張区分逆順")}</option>
-            <option value="joined-minute-asc">{t("参加分の早い順")}</option>
-            <option value="joined-minute-desc">{t("参加分の遅い順")}</option>
+            <option value="created-minute-asc">{t("投入分の早い順")}</option>
+            <option value="created-minute-desc">{t("投入分の遅い順")}</option>
+            <option value="started-minute-asc">{t("開始分の早い順")}</option>
+            <option value="started-minute-desc">{t("開始分の遅い順")}</option>
+            <option value="finished-minute-asc">{t("終了分の早い順")}</option>
+            <option value="finished-minute-desc">{t("終了分の遅い順")}</option>
             <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
             <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
           </select>
@@ -8992,6 +9236,23 @@ export default function App() {
                                     : jobListFilterError(jobFilters) ===
                                         "detail-category"
                                       ? t("詳細区分と他の条件が矛盾しています。")
+                                      : jobListFilterError(jobFilters) ===
+                                          "extended-category"
+                                        ? t("拡張区分と他の条件が矛盾しています。")
+                                        : jobListFilterError(jobFilters) ===
+                                            "created-minute"
+                                          ? t("投入分と除外投入分は違うものにしてください。")
+                                          : jobListFilterError(jobFilters) ===
+                                              "started-minute"
+                                            ? t("開始分と除外開始分・開始記録の条件を確認してください。")
+                                            : jobListFilterError(
+                                                  jobFilters,
+                                                ) === "finished-minute"
+                                              ? t("終了分と除外終了分・終了記録の条件を確認してください。")
+                                              : jobListFilterError(
+                                                    jobFilters,
+                                                  ) === "length-spread"
+                                                ? t("文字数差の範囲と個別の文字数範囲を確認してください。")
                                 : t("開始日は終了日以前にしてください。")}
           </p>
         )}

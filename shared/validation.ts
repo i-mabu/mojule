@@ -1026,6 +1026,89 @@ export const jobListQuerySchema = z
     maxCombinedLength: z.coerce.number().int().min(0).max(400000).optional(),
     minShortestLength: z.coerce.number().int().min(0).max(100000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(100000).optional(),
+    // 🧩 拡張区分（詳細区分×入力の空白の有無）と除外拡張区分。
+    extendedCategory: z
+      .enum([
+        "active-no-error-no-cancel-actor-spaced",
+        "active-no-error-no-cancel-actor-compact",
+        "active-no-error-no-cancel-no-actor-spaced",
+        "active-no-error-no-cancel-no-actor-compact",
+        "active-no-error-cancel-requested-actor-spaced",
+        "active-no-error-cancel-requested-actor-compact",
+        "active-no-error-cancel-requested-no-actor-spaced",
+        "active-no-error-cancel-requested-no-actor-compact",
+        "active-error-no-cancel-actor-spaced",
+        "active-error-no-cancel-actor-compact",
+        "active-error-no-cancel-no-actor-spaced",
+        "active-error-no-cancel-no-actor-compact",
+        "active-error-cancel-requested-actor-spaced",
+        "active-error-cancel-requested-actor-compact",
+        "active-error-cancel-requested-no-actor-spaced",
+        "active-error-cancel-requested-no-actor-compact",
+        "finished-no-error-no-cancel-actor-spaced",
+        "finished-no-error-no-cancel-actor-compact",
+        "finished-no-error-no-cancel-no-actor-spaced",
+        "finished-no-error-no-cancel-no-actor-compact",
+        "finished-no-error-cancel-requested-actor-spaced",
+        "finished-no-error-cancel-requested-actor-compact",
+        "finished-no-error-cancel-requested-no-actor-spaced",
+        "finished-no-error-cancel-requested-no-actor-compact",
+        "finished-error-no-cancel-actor-spaced",
+        "finished-error-no-cancel-actor-compact",
+        "finished-error-no-cancel-no-actor-spaced",
+        "finished-error-no-cancel-no-actor-compact",
+        "finished-error-cancel-requested-actor-spaced",
+        "finished-error-cancel-requested-actor-compact",
+        "finished-error-cancel-requested-no-actor-spaced",
+        "finished-error-cancel-requested-no-actor-compact",
+      ])
+      .optional(),
+    excludeExtendedCategory: z
+      .enum([
+        "active-no-error-no-cancel-actor-spaced",
+        "active-no-error-no-cancel-actor-compact",
+        "active-no-error-no-cancel-no-actor-spaced",
+        "active-no-error-no-cancel-no-actor-compact",
+        "active-no-error-cancel-requested-actor-spaced",
+        "active-no-error-cancel-requested-actor-compact",
+        "active-no-error-cancel-requested-no-actor-spaced",
+        "active-no-error-cancel-requested-no-actor-compact",
+        "active-error-no-cancel-actor-spaced",
+        "active-error-no-cancel-actor-compact",
+        "active-error-no-cancel-no-actor-spaced",
+        "active-error-no-cancel-no-actor-compact",
+        "active-error-cancel-requested-actor-spaced",
+        "active-error-cancel-requested-actor-compact",
+        "active-error-cancel-requested-no-actor-spaced",
+        "active-error-cancel-requested-no-actor-compact",
+        "finished-no-error-no-cancel-actor-spaced",
+        "finished-no-error-no-cancel-actor-compact",
+        "finished-no-error-no-cancel-no-actor-spaced",
+        "finished-no-error-no-cancel-no-actor-compact",
+        "finished-no-error-cancel-requested-actor-spaced",
+        "finished-no-error-cancel-requested-actor-compact",
+        "finished-no-error-cancel-requested-no-actor-spaced",
+        "finished-no-error-cancel-requested-no-actor-compact",
+        "finished-error-no-cancel-actor-spaced",
+        "finished-error-no-cancel-actor-compact",
+        "finished-error-no-cancel-no-actor-spaced",
+        "finished-error-no-cancel-no-actor-compact",
+        "finished-error-cancel-requested-actor-spaced",
+        "finished-error-cancel-requested-actor-compact",
+        "finished-error-cancel-requested-no-actor-spaced",
+        "finished-error-cancel-requested-no-actor-compact",
+      ])
+      .optional(),
+    // 🕒 投入・開始・終了分（UTC、0〜59）とその除外。
+    createdMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    startedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeStartedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    finishedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeFinishedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 入力・レシピ名・ID・レシピ ID の最長と最短の文字数差の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(100000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(100000).optional(),
     // ⏱️ 所要時間の範囲（ミリ秒）。
     minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
@@ -1106,6 +1189,16 @@ export const jobListQuerySchema = z
         "combined-length-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "created-minute-asc",
+        "created-minute-desc",
+        "started-minute-asc",
+        "started-minute-desc",
+        "finished-minute-asc",
+        "finished-minute-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -1633,7 +1726,169 @@ export const jobListQuerySchema = z
       );
     },
     { message: "combined/shortest length filters must not contradict" },
+  )
+  // 🧩 拡張区分と詳細区分・実行中／終了済み・状態・エラーの有無・
+  // キャンセル要求・複合区分・状態区分・実行者・エラー種別・
+  // 入力の空白の矛盾を拒否する。
+  .refine(
+    (query) => {
+      if (!query.extendedCategory) return true;
+      const spaced = query.extendedCategory.endsWith("-spaced");
+      const detailValue = query.extendedCategory.replace(
+        /-(spaced|compact)$/,
+        "",
+      );
+      const active = detailValue.startsWith("active");
+      const withError =
+        detailValue.includes("-error-") && !detailValue.includes("no-error");
+      const cancel = detailValue.includes("cancel-requested");
+      const actor =
+        detailValue.endsWith("-actor") && !detailValue.endsWith("no-actor");
+      const state = detailValue.replace(/-(no-)?actor$/, "");
+      const category = state.replace(/-(no-cancel|cancel-requested)$/, "");
+      const statusActive =
+        query.status === "queued" || query.status === "running";
+      const statusFinished =
+        query.status === "completed" ||
+        query.status === "failed" ||
+        query.status === "cancelled";
+      return (
+        query.extendedCategory !== query.excludeExtendedCategory &&
+        (!query.detailCategory || query.detailCategory === detailValue) &&
+        query.excludeDetailCategory !== detailValue &&
+        (!query.lifecycle ||
+          query.lifecycle === (active ? "active" : "finished")) &&
+        !(active && statusFinished) &&
+        !(!active && statusActive) &&
+        (query.hasError === undefined || query.hasError === withError) &&
+        (withError || !query.errorCode) &&
+        (query.cancelRequested === undefined ||
+          query.cancelRequested === cancel) &&
+        (!query.category || query.category === category) &&
+        query.excludeCategory !== category &&
+        (!query.stateCategory || query.stateCategory === state) &&
+        query.excludeStateCategory !== state &&
+        (actor ||
+          !((query.actorKind && query.actorKind !== "unknown") ||
+            query.actorRole)) &&
+        !(
+          spaced &&
+          query.maxMessageLength !== undefined &&
+          query.maxMessageLength < 2
+        )
+      );
+    },
+    { message: "extended category conflicts with other filters" },
+  )
+  // 🧩 詳細区分と入力形状で除外拡張区分に固定される場合も矛盾とする。
+  .refine(
+    (query) => {
+      if (!query.excludeExtendedCategory) return true;
+      const actorPart =
+        (query.actorKind && query.actorKind !== "unknown") || query.actorRole
+          ? "actor"
+          : undefined;
+      const determinedDetail =
+        query.detailCategory ||
+        (query.stateCategory && actorPart
+          ? `${query.stateCategory}-${actorPart}`
+          : query.category &&
+              query.cancelRequested !== undefined &&
+              actorPart
+            ? `${query.category}-${query.cancelRequested ? "cancel-requested" : "no-cancel"}-${actorPart}`
+            : query.lifecycle &&
+                query.hasError !== undefined &&
+                query.cancelRequested !== undefined &&
+                actorPart
+              ? `${query.lifecycle}-${query.hasError ? "error" : "no-error"}-${query.cancelRequested ? "cancel-requested" : "no-cancel"}-${actorPart}`
+              : "");
+      return !(
+        determinedDetail &&
+        query.maxMessageLength !== undefined &&
+        query.maxMessageLength <= 1 &&
+        `${determinedDetail}-compact` === query.excludeExtendedCategory
+      );
+    },
+    { message: "excludeExtendedCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      (query.createdMinute === undefined ||
+        query.createdMinute !== query.excludeCreatedMinute) &&
+      (query.startedMinute === undefined ||
+        query.startedMinute !== query.excludeStartedMinute) &&
+      (query.finishedMinute === undefined ||
+        query.finishedMinute !== query.excludeFinishedMinute),
+    { message: "minute and excluded minute must differ" },
+  )
+  .refine(
+    (query) =>
+      // 🏃 開始・終了記録なしと開始・終了分は矛盾として拒否する。
+      (query.hasStarted !== false ||
+        (query.startedMinute === undefined &&
+          query.excludeStartedMinute === undefined)) &&
+      (query.hasFinished !== false ||
+        (query.finishedMinute === undefined &&
+          query.excludeFinishedMinute === undefined)),
+    { message: "minute filters require recorded jobs" },
+  )
+  // 🔤 文字数差と個別・合計（ID含む）・最短項目の文字数範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [
+        query.minMessageLength,
+        query.minRecipeNameLength,
+        query.minIdLength,
+        query.minRecipeIdLength,
+      ];
+      const maxes = [
+        query.maxMessageLength,
+        query.maxRecipeNameLength,
+        query.maxIdLength,
+        query.maxRecipeIdLength,
+      ];
+      return (
+        (query.minLengthSpread === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minLengthSpread <= query.maxLengthSpread) &&
+        (query.minLengthSpread === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minLengthSpread <= query.maxCombinedLength) &&
+        (query.minLengthSpread === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.minLengthSpread + query.minShortestLength * 4 <=
+            query.maxCombinedLength) &&
+        (query.minLengthSpread === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minLengthSpread <= Math.max(...maxes.map((v) => v ?? 0))) &&
+        (query.maxLengthSpread === undefined ||
+          query.minCombinedLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread >=
+            Math.ceil(query.minCombinedLength / 4) - query.maxShortestLength) &&
+        !(
+          query.maxLengthSpread !== undefined &&
+          mins.some(
+            (min, index) =>
+              min !== undefined &&
+              maxes.every(
+                (value, other) => other === index || value !== undefined,
+              ) &&
+              min -
+                Math.max(
+                  ...maxes
+                    .filter((_, other) => other !== index)
+                    .map((v) => v ?? 0),
+                ) >
+                query.maxLengthSpread!,
+          )
+        )
+      );
+    },
+    { message: "length spread conflicts with field lengths" },
   );
+
 
 // 📋 スケジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として ID・名前・入力・レシピ ID・最終結果・エラー・

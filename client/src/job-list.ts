@@ -102,6 +102,19 @@ export interface JobListFilters {
   maxCombinedLength: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 拡張区分（詳細区分×入力の空白の有無）と除外拡張区分。
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  // 🕒 投入・開始・終了分（UTC、0〜59）とその除外。
+  createdMinute: string;
+  excludeCreatedMinute: string;
+  startedMinute: string;
+  excludeStartedMinute: string;
+  finishedMinute: string;
+  excludeFinishedMinute: string;
+  // 🔤 入力・レシピ名・ID・レシピ ID の最長と最短の文字数差の範囲。
+  minLengthSpread: string;
+  maxLengthSpread: string;
   // ⏱️ 所要時間の範囲（秒）。空欄は制限なし。
   minDurationSeconds: string;
   maxDurationSeconds: string;
@@ -195,6 +208,16 @@ export const emptyJobListFilters: JobListFilters = {
   maxCombinedLength: "",
   minShortestLength: "",
   maxShortestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  createdMinute: "",
+  excludeCreatedMinute: "",
+  startedMinute: "",
+  excludeStartedMinute: "",
+  finishedMinute: "",
+  excludeFinishedMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   minDurationSeconds: "",
   maxDurationSeconds: "",
   sort: "created-desc",
@@ -291,6 +314,15 @@ export function activeJobListFilterCount(filters: JobListFilters): number {
     filters.excludeFinishedHour,
     filters.minCombinedLength || filters.maxCombinedLength,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.createdMinute,
+    filters.excludeCreatedMinute,
+    filters.startedMinute,
+    filters.excludeStartedMinute,
+    filters.finishedMinute,
+    filters.excludeFinishedMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
     filters.minDurationSeconds || filters.maxDurationSeconds,
     filters.sort === "created-desc" ? "" : filters.sort,
     filters.from || filters.to,
@@ -317,6 +349,11 @@ export function jobListFilterError(
   | "category"
   | "state-category"
   | "detail-category"
+  | "extended-category"
+  | "created-minute"
+  | "started-minute"
+  | "finished-minute"
+  | "length-spread"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -500,6 +537,142 @@ export function jobListFilterError(
     filters.actorKind !== "unknown"
   )
     return "detail-category";
+
+  // 🧩 拡張区分と詳細区分・実行中／終了済み・状態・エラーの有無・
+  // キャンセル要求・複合区分・状態区分・実行者・エラー種別・
+  // 入力の空白の矛盾。
+  if (filters.extendedCategory) {
+    const spaced = filters.extendedCategory.endsWith("-spaced");
+    const detailValue = filters.extendedCategory.replace(
+      /-(spaced|compact)$/,
+      "",
+    );
+    const parsed = parseDetail(detailValue);
+    if (
+      !parsed ||
+      filters.extendedCategory === filters.excludeExtendedCategory ||
+      (filters.detailCategory && filters.detailCategory !== detailValue) ||
+      filters.excludeDetailCategory === detailValue ||
+      (filters.lifecycle &&
+        filters.lifecycle !== (parsed.active ? "active" : "finished")) ||
+      (filters.errorPresence &&
+        (filters.errorPresence === "with") !== parsed.withError) ||
+      (filters.cancelRequest &&
+        (filters.cancelRequest === "requested") !== parsed.cancel) ||
+      (parsed.active &&
+        ["completed", "failed", "cancelled"].includes(filters.status)) ||
+      (!parsed.active && ["queued", "running"].includes(filters.status)) ||
+      (!parsed.withError && filters.errorCode) ||
+      (filters.category && filters.category !== parsed.category) ||
+      filters.excludeCategory === parsed.category ||
+      (filters.stateCategory && filters.stateCategory !== parsed.state) ||
+      filters.excludeStateCategory === parsed.state ||
+      (!parsed.actor &&
+        ((filters.actorKind && filters.actorKind !== "unknown") ||
+          filters.actorRole)) ||
+      (spaced &&
+        filters.maxMessageLength &&
+        Number(filters.maxMessageLength) < 2)
+    )
+      return "extended-category";
+  }
+  // 🧩 詳細区分と入力形状で除外拡張区分に固定される場合も矛盾とする。
+  if (filters.excludeExtendedCategory) {
+    const actorPart =
+      (filters.actorKind && filters.actorKind !== "unknown") ||
+      filters.actorRole
+        ? "actor"
+        : "";
+    const determinedDetail =
+      filters.detailCategory ||
+      (filters.stateCategory && actorPart
+        ? `${filters.stateCategory}-${actorPart}`
+        : filters.category && filters.cancelRequest && actorPart
+          ? `${filters.category}-${filters.cancelRequest === "requested" ? "cancel-requested" : "no-cancel"}-${actorPart}`
+          : filters.lifecycle &&
+              filters.errorPresence &&
+              filters.cancelRequest &&
+              actorPart
+            ? `${filters.lifecycle}-${filters.errorPresence === "with" ? "error" : "no-error"}-${filters.cancelRequest === "requested" ? "cancel-requested" : "no-cancel"}-${actorPart}`
+            : "");
+    if (
+      determinedDetail &&
+      filters.maxMessageLength &&
+      Number(filters.maxMessageLength) <= 1 &&
+      `${determinedDetail}-compact` === filters.excludeExtendedCategory
+    )
+      return "extended-category";
+  }
+  if (
+    filters.createdMinute &&
+    filters.createdMinute === filters.excludeCreatedMinute
+  )
+    return "created-minute";
+  if (
+    (filters.startedMinute &&
+      filters.startedMinute === filters.excludeStartedMinute) ||
+    (filters.startedPresence === "without" &&
+      (filters.startedMinute || filters.excludeStartedMinute))
+  )
+    return "started-minute";
+  if (
+    (filters.finishedMinute &&
+      filters.finishedMinute === filters.excludeFinishedMinute) ||
+    (filters.finishedPresence === "without" &&
+      (filters.finishedMinute || filters.excludeFinishedMinute))
+  )
+    return "finished-minute";
+  // 🔤 文字数差と個別・合計（ID含む）・最短項目の文字数範囲の矛盾。
+  const spreadMins = [
+    filters.minMessageLength,
+    filters.minRecipeNameLength,
+    filters.minIdLength,
+    filters.minRecipeIdLength,
+  ];
+  const spreadMaxes = [
+    filters.maxMessageLength,
+    filters.maxRecipeNameLength,
+    filters.maxIdLength,
+    filters.maxRecipeIdLength,
+  ];
+  if (
+    (filters.minLengthSpread &&
+      filters.maxLengthSpread &&
+      Number(filters.minLengthSpread) > Number(filters.maxLengthSpread)) ||
+    (filters.minLengthSpread &&
+      filters.maxCombinedLength &&
+      Number(filters.minLengthSpread) > Number(filters.maxCombinedLength)) ||
+    (filters.minLengthSpread &&
+      filters.maxCombinedLength &&
+      filters.minShortestLength &&
+      Number(filters.minLengthSpread) +
+        Number(filters.minShortestLength) * 4 >
+        Number(filters.maxCombinedLength)) ||
+    (filters.minLengthSpread &&
+      spreadMaxes.every(Boolean) &&
+      Number(filters.minLengthSpread) >
+        Math.max(...spreadMaxes.map(Number))) ||
+    (filters.maxLengthSpread &&
+      filters.minCombinedLength &&
+      filters.maxShortestLength &&
+      Number(filters.maxLengthSpread) <
+        Math.ceil(Number(filters.minCombinedLength) / 4) -
+          Number(filters.maxShortestLength)) ||
+    (filters.maxLengthSpread &&
+      spreadMins.some(
+        (min, index) =>
+          min &&
+          spreadMaxes.every((value, other) => other === index || value) &&
+          Number(min) -
+            Math.max(
+              ...spreadMaxes
+                .filter((_, other) => other !== index)
+                .map(Number),
+            ) >
+            Number(filters.maxLengthSpread),
+      ))
+  )
+    return "length-spread";
   // 🗓️ 指定年月に存在しない日は矛盾として知らせる（2月はうるう年を許容）。
   const dayExists = (month: string, day: string) => {
     if (!month || !day) return true;
@@ -783,6 +956,16 @@ export function jobListParams(
   if (filters.maxCombinedLength) params.set("maxCombinedLength", filters.maxCombinedLength);
   if (filters.minShortestLength) params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength) params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.extendedCategory) params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory) params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.createdMinute) params.set("createdMinute", filters.createdMinute);
+  if (filters.excludeCreatedMinute) params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
+  if (filters.startedMinute) params.set("startedMinute", filters.startedMinute);
+  if (filters.excludeStartedMinute) params.set("excludeStartedMinute", filters.excludeStartedMinute);
+  if (filters.finishedMinute) params.set("finishedMinute", filters.finishedMinute);
+  if (filters.excludeFinishedMinute) params.set("excludeFinishedMinute", filters.excludeFinishedMinute);
+  if (filters.minLengthSpread) params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread) params.set("maxLengthSpread", filters.maxLengthSpread);
   // ⏱️ 画面は秒、API はミリ秒で受ける。
   if (filters.minDurationSeconds)
     params.set(
