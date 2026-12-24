@@ -518,6 +518,9 @@ type UsageSummary = {
     lastRunYears?: Array<{ year: number; count: number }>;
     categories?: Array<{ category: string; count: number }>;
     lastRunMonths?: Array<{ month: string; count: number }>;
+    stateCategories?: Array<{ stateCategory: string; count: number }>;
+    lastRunWeekdays?: Array<{ weekday: number; count: number }>;
+    lastRunDays?: Array<{ day: number; count: number }>;
   };
 };
 type JobView = {
@@ -16436,6 +16439,40 @@ export default function App() {
           <input aria-label={t("利用状況のID文字数の上限")} type="number" min="0" placeholder={t("ID文字数の上限")} value={usageFilters.maxIdLength} onChange={(e)=>updateUsageFilters({maxIdLength:e.target.value})} />
           <input aria-label={t("利用状況のLLM割合の下限")} type="number" min="0" max="100" placeholder={t("LLM割合の下限（%）")} value={usageFilters.minLlmShare} onChange={(e)=>updateUsageFilters({minLlmShare:e.target.value})} />
           <input aria-label={t("利用状況のLLM割合の上限")} type="number" min="0" max="100" placeholder={t("LLM割合の上限（%）")} value={usageFilters.maxLlmShare} onChange={(e)=>updateUsageFilters({maxLlmShare:e.target.value})} />
+          <select aria-label={t("利用状況の詳細状態区分で絞り込み")} value={usageFilters.stateCategory} onChange={(e)=>updateUsageFilters({stateCategory:e.target.value})}>
+            <option value="">{t("詳細状態区分すべて")}</option>
+            {([["clean-llm-multiple",t("失敗なし・LLMあり・2回以上")],["clean-llm-single",t("失敗なし・LLMあり・1回")],["clean-demo-multiple",t("失敗なし・LLMなし・2回以上")],["clean-demo-single",t("失敗なし・LLMなし・1回")],["failed-llm-multiple",t("失敗あり・LLMあり・2回以上")],["failed-llm-single",t("失敗あり・LLMあり・1回")],["failed-demo-multiple",t("失敗あり・LLMなし・2回以上")],["failed-demo-single",t("失敗あり・LLMなし・1回")]] as const).map(([stateCategory,label])=>{const count=usage?.counts.stateCategories?.find((x)=>x.stateCategory===stateCategory)?.count;return <option key={stateCategory} value={stateCategory}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外詳細状態区分で絞り込み")} value={usageFilters.excludeStateCategory} onChange={(e)=>updateUsageFilters({excludeStateCategory:e.target.value})}>
+            <option value="">{t("除外詳細状態区分なし")}</option>
+            {([["clean-llm-multiple",t("失敗なし・LLMあり・2回以上")],["clean-llm-single",t("失敗なし・LLMあり・1回")],["clean-demo-multiple",t("失敗なし・LLMなし・2回以上")],["clean-demo-single",t("失敗なし・LLMなし・1回")],["failed-llm-multiple",t("失敗あり・LLMあり・2回以上")],["failed-llm-single",t("失敗あり・LLMあり・1回")],["failed-demo-multiple",t("失敗あり・LLMなし・2回以上")],["failed-demo-single",t("失敗あり・LLMなし・1回")]] as const).map(([stateCategory,label])=>{const count=usage?.counts.stateCategories?.find((x)=>x.stateCategory===stateCategory)?.count;return <option key={stateCategory} value={stateCategory}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の最終実行曜日で絞り込み")} value={usageFilters.lastRunWeekday} onChange={(e)=>updateUsageFilters({lastRunWeekday:e.target.value})}>
+            <option value="">{t("最終実行曜日すべて")}</option>
+            {([["0",t("日曜")],["1",t("月曜")],["2",t("火曜")],["3",t("水曜")],["4",t("木曜")],["5",t("金曜")],["6",t("土曜")]] as const).map(([weekday,label])=>{const count=usage?.counts.lastRunWeekdays?.find((x)=>String(x.weekday)===weekday)?.count;return <option key={weekday} value={weekday}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外最終実行曜日で絞り込み")} value={usageFilters.excludeLastRunWeekday} onChange={(e)=>updateUsageFilters({excludeLastRunWeekday:e.target.value})}>
+            <option value="">{t("除外最終実行曜日なし")}</option>
+            {([["0",t("日曜")],["1",t("月曜")],["2",t("火曜")],["3",t("水曜")],["4",t("木曜")],["5",t("金曜")],["6",t("土曜")]] as const).map(([weekday,label])=>{const count=usage?.counts.lastRunWeekdays?.find((x)=>String(x.weekday)===weekday)?.count;return <option key={weekday} value={weekday}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の最終実行日で絞り込み")} value={usageFilters.lastRunDay} onChange={(e)=>updateUsageFilters({lastRunDay:e.target.value})}>
+            <option value="">{t("最終実行日すべて")}</option>
+            {usageFilters.lastRunDay && !(usage?.counts.lastRunDays||[]).some((x)=>String(x.day)===usageFilters.lastRunDay) && <option value={usageFilters.lastRunDay}>{usageFilters.lastRunDay}</option>}
+            {(usage?.counts.lastRunDays||[]).map((entry)=><option key={entry.day} value={entry.day}>{entry.day} ({entry.count})</option>)}
+          </select>
+          <select aria-label={t("利用状況の除外最終実行日で絞り込み")} value={usageFilters.excludeLastRunDay} onChange={(e)=>updateUsageFilters({excludeLastRunDay:e.target.value})}>
+            <option value="">{t("除外最終実行日なし")}</option>
+            {usageFilters.excludeLastRunDay && !(usage?.counts.lastRunDays||[]).some((x)=>String(x.day)===usageFilters.excludeLastRunDay) && <option value={usageFilters.excludeLastRunDay}>{usageFilters.excludeLastRunDay}</option>}
+            {(usage?.counts.lastRunDays||[]).map((entry)=><option key={entry.day} value={entry.day}>{entry.day} ({entry.count})</option>)}
+          </select>
+          <input aria-label={t("利用状況の合計文字数の下限")} type="number" min="0" placeholder={t("合計文字数の下限")} value={usageFilters.minTotalLength} onChange={(e)=>updateUsageFilters({minTotalLength:e.target.value})} />
+          <input aria-label={t("利用状況の合計文字数の上限")} type="number" min="0" placeholder={t("合計文字数の上限")} value={usageFilters.maxTotalLength} onChange={(e)=>updateUsageFilters({maxTotalLength:e.target.value})} />
+          <input aria-label={t("利用状況の最長項目文字数の下限")} type="number" min="0" placeholder={t("最長項目文字数の下限")} value={usageFilters.minLongestLength} onChange={(e)=>updateUsageFilters({minLongestLength:e.target.value})} />
+          <input aria-label={t("利用状況の最長項目文字数の上限")} type="number" min="0" placeholder={t("最長項目文字数の上限")} value={usageFilters.maxLongestLength} onChange={(e)=>updateUsageFilters({maxLongestLength:e.target.value})} />
+          <input aria-label={t("利用状況のLLM回数の下限")} type="number" min="0" placeholder={t("LLM回数の下限")} value={usageFilters.minLlmCount} onChange={(e)=>updateUsageFilters({minLlmCount:e.target.value})} />
+          <input aria-label={t("利用状況のLLM回数の上限")} type="number" min="0" placeholder={t("LLM回数の上限")} value={usageFilters.maxLlmCount} onChange={(e)=>updateUsageFilters({maxLlmCount:e.target.value})} />
+          <input aria-label={t("利用状況のデモ回数の下限")} type="number" min="0" placeholder={t("デモ回数の下限")} value={usageFilters.minDemoCount} onChange={(e)=>updateUsageFilters({minDemoCount:e.target.value})} />
+          <input aria-label={t("利用状況のデモ回数の上限")} type="number" min="0" placeholder={t("デモ回数の上限")} value={usageFilters.maxDemoCount} onChange={(e)=>updateUsageFilters({maxDemoCount:e.target.value})} />
           <select
             aria-label={t("利用状況の並び順")}
             value={usageFilters.sort}
@@ -16474,6 +16511,16 @@ export default function App() {
             <option value="last-run-month-desc">{t("最終実行年月の新しい順")}</option>
             <option value="id-length-asc">{t("IDの短い順")}</option>
             <option value="id-length-desc">{t("IDの長い順")}</option>
+            <option value="state-category">{t("状態区分順")}</option>
+            <option value="state-category-desc">{t("状態区分逆順")}</option>
+            <option value="last-run-weekday-asc">{t("最終実行曜日の早い順")}</option>
+            <option value="last-run-weekday-desc">{t("最終実行曜日の遅い順")}</option>
+            <option value="last-run-day-asc">{t("最終実行日の早い順")}</option>
+            <option value="last-run-day-desc">{t("最終実行日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
           </select>
           <select
             aria-label={t("利用状況の期間プリセット")}
@@ -16532,6 +16579,8 @@ export default function App() {
               ? t("実行者と除外実行者は別の種別にしてください。")
               : usageListFilterError(usageFilters) === "total"
                 ? t("回数の下限は上限以下にしてください。")
+                : usageListFilterError(usageFilters) === "state-category"
+                  ? t("状態区分と他の条件が矛盾しています。")
                 : usageListFilterError(usageFilters) === "conflict"
                   ? t("条件と除外条件は別の値にしてください。")
                   : usageListFilterError(usageFilters) === "range"

@@ -47,6 +47,20 @@ export interface UsageListFilters {
   maxIdLength: string;
   minLlmShare: string;
   maxLlmShare: string;
+  stateCategory: string;
+  excludeStateCategory: string;
+  lastRunWeekday: string;
+  excludeLastRunWeekday: string;
+  lastRunDay: string;
+  excludeLastRunDay: string;
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minLlmCount: string;
+  maxLlmCount: string;
+  minDemoCount: string;
+  maxDemoCount: string;
   sort: string;
   from: string;
   to: string;
@@ -100,6 +114,20 @@ export const emptyUsageListFilters: UsageListFilters = {
   maxIdLength: "",
   minLlmShare: "",
   maxLlmShare: "",
+  stateCategory: "",
+  excludeStateCategory: "",
+  lastRunWeekday: "",
+  excludeLastRunWeekday: "",
+  lastRunDay: "",
+  excludeLastRunDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
+  minLlmCount: "",
+  maxLlmCount: "",
+  minDemoCount: "",
+  maxDemoCount: "",
   sort: "total-desc",
   from: "",
   to: "",
@@ -173,6 +201,16 @@ export function activeUsageListFilterCount(
     filters.excludeLastRunMonth,
     filters.minIdLength || filters.maxIdLength,
     filters.minLlmShare || filters.maxLlmShare,
+    filters.stateCategory,
+    filters.excludeStateCategory,
+    filters.lastRunWeekday,
+    filters.excludeLastRunWeekday,
+    filters.lastRunDay,
+    filters.excludeLastRunDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
+    filters.minLlmCount || filters.maxLlmCount,
+    filters.minDemoCount || filters.maxDemoCount,
     filters.sort === "total-desc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -181,7 +219,14 @@ export function activeUsageListFilterCount(
 // ⚠️ サーバーへ送る前に分かる逆転・重なりだけを知らせる。
 export function usageListFilterError(
   filters: UsageListFilters,
-): "period" | "actorKind" | "total" | "conflict" | "range" | null {
+):
+  | "period"
+  | "actorKind"
+  | "total"
+  | "conflict"
+  | "range"
+  | "state-category"
+  | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
   if (
@@ -206,6 +251,8 @@ export function usageListFilterError(
     [filters.lastRunYear, filters.excludeLastRunYear],
     [filters.category, filters.excludeCategory],
     [filters.lastRunMonth, filters.excludeLastRunMonth],
+    [filters.lastRunWeekday, filters.excludeLastRunWeekday],
+    [filters.lastRunDay, filters.excludeLastRunDay],
   ];
   if (pairs.some(([a, b]) => a && a === b)) return "conflict";
   if (filters.hasError === "false" && filters.errorCode) return "conflict";
@@ -315,6 +362,160 @@ export function usageListFilterError(
       Number(filters.minLlmShare || 0) > 0)
   )
     return "conflict";
+  // 📊 詳細状態区分と成否区分・複合区分・成否・モード・集計値範囲の矛盾。
+  const stateParts = (stateCategory: string) => ({
+    clean: stateCategory.startsWith("clean-"),
+    llm: stateCategory.includes("-llm-"),
+    multiple: stateCategory.endsWith("-multiple"),
+  });
+  if (filters.stateCategory) {
+    const { clean, llm, multiple } = stateParts(filters.stateCategory);
+    const cat = filters.category ? categoryParts(filters.category) : null;
+    if (
+      filters.stateCategory === filters.excludeStateCategory ||
+      (filters.outcome &&
+        (clean
+          ? filters.outcome !== "all-success"
+          : filters.outcome === "all-success")) ||
+      (clean && filters.excludeOutcome === "all-success") ||
+      (cat &&
+        ((clean && cat.outcome !== "all-success") ||
+          (!clean && cat.outcome === "all-success") ||
+          (llm && cat.mode === "demo-only") ||
+          (!llm && cat.mode !== "demo-only"))) ||
+      (filters.status === "success" && !clean) ||
+      (filters.status === "failed" && clean) ||
+      (filters.excludeStatus === "success" && clean) ||
+      (filters.excludeStatus === "failed" && !clean) ||
+      (filters.mode === "llm" && !llm) ||
+      (filters.mode === "demo" && llm) ||
+      (filters.excludeMode === "llm" && llm) ||
+      (filters.excludeMode === "demo" && !llm) ||
+      (clean && Number(filters.minFailed || 0) > 0) ||
+      (!clean && filters.maxFailed === "0") ||
+      (clean &&
+        filters.maxSuccessRate !== "" &&
+        Number(filters.maxSuccessRate) < 100) ||
+      (!clean && Number(filters.minSuccessRate || 0) >= 100) ||
+      (!llm && Number(filters.minLlmShare || 0) > 0) ||
+      (llm && filters.maxLlmShare === "0") ||
+      (!llm && Number(filters.minLlmCount || 0) > 0) ||
+      (llm && filters.maxLlmCount === "0") ||
+      (!multiple &&
+        (Number(filters.minTotal || 0) > 1 ||
+          filters.maxTotal === "0" ||
+          Number(filters.minSuccess || 0) > 1 ||
+          Number(filters.minFailed || 0) > 1 ||
+          (Number(filters.minSuccess || 0) >= 1 &&
+            Number(filters.minFailed || 0) >= 1) ||
+          Number(filters.minLlmCount || 0) > 1 ||
+          Number(filters.minDemoCount || 0) > 1 ||
+          (Number(filters.minLlmCount || 0) >= 1 &&
+            Number(filters.minDemoCount || 0) >= 1))) ||
+      (multiple &&
+        filters.maxTotal !== "" &&
+        Number(filters.maxTotal) <= 1)
+    )
+      return "state-category";
+  }
+  if (filters.excludeStateCategory) {
+    const { clean, llm, multiple } = stateParts(
+      filters.excludeStateCategory,
+    );
+    const cat = filters.category ? categoryParts(filters.category) : null;
+    const cleanFixed =
+      filters.outcome === "all-success" ||
+      cat?.outcome === "all-success" ||
+      filters.status === "success" ||
+      filters.excludeStatus === "failed" ||
+      filters.maxFailed === "0" ||
+      Number(filters.minSuccessRate || 0) >= 100;
+    const failedFixed =
+      (filters.outcome !== "" && filters.outcome !== "all-success") ||
+      (cat !== null && cat.outcome !== "all-success") ||
+      filters.status === "failed" ||
+      filters.excludeStatus === "success" ||
+      Number(filters.minFailed || 0) > 0;
+    const llmFixed =
+      filters.mode === "llm" ||
+      filters.excludeMode === "demo" ||
+      Number(filters.minLlmShare || 0) > 0 ||
+      Number(filters.minLlmCount || 0) > 0 ||
+      (cat !== null && cat.mode !== "demo-only");
+    const demoFixed =
+      filters.mode === "demo" ||
+      filters.excludeMode === "llm" ||
+      filters.maxLlmShare === "0" ||
+      filters.maxLlmCount === "0" ||
+      cat?.mode === "demo-only";
+    if (
+      (clean ? cleanFixed : failedFixed) &&
+      (llm ? llmFixed : demoFixed) &&
+      (multiple
+        ? Number(filters.minTotal || 0) >= 2
+        : filters.maxTotal === "1")
+    )
+      return "state-category";
+  }
+  // 📊 LLM／デモ回数とモード・複合区分・LLM割合・回数範囲の矛盾。
+  const catMode = filters.category
+    ? categoryParts(filters.category).mode
+    : "";
+  if (
+    ((filters.mode === "llm" ||
+      filters.excludeMode === "demo" ||
+      catMode === "llm-only") &&
+      Number(filters.minDemoCount || 0) > 0) ||
+    ((filters.mode === "demo" ||
+      filters.excludeMode === "llm" ||
+      catMode === "demo-only") &&
+      Number(filters.minLlmCount || 0) > 0) ||
+    (catMode === "mixed-mode" &&
+      (filters.maxLlmCount === "0" || filters.maxDemoCount === "0")) ||
+    (Number(filters.minLlmShare || 0) > 0 &&
+      filters.maxLlmCount === "0") ||
+    (filters.maxLlmShare === "0" &&
+      Number(filters.minLlmCount || 0) > 0) ||
+    (Number(filters.minLlmShare || 0) >= 100 &&
+      Number(filters.minDemoCount || 0) > 0) ||
+    (filters.maxLlmShare !== "" &&
+      Number(filters.maxLlmShare) < 100 &&
+      filters.maxDemoCount === "0") ||
+    (filters.maxTotal !== "" &&
+      (Number(filters.minLlmCount || 0) > Number(filters.maxTotal) ||
+        Number(filters.minDemoCount || 0) > Number(filters.maxTotal) ||
+        Number(filters.minLlmCount || 0) +
+          Number(filters.minDemoCount || 0) >
+          Number(filters.maxTotal)))
+  )
+    return "conflict";
+  // 🗓️ 最終実行日と最終実行年月の矛盾（2月はうるう年を許容）。
+  if (filters.lastRunMonth && filters.lastRunDay) {
+    const month = Number(filters.lastRunMonth.slice(5, 7));
+    const maxDay =
+      month === 2 ? 29 : [4, 6, 9, 11].includes(month) ? 30 : 31;
+    if (Number(filters.lastRunDay) > maxDay) return "conflict";
+  }
+  // 🔤 合計・最長項目と個別の文字数範囲の矛盾。
+  if (
+    (filters.maxTotalLength &&
+      Number(filters.minNameLength || 0) +
+        Number(filters.minIdLength || 0) >
+        Number(filters.maxTotalLength)) ||
+    (filters.minTotalLength &&
+      filters.maxLongestLength &&
+      Number(filters.minTotalLength) >
+        Number(filters.maxLongestLength) * 3) ||
+    (filters.maxLongestLength &&
+      (Number(filters.minNameLength || 0) >
+        Number(filters.maxLongestLength) ||
+        Number(filters.minIdLength || 0) >
+          Number(filters.maxLongestLength))) ||
+    (filters.minLongestLength &&
+      filters.maxTotalLength &&
+      Number(filters.minLongestLength) > Number(filters.maxTotalLength))
+  )
+    return "conflict";
   const ranges: Array<[string, string]> = [
     [filters.minFailed, filters.maxFailed],
     [filters.minSuccessRate, filters.maxSuccessRate],
@@ -323,6 +524,10 @@ export function usageListFilterError(
     [filters.minNameLength, filters.maxNameLength],
     [filters.minIdLength, filters.maxIdLength],
     [filters.minLlmShare, filters.maxLlmShare],
+    [filters.minTotalLength, filters.maxTotalLength],
+    [filters.minLongestLength, filters.maxLongestLength],
+    [filters.minLlmCount, filters.maxLlmCount],
+    [filters.minDemoCount, filters.maxDemoCount],
   ];
   if (
     ranges.some(
@@ -404,6 +609,31 @@ export function usageListParams(
   if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
   if (filters.minLlmShare) params.set("minLlmShare", filters.minLlmShare);
   if (filters.maxLlmShare) params.set("maxLlmShare", filters.maxLlmShare);
+  if (filters.stateCategory)
+    params.set("stateCategory", filters.stateCategory);
+  if (filters.excludeStateCategory)
+    params.set("excludeStateCategory", filters.excludeStateCategory);
+  if (filters.lastRunWeekday)
+    params.set("lastRunWeekday", filters.lastRunWeekday);
+  if (filters.excludeLastRunWeekday)
+    params.set("excludeLastRunWeekday", filters.excludeLastRunWeekday);
+  if (filters.lastRunDay) params.set("lastRunDay", filters.lastRunDay);
+  if (filters.excludeLastRunDay)
+    params.set("excludeLastRunDay", filters.excludeLastRunDay);
+  if (filters.minTotalLength)
+    params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength)
+    params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength)
+    params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength)
+    params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.minLlmCount) params.set("minLlmCount", filters.minLlmCount);
+  if (filters.maxLlmCount) params.set("maxLlmCount", filters.maxLlmCount);
+  if (filters.minDemoCount)
+    params.set("minDemoCount", filters.minDemoCount);
+  if (filters.maxDemoCount)
+    params.set("maxDemoCount", filters.maxDemoCount);
   if (filters.sort !== "total-desc") params.set("sort", filters.sort);
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());

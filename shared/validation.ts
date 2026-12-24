@@ -6047,6 +6047,178 @@ function usageLlmShareAgrees(query: {
   return true;
 }
 
+// 📊 利用状況の詳細状態区分（失敗の有無×LLM実行の有無×回数）と、
+// 成否区分・複合区分・成否・モード・集計値範囲が矛盾しないかを見る。
+type UsageStateParts = { clean: boolean; llm: boolean; multiple: boolean };
+function usageStateParts(stateCategory: string): UsageStateParts {
+  return {
+    clean: stateCategory.startsWith("clean-"),
+    llm: stateCategory.includes("-llm-"),
+    multiple: stateCategory.endsWith("-multiple"),
+  };
+}
+type UsageStateQuery = {
+  outcome?: string;
+  excludeOutcome?: string;
+  category?: string;
+  excludeCategory?: string;
+  status?: string;
+  excludeStatus?: string;
+  mode?: string;
+  excludeMode?: string;
+  minTotal?: number;
+  maxTotal?: number;
+  minFailed?: number;
+  maxFailed?: number;
+  minSuccess?: number;
+  maxSuccess?: number;
+  minSuccessRate?: number;
+  maxSuccessRate?: number;
+  minLlmShare?: number;
+  maxLlmShare?: number;
+  minLlmCount?: number;
+  maxLlmCount?: number;
+  minDemoCount?: number;
+  maxDemoCount?: number;
+};
+function usageStateAgrees(
+  stateCategory: string | undefined,
+  query: UsageStateQuery,
+): boolean {
+  if (!stateCategory) return true;
+  const { clean, llm, multiple } = usageStateParts(stateCategory);
+  if (query.outcome) {
+    if (clean && query.outcome !== "all-success") return false;
+    if (!clean && query.outcome === "all-success") return false;
+  }
+  if (clean && query.excludeOutcome === "all-success") return false;
+  if (query.category) {
+    const { outcome, mode } = usageCategoryParts(query.category);
+    if (clean && outcome !== "all-success") return false;
+    if (!clean && outcome === "all-success") return false;
+    if (llm && mode === "demo-only") return false;
+    if (!llm && mode !== "demo-only") return false;
+  }
+  if (query.status === "success" && !clean) return false;
+  if (query.status === "failed" && clean) return false;
+  if (query.excludeStatus === "success" && clean) return false;
+  if (query.excludeStatus === "failed" && !clean) return false;
+  if (query.mode === "llm" && !llm) return false;
+  if (query.mode === "demo" && llm) return false;
+  if (query.excludeMode === "llm" && llm) return false;
+  if (query.excludeMode === "demo" && !llm) return false;
+  if (clean && (query.minFailed || 0) > 0) return false;
+  if (!clean && query.maxFailed === 0) return false;
+  if (
+    clean &&
+    query.maxSuccessRate !== undefined &&
+    query.maxSuccessRate < 100
+  )
+    return false;
+  if (!clean && (query.minSuccessRate || 0) >= 100) return false;
+  if (!llm && (query.minLlmShare || 0) > 0) return false;
+  if (llm && query.maxLlmShare === 0) return false;
+  if (!llm && (query.minLlmCount || 0) > 0) return false;
+  if (llm && query.maxLlmCount === 0) return false;
+  if (!multiple) {
+    if ((query.minTotal || 0) > 1) return false;
+    if (query.maxTotal === 0) return false;
+    if ((query.minSuccess || 0) > 1 || (query.minFailed || 0) > 1)
+      return false;
+    if ((query.minSuccess || 0) >= 1 && (query.minFailed || 0) >= 1)
+      return false;
+    if ((query.minLlmCount || 0) > 1 || (query.minDemoCount || 0) > 1)
+      return false;
+    if ((query.minLlmCount || 0) >= 1 && (query.minDemoCount || 0) >= 1)
+      return false;
+  } else if (query.maxTotal !== undefined && query.maxTotal <= 1)
+    return false;
+  return true;
+}
+function usageStateExclusionAgrees(
+  excludeStateCategory: string | undefined,
+  query: UsageStateQuery,
+): boolean {
+  if (!excludeStateCategory) return true;
+  // 📌 他の条件が除外区分そのものへ固定される場合だけ矛盾とする。
+  const { clean, llm, multiple } = usageStateParts(excludeStateCategory);
+  const categoryParts = query.category
+    ? usageCategoryParts(query.category)
+    : null;
+  const cleanFixed =
+    query.outcome === "all-success" ||
+    categoryParts?.outcome === "all-success" ||
+    query.status === "success" ||
+    query.excludeStatus === "failed" ||
+    query.maxFailed === 0 ||
+    (query.minSuccessRate || 0) >= 100;
+  const failedFixed =
+    (query.outcome !== undefined && query.outcome !== "all-success") ||
+    (categoryParts !== null && categoryParts.outcome !== "all-success") ||
+    query.status === "failed" ||
+    query.excludeStatus === "success" ||
+    (query.minFailed || 0) > 0;
+  const llmFixed =
+    query.mode === "llm" ||
+    query.excludeMode === "demo" ||
+    (query.minLlmShare || 0) > 0 ||
+    (query.minLlmCount || 0) > 0 ||
+    (categoryParts !== null && categoryParts.mode !== "demo-only");
+  const demoFixed =
+    query.mode === "demo" ||
+    query.excludeMode === "llm" ||
+    query.maxLlmShare === 0 ||
+    query.maxLlmCount === 0 ||
+    categoryParts?.mode === "demo-only";
+  const singleFixed = query.maxTotal === 1;
+  const multipleFixed = (query.minTotal || 0) >= 2;
+  const fixed =
+    (clean ? cleanFixed : failedFixed) &&
+    (llm ? llmFixed : demoFixed) &&
+    (multiple ? multipleFixed : singleFixed);
+  return !fixed;
+}
+// 📊 LLM／デモ実行回数とモード・複合区分・LLM割合・回数範囲の矛盾。
+function usageModeCountsAgree(query: UsageStateQuery): boolean {
+  const llmOnly =
+    query.mode === "llm" ||
+    query.excludeMode === "demo" ||
+    (query.category !== undefined &&
+      usageCategoryParts(query.category).mode === "llm-only");
+  const demoOnly =
+    query.mode === "demo" ||
+    query.excludeMode === "llm" ||
+    (query.category !== undefined &&
+      usageCategoryParts(query.category).mode === "demo-only");
+  const mixedMode =
+    query.category !== undefined &&
+    usageCategoryParts(query.category).mode === "mixed-mode";
+  if (llmOnly && (query.minDemoCount || 0) > 0) return false;
+  if (demoOnly && (query.minLlmCount || 0) > 0) return false;
+  if (mixedMode && (query.maxLlmCount === 0 || query.maxDemoCount === 0))
+    return false;
+  if ((query.minLlmShare || 0) > 0 && query.maxLlmCount === 0) return false;
+  if (query.maxLlmShare === 0 && (query.minLlmCount || 0) > 0) return false;
+  if ((query.minLlmShare || 0) >= 100 && (query.minDemoCount || 0) > 0)
+    return false;
+  if (
+    query.maxLlmShare !== undefined &&
+    query.maxLlmShare < 100 &&
+    query.maxDemoCount === 0
+  )
+    return false;
+  if (query.maxTotal !== undefined) {
+    if ((query.minLlmCount || 0) > query.maxTotal) return false;
+    if ((query.minDemoCount || 0) > query.maxTotal) return false;
+    if (
+      (query.minLlmCount || 0) + (query.minDemoCount || 0) >
+      query.maxTotal
+    )
+      return false;
+  }
+  return true;
+}
+
 // 📊 利用状況の集計条件。期間・キーワード・実行者種別・成否・
 // モード・レシピ・並び順・ページングを指定でき、未知パラメータは拒否する。
 export const usageQuerySchema = z
@@ -6106,6 +6278,22 @@ export const usageQuerySchema = z
     maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     minLlmShare: z.coerce.number().min(0).max(100).optional(),
     maxLlmShare: z.coerce.number().min(0).max(100).optional(),
+    // 📊 集計後の詳細状態区分・最終実行曜日／日（UTC）・合計／
+    // 最長項目の文字数・LLM／デモ実行回数の範囲。
+    stateCategory: z.enum(["clean-llm-multiple", "clean-llm-single", "clean-demo-multiple", "clean-demo-single", "failed-llm-multiple", "failed-llm-single", "failed-demo-multiple", "failed-demo-single"]).optional(),
+    excludeStateCategory: z.enum(["clean-llm-multiple", "clean-llm-single", "clean-demo-multiple", "clean-demo-single", "failed-llm-multiple", "failed-llm-single", "failed-demo-multiple", "failed-demo-single"]).optional(),
+    lastRunWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeLastRunWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    lastRunDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeLastRunDay: z.coerce.number().int().min(1).max(31).optional(),
+    minTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minLlmCount: z.coerce.number().int().min(0).max(100000).optional(),
+    maxLlmCount: z.coerce.number().int().min(0).max(100000).optional(),
+    minDemoCount: z.coerce.number().int().min(0).max(100000).optional(),
+    maxDemoCount: z.coerce.number().int().min(0).max(100000).optional(),
     sort: z
       .enum([
         "relevance",
@@ -6139,6 +6327,16 @@ export const usageQuerySchema = z
         "last-run-month-desc",
         "id-length-asc",
         "id-length-desc",
+        "state-category",
+        "state-category-desc",
+        "last-run-weekday-asc",
+        "last-run-weekday-desc",
+        "last-run-day-asc",
+        "last-run-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
       ])
       .optional(),
     from: isoDateTime.optional(),
@@ -6186,7 +6384,40 @@ export const usageQuerySchema = z
           (query.excludeLastRunYear === undefined ||
             Number(query.lastRunMonth.slice(0, 4)) !==
               query.excludeLastRunYear))) &&
-      usageLlmShareAgrees(query),
+      usageLlmShareAgrees(query) &&
+      // 📊 詳細状態区分・最終実行曜日／日とその除外の重なり、
+      // 詳細状態区分と成否区分・複合区分・成否・モード・集計値範囲、
+      // 日と年月、合計・最長と個別の文字数範囲、
+      // LLM／デモ回数とモード・複合区分・LLM割合の矛盾。
+      (!query.stateCategory ||
+        query.stateCategory !== query.excludeStateCategory) &&
+      (query.lastRunWeekday === undefined ||
+        query.lastRunWeekday !== query.excludeLastRunWeekday) &&
+      (query.lastRunDay === undefined ||
+        query.lastRunDay !== query.excludeLastRunDay) &&
+      usageStateAgrees(query.stateCategory, query) &&
+      usageStateExclusionAgrees(query.excludeStateCategory, query) &&
+      usageModeCountsAgree(query) &&
+      (!query.lastRunMonth ||
+        query.lastRunDay === undefined ||
+        query.lastRunDay <=
+          (Number(query.lastRunMonth.slice(5, 7)) === 2
+            ? 29
+            : [4, 6, 9, 11].includes(Number(query.lastRunMonth.slice(5, 7)))
+              ? 30
+              : 31)) &&
+      (query.maxTotalLength === undefined ||
+        (query.minNameLength || 0) + (query.minIdLength || 0) <=
+          query.maxTotalLength) &&
+      (query.minTotalLength === undefined ||
+        query.maxLongestLength === undefined ||
+        query.minTotalLength <= query.maxLongestLength * 3) &&
+      (query.maxLongestLength === undefined ||
+        ((query.minNameLength || 0) <= query.maxLongestLength &&
+          (query.minIdLength || 0) <= query.maxLongestLength)) &&
+      (query.minLongestLength === undefined ||
+        query.maxTotalLength === undefined ||
+        query.minLongestLength <= query.maxTotalLength),
     { message: "conflicting usage filters" },
   )
   .refine(
@@ -6214,6 +6445,18 @@ export const usageQuerySchema = z
         query.minIdLength <= query.maxIdLength) &&
       (query.minLlmShare === undefined ||
         query.maxLlmShare === undefined ||
-        query.minLlmShare <= query.maxLlmShare),
+        query.minLlmShare <= query.maxLlmShare) &&
+      (query.minTotalLength === undefined ||
+        query.maxTotalLength === undefined ||
+        query.minTotalLength <= query.maxTotalLength) &&
+      (query.minLongestLength === undefined ||
+        query.maxLongestLength === undefined ||
+        query.minLongestLength <= query.maxLongestLength) &&
+      (query.minLlmCount === undefined ||
+        query.maxLlmCount === undefined ||
+        query.minLlmCount <= query.maxLlmCount) &&
+      (query.minDemoCount === undefined ||
+        query.maxDemoCount === undefined ||
+        query.minDemoCount <= query.maxDemoCount),
     { message: "usage range minimum must be at most maximum" },
   );

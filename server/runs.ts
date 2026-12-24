@@ -294,7 +294,17 @@ export type UsageSort =
   | "last-run-month-asc"
   | "last-run-month-desc"
   | "id-length-asc"
-  | "id-length-desc";
+  | "id-length-desc"
+  | "state-category"
+  | "state-category-desc"
+  | "last-run-weekday-asc"
+  | "last-run-weekday-desc"
+  | "last-run-day-asc"
+  | "last-run-day-desc"
+  | "total-length-asc"
+  | "total-length-desc"
+  | "longest-length-asc"
+  | "longest-length-desc";
 // 📊 集計後の成否区分。全成功・成功と失敗の混在・全失敗。
 export type UsageOutcome = "all-success" | "mixed" | "all-failed";
 // 📊 集計後の複合区分。成否区分×モード構成（LLMのみ／
@@ -321,6 +331,28 @@ const usageCategories: UsageCategory[] = [
   "all-failed-llm-only",
   "all-failed-mixed-mode",
   "all-failed-demo-only",
+];
+// 📊 集計後の詳細状態区分。失敗の有無×LLM実行の有無×
+// 回数（1回／2回以上）の組み合わせで、失敗なし・LLMあり・
+// 2回以上を先に並べる。
+export type UsageStateCategory =
+  | "clean-llm-multiple"
+  | "clean-llm-single"
+  | "clean-demo-multiple"
+  | "clean-demo-single"
+  | "failed-llm-multiple"
+  | "failed-llm-single"
+  | "failed-demo-multiple"
+  | "failed-demo-single";
+const usageStateCategories: UsageStateCategory[] = [
+  "clean-llm-multiple",
+  "clean-llm-single",
+  "clean-demo-multiple",
+  "clean-demo-single",
+  "failed-llm-multiple",
+  "failed-llm-single",
+  "failed-demo-multiple",
+  "failed-demo-single",
 ];
 // 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
 // 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
@@ -375,6 +407,23 @@ export type UsageQuery = {
   maxIdLength?: number;
   minLlmShare?: number;
   maxLlmShare?: number;
+  // 📊 集計後の詳細状態区分・最終実行曜日／日（UTC）・合計／
+  // 最長項目（名前・ID・ロール／公開接頭辞）の文字数・
+  // LLM／デモ実行回数の範囲。
+  stateCategory?: UsageStateCategory;
+  excludeStateCategory?: UsageStateCategory;
+  lastRunWeekday?: number;
+  excludeLastRunWeekday?: number;
+  lastRunDay?: number;
+  excludeLastRunDay?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minLlmCount?: number;
+  maxLlmCount?: number;
+  minDemoCount?: number;
+  maxDemoCount?: number;
   sort?: UsageSort;
   from?: string;
   to?: string;
@@ -420,6 +469,12 @@ export type UsageSummary = {
     lastRunYears: Array<{ year: number; count: number }>;
     categories: Array<{ category: UsageCategory; count: number }>;
     lastRunMonths: Array<{ month: string; count: number }>;
+    stateCategories: Array<{
+      stateCategory: UsageStateCategory;
+      count: number;
+    }>;
+    lastRunWeekdays: Array<{ weekday: number; count: number }>;
+    lastRunDays: Array<{ day: number; count: number }>;
   };
 };
 
@@ -1443,9 +1498,50 @@ export const runs = {
       if (Number.isNaN(date.getTime())) return null;
       return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
     };
+    // 📊 詳細状態区分と最終実行曜日／日（UTC）。記録が無い・
+    // 読めない日時は曜日・日なしとして扱う。
+    const stateCategoryOf = (entry: UsageBucket): UsageStateCategory =>
+      `${entry.failed === 0 ? "clean" : "failed"}-${
+        entry.modes.llm > 0 ? "llm" : "demo"
+      }-${entry.total >= 2 ? "multiple" : "single"}` as UsageStateCategory;
+    const stateCategoryRank = (entry: UsageBucket) =>
+      usageStateCategories.indexOf(stateCategoryOf(entry));
+    const lastRunWeekdayOf = (entry: UsageBucket) => {
+      if (!entry.lastRunAt) return null;
+      const date = new Date(entry.lastRunAt);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCDay();
+    };
+    const lastRunDayOf = (entry: UsageBucket) => {
+      if (!entry.lastRunAt) return null;
+      const date = new Date(entry.lastRunAt);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCDate();
+    };
+    // 🔤 合計・最長項目の文字数（コードポイント数）。項目は
+    // 名前・ID・ロール（メンバー）／公開接頭辞（API キー）で、
+    // 記録が無い項目は 0 文字として数える。
+    const lengthPartsOf = (entry: {
+      name: string;
+      id: string;
+      detail: string;
+    }) => [entry.name, entry.id, entry.detail].map((value) => [...value].length);
+    const totalLengthOf = (entry: {
+      name: string;
+      id: string;
+      detail: string;
+    }) => lengthPartsOf(entry).reduce((sum, length) => sum + length, 0);
+    const longestLengthOf = (entry: {
+      name: string;
+      id: string;
+      detail: string;
+    }) => Math.max(...lengthPartsOf(entry));
     // 📌 既定は従来どおり回数の多い順。同点は名前順で安定させる。
     const compareUsage = <
-      T extends UsageBucket & { name: string; id: string; relevance: number },
+      T extends UsageBucket & {
+        name: string;
+        id: string;
+        detail: string;
+        relevance: number;
+      },
     >(
       a: T,
       b: T,
@@ -1560,12 +1656,35 @@ export const runs = {
           return [...a.id].length - [...b.id].length || b.total - a.total || a.name.localeCompare(b.name, "ja");
         case "id-length-desc":
           return [...b.id].length - [...a.id].length || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "state-category":
+          return stateCategoryRank(a) - stateCategoryRank(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "state-category-desc":
+          return stateCategoryRank(b) - stateCategoryRank(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        // 📌 最終実行の記録が無いものは、どちらの向きでも後ろに置く。
+        case "last-run-weekday-asc":
+          return (lastRunWeekdayOf(a) ?? 7) - (lastRunWeekdayOf(b) ?? 7) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "last-run-weekday-desc":
+          return (lastRunWeekdayOf(b) ?? -1) - (lastRunWeekdayOf(a) ?? -1) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "last-run-day-asc":
+          return (lastRunDayOf(a) ?? 32) - (lastRunDayOf(b) ?? 32) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "last-run-day-desc":
+          return (lastRunDayOf(b) ?? 0) - (lastRunDayOf(a) ?? 0) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "total-length-asc":
+          return totalLengthOf(a) - totalLengthOf(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "total-length-desc":
+          return totalLengthOf(b) - totalLengthOf(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "longest-length-asc":
+          return longestLengthOf(a) - longestLengthOf(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "longest-length-desc":
+          return longestLengthOf(b) - longestLengthOf(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
         default:
           return b.total - a.total || a.name.localeCompare(b.name, "ja");
       }
     };
     // 📊 回数範囲は集計後の各一覧へ適用する（全体の集計は変えない）。
-    const withinTotal = (entry: UsageBucket & { name: string; id: string }) =>
+    const withinTotal = (
+      entry: UsageBucket & { name: string; id: string; detail: string },
+    ) =>
       (filter.minTotal === undefined || entry.total >= filter.minTotal) &&
       (filter.maxTotal === undefined || entry.total <= filter.maxTotal) &&
       (filter.minFailed === undefined || entry.failed >= filter.minFailed) &&
@@ -1604,12 +1723,41 @@ export const runs = {
       (filter.minLlmShare === undefined ||
         llmShare(entry) * 100 >= filter.minLlmShare) &&
       (filter.maxLlmShare === undefined ||
-        llmShare(entry) * 100 <= filter.maxLlmShare);
+        llmShare(entry) * 100 <= filter.maxLlmShare) &&
+      (!filter.stateCategory ||
+        stateCategoryOf(entry) === filter.stateCategory) &&
+      (!filter.excludeStateCategory ||
+        stateCategoryOf(entry) !== filter.excludeStateCategory) &&
+      (filter.lastRunWeekday === undefined ||
+        lastRunWeekdayOf(entry) === filter.lastRunWeekday) &&
+      (filter.excludeLastRunWeekday === undefined ||
+        lastRunWeekdayOf(entry) !== filter.excludeLastRunWeekday) &&
+      (filter.lastRunDay === undefined ||
+        lastRunDayOf(entry) === filter.lastRunDay) &&
+      (filter.excludeLastRunDay === undefined ||
+        lastRunDayOf(entry) !== filter.excludeLastRunDay) &&
+      (filter.minTotalLength === undefined ||
+        totalLengthOf(entry) >= filter.minTotalLength) &&
+      (filter.maxTotalLength === undefined ||
+        totalLengthOf(entry) <= filter.maxTotalLength) &&
+      (filter.minLongestLength === undefined ||
+        longestLengthOf(entry) >= filter.minLongestLength) &&
+      (filter.maxLongestLength === undefined ||
+        longestLengthOf(entry) <= filter.maxLongestLength) &&
+      (filter.minLlmCount === undefined ||
+        entry.modes.llm >= filter.minLlmCount) &&
+      (filter.maxLlmCount === undefined ||
+        entry.modes.llm <= filter.maxLlmCount) &&
+      (filter.minDemoCount === undefined ||
+        entry.modes.demo >= filter.minDemoCount) &&
+      (filter.maxDemoCount === undefined ||
+        entry.modes.demo <= filter.maxDemoCount);
     const memberEntries = [...members.entries()]
       .map(([userId, entry]) => ({
         userId,
         id: userId,
         name: entry.name,
+        detail: entry.role || "",
         role: entry.role,
         relevance: entry.relevance,
         ...finishBucket(entry),
@@ -1621,6 +1769,7 @@ export const runs = {
         apiKeyId,
         id: apiKeyId,
         name: entry.name,
+        detail: entry.prefix || "",
         prefix: entry.prefix,
         relevance: entry.relevance,
         ...finishBucket(entry),
@@ -1669,10 +1818,10 @@ export const runs = {
       period: { from: filter.from || null, to: filter.to || null },
       totals: finishBucket(totals),
       members: page(memberEntries).map(
-        ({ relevance, id, ...entry }) => entry,
+        ({ relevance, id, detail, ...entry }) => entry,
       ),
       apiKeys: page(apiKeyEntries).map(
-        ({ relevance, id, ...entry }) => entry,
+        ({ relevance, id, detail, ...entry }) => entry,
       ),
       unattributed: {
         ...finishBucket(unattributed),
@@ -1757,6 +1906,40 @@ export const runs = {
             month,
             count: allBuckets.filter(
               (entry) => lastRunMonthOf(entry) === month,
+            ).length,
+          })),
+        stateCategories: usageStateCategories.map((stateCategory) => ({
+          stateCategory,
+          count: allBuckets.filter(
+            (entry) => stateCategoryOf(entry) === stateCategory,
+          ).length,
+        })),
+        lastRunWeekdays: [
+          ...new Set(
+            allBuckets
+              .map(lastRunWeekdayOf)
+              .filter((weekday): weekday is number => weekday !== null),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .map((weekday) => ({
+            weekday,
+            count: allBuckets.filter(
+              (entry) => lastRunWeekdayOf(entry) === weekday,
+            ).length,
+          })),
+        lastRunDays: [
+          ...new Set(
+            allBuckets
+              .map(lastRunDayOf)
+              .filter((day): day is number => day !== null),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .map((day) => ({
+            day,
+            count: allBuckets.filter(
+              (entry) => lastRunDayOf(entry) === day,
             ).length,
           })),
       },

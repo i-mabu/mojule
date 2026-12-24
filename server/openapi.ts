@@ -380,7 +380,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.8.0",
+    version: "2.9.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -3942,6 +3942,110 @@ export const openapiDocument = {
             description: "Maximum aggregated LLM share in percent",
           },
           {
+            name: "stateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "clean-llm-multiple",
+                "clean-llm-single",
+                "clean-demo-multiple",
+                "clean-demo-single",
+                "failed-llm-multiple",
+                "failed-llm-single",
+                "failed-demo-multiple",
+                "failed-demo-single",
+              ],
+            },
+            description:
+              "Aggregated detailed state category (failure presence by LLM use by run volume) of member and API key entries",
+          },
+          {
+            name: "excludeStateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "clean-llm-multiple",
+                "clean-llm-single",
+                "clean-demo-multiple",
+                "clean-demo-single",
+                "failed-llm-multiple",
+                "failed-llm-single",
+                "failed-demo-multiple",
+                "failed-demo-single",
+              ],
+            },
+          },
+          {
+            name: "lastRunWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+            description: "Aggregated last run weekday (UTC, 0=Sunday)",
+          },
+          {
+            name: "excludeLastRunWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "lastRunDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+            description: "Aggregated last run day of month (UTC)",
+          },
+          {
+            name: "excludeLastRunDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "minTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 3000 },
+            description:
+              "Minimum combined name, ID, and role or public-prefix length in code points",
+          },
+          {
+            name: "maxTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 3000 },
+          },
+          {
+            name: "minLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description:
+              "Minimum longest field (name, ID, or role or public prefix) length in code points",
+          },
+          {
+            name: "maxLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minLlmCount",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+            description: "Minimum aggregated LLM run count",
+          },
+          {
+            name: "maxLlmCount",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "minDemoCount",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+            description: "Minimum aggregated demo run count",
+          },
+          {
+            name: "maxDemoCount",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -3978,6 +4082,16 @@ export const openapiDocument = {
                 "last-run-month-desc",
                 "id-length-asc",
                 "id-length-desc",
+                "state-category",
+                "state-category-desc",
+                "last-run-weekday-asc",
+                "last-run-weekday-desc",
+                "last-run-day-asc",
+                "last-run-day-desc",
+                "total-length-asc",
+                "total-length-desc",
+                "longest-length-asc",
+                "longest-length-desc",
               ],
             },
             description:
@@ -4013,7 +4127,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, aggregated outcome group and its exclusion, last run year (UTC) and its exclusion, success-count and entry name-length (code points) ranges, aggregated combined group (outcome group by mode composition) and its exclusion, last run month (UTC) and its exclusion, entry ID-length (code points) and LLM-share (percent) ranges, and period and sorted (default is most runs first; relevance, failure/success-count, mode-count, outcome-group, name-length, LLM-share, combined-group, last-run-month, and ID-length orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, aggregated outcome group and its exclusion, last run year (UTC) and its exclusion, success-count and entry name-length (code points) ranges, aggregated combined group (outcome group by mode composition) and its exclusion, last run month (UTC) and its exclusion, entry ID-length (code points) and LLM-share (percent) ranges, aggregated detailed state category (failure presence by LLM use by run volume) and its exclusion, last run weekday (UTC, 0=Sunday) and its exclusion, last run day (UTC) and its exclusion, combined name, ID, and role or public-prefix length and longest-field length (code points) ranges, LLM and demo run-count ranges, and period and sorted (default is most runs first; relevance, failure/success-count, mode-count, outcome-group, name-length, LLM-share, combined-group, last-run-month, ID-length, detailed-state-category, last-run-weekday, last-run-day, combined-length, and longest-field-length orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
             content: {
               "application/json": {
                 schema: {
@@ -8693,6 +8807,9 @@ export const openapiDocument = {
               "lastRunYears",
               "categories",
               "lastRunMonths",
+              "stateCategories",
+              "lastRunWeekdays",
+              "lastRunDays",
             ],
             properties: {
               members: {
@@ -8896,6 +9013,51 @@ export const openapiDocument = {
                   required: ["month", "count"],
                   properties: {
                     month: { type: "string" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              stateCategories: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["stateCategory", "count"],
+                  properties: {
+                    stateCategory: {
+                      type: "string",
+                      enum: [
+                        "clean-llm-multiple",
+                        "clean-llm-single",
+                        "clean-demo-multiple",
+                        "clean-demo-single",
+                        "failed-llm-multiple",
+                        "failed-llm-single",
+                        "failed-demo-multiple",
+                        "failed-demo-single",
+                      ],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              lastRunWeekdays: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["weekday", "count"],
+                  properties: {
+                    weekday: { type: "integer", minimum: 0, maximum: 6 },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              lastRunDays: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["day", "count"],
+                  properties: {
+                    day: { type: "integer", minimum: 1, maximum: 31 },
                     count: { type: "integer", minimum: 0 },
                   },
                 },
