@@ -89,6 +89,31 @@ export interface JobListQuery {
   maxErrorLength?: number;
   minProgressMessageLength?: number;
   maxProgressMessageLength?: number;
+  // 🧩 状態区分（実行中／終了済み×エラーの有無×キャンセル要求）と除外状態区分。
+  stateCategory?: JobStateCategory;
+  excludeStateCategory?: JobStateCategory;
+  // 🗓️ 投入・開始・終了曜日（UTC、0=日曜）とその除外。記録なしは対象外。
+  createdWeekday?: number;
+  excludeCreatedWeekday?: number;
+  startedWeekday?: number;
+  excludeStartedWeekday?: number;
+  finishedWeekday?: number;
+  excludeFinishedWeekday?: number;
+  // 🗓️ 投入・開始・終了日（UTC、1〜31）とその除外。記録なしは対象外。
+  createdDay?: number;
+  excludeCreatedDay?: number;
+  startedDay?: number;
+  excludeStartedDay?: number;
+  finishedDay?: number;
+  excludeFinishedDay?: number;
+  // 🔤 合計・最長項目（入力・レシピ名・進捗／エラーメッセージ）・
+  // レシピ ID の文字数範囲（コードポイント数）。
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minRecipeIdLength?: number;
+  maxRecipeIdLength?: number;
   sort?:
     | "created-desc"
     | "created-asc"
@@ -132,7 +157,27 @@ export interface JobListQuery {
     | "error-length-asc"
     | "error-length-desc"
     | "progress-message-length-asc"
-    | "progress-message-length-desc";
+    | "progress-message-length-desc"
+    | "state-category"
+    | "state-category-desc"
+    | "created-weekday-asc"
+    | "created-weekday-desc"
+    | "started-weekday-asc"
+    | "started-weekday-desc"
+    | "finished-weekday-asc"
+    | "finished-weekday-desc"
+    | "created-day-asc"
+    | "created-day-desc"
+    | "started-day-asc"
+    | "started-day-desc"
+    | "finished-day-asc"
+    | "finished-day-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc"
+    | "recipe-id-length-asc"
+    | "recipe-id-length-desc";
   createdFrom?: string;
   createdTo?: string;
   startedFrom?: string;
@@ -231,6 +276,65 @@ const categoryOrder: Record<JobCategory, number> = {
 
 function categoryOf(job: JobListItem): JobCategory {
   return `${lifecycleOf(job)}-${job.error ? "error" : "no-error"}` as JobCategory;
+}
+
+// 🧩 状態区分（実行中／終了済み×エラーの有無×キャンセル要求の有無）。
+// 実行中・エラーなし・キャンセル要求なしを先頭に置く。
+export type JobStateCategory =
+  | "active-no-error-no-cancel"
+  | "active-no-error-cancel-requested"
+  | "active-error-no-cancel"
+  | "active-error-cancel-requested"
+  | "finished-no-error-no-cancel"
+  | "finished-no-error-cancel-requested"
+  | "finished-error-no-cancel"
+  | "finished-error-cancel-requested";
+
+const stateCategoryOrder: Record<JobStateCategory, number> = {
+  "active-no-error-no-cancel": 0,
+  "active-no-error-cancel-requested": 1,
+  "active-error-no-cancel": 2,
+  "active-error-cancel-requested": 3,
+  "finished-no-error-no-cancel": 4,
+  "finished-no-error-cancel-requested": 5,
+  "finished-error-no-cancel": 6,
+  "finished-error-cancel-requested": 7,
+};
+
+function stateCategoryOf(job: JobListItem): JobStateCategory {
+  return `${categoryOf(job)}-${job.cancelRequested ? "cancel-requested" : "no-cancel"}` as JobStateCategory;
+}
+
+// 🗓️ 曜日（UTC、0=日曜）と日（UTC、1〜31）。
+// 記録なし・読めなければ undefined。
+function utcWeekday(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDay();
+}
+
+function utcDay(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDate();
+}
+
+// 🔤 合計・最長項目の文字数。エラーが無いジョブは 0 文字として数える。
+function textLengths(job: JobListItem): number[] {
+  return [
+    textLength(job.message),
+    textLength(job.recipeName),
+    textLength(job.progress.message),
+    errorLength(job),
+  ];
+}
+
+function totalLength(job: JobListItem): number {
+  return textLengths(job).reduce((sum, length) => sum + length, 0);
+}
+
+function longestLength(job: JobListItem): number {
+  return Math.max(...textLengths(job));
 }
 
 // 🗓️ 年月（UTC、YYYY-MM）。記録なし・読めなければ undefined。
@@ -512,6 +616,61 @@ export function searchJobs<T extends JobListItem>(
       textLength(job.progress.message) > query.maxProgressMessageLength
     )
       return false;
+    if (query.stateCategory && stateCategoryOf(job) !== query.stateCategory)
+      return false;
+    if (
+      query.excludeStateCategory &&
+      stateCategoryOf(job) === query.excludeStateCategory
+    )
+      return false;
+    // 🗓️ 記録なし・読めない日時は曜日・日条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [job.createdAt, query.createdWeekday, query.excludeCreatedWeekday],
+      [job.startedAt, query.startedWeekday, query.excludeStartedWeekday],
+      [job.finishedAt, query.finishedWeekday, query.excludeFinishedWeekday],
+    ] as const) {
+      if (wanted !== undefined && utcWeekday(value) !== wanted) return false;
+      if (excluded !== undefined && utcWeekday(value) === excluded)
+        return false;
+    }
+    for (const [value, wanted, excluded] of [
+      [job.createdAt, query.createdDay, query.excludeCreatedDay],
+      [job.startedAt, query.startedDay, query.excludeStartedDay],
+      [job.finishedAt, query.finishedDay, query.excludeFinishedDay],
+    ] as const) {
+      if (wanted !== undefined && utcDay(value) !== wanted) return false;
+      if (excluded !== undefined && utcDay(value) === excluded) return false;
+    }
+    if (
+      query.minTotalLength !== undefined &&
+      totalLength(job) < query.minTotalLength
+    )
+      return false;
+    if (
+      query.maxTotalLength !== undefined &&
+      totalLength(job) > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.minLongestLength !== undefined &&
+      longestLength(job) < query.minLongestLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      longestLength(job) > query.maxLongestLength
+    )
+      return false;
+    if (
+      query.minRecipeIdLength !== undefined &&
+      textLength(job.recipeId) < query.minRecipeIdLength
+    )
+      return false;
+    if (
+      query.maxRecipeIdLength !== undefined &&
+      textLength(job.recipeId) > query.maxRecipeIdLength
+    )
+      return false;
     if (query.createdFrom && job.createdAt < query.createdFrom) return false;
     if (query.createdTo && job.createdAt > query.createdTo) return false;
     if (
@@ -716,11 +875,111 @@ export function searchJobs<T extends JobListItem>(
             textLength(left.progress.message) ||
           right.createdAt.localeCompare(left.createdAt)
         );
+      case "state-category":
+        return (
+          stateCategoryOrder[stateCategoryOf(left)] -
+            stateCategoryOrder[stateCategoryOf(right)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "state-category-desc":
+        return (
+          stateCategoryOrder[stateCategoryOf(right)] -
+            stateCategoryOrder[stateCategoryOf(left)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "created-weekday-asc":
+      case "created-weekday-desc":
+      case "started-weekday-asc":
+      case "started-weekday-desc":
+      case "finished-weekday-asc":
+      case "finished-weekday-desc":
+      case "created-day-asc":
+      case "created-day-desc":
+      case "started-day-asc":
+      case "started-day-desc":
+      case "finished-day-asc":
+      case "finished-day-desc": {
+        // 🗓️ 記録なしは向きによらず後ろへ置く。
+        const pick = (job: JobListItem) => {
+          const value = query.sort?.startsWith("created")
+            ? job.createdAt
+            : query.sort?.startsWith("started")
+              ? job.startedAt
+              : job.finishedAt;
+          return query.sort?.includes("weekday")
+            ? utcWeekday(value)
+            : utcDay(value);
+        };
+        const leftValue = pick(left);
+        const rightValue = pick(right);
+        if (leftValue === undefined && rightValue === undefined)
+          return right.createdAt.localeCompare(left.createdAt);
+        if (leftValue === undefined) return 1;
+        if (rightValue === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftValue - rightValue
+            : rightValue - leftValue) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      }
+      case "total-length-asc":
+        return (
+          totalLength(left) - totalLength(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "total-length-desc":
+        return (
+          totalLength(right) - totalLength(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "longest-length-asc":
+        return (
+          longestLength(left) - longestLength(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "longest-length-desc":
+        return (
+          longestLength(right) - longestLength(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "recipe-id-length-asc":
+        return (
+          textLength(left.recipeId) - textLength(right.recipeId) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "recipe-id-length-desc":
+        return (
+          textLength(right.recipeId) - textLength(left.recipeId) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
   });
   // 🗓️ 年月（UTC）の集計。記録なし・読めない日時は含めない。
+  // 🗓️ 曜日・日（UTC）の集計。記録なし・読めない日時は含めない。
+  const weekdayCounts = (values: Array<string | undefined>) => {
+    const counts = new Map<number, number>();
+    for (const value of values) {
+      const weekday = utcWeekday(value);
+      if (weekday !== undefined)
+        counts.set(weekday, (counts.get(weekday) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([weekday, count]) => ({ weekday, count }));
+  };
+  const dayCounts = (values: Array<string | undefined>) => {
+    const counts = new Map<number, number>();
+    for (const value of values) {
+      const day = utcDay(value);
+      if (day !== undefined) counts.set(day, (counts.get(day) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([day, count]) => ({ day, count }));
+  };
   const monthCounts = (values: Array<string | undefined>) => {
     const counts = new Map<string, number>();
     for (const month of values)
@@ -831,5 +1090,29 @@ export function searchJobs<T extends JobListItem>(
     finishedMonths: monthCounts(
       jobs.map((job) => yearMonth(job.finishedAt)),
     ),
+    // 🧩 状態区分（実行中／終了済み×エラーの有無×キャンセル要求）の集計。
+    stateCategories: (
+      [
+        "active-no-error-no-cancel",
+        "active-no-error-cancel-requested",
+        "active-error-no-cancel",
+        "active-error-cancel-requested",
+        "finished-no-error-no-cancel",
+        "finished-no-error-cancel-requested",
+        "finished-error-no-cancel",
+        "finished-error-cancel-requested",
+      ] as const
+    ).map((stateCategory) => ({
+      stateCategory,
+      count: jobs.filter((job) => stateCategoryOf(job) === stateCategory)
+        .length,
+    })),
+    // 🗓️ 投入・開始・終了曜日／日（UTC）の集計。
+    createdWeekdays: weekdayCounts(jobs.map((job) => job.createdAt)),
+    startedWeekdays: weekdayCounts(jobs.map((job) => job.startedAt)),
+    finishedWeekdays: weekdayCounts(jobs.map((job) => job.finishedAt)),
+    createdDays: dayCounts(jobs.map((job) => job.createdAt)),
+    startedDays: dayCounts(jobs.map((job) => job.startedAt)),
+    finishedDays: dayCounts(jobs.map((job) => job.finishedAt)),
   };
 }

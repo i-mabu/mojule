@@ -63,6 +63,30 @@ export interface JobListFilters {
   maxErrorLength: string;
   minProgressMessageLength: string;
   maxProgressMessageLength: string;
+  // 🧩 状態区分（実行中／終了済み×エラーの有無×キャンセル要求）と除外状態区分。
+  stateCategory: string;
+  excludeStateCategory: string;
+  // 🗓️ 投入・開始・終了曜日（UTC、0=日曜）とその除外。
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  startedWeekday: string;
+  excludeStartedWeekday: string;
+  finishedWeekday: string;
+  excludeFinishedWeekday: string;
+  // 🗓️ 投入・開始・終了日（UTC、1〜31）とその除外。
+  createdDay: string;
+  excludeCreatedDay: string;
+  startedDay: string;
+  excludeStartedDay: string;
+  finishedDay: string;
+  excludeFinishedDay: string;
+  // 🔤 合計・最長項目・レシピ ID の文字数範囲。空欄は制限なし。
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minRecipeIdLength: string;
+  maxRecipeIdLength: string;
   // ⏱️ 所要時間の範囲（秒）。空欄は制限なし。
   minDurationSeconds: string;
   maxDurationSeconds: string;
@@ -124,6 +148,26 @@ export const emptyJobListFilters: JobListFilters = {
   maxErrorLength: "",
   minProgressMessageLength: "",
   maxProgressMessageLength: "",
+  stateCategory: "",
+  excludeStateCategory: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  startedWeekday: "",
+  excludeStartedWeekday: "",
+  finishedWeekday: "",
+  excludeFinishedWeekday: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  startedDay: "",
+  excludeStartedDay: "",
+  finishedDay: "",
+  excludeFinishedDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
+  minRecipeIdLength: "",
+  maxRecipeIdLength: "",
   minDurationSeconds: "",
   maxDurationSeconds: "",
   sort: "created-desc",
@@ -193,6 +237,23 @@ export function activeJobListFilterCount(filters: JobListFilters): number {
     filters.minIdLength || filters.maxIdLength,
     filters.minErrorLength || filters.maxErrorLength,
     filters.minProgressMessageLength || filters.maxProgressMessageLength,
+    filters.stateCategory,
+    filters.excludeStateCategory,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.startedWeekday,
+    filters.excludeStartedWeekday,
+    filters.finishedWeekday,
+    filters.excludeFinishedWeekday,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.startedDay,
+    filters.excludeStartedDay,
+    filters.finishedDay,
+    filters.excludeFinishedDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
+    filters.minRecipeIdLength || filters.maxRecipeIdLength,
     filters.minDurationSeconds || filters.maxDurationSeconds,
     filters.sort === "created-desc" ? "" : filters.sort,
     filters.from || filters.to,
@@ -217,6 +278,7 @@ export function jobListFilterError(
   | "length"
   | "presence"
   | "category"
+  | "state-category"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -249,6 +311,18 @@ export function jobListFilterError(
       filters.startedMonth === filters.excludeStartedMonth) ||
     (filters.finishedMonth &&
       filters.finishedMonth === filters.excludeFinishedMonth) ||
+    (filters.stateCategory &&
+      filters.stateCategory === filters.excludeStateCategory) ||
+    (filters.createdWeekday &&
+      filters.createdWeekday === filters.excludeCreatedWeekday) ||
+    (filters.startedWeekday &&
+      filters.startedWeekday === filters.excludeStartedWeekday) ||
+    (filters.finishedWeekday &&
+      filters.finishedWeekday === filters.excludeFinishedWeekday) ||
+    (filters.createdDay && filters.createdDay === filters.excludeCreatedDay) ||
+    (filters.startedDay && filters.startedDay === filters.excludeStartedDay) ||
+    (filters.finishedDay &&
+      filters.finishedDay === filters.excludeFinishedDay) ||
     (filters.createdMonth &&
       ((filters.createdYear &&
         filters.createdMonth.slice(0, 4) !== filters.createdYear) ||
@@ -293,6 +367,63 @@ export function jobListFilterError(
     )
       return "category";
   }
+  // 🧩 状態区分と実行中／終了済み・状態・エラーの有無・
+  // キャンセル要求・複合区分・エラー種別の矛盾。
+  const parseState = (value: string) =>
+    value
+      ? {
+          active: value.startsWith("active"),
+          withError: value.includes("-error-") && !value.includes("no-error"),
+          cancel: value.endsWith("cancel-requested"),
+        }
+      : undefined;
+  const state = parseState(filters.stateCategory);
+  if (
+    state &&
+    ((filters.lifecycle &&
+      filters.lifecycle !== (state.active ? "active" : "finished")) ||
+      (filters.errorPresence &&
+        (filters.errorPresence === "with") !== state.withError) ||
+      (filters.cancelRequest &&
+        (filters.cancelRequest === "requested") !== state.cancel) ||
+      (state.active &&
+        ["completed", "failed", "cancelled"].includes(filters.status)) ||
+      (!state.active && ["queued", "running"].includes(filters.status)) ||
+      (!state.withError && filters.errorCode) ||
+      (filters.category &&
+        filters.category !==
+          `${state.active ? "active" : "finished"}-${state.withError ? "error" : "no-error"}`))
+  )
+    return "state-category";
+  const excludedState = parseState(filters.excludeStateCategory);
+  if (
+    excludedState &&
+    ((filters.category ===
+      `${excludedState.active ? "active" : "finished"}-${excludedState.withError ? "error" : "no-error"}` &&
+      filters.cancelRequest &&
+      (filters.cancelRequest === "requested") === excludedState.cancel) ||
+      (filters.lifecycle ===
+        (excludedState.active ? "active" : "finished") &&
+        filters.errorPresence &&
+        (filters.errorPresence === "with") === excludedState.withError &&
+        filters.cancelRequest &&
+        (filters.cancelRequest === "requested") === excludedState.cancel))
+  )
+    return "state-category";
+  // 🗓️ 指定年月に存在しない日は矛盾として知らせる（2月はうるう年を許容）。
+  const dayExists = (month: string, day: string) => {
+    if (!month || !day) return true;
+    const monthNumber = Number(month.slice(5, 7));
+    const maxDay =
+      monthNumber === 2 ? 29 : [4, 6, 9, 11].includes(monthNumber) ? 30 : 31;
+    return Number(day) <= maxDay;
+  };
+  if (
+    !dayExists(filters.createdMonth, filters.createdDay) ||
+    !dayExists(filters.startedMonth, filters.startedDay) ||
+    !dayExists(filters.finishedMonth, filters.finishedDay)
+  )
+    return "overlap";
   const minProgress = Number(filters.minProgress);
   const maxProgress = Number(filters.maxProgress);
   if (
@@ -325,7 +456,12 @@ export function jobListFilterError(
         filters.maxDurationSeconds ||
         filters.finishedPresence === "with")) ||
     (filters.startedPresence === "without" &&
-      (filters.startedMonth || filters.excludeStartedMonth)) ||
+      (filters.startedMonth ||
+        filters.excludeStartedMonth ||
+        filters.startedWeekday ||
+        filters.excludeStartedWeekday ||
+        filters.startedDay ||
+        filters.excludeStartedDay)) ||
     (filters.finishedPresence === "without" &&
       (filters.finishedFrom ||
         filters.finishedTo ||
@@ -333,7 +469,11 @@ export function jobListFilterError(
         filters.maxDurationSeconds ||
         filters.lifecycle === "finished" ||
         filters.finishedMonth ||
-        filters.excludeFinishedMonth))
+        filters.excludeFinishedMonth ||
+        filters.finishedWeekday ||
+        filters.excludeFinishedWeekday ||
+        filters.finishedDay ||
+        filters.excludeFinishedDay))
   )
     return "presence";
   const lengthRange = (minValue: string, maxValue: string) =>
@@ -353,7 +493,38 @@ export function jobListFilterError(
     ) ||
     (filters.errorPresence === "without" &&
       Number(filters.minErrorLength) > 0) ||
-    (filters.errorPresence === "with" && filters.maxErrorLength === "0")
+    (filters.errorPresence === "with" && filters.maxErrorLength === "0") ||
+    lengthRange(filters.minTotalLength, filters.maxTotalLength) ||
+    lengthRange(filters.minLongestLength, filters.maxLongestLength) ||
+    lengthRange(filters.minRecipeIdLength, filters.maxRecipeIdLength) ||
+    // 🔤 合計・最長項目と個別文字数範囲の矛盾。
+    (filters.maxTotalLength !== "" &&
+      Number(filters.minMessageLength || 0) +
+        Number(filters.minRecipeNameLength || 0) +
+        Number(filters.minProgressMessageLength || 0) +
+        Number(filters.minErrorLength || 0) >
+        Number(filters.maxTotalLength)) ||
+    (filters.maxLongestLength !== "" &&
+      [
+        filters.minMessageLength,
+        filters.minRecipeNameLength,
+        filters.minProgressMessageLength,
+        filters.minErrorLength,
+      ].some(
+        (value) => value !== "" && Number(value) > Number(filters.maxLongestLength),
+      )) ||
+    (filters.minLongestLength !== "" &&
+      filters.maxTotalLength !== "" &&
+      Number(filters.minLongestLength) > Number(filters.maxTotalLength)) ||
+    (filters.minTotalLength !== "" &&
+      filters.maxLongestLength !== "" &&
+      Number(filters.minTotalLength) > Number(filters.maxLongestLength) * 4) ||
+    // 📖 レシピ ID とその文字数範囲の矛盾。
+    (filters.recipeId !== "" &&
+      ((filters.minRecipeIdLength !== "" &&
+        [...filters.recipeId].length < Number(filters.minRecipeIdLength)) ||
+        (filters.maxRecipeIdLength !== "" &&
+          [...filters.recipeId].length > Number(filters.maxRecipeIdLength))))
   )
     return "length";
   const min = Number(filters.minDurationSeconds);
@@ -459,6 +630,26 @@ export function jobListParams(
       "cancelRequested",
       filters.cancelRequest === "requested" ? "true" : "false",
     );
+  if (filters.stateCategory) params.set("stateCategory", filters.stateCategory);
+  if (filters.excludeStateCategory) params.set("excludeStateCategory", filters.excludeStateCategory);
+  if (filters.createdWeekday) params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday) params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.startedWeekday) params.set("startedWeekday", filters.startedWeekday);
+  if (filters.excludeStartedWeekday) params.set("excludeStartedWeekday", filters.excludeStartedWeekday);
+  if (filters.finishedWeekday) params.set("finishedWeekday", filters.finishedWeekday);
+  if (filters.excludeFinishedWeekday) params.set("excludeFinishedWeekday", filters.excludeFinishedWeekday);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay) params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.startedDay) params.set("startedDay", filters.startedDay);
+  if (filters.excludeStartedDay) params.set("excludeStartedDay", filters.excludeStartedDay);
+  if (filters.finishedDay) params.set("finishedDay", filters.finishedDay);
+  if (filters.excludeFinishedDay) params.set("excludeFinishedDay", filters.excludeFinishedDay);
+  if (filters.minTotalLength) params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength) params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength) params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength) params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.minRecipeIdLength) params.set("minRecipeIdLength", filters.minRecipeIdLength);
+  if (filters.maxRecipeIdLength) params.set("maxRecipeIdLength", filters.maxRecipeIdLength);
   // ⏱️ 画面は秒、API はミリ秒で受ける。
   if (filters.minDurationSeconds)
     params.set(

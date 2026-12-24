@@ -171,6 +171,7 @@ try {
       "test/job-list-search2.mjs",
       "test/job-list-search3.mjs",
       "test/job-list-search4.mjs",
+      "test/job-list-search5.mjs",
       "test/schedule-list-search.mjs",
       "test/schedule-list-search2.mjs",
       "test/schedule-list-search3.mjs",

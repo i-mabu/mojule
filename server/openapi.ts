@@ -380,7 +380,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.5.0",
+    version: "2.6.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -6579,6 +6579,130 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 100000 },
           },
           {
+            name: "stateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "active-no-error-no-cancel",
+                "active-no-error-cancel-requested",
+                "active-error-no-cancel",
+                "active-error-cancel-requested",
+                "finished-no-error-no-cancel",
+                "finished-no-error-cancel-requested",
+                "finished-error-no-cancel",
+                "finished-error-cancel-requested",
+              ],
+            },
+          },
+          {
+            name: "excludeStateCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "active-no-error-no-cancel",
+                "active-no-error-cancel-requested",
+                "active-error-no-cancel",
+                "active-error-cancel-requested",
+                "finished-no-error-no-cancel",
+                "finished-no-error-cancel-requested",
+                "finished-error-no-cancel",
+                "finished-error-cancel-requested",
+              ],
+            },
+          },
+          {
+            name: "createdWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeCreatedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "startedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeStartedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "finishedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "excludeFinishedWeekday",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 6 },
+          },
+          {
+            name: "createdDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeCreatedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "startedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeStartedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "finishedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "excludeFinishedDay",
+            in: "query",
+            schema: { type: "integer", minimum: 1, maximum: 31 },
+          },
+          {
+            name: "minTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 400000 },
+          },
+          {
+            name: "maxTotalLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 400000 },
+          },
+          {
+            name: "minLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "maxLongestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "minRecipeIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "maxRecipeIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -6627,6 +6751,26 @@ export const openapiDocument = {
                 "error-length-desc",
                 "progress-message-length-asc",
                 "progress-message-length-desc",
+                "state-category",
+                "state-category-desc",
+                "created-weekday-asc",
+                "created-weekday-desc",
+                "started-weekday-asc",
+                "started-weekday-desc",
+                "finished-weekday-asc",
+                "finished-weekday-desc",
+                "created-day-asc",
+                "created-day-desc",
+                "started-day-asc",
+                "started-day-desc",
+                "finished-day-asc",
+                "finished-day-desc",
+                "total-length-asc",
+                "total-length-desc",
+                "longest-length-asc",
+                "longest-length-desc",
+                "recipe-id-length-asc",
+                "recipe-id-length-desc",
               ],
             },
           },
@@ -6674,7 +6818,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Job list optionally filtered by keyword (space-separated terms, quoted phrases, -term exclusion; target selectable among id, message, recipe id/name, status, error, actor, progress), status, excluded status, error code, excluded error code, error presence, actor kind, excluded actor kind, recipe id, excluded recipe id, progress stage, excluded progress stage, progress range, wait range, active/finished lifecycle, cancel-request presence, created year, excluded created year, actor role, excluded actor role, message length range, recipe name length range, started presence, finished presence, category (active/finished by error presence), excluded category, created month, excluded created month, started month, excluded started month, finished month, excluded finished month, id length range, error message length range, progress message length range, duration range, created period, started period, and finished period and sorted (default is created descending; relevance weighs recipe, id, message, status, error, actor, progress; unstarted/unfinished jobs last for started/wait/finished/duration sorts), with total, totalAll, per-status, per-error-code, per-actor-kind, per-recipe, error-presence, per-stage, per-lifecycle, cancel-request, per-created-year, per-actor-role, started-presence, finished-presence, per-category, per-created-month, per-started-month, and per-finished-month counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
+              "Job list optionally filtered by keyword (space-separated terms, quoted phrases, -term exclusion; target selectable among id, message, recipe id/name, status, error, actor, progress), status, excluded status, error code, excluded error code, error presence, actor kind, excluded actor kind, recipe id, excluded recipe id, progress stage, excluded progress stage, progress range, wait range, active/finished lifecycle, cancel-request presence, created year, excluded created year, actor role, excluded actor role, message length range, recipe name length range, started presence, finished presence, category (active/finished by error presence), excluded category, created month, excluded created month, started month, excluded started month, finished month, excluded finished month, state category (active/finished by error presence by cancel-request presence), excluded state category, created weekday, excluded created weekday, started weekday, excluded started weekday, finished weekday, excluded finished weekday, created day, excluded created day, started day, excluded started day, finished day, excluded finished day (weekdays and days in UTC; unrecorded jobs excluded from weekday/day filters but kept by exclusions and last in weekday/day sorts), id length range, error message length range, progress message length range, total length range, longest item length range, recipe id length range, duration range, created period, started period, and finished period and sorted (default is created descending; relevance weighs recipe, id, message, status, error, actor, progress; unstarted/unfinished jobs last for started/wait/finished/duration sorts), with total, totalAll, per-status, per-error-code, per-actor-kind, per-recipe, error-presence, per-stage, per-lifecycle, cancel-request, per-created-year, per-actor-role, started-presence, finished-presence, per-category, per-created-month, per-started-month, per-finished-month, per-state-category, per-created-weekday, per-started-weekday, per-finished-weekday, per-created-day, per-started-day, and per-finished-day counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
             content: {
               "application/json": {
                 schema: {
@@ -6699,6 +6843,13 @@ export const openapiDocument = {
                     "createdMonths",
                     "startedMonths",
                     "finishedMonths",
+                    "stateCategories",
+                    "createdWeekdays",
+                    "startedWeekdays",
+                    "finishedWeekdays",
+                    "createdDays",
+                    "startedDays",
+                    "finishedDays",
                     "retention",
                   ],
                   properties: {
@@ -6763,6 +6914,34 @@ export const openapiDocument = {
                       items: { type: "object" },
                     },
                     finishedMonths: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    stateCategories: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    createdWeekdays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    startedWeekdays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    finishedWeekdays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    createdDays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    startedDays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    finishedDays: {
                       type: "array",
                       items: { type: "object" },
                     },

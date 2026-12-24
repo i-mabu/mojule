@@ -1096,6 +1096,27 @@ export default function App() {
   const [jobFinishedMonthCounts, setJobFinishedMonthCounts] = useState<
     Array<{ month: string; count: number }>
   >([]);
+  const [jobStateCategoryCounts, setJobStateCategoryCounts] = useState<
+    Array<{ stateCategory: string; count: number }>
+  >([]);
+  const [jobCreatedWeekdayCounts, setJobCreatedWeekdayCounts] = useState<
+    Array<{ weekday: number; count: number }>
+  >([]);
+  const [jobStartedWeekdayCounts, setJobStartedWeekdayCounts] = useState<
+    Array<{ weekday: number; count: number }>
+  >([]);
+  const [jobFinishedWeekdayCounts, setJobFinishedWeekdayCounts] = useState<
+    Array<{ weekday: number; count: number }>
+  >([]);
+  const [jobCreatedDayCounts, setJobCreatedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
+  const [jobStartedDayCounts, setJobStartedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
+  const [jobFinishedDayCounts, setJobFinishedDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -3657,6 +3678,13 @@ export default function App() {
       setJobCreatedMonthCounts(data.createdMonths || []);
       setJobStartedMonthCounts(data.startedMonths || []);
       setJobFinishedMonthCounts(data.finishedMonths || []);
+      setJobStateCategoryCounts(data.stateCategories || []);
+      setJobCreatedWeekdayCounts(data.createdWeekdays || []);
+      setJobStartedWeekdayCounts(data.startedWeekdays || []);
+      setJobFinishedWeekdayCounts(data.finishedWeekdays || []);
+      setJobCreatedDayCounts(data.createdDays || []);
+      setJobStartedDayCounts(data.startedDays || []);
+      setJobFinishedDayCounts(data.finishedDays || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -3722,6 +3750,21 @@ export default function App() {
       setJobFinishedMonthCounts(
         data.finishedMonths || jobFinishedMonthCounts,
       );
+      setJobStateCategoryCounts(
+        data.stateCategories || jobStateCategoryCounts,
+      );
+      setJobCreatedWeekdayCounts(
+        data.createdWeekdays || jobCreatedWeekdayCounts,
+      );
+      setJobStartedWeekdayCounts(
+        data.startedWeekdays || jobStartedWeekdayCounts,
+      );
+      setJobFinishedWeekdayCounts(
+        data.finishedWeekdays || jobFinishedWeekdayCounts,
+      );
+      setJobCreatedDayCounts(data.createdDays || jobCreatedDayCounts);
+      setJobStartedDayCounts(data.startedDays || jobStartedDayCounts);
+      setJobFinishedDayCounts(data.finishedDays || jobFinishedDayCounts);
       setJobRetention(data.retention || jobRetention);
       setJobVisible(nextVisible);
       setJobListStatus(
@@ -7108,6 +7151,384 @@ export default function App() {
               updateJobFilters({ maxProgressMessageLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("ジョブの状態区分で絞り込み")}
+            value={jobFilters.stateCategory}
+            onChange={(event) =>
+              updateJobFilters({ stateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("状態区分すべて")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel", t("実行中・待機中／エラーなし／キャンセル要求なし")],
+                ["active-no-error-cancel-requested", t("実行中・待機中／エラーなし／キャンセル要求あり")],
+                ["active-error-no-cancel", t("実行中・待機中／エラーあり／キャンセル要求なし")],
+                ["active-error-cancel-requested", t("実行中・待機中／エラーあり／キャンセル要求あり")],
+                ["finished-no-error-no-cancel", t("終了済み／エラーなし／キャンセル要求なし")],
+                ["finished-no-error-cancel-requested", t("終了済み／エラーなし／キャンセル要求あり")],
+                ["finished-error-no-cancel", t("終了済み／エラーあり／キャンセル要求なし")],
+                ["finished-error-cancel-requested", t("終了済み／エラーあり／キャンセル要求あり")],
+              ] as const
+            ).map(([stateCategory, label]) => {
+              const count = jobStateCategoryCounts.find(
+                (entry) => entry.stateCategory === stateCategory,
+              )?.count;
+              return (
+                <option key={stateCategory} value={stateCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外状態区分で絞り込み")}
+            value={jobFilters.excludeStateCategory}
+            onChange={(event) =>
+              updateJobFilters({ excludeStateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態区分なし")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel", t("実行中・待機中／エラーなし／キャンセル要求なし")],
+                ["active-no-error-cancel-requested", t("実行中・待機中／エラーなし／キャンセル要求あり")],
+                ["active-error-no-cancel", t("実行中・待機中／エラーあり／キャンセル要求なし")],
+                ["active-error-cancel-requested", t("実行中・待機中／エラーあり／キャンセル要求あり")],
+                ["finished-no-error-no-cancel", t("終了済み／エラーなし／キャンセル要求なし")],
+                ["finished-no-error-cancel-requested", t("終了済み／エラーなし／キャンセル要求あり")],
+                ["finished-error-no-cancel", t("終了済み／エラーあり／キャンセル要求なし")],
+                ["finished-error-cancel-requested", t("終了済み／エラーあり／キャンセル要求あり")],
+              ] as const
+            ).map(([stateCategory, label]) => {
+              const count = jobStateCategoryCounts.find(
+                (entry) => entry.stateCategory === stateCategory,
+              )?.count;
+              return (
+                <option key={stateCategory} value={stateCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの投入曜日で絞り込み")}
+            value={jobFilters.createdWeekday}
+            onChange={(event) =>
+              updateJobFilters({ createdWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("投入曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = jobCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外投入曜日で絞り込み")}
+            value={jobFilters.excludeCreatedWeekday}
+            onChange={(event) =>
+              updateJobFilters({ excludeCreatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外投入曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = jobCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの開始曜日で絞り込み")}
+            value={jobFilters.startedWeekday}
+            onChange={(event) =>
+              updateJobFilters({ startedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("開始曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = jobStartedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外開始曜日で絞り込み")}
+            value={jobFilters.excludeStartedWeekday}
+            onChange={(event) =>
+              updateJobFilters({ excludeStartedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外開始曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = jobStartedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの終了曜日で絞り込み")}
+            value={jobFilters.finishedWeekday}
+            onChange={(event) =>
+              updateJobFilters({ finishedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("終了曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = jobFinishedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外終了曜日で絞り込み")}
+            value={jobFilters.excludeFinishedWeekday}
+            onChange={(event) =>
+              updateJobFilters({ excludeFinishedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外終了曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = jobFinishedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの投入日で絞り込み")}
+            value={jobFilters.createdDay}
+            onChange={(event) =>
+              updateJobFilters({ createdDay: event.target.value })
+            }
+          >
+            <option value="">{t("投入日すべて")}</option>
+            {jobCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外投入日で絞り込み")}
+            value={jobFilters.excludeCreatedDay}
+            onChange={(event) =>
+              updateJobFilters({ excludeCreatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外投入日なし")}</option>
+            {jobCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの開始日で絞り込み")}
+            value={jobFilters.startedDay}
+            onChange={(event) =>
+              updateJobFilters({ startedDay: event.target.value })
+            }
+          >
+            <option value="">{t("開始日すべて")}</option>
+            {jobStartedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外開始日で絞り込み")}
+            value={jobFilters.excludeStartedDay}
+            onChange={(event) =>
+              updateJobFilters({ excludeStartedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外開始日なし")}</option>
+            {jobStartedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの終了日で絞り込み")}
+            value={jobFilters.finishedDay}
+            onChange={(event) =>
+              updateJobFilters({ finishedDay: event.target.value })
+            }
+          >
+            <option value="">{t("終了日すべて")}</option>
+            {jobFinishedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外終了日で絞り込み")}
+            value={jobFilters.excludeFinishedDay}
+            onChange={(event) =>
+              updateJobFilters({ excludeFinishedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外終了日なし")}</option>
+            {jobFinishedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {`${entry.day} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("ジョブの最小合計文字数")}
+            type="number"
+            min="0"
+            placeholder={t("合計文字数 ≥")}
+            value={jobFilters.minTotalLength}
+            onChange={(event) =>
+              updateJobFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大合計文字数")}
+            type="number"
+            min="0"
+            placeholder={t("合計文字数 ≤")}
+            value={jobFilters.maxTotalLength}
+            onChange={(event) =>
+              updateJobFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最小最長項目文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最長項目文字数 ≥")}
+            value={jobFilters.minLongestLength}
+            onChange={(event) =>
+              updateJobFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大最長項目文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最長項目文字数 ≤")}
+            value={jobFilters.maxLongestLength}
+            onChange={(event) =>
+              updateJobFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最小レシピID文字数")}
+            type="number"
+            min="0"
+            placeholder={t("レシピID文字数 ≥")}
+            value={jobFilters.minRecipeIdLength}
+            onChange={(event) =>
+              updateJobFilters({ minRecipeIdLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大レシピID文字数")}
+            type="number"
+            min="0"
+            placeholder={t("レシピID文字数 ≤")}
+            value={jobFilters.maxRecipeIdLength}
+            onChange={(event) =>
+              updateJobFilters({ maxRecipeIdLength: event.target.value })
+            }
+          />
           <input
             aria-label={t("ジョブの最小所要時間（秒）")}
             type="number"
@@ -7192,6 +7613,26 @@ export default function App() {
             <option value="progress-message-length-desc">
               {t("進捗メッセージの長い順")}
             </option>
+            <option value="state-category">{t("状態区分順")}</option>
+            <option value="state-category-desc">{t("状態区分逆順")}</option>
+            <option value="created-weekday-asc">{t("投入曜日の早い順")}</option>
+            <option value="created-weekday-desc">{t("投入曜日の遅い順")}</option>
+            <option value="started-weekday-asc">{t("開始曜日の早い順")}</option>
+            <option value="started-weekday-desc">{t("開始曜日の遅い順")}</option>
+            <option value="finished-weekday-asc">{t("終了曜日の早い順")}</option>
+            <option value="finished-weekday-desc">{t("終了曜日の遅い順")}</option>
+            <option value="created-day-asc">{t("投入日の早い順")}</option>
+            <option value="created-day-desc">{t("投入日の遅い順")}</option>
+            <option value="started-day-asc">{t("開始日の早い順")}</option>
+            <option value="started-day-desc">{t("開始日の遅い順")}</option>
+            <option value="finished-day-asc">{t("終了日の早い順")}</option>
+            <option value="finished-day-desc">{t("終了日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
+            <option value="recipe-id-length-asc">{t("レシピIDの短い順")}</option>
+            <option value="recipe-id-length-desc">{t("レシピIDの長い順")}</option>
           </select>
           <select
             aria-label={t("ジョブの投入期間プリセット")}
@@ -7299,6 +7740,9 @@ export default function App() {
                                 ? t("開始・終了記録の有無と他の条件が矛盾しています。")
                                 : jobListFilterError(jobFilters) === "category"
                                   ? t("複合区分と他の条件が矛盾しています。")
+                                  : jobListFilterError(jobFilters) ===
+                                      "state-category"
+                                    ? t("状態区分と他の条件が矛盾しています。")
                                 : t("開始日は終了日以前にしてください。")}
           </p>
         )}
