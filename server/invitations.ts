@@ -76,6 +76,27 @@ export interface InvitationListQuery {
   maxLocalLength?: number;
   minDomainLength?: number;
   maxDomainLength?: number;
+  // 🧩 状態区分（ロール×状態×発行日時記録）と除外状態区分。
+  stateCategory?: InvitationStateCategory;
+  excludeStateCategory?: InvitationStateCategory;
+  // 🗓️ 発行曜日・期限曜日（UTC、0=日曜）とその除外。記録なしは対象外。
+  createdWeekday?: number;
+  excludeCreatedWeekday?: number;
+  expiresWeekday?: number;
+  excludeExpiresWeekday?: number;
+  // 🗓️ 発行日・期限日（UTC、1〜31）とその除外。記録なしは対象外。
+  createdDay?: number;
+  excludeCreatedDay?: number;
+  expiresDay?: number;
+  excludeExpiresDay?: number;
+  // 🔤 名前とメールの合計／最長項目（名前・@より前・ドメイン）／
+  // ドメインのラベル数の範囲。
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minDomainLabels?: number;
+  maxDomainLabels?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -109,7 +130,23 @@ export interface InvitationListQuery {
     | "expires-month-asc"
     | "expires-month-desc"
     | "local-length-asc"
-    | "local-length-desc";
+    | "local-length-desc"
+    | "state-category"
+    | "state-category-desc"
+    | "created-weekday-asc"
+    | "created-weekday-desc"
+    | "expires-weekday-asc"
+    | "expires-weekday-desc"
+    | "created-day-asc"
+    | "created-day-desc"
+    | "expires-day-asc"
+    | "expires-day-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc"
+    | "domain-labels-asc"
+    | "domain-labels-desc";
   createdFrom?: string;
   createdTo?: string;
   expiresFrom?: string;
@@ -189,6 +226,51 @@ function invitationCategory(
   }` as InvitationCategory;
 }
 
+// 🧩 状態区分（ロール×状態×発行日時記録）。
+// editor・有効・記録ありを先頭に置く。
+export type InvitationStateCategory =
+  | "editor-active-recorded"
+  | "viewer-active-recorded"
+  | "editor-active-missing"
+  | "viewer-active-missing"
+  | "editor-expired-recorded"
+  | "viewer-expired-recorded"
+  | "editor-expired-missing"
+  | "viewer-expired-missing";
+
+const stateCategoryOrder: Record<InvitationStateCategory, number> = {
+  "editor-active-recorded": 0,
+  "viewer-active-recorded": 1,
+  "editor-active-missing": 2,
+  "viewer-active-missing": 3,
+  "editor-expired-recorded": 4,
+  "viewer-expired-recorded": 5,
+  "editor-expired-missing": 6,
+  "viewer-expired-missing": 7,
+};
+
+function invitationStateCategory(
+  invitation: InvitationListItem,
+): InvitationStateCategory {
+  return `${invitation.role}-${invitation.status}-${
+    invitation.createdAt ? "recorded" : "missing"
+  }` as InvitationStateCategory;
+}
+
+// 🗓️ 曜日（UTC、0=日曜）。読めなければ undefined。
+function utcWeekday(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDay();
+}
+
+// 🗓️ 日（UTC、1〜31）。読めなければ undefined。
+function utcDay(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDate();
+}
+
 // 🗓️ 年月（UTC、YYYY-MM）。読めなければ undefined。
 function yearMonth(value: string | null): string | undefined {
   if (!value) return undefined;
@@ -237,6 +319,26 @@ function invitationDomain(invitation: InvitationListItem): string {
 function invitationLocal(invitation: InvitationListItem): string {
   const at = invitation.email.lastIndexOf("@");
   return at < 0 ? invitation.email : invitation.email.slice(0, at);
+}
+
+// 🔤 名前とメールの合計文字数（コードポイント数）。
+function invitationTotalLength(invitation: InvitationListItem): number {
+  return textLength(invitation.name) + textLength(invitation.email);
+}
+
+// 🔤 名前・@より前・ドメインのうち最長の文字数。
+function invitationLongestLength(invitation: InvitationListItem): number {
+  return Math.max(
+    textLength(invitation.name),
+    textLength(invitationLocal(invitation)),
+    textLength(invitationDomain(invitation)),
+  );
+}
+
+// 📧 ドメインのラベル数（ドット区切りの個数）。ドメインなしは 0。
+function invitationDomainLabels(invitation: InvitationListItem): number {
+  const domain = invitationDomain(invitation);
+  return domain ? domain.split(".").length : 0;
 }
 
 // 🔎 キーワード対象の項目を集める。
@@ -379,6 +481,86 @@ export function searchInvitations(
     if (
       query.maxDomainLength !== undefined &&
       textLength(invitationDomain(invitation)) > query.maxDomainLength
+    )
+      return false;
+    if (
+      query.stateCategory &&
+      invitationStateCategory(invitation) !== query.stateCategory
+    )
+      return false;
+    if (
+      query.excludeStateCategory &&
+      invitationStateCategory(invitation) === query.excludeStateCategory
+    )
+      return false;
+    if (
+      query.createdWeekday !== undefined &&
+      utcWeekday(invitation.createdAt) !== query.createdWeekday
+    )
+      return false;
+    if (
+      query.excludeCreatedWeekday !== undefined &&
+      utcWeekday(invitation.createdAt) === query.excludeCreatedWeekday
+    )
+      return false;
+    if (
+      query.expiresWeekday !== undefined &&
+      utcWeekday(invitation.expiresAt) !== query.expiresWeekday
+    )
+      return false;
+    if (
+      query.excludeExpiresWeekday !== undefined &&
+      utcWeekday(invitation.expiresAt) === query.excludeExpiresWeekday
+    )
+      return false;
+    if (
+      query.createdDay !== undefined &&
+      utcDay(invitation.createdAt) !== query.createdDay
+    )
+      return false;
+    if (
+      query.excludeCreatedDay !== undefined &&
+      utcDay(invitation.createdAt) === query.excludeCreatedDay
+    )
+      return false;
+    if (
+      query.expiresDay !== undefined &&
+      utcDay(invitation.expiresAt) !== query.expiresDay
+    )
+      return false;
+    if (
+      query.excludeExpiresDay !== undefined &&
+      utcDay(invitation.expiresAt) === query.excludeExpiresDay
+    )
+      return false;
+    if (
+      query.minTotalLength !== undefined &&
+      invitationTotalLength(invitation) < query.minTotalLength
+    )
+      return false;
+    if (
+      query.maxTotalLength !== undefined &&
+      invitationTotalLength(invitation) > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.minLongestLength !== undefined &&
+      invitationLongestLength(invitation) < query.minLongestLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      invitationLongestLength(invitation) > query.maxLongestLength
+    )
+      return false;
+    if (
+      query.minDomainLabels !== undefined &&
+      invitationDomainLabels(invitation) < query.minDomainLabels
+    )
+      return false;
+    if (
+      query.maxDomainLabels !== undefined &&
+      invitationDomainLabels(invitation) > query.maxDomainLabels
     )
       return false;
     if (
@@ -576,6 +758,90 @@ export function searchInvitations(
             textLength(invitationLocal(left)) ||
           compareText(left.email, right.email)
         );
+      case "state-category":
+        return (
+          stateCategoryOrder[invitationStateCategory(left)] -
+            stateCategoryOrder[invitationStateCategory(right)] ||
+          compareCreated(left, right, false)
+        );
+      case "state-category-desc":
+        return (
+          stateCategoryOrder[invitationStateCategory(right)] -
+            stateCategoryOrder[invitationStateCategory(left)] ||
+          compareCreated(left, right, false)
+        );
+      case "created-weekday-asc":
+      case "created-weekday-desc":
+      case "created-day-asc":
+      case "created-day-desc": {
+        // 🗓️ 記録なしは向きによらず後ろへ置く。
+        const pick = query.sort.startsWith("created-weekday")
+          ? utcWeekday
+          : utcDay;
+        const leftValue = pick(left.createdAt);
+        const rightValue = pick(right.createdAt);
+        if (leftValue === undefined && rightValue === undefined)
+          return compareCreated(left, right, false);
+        if (leftValue === undefined) return 1;
+        if (rightValue === undefined) return -1;
+        return (
+          (query.sort.endsWith("-asc")
+            ? leftValue - rightValue
+            : rightValue - leftValue) || compareCreated(left, right, false)
+        );
+      }
+      case "expires-weekday-asc":
+        return (
+          (utcWeekday(left.expiresAt) ?? 0) -
+            (utcWeekday(right.expiresAt) ?? 0) ||
+          left.expiresAt.localeCompare(right.expiresAt)
+        );
+      case "expires-weekday-desc":
+        return (
+          (utcWeekday(right.expiresAt) ?? 0) -
+            (utcWeekday(left.expiresAt) ?? 0) ||
+          left.expiresAt.localeCompare(right.expiresAt)
+        );
+      case "expires-day-asc":
+        return (
+          (utcDay(left.expiresAt) ?? 0) - (utcDay(right.expiresAt) ?? 0) ||
+          left.expiresAt.localeCompare(right.expiresAt)
+        );
+      case "expires-day-desc":
+        return (
+          (utcDay(right.expiresAt) ?? 0) - (utcDay(left.expiresAt) ?? 0) ||
+          left.expiresAt.localeCompare(right.expiresAt)
+        );
+      case "total-length-asc":
+        return (
+          invitationTotalLength(left) - invitationTotalLength(right) ||
+          compareText(left.email, right.email)
+        );
+      case "total-length-desc":
+        return (
+          invitationTotalLength(right) - invitationTotalLength(left) ||
+          compareText(left.email, right.email)
+        );
+      case "longest-length-asc":
+        return (
+          invitationLongestLength(left) - invitationLongestLength(right) ||
+          compareText(left.email, right.email)
+        );
+      case "longest-length-desc":
+        return (
+          invitationLongestLength(right) - invitationLongestLength(left) ||
+          compareText(left.email, right.email)
+        );
+      case "domain-labels-asc":
+        return (
+          invitationDomainLabels(left) - invitationDomainLabels(right) ||
+          compareText(left.email, right.email)
+        );
+      case "domain-labels-desc":
+        return (
+          invitationDomainLabels(right) - invitationDomainLabels(left) ||
+          compareText(left.email, right.email)
+        );
       default:
         return compareCreated(left, right, false);
     }
@@ -671,6 +937,70 @@ export function searchInvitations(
     expiresMonths: monthCounts(
       invitations.map((invitation) => yearMonth(invitation.expiresAt)),
     ),
+    // 🧩 状態区分（ロール×状態×発行日時記録）の集計。
+    stateCategories: (
+      [
+        "editor-active-recorded",
+        "viewer-active-recorded",
+        "editor-active-missing",
+        "viewer-active-missing",
+        "editor-expired-recorded",
+        "viewer-expired-recorded",
+        "editor-expired-missing",
+        "viewer-expired-missing",
+      ] as const
+    ).map((stateCategory) => ({
+      stateCategory,
+      count: invitations.filter(
+        (invitation) =>
+          invitationStateCategory(invitation) === stateCategory,
+      ).length,
+    })),
+    // 🗓️ 発行曜日・期限曜日（UTC、0=日曜）の集計。
+    // 記録なし・読めない日時は含めない。
+    createdWeekdays: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const weekday = utcWeekday(invitation.createdAt);
+        if (weekday !== undefined)
+          counts.set(weekday, (counts.get(weekday) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([weekday, count]) => ({ weekday, count }));
+    })(),
+    expiresWeekdays: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const weekday = utcWeekday(invitation.expiresAt);
+        if (weekday !== undefined)
+          counts.set(weekday, (counts.get(weekday) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([weekday, count]) => ({ weekday, count }));
+    })(),
+    // 🗓️ 発行日・期限日（UTC、1〜31）の集計。
+    createdDays: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const day = utcDay(invitation.createdAt);
+        if (day !== undefined) counts.set(day, (counts.get(day) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([day, count]) => ({ day, count }));
+    })(),
+    expiresDays: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const day = utcDay(invitation.expiresAt);
+        if (day !== undefined) counts.set(day, (counts.get(day) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([day, count]) => ({ day, count }));
+    })(),
     // 🗓️ 期限年（UTC）の集計。
     expiryYears: (() => {
       const counts = new Map<number, number>();

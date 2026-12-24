@@ -3687,6 +3687,48 @@ export const invitationListQuerySchema = z
     maxLocalLength: z.coerce.number().int().min(0).max(1000).optional(),
     minDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 状態区分（ロール×状態×発行日時記録）と除外状態区分。
+    stateCategory: z
+      .enum([
+        "editor-active-recorded",
+        "viewer-active-recorded",
+        "editor-active-missing",
+        "viewer-active-missing",
+        "editor-expired-recorded",
+        "viewer-expired-recorded",
+        "editor-expired-missing",
+        "viewer-expired-missing",
+      ])
+      .optional(),
+    excludeStateCategory: z
+      .enum([
+        "editor-active-recorded",
+        "viewer-active-recorded",
+        "editor-active-missing",
+        "viewer-active-missing",
+        "editor-expired-recorded",
+        "viewer-expired-recorded",
+        "editor-expired-missing",
+        "viewer-expired-missing",
+      ])
+      .optional(),
+    // 🗓️ 発行曜日・期限曜日（UTC、0=日曜）とその除外。
+    createdWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeCreatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    expiresWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeExpiresWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    // 🗓️ 発行日・期限日（UTC、1〜31）とその除外。
+    createdDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeCreatedDay: z.coerce.number().int().min(1).max(31).optional(),
+    expiresDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeExpiresDay: z.coerce.number().int().min(1).max(31).optional(),
+    // 🔤 名前とメールの合計／最長項目／ドメインのラベル数の範囲。
+    minTotalLength: z.coerce.number().int().min(0).max(2000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(2000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minDomainLabels: z.coerce.number().int().min(0).max(100).optional(),
+    maxDomainLabels: z.coerce.number().int().min(0).max(100).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -3722,6 +3764,22 @@ export const invitationListQuerySchema = z
         "expires-month-desc",
         "local-length-asc",
         "local-length-desc",
+        "state-category",
+        "state-category-desc",
+        "created-weekday-asc",
+        "created-weekday-desc",
+        "expires-weekday-asc",
+        "expires-weekday-desc",
+        "created-day-asc",
+        "created-day-desc",
+        "expires-day-asc",
+        "expires-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
+        "domain-labels-asc",
+        "domain-labels-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -3916,6 +3974,193 @@ export const invitationListQuerySchema = z
       query.maxDomainLength === undefined ||
       query.minDomainLength <= query.maxDomainLength,
     { message: "minDomainLength must not exceed maxDomainLength" },
+  )
+  .refine(
+    (query) =>
+      !query.stateCategory ||
+      query.stateCategory !== query.excludeStateCategory,
+    { message: "stateCategory and excludeStateCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      if (!query.stateCategory) return true;
+      const [role, status, record] = query.stateCategory.split("-");
+      return (
+        (!query.role || query.role === role) &&
+        query.excludeRole !== role &&
+        (!query.status || query.status === status) &&
+        query.excludeStatus !== status &&
+        (query.hasCreated === undefined ||
+          query.hasCreated === (record === "recorded")) &&
+        (!query.lifecycle || query.lifecycle === `${role}-${status}`) &&
+        query.excludeLifecycle !== `${role}-${status}` &&
+        (!query.category || query.category === `${status}-${record}`) &&
+        query.excludeCategory !== `${status}-${record}`
+      );
+    },
+    { message: "stateCategory conflicts with role, status or record filters" },
+  )
+  .refine(
+    (query) => {
+      if (!query.excludeStateCategory) return true;
+      const [role, status, record] = query.excludeStateCategory.split("-");
+      const recorded = record === "recorded";
+      return !(
+        (query.role === role &&
+          query.status === status &&
+          query.hasCreated === recorded) ||
+        (query.lifecycle === `${role}-${status}` &&
+          query.hasCreated === recorded) ||
+        (query.category === `${status}-${record}` && query.role === role)
+      );
+    },
+    {
+      message:
+        "excludeStateCategory conflicts with role, status and record filters",
+    },
+  )
+  .refine(
+    (query) =>
+      query.createdWeekday === undefined ||
+      query.createdWeekday !== query.excludeCreatedWeekday,
+    { message: "createdWeekday and excludeCreatedWeekday must differ" },
+  )
+  .refine(
+    (query) =>
+      query.expiresWeekday === undefined ||
+      query.expiresWeekday !== query.excludeExpiresWeekday,
+    { message: "expiresWeekday and excludeExpiresWeekday must differ" },
+  )
+  .refine(
+    (query) =>
+      query.createdDay === undefined ||
+      query.createdDay !== query.excludeCreatedDay,
+    { message: "createdDay and excludeCreatedDay must differ" },
+  )
+  .refine(
+    (query) =>
+      query.expiresDay === undefined ||
+      query.expiresDay !== query.excludeExpiresDay,
+    { message: "expiresDay and excludeExpiresDay must differ" },
+  )
+  .refine(
+    (query) =>
+      query.hasCreated !== false ||
+      (query.createdWeekday === undefined &&
+        query.excludeCreatedWeekday === undefined &&
+        query.createdDay === undefined &&
+        query.excludeCreatedDay === undefined),
+    { message: "created weekday and day require recorded invitations" },
+  )
+  .refine(
+    (query) => {
+      // 🗓️ 発行日・期限日はその年月に無い日を指定できない
+      // （2 月はうるう年を許容する）。
+      const fits = (month: string | undefined, day: number | undefined) => {
+        if (!month || day === undefined) return true;
+        const year = Number(month.slice(0, 4));
+        const monthNumber = Number(month.slice(5, 7));
+        const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        return day <= days[monthNumber - 1];
+      };
+      return (
+        fits(query.createdMonth, query.createdDay) &&
+        fits(query.expiresMonth, query.expiresDay)
+      );
+    },
+    { message: "day does not exist in the specified month" },
+  )
+  .refine(
+    (query) =>
+      query.minTotalLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minTotalLength <= query.maxTotalLength,
+    { message: "minTotalLength must not exceed maxTotalLength" },
+  )
+  .refine(
+    (query) =>
+      query.minLongestLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minLongestLength <= query.maxLongestLength,
+    { message: "minLongestLength must not exceed maxLongestLength" },
+  )
+  .refine(
+    (query) =>
+      query.minDomainLabels === undefined ||
+      query.maxDomainLabels === undefined ||
+      query.minDomainLabels <= query.maxDomainLabels,
+    { message: "minDomainLabels must not exceed maxDomainLabels" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 合計（名前＋メール）と個別の文字数範囲の矛盾。
+      if (
+        query.maxTotalLength !== undefined &&
+        (query.minNameLength || 0) + (query.minEmailLength || 0) >
+          query.maxTotalLength
+      )
+        return false;
+      if (
+        query.minTotalLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.maxEmailLength !== undefined &&
+        query.minTotalLength > query.maxNameLength + query.maxEmailLength
+      )
+        return false;
+      // 🔤 最長項目（名前・@より前・ドメイン）と個別範囲の矛盾。
+      if (
+        query.maxLongestLength !== undefined &&
+        ((query.minNameLength || 0) > query.maxLongestLength ||
+          (query.minLocalLength || 0) > query.maxLongestLength ||
+          (query.minDomainLength || 0) > query.maxLongestLength)
+      )
+        return false;
+      if (
+        query.minLongestLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.maxLocalLength !== undefined &&
+        query.maxDomainLength !== undefined &&
+        query.minLongestLength >
+          Math.max(
+            query.maxNameLength,
+            query.maxLocalLength,
+            query.maxDomainLength,
+          )
+      )
+        return false;
+      // 🔤 最長項目は合計を超えない。
+      return !(
+        query.minLongestLength !== undefined &&
+        query.maxTotalLength !== undefined &&
+        query.minLongestLength > query.maxTotalLength
+      );
+    },
+    { message: "total or longest length conflicts with length filters" },
+  )
+  .refine(
+    (query) => {
+      // 📧 ドメインのラベル数とドメイン・ドメイン文字数の矛盾。
+      if (query.domain) {
+        const labels = query.domain.trim().toLowerCase().split(".").length;
+        if (
+          (query.minDomainLabels !== undefined &&
+            labels < query.minDomainLabels) ||
+          (query.maxDomainLabels !== undefined &&
+            labels > query.maxDomainLabels)
+        )
+          return false;
+      }
+      return !(
+        (query.minDomainLabels !== undefined &&
+          query.minDomainLabels >= 1 &&
+          query.maxDomainLength === 0) ||
+        (query.maxDomainLabels === 0 &&
+          query.minDomainLength !== undefined &&
+          query.minDomainLength >= 1)
+      );
+    },
+    { message: "domain labels conflict with domain or domain length" },
   );
 export const acceptInvitationSchema = z.object({
   token: z.string().min(20).max(200),

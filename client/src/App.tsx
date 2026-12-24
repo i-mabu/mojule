@@ -1459,6 +1459,16 @@ export default function App() {
     useState<Array<{ month: string; count: number }>>([]);
   const [invitationExpiresMonthCounts, setInvitationExpiresMonthCounts] =
     useState<Array<{ month: string; count: number }>>([]);
+  const [invitationStateCategoryCounts, setInvitationStateCategoryCounts] =
+    useState<Array<{ stateCategory: string; count: number }>>([]);
+  const [invitationCreatedWeekdayCounts, setInvitationCreatedWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [invitationExpiresWeekdayCounts, setInvitationExpiresWeekdayCounts] =
+    useState<Array<{ weekday: number; count: number }>>([]);
+  const [invitationCreatedDayCounts, setInvitationCreatedDayCounts] =
+    useState<Array<{ day: number; count: number }>>([]);
+  const [invitationExpiresDayCounts, setInvitationExpiresDayCounts] =
+    useState<Array<{ day: number; count: number }>>([]);
   const [invitationVisible, setInvitationVisible] =
     useState(invitationListPageSize);
   const [invitationLoadingMore, setInvitationLoadingMore] = useState(false);
@@ -3392,6 +3402,11 @@ export default function App() {
       setInvitationCategoryCounts(data.categories || []);
       setInvitationCreatedMonthCounts(data.createdMonths || []);
       setInvitationExpiresMonthCounts(data.expiresMonths || []);
+      setInvitationStateCategoryCounts(data.stateCategories || []);
+      setInvitationCreatedWeekdayCounts(data.createdWeekdays || []);
+      setInvitationExpiresWeekdayCounts(data.expiresWeekdays || []);
+      setInvitationCreatedDayCounts(data.createdDays || []);
+      setInvitationExpiresDayCounts(data.expiresDays || []);
       setInvitationVisible(invitationListPageSize);
       if (!invitationsLoaded) invitationSkipNextAutoRef.current = true;
       setInvitationsLoaded(true);
@@ -3461,6 +3476,21 @@ export default function App() {
       );
       setInvitationExpiresMonthCounts(
         data.expiresMonths || invitationExpiresMonthCounts,
+      );
+      setInvitationStateCategoryCounts(
+        data.stateCategories || invitationStateCategoryCounts,
+      );
+      setInvitationCreatedWeekdayCounts(
+        data.createdWeekdays || invitationCreatedWeekdayCounts,
+      );
+      setInvitationExpiresWeekdayCounts(
+        data.expiresWeekdays || invitationExpiresWeekdayCounts,
+      );
+      setInvitationCreatedDayCounts(
+        data.createdDays || invitationCreatedDayCounts,
+      );
+      setInvitationExpiresDayCounts(
+        data.expiresDays || invitationExpiresDayCounts,
       );
       setInvitationVisible(nextVisible);
       setInvitationStatus(
@@ -13518,7 +13548,7 @@ export default function App() {
           <b>{invitationTotalAll} invitations</b>
         </div>
         <p className="empty-state">
-          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
+          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
         </p>
         <div className="history-tools">
           <input
@@ -13989,6 +14019,308 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("招待の状態区分で絞り込み")}
+            value={invitationFilters.stateCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ stateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("状態区分すべて")}</option>
+            {invitationStateCategoryCounts.map((entry) => {
+              const label =
+                entry.stateCategory === "editor-active-recorded"
+                  ? t("editor・有効・記録あり")
+                  : entry.stateCategory === "viewer-active-recorded"
+                  ? t("viewer・有効・記録あり")
+                  : entry.stateCategory === "editor-active-missing"
+                  ? t("editor・有効・記録なし")
+                  : entry.stateCategory === "viewer-active-missing"
+                  ? t("viewer・有効・記録なし")
+                  : entry.stateCategory === "editor-expired-recorded"
+                  ? t("editor・期限切れ・記録あり")
+                  : entry.stateCategory === "viewer-expired-recorded"
+                  ? t("viewer・期限切れ・記録あり")
+                  : entry.stateCategory === "editor-expired-missing"
+                  ? t("editor・期限切れ・記録なし")
+                  : t("viewer・期限切れ・記録なし");
+              return (
+                <option key={entry.stateCategory} value={entry.stateCategory}>
+                  {label}（{entry.count}）
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の除外状態区分で絞り込み")}
+            value={invitationFilters.excludeStateCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeStateCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態区分なし")}</option>
+            {invitationStateCategoryCounts.map((entry) => {
+              const label =
+                entry.stateCategory === "editor-active-recorded"
+                  ? t("editor・有効・記録あり")
+                  : entry.stateCategory === "viewer-active-recorded"
+                  ? t("viewer・有効・記録あり")
+                  : entry.stateCategory === "editor-active-missing"
+                  ? t("editor・有効・記録なし")
+                  : entry.stateCategory === "viewer-active-missing"
+                  ? t("viewer・有効・記録なし")
+                  : entry.stateCategory === "editor-expired-recorded"
+                  ? t("editor・期限切れ・記録あり")
+                  : entry.stateCategory === "viewer-expired-recorded"
+                  ? t("viewer・期限切れ・記録あり")
+                  : entry.stateCategory === "editor-expired-missing"
+                  ? t("editor・期限切れ・記録なし")
+                  : t("viewer・期限切れ・記録なし");
+              return (
+                <option key={entry.stateCategory} value={entry.stateCategory}>
+                  {label}（{entry.count}）
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の発行曜日で絞り込み")}
+            value={invitationFilters.createdWeekday}
+            onChange={(event) =>
+              updateInvitationFilters({ createdWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("発行曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = invitationCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の除外発行曜日で絞り込み")}
+            value={invitationFilters.excludeCreatedWeekday}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeCreatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = invitationCreatedWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の期限曜日で絞り込み")}
+            value={invitationFilters.expiresWeekday}
+            onChange={(event) =>
+              updateInvitationFilters({ expiresWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("期限曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = invitationExpiresWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の除外期限曜日で絞り込み")}
+            value={invitationFilters.excludeExpiresWeekday}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeExpiresWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外期限曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = invitationExpiresWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("招待の発行日で絞り込み")}
+            value={invitationFilters.createdDay}
+            onChange={(event) =>
+              updateInvitationFilters({ createdDay: event.target.value })
+            }
+          >
+            <option value="">{t("発行日すべて")}</option>
+            {invitationCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {entry.day}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外発行日で絞り込み")}
+            value={invitationFilters.excludeCreatedDay}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeCreatedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行日なし")}</option>
+            {invitationCreatedDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {entry.day}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の期限日で絞り込み")}
+            value={invitationFilters.expiresDay}
+            onChange={(event) =>
+              updateInvitationFilters({ expiresDay: event.target.value })
+            }
+          >
+            <option value="">{t("期限日すべて")}</option>
+            {invitationExpiresDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {entry.day}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外期限日で絞り込み")}
+            value={invitationFilters.excludeExpiresDay}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeExpiresDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外期限日なし")}</option>
+            {invitationExpiresDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {entry.day}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("招待の名前とメールの合計最小文字数")}
+            type="number"
+            min="0"
+            max="2000"
+            placeholder={t("合計の最小文字数")}
+            value={invitationFilters.minTotalLength}
+            onChange={(event) =>
+              updateInvitationFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の名前とメールの合計最大文字数")}
+            type="number"
+            min="0"
+            max="2000"
+            placeholder={t("合計の最大文字数")}
+            value={invitationFilters.maxTotalLength}
+            onChange={(event) =>
+              updateInvitationFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の最長項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目の最小文字数")}
+            value={invitationFilters.minLongestLength}
+            onChange={(event) =>
+              updateInvitationFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の最長項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目の最大文字数")}
+            value={invitationFilters.maxLongestLength}
+            onChange={(event) =>
+              updateInvitationFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待のドメインの最小ラベル数")}
+            type="number"
+            min="0"
+            max="100"
+            placeholder={t("ドメインの最小ラベル数")}
+            value={invitationFilters.minDomainLabels}
+            onChange={(event) =>
+              updateInvitationFilters({ minDomainLabels: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待のドメインの最大ラベル数")}
+            type="number"
+            min="0"
+            max="100"
+            placeholder={t("ドメインの最大ラベル数")}
+            value={invitationFilters.maxDomainLabels}
+            onChange={(event) =>
+              updateInvitationFilters({ maxDomainLabels: event.target.value })
+            }
+          />
+          <select
             aria-label={t("招待の並び順")}
             value={invitationFilters.sort}
             onChange={(event) =>
@@ -14028,6 +14360,22 @@ export default function App() {
             <option value="expires-month-desc">{t("期限年月の新しい順")}</option>
             <option value="local-length-asc">{t("@より前の短い順")}</option>
             <option value="local-length-desc">{t("@より前の長い順")}</option>
+            <option value="state-category">{t("状態区分順")}</option>
+            <option value="state-category-desc">{t("状態区分逆順")}</option>
+            <option value="created-weekday-asc">{t("発行曜日の早い順")}</option>
+            <option value="created-weekday-desc">{t("発行曜日の遅い順")}</option>
+            <option value="expires-weekday-asc">{t("期限曜日の早い順")}</option>
+            <option value="expires-weekday-desc">{t("期限曜日の遅い順")}</option>
+            <option value="created-day-asc">{t("発行日の早い順")}</option>
+            <option value="created-day-desc">{t("発行日の遅い順")}</option>
+            <option value="expires-day-asc">{t("期限日の早い順")}</option>
+            <option value="expires-day-desc">{t("期限日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
+            <option value="domain-labels-asc">{t("ドメインのラベル数の少ない順")}</option>
+            <option value="domain-labels-desc">{t("ドメインのラベル数の多い順")}</option>
           </select>
           <select
             aria-label={t("招待の発行期間プリセット")}
@@ -14126,7 +14474,39 @@ export default function App() {
                                             invitationFilters,
                                           ) === "domainLength"
                                         ? t("ドメインの最小文字数は最大文字数以下にしてください。")
-                                        : t("開始日は終了日以前にしてください。")}
+                                        : invitationListFilterError(
+                                          invitationFilters,
+                                        ) === "stateCategory"
+                                          ? t("状態区分とロール・状態・発行日時の記録の条件が矛盾しています。")
+                                          : invitationListFilterError(
+                                            invitationFilters,
+                                          ) === "createdWeekday"
+                                            ? t("発行曜日と除外発行曜日・発行日時の記録の条件を確認してください。")
+                                            : invitationListFilterError(
+                                              invitationFilters,
+                                            ) === "expiresWeekday"
+                                              ? t("期限曜日と除外期限曜日は違うものにしてください。")
+                                              : invitationListFilterError(
+                                                invitationFilters,
+                                              ) === "createdDay"
+                                                ? t("発行日と除外発行日・発行年月・発行日時の記録の条件を確認してください。")
+                                                : invitationListFilterError(
+                                                  invitationFilters,
+                                                ) === "expiresDay"
+                                                  ? t("期限日と除外期限日・期限年月の条件を確認してください。")
+                                                  : invitationListFilterError(
+                                                    invitationFilters,
+                                                  ) === "totalLength"
+                                                    ? t("名前とメールの合計文字数の範囲と個別の文字数範囲を確認してください。")
+                                                    : invitationListFilterError(
+                                                      invitationFilters,
+                                                    ) === "longestLength"
+                                                      ? t("最長項目の文字数の範囲と個別の文字数範囲を確認してください。")
+                                                      : invitationListFilterError(
+                                                        invitationFilters,
+                                                      ) === "domainLabels"
+                                                        ? t("ドメインのラベル数の範囲とドメイン・ドメイン文字数の条件を確認してください。")
+                                                        : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {invitationStatus && (

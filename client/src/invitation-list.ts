@@ -51,6 +51,26 @@ export interface InvitationListFilters {
   maxLocalLength: string;
   minDomainLength: string;
   maxDomainLength: string;
+  // 🧩 状態区分（ロール×状態×発行日時記録）と除外状態区分。
+  stateCategory: string;
+  excludeStateCategory: string;
+  // 🗓️ 発行曜日・期限曜日（UTC、0=日曜）とその除外。
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  expiresWeekday: string;
+  excludeExpiresWeekday: string;
+  // 🗓️ 発行日・期限日（UTC、1〜31）とその除外。
+  createdDay: string;
+  excludeCreatedDay: string;
+  expiresDay: string;
+  excludeExpiresDay: string;
+  // 🔤 名前とメールの合計／最長項目／ドメインのラベル数の範囲。
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minDomainLabels: string;
+  maxDomainLabels: string;
   sort: string;
   from: string;
   to: string;
@@ -91,6 +111,22 @@ export const emptyInvitationListFilters: InvitationListFilters = {
   maxLocalLength: "",
   minDomainLength: "",
   maxDomainLength: "",
+  stateCategory: "",
+  excludeStateCategory: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  expiresWeekday: "",
+  excludeExpiresWeekday: "",
+  createdDay: "",
+  excludeCreatedDay: "",
+  expiresDay: "",
+  excludeExpiresDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
+  minDomainLabels: "",
+  maxDomainLabels: "",
   sort: "created-asc",
   from: "",
   to: "",
@@ -146,6 +182,19 @@ export function activeInvitationListFilterCount(
     filters.excludeExpiresMonth,
     filters.minLocalLength || filters.maxLocalLength,
     filters.minDomainLength || filters.maxDomainLength,
+    filters.stateCategory,
+    filters.excludeStateCategory,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.expiresWeekday,
+    filters.excludeExpiresWeekday,
+    filters.createdDay,
+    filters.excludeCreatedDay,
+    filters.expiresDay,
+    filters.excludeExpiresDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
+    filters.minDomainLabels || filters.maxDomainLabels,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -170,6 +219,14 @@ export function invitationListFilterError(
   | "expiresMonth"
   | "localLength"
   | "domainLength"
+  | "stateCategory"
+  | "createdWeekday"
+  | "expiresWeekday"
+  | "createdDay"
+  | "expiresDay"
+  | "totalLength"
+  | "longestLength"
+  | "domainLabels"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -274,6 +331,131 @@ export function invitationListFilterError(
     Number(filters.minDomainLength) > Number(filters.maxDomainLength)
   )
     return "domainLength";
+  if (
+    filters.stateCategory &&
+    filters.stateCategory === filters.excludeStateCategory
+  )
+    return "stateCategory";
+  if (filters.stateCategory) {
+    const [role, status, record] = filters.stateCategory.split("-");
+    if (
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.status && filters.status !== status) ||
+      filters.excludeStatus === status ||
+      (filters.createdRecord && filters.createdRecord !== record) ||
+      (filters.lifecycle && filters.lifecycle !== `${role}-${status}`) ||
+      filters.excludeLifecycle === `${role}-${status}` ||
+      (filters.category && filters.category !== `${status}-${record}`) ||
+      filters.excludeCategory === `${status}-${record}`
+    )
+      return "stateCategory";
+  }
+  if (filters.excludeStateCategory) {
+    const [role, status, record] = filters.excludeStateCategory.split("-");
+    if (
+      (filters.role === role &&
+        filters.status === status &&
+        filters.createdRecord === record) ||
+      (filters.lifecycle === `${role}-${status}` &&
+        filters.createdRecord === record) ||
+      (filters.category === `${status}-${record}` && filters.role === role)
+    )
+      return "stateCategory";
+  }
+  if (
+    (filters.createdWeekday &&
+      filters.createdWeekday === filters.excludeCreatedWeekday) ||
+    (filters.createdRecord === "missing" &&
+      (filters.createdWeekday || filters.excludeCreatedWeekday))
+  )
+    return "createdWeekday";
+  if (
+    filters.expiresWeekday &&
+    filters.expiresWeekday === filters.excludeExpiresWeekday
+  )
+    return "expiresWeekday";
+  // 🗓️ 発行日・期限日はその年月に無い日を指定できない。
+  const dayFitsMonth = (month: string, day: string) => {
+    if (!month || !day) return true;
+    const year = Number(month.slice(0, 4));
+    const monthNumber = Number(month.slice(5, 7));
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    return Number(day) <= days[monthNumber - 1];
+  };
+  if (
+    (filters.createdDay && filters.createdDay === filters.excludeCreatedDay) ||
+    (filters.createdRecord === "missing" &&
+      (filters.createdDay || filters.excludeCreatedDay)) ||
+    !dayFitsMonth(filters.createdMonth, filters.createdDay)
+  )
+    return "createdDay";
+  if (
+    (filters.expiresDay && filters.expiresDay === filters.excludeExpiresDay) ||
+    !dayFitsMonth(filters.expiresMonth, filters.expiresDay)
+  )
+    return "expiresDay";
+  if (
+    (filters.minTotalLength &&
+      filters.maxTotalLength &&
+      Number(filters.minTotalLength) > Number(filters.maxTotalLength)) ||
+    (filters.maxTotalLength &&
+      Number(filters.minNameLength || 0) +
+        Number(filters.minEmailLength || 0) >
+        Number(filters.maxTotalLength)) ||
+    (filters.minTotalLength &&
+      filters.maxNameLength &&
+      filters.maxEmailLength &&
+      Number(filters.minTotalLength) >
+        Number(filters.maxNameLength) + Number(filters.maxEmailLength))
+  )
+    return "totalLength";
+  if (
+    (filters.minLongestLength &&
+      filters.maxLongestLength &&
+      Number(filters.minLongestLength) > Number(filters.maxLongestLength)) ||
+    (filters.maxLongestLength &&
+      (Number(filters.minNameLength || 0) >
+        Number(filters.maxLongestLength) ||
+        Number(filters.minLocalLength || 0) >
+          Number(filters.maxLongestLength) ||
+        Number(filters.minDomainLength || 0) >
+          Number(filters.maxLongestLength))) ||
+    (filters.minLongestLength &&
+      filters.maxNameLength &&
+      filters.maxLocalLength &&
+      filters.maxDomainLength &&
+      Number(filters.minLongestLength) >
+        Math.max(
+          Number(filters.maxNameLength),
+          Number(filters.maxLocalLength),
+          Number(filters.maxDomainLength),
+        )) ||
+    (filters.minLongestLength &&
+      filters.maxTotalLength &&
+      Number(filters.minLongestLength) > Number(filters.maxTotalLength))
+  )
+    return "longestLength";
+  if (
+    (filters.minDomainLabels &&
+      filters.maxDomainLabels &&
+      Number(filters.minDomainLabels) > Number(filters.maxDomainLabels)) ||
+    (filters.domain &&
+      ((filters.minDomainLabels &&
+        filters.domain.trim().toLowerCase().split(".").length <
+          Number(filters.minDomainLabels)) ||
+        (filters.maxDomainLabels &&
+          filters.domain.trim().toLowerCase().split(".").length >
+            Number(filters.maxDomainLabels)))) ||
+    (filters.minDomainLabels &&
+      Number(filters.minDomainLabels) >= 1 &&
+      filters.maxDomainLength === "0") ||
+    (filters.maxDomainLabels === "0" &&
+      filters.minDomainLength &&
+      Number(filters.minDomainLength) >= 1)
+  )
+    return "domainLabels";
   return null;
 }
 
@@ -333,6 +515,35 @@ export function invitationListParams(
     params.set("minDomainLength", filters.minDomainLength);
   if (filters.maxDomainLength)
     params.set("maxDomainLength", filters.maxDomainLength);
+  if (filters.stateCategory) params.set("stateCategory", filters.stateCategory);
+  if (filters.excludeStateCategory)
+    params.set("excludeStateCategory", filters.excludeStateCategory);
+  if (filters.createdWeekday)
+    params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday)
+    params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.expiresWeekday)
+    params.set("expiresWeekday", filters.expiresWeekday);
+  if (filters.excludeExpiresWeekday)
+    params.set("excludeExpiresWeekday", filters.excludeExpiresWeekday);
+  if (filters.createdDay) params.set("createdDay", filters.createdDay);
+  if (filters.excludeCreatedDay)
+    params.set("excludeCreatedDay", filters.excludeCreatedDay);
+  if (filters.expiresDay) params.set("expiresDay", filters.expiresDay);
+  if (filters.excludeExpiresDay)
+    params.set("excludeExpiresDay", filters.excludeExpiresDay);
+  if (filters.minTotalLength)
+    params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength)
+    params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength)
+    params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength)
+    params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.minDomainLabels)
+    params.set("minDomainLabels", filters.minDomainLabels);
+  if (filters.maxDomainLabels)
+    params.set("maxDomainLabels", filters.maxDomainLabels);
   if (filters.sort !== "created-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(
