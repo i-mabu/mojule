@@ -88,6 +88,23 @@ export interface WebhookListQuery {
   maxLongestLength?: number;
   minRecipeIdLength?: number;
   maxRecipeIdLength?: number;
+  // 🧩 詳細区分（状態×利用有無×同名の有無×同接頭辞の有無）とその除外。
+  // 同接頭辞は同じレシピ内に同じ公開接頭辞のトリガーが他にもあること。
+  detailCategory?: WebhookDetailCategory;
+  excludeDetailCategory?: WebhookDetailCategory;
+  // 🕐 発行・最終利用・失効時（UTC、0〜23）とその除外。
+  // 最終利用・失効の記録が無いものは時の対象外で、除外では残る。
+  createdHour?: number;
+  excludeCreatedHour?: number;
+  lastUsedHour?: number;
+  excludeLastUsedHour?: number;
+  revokedHour?: number;
+  excludeRevokedHour?: number;
+  // 🔤 合計（名前・公開接頭辞・ID・レシピ ID）と最短項目の文字数範囲。
+  minCombinedLength?: number;
+  maxCombinedLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -142,7 +159,19 @@ export interface WebhookListQuery {
     | "longest-length-asc"
     | "longest-length-desc"
     | "recipe-id-length-asc"
-    | "recipe-id-length-desc";
+    | "recipe-id-length-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "created-hour-asc"
+    | "created-hour-desc"
+    | "last-used-hour-asc"
+    | "last-used-hour-desc"
+    | "revoked-hour-asc"
+    | "revoked-hour-desc"
+    | "combined-length-asc"
+    | "combined-length-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   createdFrom?: string;
   createdTo?: string;
   lastUsedFrom?: string;
@@ -269,6 +298,74 @@ function stateCategoryOf(
   return `${lifecycleOf(trigger)}-${shared}` as (typeof stateCategories)[number];
 }
 
+// 🧩 詳細区分（状態×利用有無×同名の有無×同接頭辞の有無）。
+// 有効・利用あり・同名あり・同接頭辞ありを先頭に置く。
+export type WebhookDetailCategory =
+  | "active-used-name-shared-prefix-shared"
+  | "active-used-name-shared-prefix-solo"
+  | "active-used-name-solo-prefix-shared"
+  | "active-used-name-solo-prefix-solo"
+  | "active-unused-name-shared-prefix-shared"
+  | "active-unused-name-shared-prefix-solo"
+  | "active-unused-name-solo-prefix-shared"
+  | "active-unused-name-solo-prefix-solo"
+  | "revoked-used-name-shared-prefix-shared"
+  | "revoked-used-name-shared-prefix-solo"
+  | "revoked-used-name-solo-prefix-shared"
+  | "revoked-used-name-solo-prefix-solo"
+  | "revoked-unused-name-shared-prefix-shared"
+  | "revoked-unused-name-shared-prefix-solo"
+  | "revoked-unused-name-solo-prefix-shared"
+  | "revoked-unused-name-solo-prefix-solo";
+
+const detailCategories = [
+  "active-used-name-shared-prefix-shared",
+  "active-used-name-shared-prefix-solo",
+  "active-used-name-solo-prefix-shared",
+  "active-used-name-solo-prefix-solo",
+  "active-unused-name-shared-prefix-shared",
+  "active-unused-name-shared-prefix-solo",
+  "active-unused-name-solo-prefix-shared",
+  "active-unused-name-solo-prefix-solo",
+  "revoked-used-name-shared-prefix-shared",
+  "revoked-used-name-shared-prefix-solo",
+  "revoked-used-name-solo-prefix-shared",
+  "revoked-used-name-solo-prefix-solo",
+  "revoked-unused-name-shared-prefix-shared",
+  "revoked-unused-name-shared-prefix-solo",
+  "revoked-unused-name-solo-prefix-shared",
+  "revoked-unused-name-solo-prefix-solo",
+] as const;
+
+function detailCategoryOf(
+  trigger: WebhookTrigger,
+  nameCounts: Map<string, number>,
+  prefixCounts: Map<string, number>,
+): (typeof detailCategories)[number] {
+  const nameShared = (nameCounts.get(trigger.name) || 0) > 1 ? "shared" : "solo";
+  const prefixShared =
+    (prefixCounts.get(trigger.prefix) || 0) > 1 ? "shared" : "solo";
+  return `${lifecycleOf(trigger)}-name-${nameShared}-prefix-${prefixShared}` as (typeof detailCategories)[number];
+}
+
+// 🕐 時（UTC、0〜23）。記録なし・読めなければ undefined。
+function utcHour(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCHours();
+}
+
+function hourCounts(values: Array<string | undefined>) {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const hour = utcHour(value);
+    if (hour !== undefined) counts.set(hour, (counts.get(hour) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([hour, count]) => ({ hour, count }));
+}
+
 // 🗓️ 曜日（UTC、0=日曜）と日（UTC、1〜31）。
 // 記録なし・読めなければ undefined。
 function utcWeekday(value?: string): number | undefined {
@@ -326,6 +423,15 @@ function longestLength(trigger: WebhookTrigger): number {
 
 function recipeIdLengthOf(trigger: WebhookTrigger): number {
   return [...trigger.recipeId].length;
+}
+
+// 🔤 合計（レシピ ID を含む）と最短項目の文字数。
+function combinedLength(trigger: WebhookTrigger): number {
+  return totalLength(trigger) + recipeIdLengthOf(trigger);
+}
+
+function shortestLength(trigger: WebhookTrigger): number {
+  return Math.min(...textLengths(trigger), recipeIdLengthOf(trigger));
 }
 
 function compareMonth(
@@ -430,8 +536,14 @@ export function searchWebhooks(
   const terms = parseKeywordTerms(query.q);
   // 🧩 同名の判定は絞り込み前の全件（同じレシピ内）から数える。
   const nameCounts = new Map<string, number>();
-  for (const trigger of triggers)
+  const prefixCounts = new Map<string, number>();
+  for (const trigger of triggers) {
     nameCounts.set(trigger.name, (nameCounts.get(trigger.name) || 0) + 1);
+    prefixCounts.set(
+      trigger.prefix,
+      (prefixCounts.get(trigger.prefix) || 0) + 1,
+    );
+  }
   const filtered = triggers.filter((trigger) => {
     if (terms.length > 0) {
       const fields = webhookKeywordFields(trigger).filter(
@@ -605,6 +717,47 @@ export function searchWebhooks(
     if (
       query.maxRecipeIdLength !== undefined &&
       recipeIdLengthOf(trigger) > query.maxRecipeIdLength
+    )
+      return false;
+    if (
+      query.detailCategory &&
+      detailCategoryOf(trigger, nameCounts, prefixCounts) !==
+        query.detailCategory
+    )
+      return false;
+    if (
+      query.excludeDetailCategory &&
+      detailCategoryOf(trigger, nameCounts, prefixCounts) ===
+        query.excludeDetailCategory
+    )
+      return false;
+    // 🕐 記録なし・読めない日時は時条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [trigger.createdAt, query.createdHour, query.excludeCreatedHour],
+      [trigger.lastUsedAt, query.lastUsedHour, query.excludeLastUsedHour],
+      [trigger.revokedAt, query.revokedHour, query.excludeRevokedHour],
+    ] as const) {
+      if (wanted !== undefined && utcHour(value) !== wanted) return false;
+      if (excluded !== undefined && utcHour(value) === excluded) return false;
+    }
+    if (
+      query.minCombinedLength !== undefined &&
+      combinedLength(trigger) < query.minCombinedLength
+    )
+      return false;
+    if (
+      query.maxCombinedLength !== undefined &&
+      combinedLength(trigger) > query.maxCombinedLength
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLength(trigger) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLength(trigger) > query.maxShortestLength
     )
       return false;
     if (query.createdFrom && trigger.createdAt < query.createdFrom)
@@ -832,6 +985,72 @@ export function searchWebhooks(
           recipeIdLengthOf(right) - recipeIdLengthOf(left) ||
           left.createdAt.localeCompare(right.createdAt)
         );
+      case "detail-category":
+        return (
+          detailCategories.indexOf(
+            detailCategoryOf(left, nameCounts, prefixCounts),
+          ) -
+            detailCategories.indexOf(
+              detailCategoryOf(right, nameCounts, prefixCounts),
+            ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "detail-category-desc":
+        return (
+          detailCategories.indexOf(
+            detailCategoryOf(right, nameCounts, prefixCounts),
+          ) -
+            detailCategories.indexOf(
+              detailCategoryOf(left, nameCounts, prefixCounts),
+            ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-hour-asc":
+      case "created-hour-desc":
+      case "last-used-hour-asc":
+      case "last-used-hour-desc":
+      case "revoked-hour-asc":
+      case "revoked-hour-desc": {
+        // 🕐 記録なしは向きによらず後ろへ置く。
+        const pick = (trigger: WebhookTrigger) =>
+          utcHour(
+            query.sort?.startsWith("created")
+              ? trigger.createdAt
+              : query.sort?.startsWith("last-used")
+                ? trigger.lastUsedAt
+                : trigger.revokedAt,
+          );
+        const leftHour = pick(left);
+        const rightHour = pick(right);
+        if (leftHour === undefined && rightHour === undefined)
+          return left.createdAt.localeCompare(right.createdAt);
+        if (leftHour === undefined) return 1;
+        if (rightHour === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftHour - rightHour
+            : rightHour - leftHour) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      }
+      case "combined-length-asc":
+        return (
+          combinedLength(left) - combinedLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "combined-length-desc":
+        return (
+          combinedLength(right) - combinedLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "shortest-length-asc":
+        return (
+          shortestLength(left) - shortestLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "shortest-length-desc":
+        return (
+          shortestLength(right) - shortestLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
       default:
         return 0;
     }
@@ -919,5 +1138,18 @@ export function searchWebhooks(
     createdDays: dayCounts(triggers.map((trigger) => trigger.createdAt)),
     lastUsedDays: dayCounts(triggers.map((trigger) => trigger.lastUsedAt)),
     revokedDays: dayCounts(triggers.map((trigger) => trigger.revokedAt)),
+    detailCategories: detailCategories.map((detailCategory) => ({
+      detailCategory,
+      count: triggers.filter(
+        (trigger) =>
+          detailCategoryOf(trigger, nameCounts, prefixCounts) ===
+          detailCategory,
+      ).length,
+    })),
+    createdHours: hourCounts(triggers.map((trigger) => trigger.createdAt)),
+    lastUsedHours: hourCounts(
+      triggers.map((trigger) => trigger.lastUsedAt),
+    ),
+    revokedHours: hourCounts(triggers.map((trigger) => trigger.revokedAt)),
   };
 }

@@ -69,6 +69,21 @@ export interface WebhookListFilters {
   maxLongestLength: string;
   minRecipeIdLength: string;
   maxRecipeIdLength: string;
+  // 🧩 詳細区分（状態×利用有無×同名の有無×同接頭辞の有無）とその除外。
+  detailCategory: string;
+  excludeDetailCategory: string;
+  // 🕐 発行・最終利用・失効時（UTC、0〜23）とその除外。
+  createdHour: string;
+  excludeCreatedHour: string;
+  lastUsedHour: string;
+  excludeLastUsedHour: string;
+  revokedHour: string;
+  excludeRevokedHour: string;
+  // 🔤 合計（名前・公開接頭辞・ID・レシピ ID）と最短項目の文字数範囲。
+  minCombinedLength: string;
+  maxCombinedLength: string;
+  minShortestLength: string;
+  maxShortestLength: string;
   sort: string;
   from: string;
   to: string;
@@ -132,6 +147,18 @@ export const emptyWebhookListFilters: WebhookListFilters = {
   maxLongestLength: "",
   minRecipeIdLength: "",
   maxRecipeIdLength: "",
+  detailCategory: "",
+  excludeDetailCategory: "",
+  createdHour: "",
+  excludeCreatedHour: "",
+  lastUsedHour: "",
+  excludeLastUsedHour: "",
+  revokedHour: "",
+  excludeRevokedHour: "",
+  minCombinedLength: "",
+  maxCombinedLength: "",
+  minShortestLength: "",
+  maxShortestLength: "",
   sort: "registered",
   from: "",
   to: "",
@@ -210,6 +237,16 @@ export function activeWebhookListFilterCount(
     filters.minTotalLength || filters.maxTotalLength,
     filters.minLongestLength || filters.maxLongestLength,
     filters.minRecipeIdLength || filters.maxRecipeIdLength,
+    filters.detailCategory,
+    filters.excludeDetailCategory,
+    filters.createdHour,
+    filters.excludeCreatedHour,
+    filters.lastUsedHour,
+    filters.excludeLastUsedHour,
+    filters.revokedHour,
+    filters.excludeRevokedHour,
+    filters.minCombinedLength || filters.maxCombinedLength,
+    filters.minShortestLength || filters.maxShortestLength,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastFrom || filters.lastTo,
@@ -243,6 +280,10 @@ export function webhookListFilterError(
   | "totalLength"
   | "longestLength"
   | "recipeIdLength"
+  | "detail-category"
+  | "hour"
+  | "combinedLength"
+  | "shortestLength"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -275,7 +316,9 @@ export function webhookListFilterError(
       (status === "active" && filters.revokedMonth) ||
       (usage === "unused" && filters.lastUsedMonth) ||
       (status === "active" && (filters.revokedWeekday || filters.revokedDay)) ||
-      (usage === "unused" && (filters.lastUsedWeekday || filters.lastUsedDay))
+      (usage === "unused" && (filters.lastUsedWeekday || filters.lastUsedDay)) ||
+      (status === "active" && filters.revokedHour) ||
+      (usage === "unused" && filters.lastUsedHour)
     )
       return "lifecycle";
   }
@@ -404,7 +447,9 @@ export function webhookListFilterError(
           filters.lastUsedYear ||
           filters.lastUsedMonth ||
           filters.lastUsedWeekday ||
-          filters.lastUsedDay))
+          filters.lastUsedDay ||
+          filters.lastUsedHour)) ||
+      (status === "active" && filters.revokedHour)
     )
       return "state-category";
   }
@@ -496,6 +541,124 @@ export function webhookListFilterError(
       Number(filters.minLongestLength) > Number(filters.maxTotalLength))
   )
     return "longestLength";
+  // 🧩 詳細区分と他の条件の矛盾を送信前に知らせる。
+  if (filters.detailCategory) {
+    const [status, usage, , nameShared] = filters.detailCategory.split("-");
+    const lifecycle = `${status}-${usage}`;
+    const stateCategory = `${lifecycle}-${nameShared}`;
+    if (
+      filters.detailCategory === filters.excludeDetailCategory ||
+      (filters.status && filters.status !== status) ||
+      (filters.usage && filters.usage !== usage) ||
+      filters.excludeStatus === status ||
+      filters.excludeUsage === usage ||
+      (filters.lifecycle && filters.lifecycle !== lifecycle) ||
+      filters.excludeLifecycle === lifecycle ||
+      (filters.stateCategory && filters.stateCategory !== stateCategory) ||
+      filters.excludeStateCategory === stateCategory ||
+      (status === "active" &&
+        (filters.revokedFrom ||
+          filters.revokedTo ||
+          filters.revokedYear ||
+          filters.revokedMonth ||
+          filters.revokedWeekday ||
+          filters.revokedDay ||
+          filters.revokedHour ||
+          filters.minLifetimeDays ||
+          filters.maxLifetimeDays)) ||
+      (usage === "unused" &&
+        (filters.lastFrom ||
+          filters.lastTo ||
+          filters.lastUsedYear ||
+          filters.lastUsedMonth ||
+          filters.lastUsedWeekday ||
+          filters.lastUsedDay ||
+          filters.lastUsedHour))
+    )
+      return "detail-category";
+  }
+  // 🕐 時とその除外の重なり、記録なしとの矛盾。
+  const hourPairs: Array<[string, string]> = [
+    [filters.createdHour, filters.excludeCreatedHour],
+    [filters.lastUsedHour, filters.excludeLastUsedHour],
+    [filters.revokedHour, filters.excludeRevokedHour],
+  ];
+  if (hourPairs.some(([value, excluded]) => value && value === excluded))
+    return "hour";
+  if (
+    (filters.usage === "unused" || filters.excludeUsage === "used") &&
+    filters.lastUsedHour
+  )
+    return "hour";
+  if (
+    (filters.status === "active" || filters.excludeStatus === "revoked") &&
+    filters.revokedHour
+  )
+    return "hour";
+  // 🔤 合計（レシピ ID 含む）・最短と個別・合計・最長の矛盾。
+  const combinedMins = [
+    filters.minNameLength,
+    filters.minPrefixLength,
+    filters.minIdLength,
+    filters.minRecipeIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const combinedMaxes = [
+    filters.maxNameLength,
+    filters.maxPrefixLength,
+    filters.maxIdLength,
+    filters.maxRecipeIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  if (
+    (filters.maxCombinedLength &&
+      combinedMins.reduce<number>((sum, value) => sum + (value ?? 0), 0) >
+        Number(filters.maxCombinedLength)) ||
+    (filters.minCombinedLength &&
+      combinedMaxes.every((value) => value !== undefined) &&
+      Number(filters.minCombinedLength) >
+        combinedMaxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) ||
+    (filters.minCombinedLength &&
+      filters.maxTotalLength &&
+      filters.maxRecipeIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxTotalLength) + Number(filters.maxRecipeIdLength)) ||
+    (filters.maxCombinedLength &&
+      filters.minTotalLength &&
+      filters.minRecipeIdLength &&
+      Number(filters.minTotalLength) + Number(filters.minRecipeIdLength) >
+        Number(filters.maxCombinedLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxLongestLength &&
+      filters.maxRecipeIdLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxLongestLength) * 3 +
+          Number(filters.maxRecipeIdLength)) ||
+    (filters.minCombinedLength &&
+      filters.maxShortestLength &&
+      Number(filters.minCombinedLength) >
+        Number(filters.maxShortestLength) * 4)
+  )
+    return "combinedLength";
+  if (
+    (filters.maxShortestLength &&
+      combinedMins.some(
+        (value) =>
+          value !== undefined && value > Number(filters.maxShortestLength),
+      )) ||
+    (filters.minShortestLength &&
+      combinedMaxes.every((value) => value !== undefined) &&
+      Number(filters.minShortestLength) >
+        Math.min(...combinedMaxes.map((value) => value ?? 0))) ||
+    (filters.minShortestLength &&
+      filters.maxLongestLength &&
+      Number(filters.minShortestLength) > Number(filters.maxLongestLength)) ||
+    (filters.minShortestLength &&
+      filters.maxTotalLength &&
+      Number(filters.minShortestLength) * 3 > Number(filters.maxTotalLength)) ||
+    (filters.minShortestLength &&
+      filters.maxCombinedLength &&
+      Number(filters.minShortestLength) * 4 > Number(filters.maxCombinedLength))
+  )
+    return "shortestLength";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) && Boolean(max) && Number(min) > Number(max);
   if (rangeReversed(filters.minTotalLength, filters.maxTotalLength))
@@ -504,6 +667,10 @@ export function webhookListFilterError(
     return "longestLength";
   if (rangeReversed(filters.minRecipeIdLength, filters.maxRecipeIdLength))
     return "recipeIdLength";
+  if (rangeReversed(filters.minCombinedLength, filters.maxCombinedLength))
+    return "combinedLength";
+  if (rangeReversed(filters.minShortestLength, filters.maxShortestLength))
+    return "shortestLength";
   return null;
 }
 
@@ -577,6 +744,18 @@ export function webhookListParams(
   if (filters.maxLongestLength) params.set("maxLongestLength", filters.maxLongestLength);
   if (filters.minRecipeIdLength) params.set("minRecipeIdLength", filters.minRecipeIdLength);
   if (filters.maxRecipeIdLength) params.set("maxRecipeIdLength", filters.maxRecipeIdLength);
+  if (filters.detailCategory) params.set("detailCategory", filters.detailCategory);
+  if (filters.excludeDetailCategory) params.set("excludeDetailCategory", filters.excludeDetailCategory);
+  if (filters.createdHour) params.set("createdHour", filters.createdHour);
+  if (filters.excludeCreatedHour) params.set("excludeCreatedHour", filters.excludeCreatedHour);
+  if (filters.lastUsedHour) params.set("lastUsedHour", filters.lastUsedHour);
+  if (filters.excludeLastUsedHour) params.set("excludeLastUsedHour", filters.excludeLastUsedHour);
+  if (filters.revokedHour) params.set("revokedHour", filters.revokedHour);
+  if (filters.excludeRevokedHour) params.set("excludeRevokedHour", filters.excludeRevokedHour);
+  if (filters.minCombinedLength) params.set("minCombinedLength", filters.minCombinedLength);
+  if (filters.maxCombinedLength) params.set("maxCombinedLength", filters.maxCombinedLength);
+  if (filters.minShortestLength) params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength) params.set("maxShortestLength", filters.maxShortestLength);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

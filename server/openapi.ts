@@ -466,7 +466,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.19.0",
+    version: "2.20.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -6325,6 +6325,106 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "detailCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "active-used-name-shared-prefix-shared",
+                "active-used-name-shared-prefix-solo",
+                "active-used-name-solo-prefix-shared",
+                "active-used-name-solo-prefix-solo",
+                "active-unused-name-shared-prefix-shared",
+                "active-unused-name-shared-prefix-solo",
+                "active-unused-name-solo-prefix-shared",
+                "active-unused-name-solo-prefix-solo",
+                "revoked-used-name-shared-prefix-shared",
+                "revoked-used-name-shared-prefix-solo",
+                "revoked-used-name-solo-prefix-shared",
+                "revoked-used-name-solo-prefix-solo",
+                "revoked-unused-name-shared-prefix-shared",
+                "revoked-unused-name-shared-prefix-solo",
+                "revoked-unused-name-solo-prefix-shared",
+                "revoked-unused-name-solo-prefix-solo",
+              ],
+            },
+          },
+          {
+            name: "excludeDetailCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "active-used-name-shared-prefix-shared",
+                "active-used-name-shared-prefix-solo",
+                "active-used-name-solo-prefix-shared",
+                "active-used-name-solo-prefix-solo",
+                "active-unused-name-shared-prefix-shared",
+                "active-unused-name-shared-prefix-solo",
+                "active-unused-name-solo-prefix-shared",
+                "active-unused-name-solo-prefix-solo",
+                "revoked-used-name-shared-prefix-shared",
+                "revoked-used-name-shared-prefix-solo",
+                "revoked-used-name-solo-prefix-shared",
+                "revoked-used-name-solo-prefix-solo",
+                "revoked-unused-name-shared-prefix-shared",
+                "revoked-unused-name-shared-prefix-solo",
+                "revoked-unused-name-solo-prefix-shared",
+                "revoked-unused-name-solo-prefix-solo",
+              ],
+            },
+          },
+          {
+            name: "createdHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeCreatedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "lastUsedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeLastUsedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "revokedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeRevokedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "minCombinedLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 4000 },
+          },
+          {
+            name: "maxCombinedLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 4000 },
+          },
+          {
+            name: "minShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -6388,10 +6488,10 @@ export const openapiDocument = {
                 "detail-category-desc",
                 "created-hour-asc",
                 "created-hour-desc",
-                "started-hour-asc",
-                "started-hour-desc",
-                "finished-hour-asc",
-                "finished-hour-desc",
+                "last-used-hour-asc",
+                "last-used-hour-desc",
+                "revoked-hour-asc",
+                "revoked-hour-desc",
                 "combined-length-asc",
                 "combined-length-desc",
                 "shortest-length-asc",
@@ -6443,7 +6543,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Webhook trigger metadata (owner only; token secrets are never included) optionally filtered by keyword (whitespace-separated terms, quoted phrases, and -term exclusions over id, recipe id, name, public prefix, status, and usage, narrowed by match), status, excluded status, usage, excluded usage, combined lifecycle state (status and usage) and its exclusion, issued year (UTC) and its exclusion, name length range (code points), last-used year (UTC) and its exclusion, revoked year (UTC) and its exclusion, public prefix length range (code points), lifetime range in days from issuance to revocation, issued month (UTC, YYYY-MM) and its exclusion, last-used month (UTC) and its exclusion, revoked month (UTC) and its exclusion, ID length range (code points), state category (status, usage, and whether another trigger in the same recipe shares the name) and its exclusion, issued weekday (UTC, 0=Sunday) and its exclusion, last-used weekday (UTC) and its exclusion, revoked weekday (UTC) and its exclusion, issued day (UTC) and its exclusion, last-used day (UTC) and its exclusion, revoked day (UTC) and its exclusion, total length range (name, public prefix, and ID), longest item length range (name, public prefix, and ID), recipe ID length range (code points), issued period, last-used period, and revoked period and sorted (default is issued order; unused triggers last for last-used, last-used-month, last-used-weekday, and last-used-day sorts and unrevoked triggers last for revoked, lifetime, revoked-month, revoked-weekday, and revoked-day sorts), with total, totalAll, and per-status, per-usage, per-lifecycle, per-issued-year, per-last-used-year, per-revoked-year, per-issued-month, per-last-used-month, per-revoked-month, per-state-category, per-issued-weekday, per-last-used-weekday, per-revoked-weekday, per-issued-day, per-last-used-day, and per-revoked-day counts computed before filtering.",
+              "Webhook trigger metadata (owner only; token secrets are never included) optionally filtered by keyword (whitespace-separated terms, quoted phrases, and -term exclusions over id, recipe id, name, public prefix, status, and usage, narrowed by match), status, excluded status, usage, excluded usage, combined lifecycle state (status and usage) and its exclusion, issued year (UTC) and its exclusion, name length range (code points), last-used year (UTC) and its exclusion, revoked year (UTC) and its exclusion, public prefix length range (code points), lifetime range in days from issuance to revocation, issued month (UTC, YYYY-MM) and its exclusion, last-used month (UTC) and its exclusion, revoked month (UTC) and its exclusion, ID length range (code points), state category (status, usage, and whether another trigger in the same recipe shares the name) and its exclusion, issued weekday (UTC, 0=Sunday) and its exclusion, last-used weekday (UTC) and its exclusion, revoked weekday (UTC) and its exclusion, issued day (UTC) and its exclusion, last-used day (UTC) and its exclusion, revoked day (UTC) and its exclusion, total length range (name, public prefix, and ID), longest item length range (name, public prefix, and ID), recipe ID length range (code points), detail category (status, usage, whether another trigger in the same recipe shares the name, and whether another shares the public prefix) and its exclusion, issued hour (UTC) and its exclusion, last-used hour (UTC) and its exclusion, revoked hour (UTC) and its exclusion, combined length range (name, public prefix, ID, and recipe ID), shortest item length range (name, public prefix, ID, and recipe ID), issued period, last-used period, and revoked period and sorted (default is issued order; unused triggers last for last-used, last-used-month, last-used-weekday, last-used-day, and last-used-hour sorts and unrevoked triggers last for revoked, lifetime, revoked-month, revoked-weekday, revoked-day, and revoked-hour sorts), with total, totalAll, and per-status, per-usage, per-lifecycle, per-issued-year, per-last-used-year, per-revoked-year, per-issued-month, per-last-used-month, per-revoked-month, per-state-category, per-issued-weekday, per-last-used-weekday, per-revoked-weekday, per-issued-day, per-last-used-day, per-revoked-day, per-detail-category, per-issued-hour, per-last-used-hour, and per-revoked-hour counts computed before filtering.",
             content: {
               "application/json": {
                 schema: {
@@ -6468,6 +6568,10 @@ export const openapiDocument = {
                     "createdDays",
                     "lastUsedDays",
                     "revokedDays",
+                    "detailCategories",
+                    "createdHours",
+                    "lastUsedHours",
+                    "revokedHours",
                   ],
                   properties: {
                     triggers: { type: "array", items: { type: "object" } },
@@ -6534,6 +6638,22 @@ export const openapiDocument = {
                       items: { type: "object" },
                     },
                     revokedDays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    detailCategories: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    createdHours: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    lastUsedHours: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    revokedHours: {
                       type: "array",
                       items: { type: "object" },
                     },

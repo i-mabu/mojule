@@ -2449,6 +2449,55 @@ export const webhookListQuerySchema = z
     maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
     minRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxRecipeIdLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 詳細区分（状態×利用有無×同名の有無×同接頭辞の有無）とその除外。
+    detailCategory: z.enum([
+        "active-used-name-shared-prefix-shared",
+        "active-used-name-shared-prefix-solo",
+        "active-used-name-solo-prefix-shared",
+        "active-used-name-solo-prefix-solo",
+        "active-unused-name-shared-prefix-shared",
+        "active-unused-name-shared-prefix-solo",
+        "active-unused-name-solo-prefix-shared",
+        "active-unused-name-solo-prefix-solo",
+        "revoked-used-name-shared-prefix-shared",
+        "revoked-used-name-shared-prefix-solo",
+        "revoked-used-name-solo-prefix-shared",
+        "revoked-used-name-solo-prefix-solo",
+        "revoked-unused-name-shared-prefix-shared",
+        "revoked-unused-name-shared-prefix-solo",
+        "revoked-unused-name-solo-prefix-shared",
+        "revoked-unused-name-solo-prefix-solo",
+      ]).optional(),
+    excludeDetailCategory: z.enum([
+        "active-used-name-shared-prefix-shared",
+        "active-used-name-shared-prefix-solo",
+        "active-used-name-solo-prefix-shared",
+        "active-used-name-solo-prefix-solo",
+        "active-unused-name-shared-prefix-shared",
+        "active-unused-name-shared-prefix-solo",
+        "active-unused-name-solo-prefix-shared",
+        "active-unused-name-solo-prefix-solo",
+        "revoked-used-name-shared-prefix-shared",
+        "revoked-used-name-shared-prefix-solo",
+        "revoked-used-name-solo-prefix-shared",
+        "revoked-used-name-solo-prefix-solo",
+        "revoked-unused-name-shared-prefix-shared",
+        "revoked-unused-name-shared-prefix-solo",
+        "revoked-unused-name-solo-prefix-shared",
+        "revoked-unused-name-solo-prefix-solo",
+      ]).optional(),
+    // 🕐 発行・最終利用・失効時（UTC、0〜23）とその除外。
+    createdHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    lastUsedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeLastUsedHour: z.coerce.number().int().min(0).max(23).optional(),
+    revokedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeRevokedHour: z.coerce.number().int().min(0).max(23).optional(),
+    // 🔤 合計（名前・公開接頭辞・ID・レシピ ID）と最短項目の文字数範囲。
+    minCombinedLength: z.coerce.number().int().min(0).max(4000).optional(),
+    maxCombinedLength: z.coerce.number().int().min(0).max(4000).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -2505,6 +2554,18 @@ export const webhookListQuerySchema = z
         "longest-length-desc",
         "recipe-id-length-asc",
         "recipe-id-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-hour-asc",
+        "created-hour-desc",
+        "last-used-hour-asc",
+        "last-used-hour-desc",
+        "revoked-hour-asc",
+        "revoked-hour-desc",
+        "combined-length-asc",
+        "combined-length-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -2658,6 +2719,10 @@ export const webhookListQuerySchema = z
         (query.lastUsedWeekday !== undefined || query.lastUsedDay !== undefined)
       )
         return false;
+      if (status === "active" && query.revokedHour !== undefined)
+        return false;
+      if (usage === "unused" && query.lastUsedHour !== undefined)
+        return false;
       return true;
     },
     { message: "lifecycle conflicts with status, usage, or period filters" },
@@ -2772,6 +2837,10 @@ export const webhookListQuerySchema = z
           query.lastUsedDay !== undefined)
       )
         return false;
+      if (status === "active" && query.revokedHour !== undefined)
+        return false;
+      if (usage === "unused" && query.lastUsedHour !== undefined)
+        return false;
       return true;
     },
     { message: "state category conflicts with other filters" },
@@ -2856,6 +2925,144 @@ export const webhookListQuerySchema = z
       );
     },
     { message: "total/longest/recipe id length filters must not contradict" },
+  )
+  .refine(
+    (query) => {
+      // 🧩 詳細区分と状態・利用有無・複合区分・状態区分・期間・年・年月・
+      // 曜日・日・時・有効期間の矛盾を弾く。
+      if (!query.detailCategory) return true;
+      const [status, usage, , nameShared] = query.detailCategory.split("-");
+      const lifecycle = `${status}-${usage}`;
+      const stateCategory = `${lifecycle}-${nameShared}`;
+      if (query.detailCategory === query.excludeDetailCategory) return false;
+      if (query.status && query.status !== status) return false;
+      if (query.usage && query.usage !== usage) return false;
+      if (query.excludeStatus === status) return false;
+      if (query.excludeUsage === usage) return false;
+      if (query.lifecycle && query.lifecycle !== lifecycle) return false;
+      if (query.excludeLifecycle === lifecycle) return false;
+      if (query.stateCategory && query.stateCategory !== stateCategory)
+        return false;
+      if (query.excludeStateCategory === stateCategory) return false;
+      if (
+        status === "active" &&
+        (query.revokedFrom ||
+          query.revokedTo ||
+          query.revokedYear !== undefined ||
+          query.revokedMonth !== undefined ||
+          query.revokedWeekday !== undefined ||
+          query.revokedDay !== undefined ||
+          query.revokedHour !== undefined ||
+          query.minLifetimeDays !== undefined ||
+          query.maxLifetimeDays !== undefined)
+      )
+        return false;
+      if (
+        usage === "unused" &&
+        (query.lastUsedFrom ||
+          query.lastUsedTo ||
+          query.lastUsedYear !== undefined ||
+          query.lastUsedMonth !== undefined ||
+          query.lastUsedWeekday !== undefined ||
+          query.lastUsedDay !== undefined ||
+          query.lastUsedHour !== undefined)
+      )
+        return false;
+      return true;
+    },
+    { message: "detail category conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      (query.createdHour === undefined ||
+        query.createdHour !== query.excludeCreatedHour) &&
+      (query.lastUsedHour === undefined ||
+        query.lastUsedHour !== query.excludeLastUsedHour) &&
+      (query.revokedHour === undefined ||
+        query.revokedHour !== query.excludeRevokedHour),
+    { message: "hour and excluded hour must differ" },
+  )
+  // 🕐 未利用には最終利用時が無く、有効なものには失効時が無い。
+  .refine(
+    (query) =>
+      query.usage !== "unused" && query.excludeUsage !== "used"
+        ? true
+        : query.lastUsedHour === undefined,
+    { message: "unused triggers have no last-used hour" },
+  )
+  .refine(
+    (query) =>
+      query.status !== "active" && query.excludeStatus !== "revoked"
+        ? true
+        : query.revokedHour === undefined,
+    { message: "active triggers have no revoked hour" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 合計（レシピ ID 含む）・最短と個別・合計・最長の矛盾を弾く。
+      const mins = [
+        query.minNameLength,
+        query.minPrefixLength,
+        query.minIdLength,
+        query.minRecipeIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxPrefixLength,
+        query.maxIdLength,
+        query.maxRecipeIdLength,
+      ];
+      const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
+      return (
+        (query.minCombinedLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minCombinedLength <= query.maxCombinedLength) &&
+        (query.minShortestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minShortestLength <= query.maxShortestLength) &&
+        (query.maxCombinedLength === undefined ||
+          sumMins <= query.maxCombinedLength) &&
+        (query.minCombinedLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minCombinedLength <=
+            maxes.reduce<number>((sum, value) => sum + (value ?? 0), 0)) &&
+        (query.minCombinedLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.maxRecipeIdLength === undefined ||
+          query.minCombinedLength <=
+            query.maxTotalLength + query.maxRecipeIdLength) &&
+        (query.maxCombinedLength === undefined ||
+          query.minTotalLength === undefined ||
+          query.minRecipeIdLength === undefined ||
+          query.minTotalLength + query.minRecipeIdLength <=
+            query.maxCombinedLength) &&
+        (query.minCombinedLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.maxRecipeIdLength === undefined ||
+          query.minCombinedLength <=
+            query.maxLongestLength * 3 + query.maxRecipeIdLength) &&
+        (query.minCombinedLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minCombinedLength <= query.maxShortestLength * 4) &&
+        (query.maxShortestLength === undefined ||
+          mins.every(
+            (value) => value === undefined || value <= query.maxShortestLength!,
+          )) &&
+        (query.minShortestLength === undefined ||
+          !maxes.every((value) => value !== undefined) ||
+          query.minShortestLength <= Math.min(...maxes.map((v) => v ?? 0))) &&
+        (query.minShortestLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minShortestLength <= query.maxLongestLength) &&
+        (query.minShortestLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minShortestLength * 3 <= query.maxTotalLength) &&
+        (query.minShortestLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minShortestLength * 4 <= query.maxCombinedLength)
+      );
+    },
+    { message: "combined/shortest length filters must not contradict" },
   );
 
 // 🕘 レシピのバージョン履歴の絞り込み。q は複数語・引用句・除外語で

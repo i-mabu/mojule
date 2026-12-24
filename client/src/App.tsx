@@ -1221,6 +1221,16 @@ export default function App() {
   const [triggerRevokedDayCounts, setTriggerRevokedDayCounts] = useState<
     Array<{ day: number; count: number }>
   >([]);
+  const [triggerDetailCategoryCounts, setTriggerDetailCategoryCounts] =
+    useState<Array<{ detailCategory: string; count: number }>>([]);
+  const [triggerCreatedHourCounts, setTriggerCreatedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
+  const [triggerLastUsedHourCounts, setTriggerLastUsedHourCounts] =
+    useState<Array<{ hour: number; count: number }>>([]);
+  const [triggerRevokedHourCounts, setTriggerRevokedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
   const [triggerVisible, setTriggerVisible] = useState(webhookListPageSize);
   const [triggerLoadingMore, setTriggerLoadingMore] = useState(false);
   const [webhookListStatus, setWebhookListStatus] = useState("");
@@ -2478,6 +2488,10 @@ export default function App() {
       setTriggerCreatedDayCounts([]);
       setTriggerLastUsedDayCounts([]);
       setTriggerRevokedDayCounts([]);
+      setTriggerDetailCategoryCounts([]);
+      setTriggerCreatedHourCounts([]);
+      setTriggerLastUsedHourCounts([]);
+      setTriggerRevokedHourCounts([]);
       setTriggerVisible(webhookListPageSize);
       setWebhookListStatus("");
       return;
@@ -2515,6 +2529,10 @@ export default function App() {
       setTriggerCreatedDayCounts(data.createdDays || []);
       setTriggerLastUsedDayCounts(data.lastUsedDays || []);
       setTriggerRevokedDayCounts(data.revokedDays || []);
+      setTriggerDetailCategoryCounts(data.detailCategories || []);
+      setTriggerCreatedHourCounts(data.createdHours || []);
+      setTriggerLastUsedHourCounts(data.lastUsedHours || []);
+      setTriggerRevokedHourCounts(data.revokedHours || []);
       setTriggerVisible(webhookListPageSize);
       if (!triggersLoaded) triggerSkipNextAutoRef.current = true;
       setTriggersLoaded(true);
@@ -2610,6 +2628,18 @@ export default function App() {
         data.lastUsedDays || triggerLastUsedDayCounts,
       );
       setTriggerRevokedDayCounts(data.revokedDays || triggerRevokedDayCounts);
+      setTriggerDetailCategoryCounts(
+        data.detailCategories || triggerDetailCategoryCounts,
+      );
+      setTriggerCreatedHourCounts(
+        data.createdHours || triggerCreatedHourCounts,
+      );
+      setTriggerLastUsedHourCounts(
+        data.lastUsedHours || triggerLastUsedHourCounts,
+      );
+      setTriggerRevokedHourCounts(
+        data.revokedHours || triggerRevokedHourCounts,
+      );
       setTriggerVisible(nextVisible);
       setWebhookListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -12313,6 +12343,210 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("Webhookの詳細区分で絞り込み")}
+            value={webhookFilters.detailCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            {(
+              [
+                ["active-used-name-shared-prefix-shared", t("有効・利用あり・同名あり・同接頭辞あり")],
+                ["active-used-name-shared-prefix-solo", t("有効・利用あり・同名あり・同接頭辞なし")],
+                ["active-used-name-solo-prefix-shared", t("有効・利用あり・同名なし・同接頭辞あり")],
+                ["active-used-name-solo-prefix-solo", t("有効・利用あり・同名なし・同接頭辞なし")],
+                ["active-unused-name-shared-prefix-shared", t("有効・未利用・同名あり・同接頭辞あり")],
+                ["active-unused-name-shared-prefix-solo", t("有効・未利用・同名あり・同接頭辞なし")],
+                ["active-unused-name-solo-prefix-shared", t("有効・未利用・同名なし・同接頭辞あり")],
+                ["active-unused-name-solo-prefix-solo", t("有効・未利用・同名なし・同接頭辞なし")],
+                ["revoked-used-name-shared-prefix-shared", t("失効済み・利用あり・同名あり・同接頭辞あり")],
+                ["revoked-used-name-shared-prefix-solo", t("失効済み・利用あり・同名あり・同接頭辞なし")],
+                ["revoked-used-name-solo-prefix-shared", t("失効済み・利用あり・同名なし・同接頭辞あり")],
+                ["revoked-used-name-solo-prefix-solo", t("失効済み・利用あり・同名なし・同接頭辞なし")],
+                ["revoked-unused-name-shared-prefix-shared", t("失効済み・未利用・同名あり・同接頭辞あり")],
+                ["revoked-unused-name-shared-prefix-solo", t("失効済み・未利用・同名あり・同接頭辞なし")],
+                ["revoked-unused-name-solo-prefix-shared", t("失効済み・未利用・同名なし・同接頭辞あり")],
+                ["revoked-unused-name-solo-prefix-solo", t("失効済み・未利用・同名なし・同接頭辞なし")],
+              ] as const
+            ).map(([detailCategory, label]) => {
+              const count = triggerDetailCategoryCounts.find(
+                (entry) => entry.detailCategory === detailCategory,
+              )?.count;
+              return (
+                <option key={detailCategory} value={detailCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外詳細区分で絞り込み")}
+            value={webhookFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            {(
+              [
+                ["active-used-name-shared-prefix-shared", t("有効・利用あり・同名あり・同接頭辞あり")],
+                ["active-used-name-shared-prefix-solo", t("有効・利用あり・同名あり・同接頭辞なし")],
+                ["active-used-name-solo-prefix-shared", t("有効・利用あり・同名なし・同接頭辞あり")],
+                ["active-used-name-solo-prefix-solo", t("有効・利用あり・同名なし・同接頭辞なし")],
+                ["active-unused-name-shared-prefix-shared", t("有効・未利用・同名あり・同接頭辞あり")],
+                ["active-unused-name-shared-prefix-solo", t("有効・未利用・同名あり・同接頭辞なし")],
+                ["active-unused-name-solo-prefix-shared", t("有効・未利用・同名なし・同接頭辞あり")],
+                ["active-unused-name-solo-prefix-solo", t("有効・未利用・同名なし・同接頭辞なし")],
+                ["revoked-used-name-shared-prefix-shared", t("失効済み・利用あり・同名あり・同接頭辞あり")],
+                ["revoked-used-name-shared-prefix-solo", t("失効済み・利用あり・同名あり・同接頭辞なし")],
+                ["revoked-used-name-solo-prefix-shared", t("失効済み・利用あり・同名なし・同接頭辞あり")],
+                ["revoked-used-name-solo-prefix-solo", t("失効済み・利用あり・同名なし・同接頭辞なし")],
+                ["revoked-unused-name-shared-prefix-shared", t("失効済み・未利用・同名あり・同接頭辞あり")],
+                ["revoked-unused-name-shared-prefix-solo", t("失効済み・未利用・同名あり・同接頭辞なし")],
+                ["revoked-unused-name-solo-prefix-shared", t("失効済み・未利用・同名なし・同接頭辞あり")],
+                ["revoked-unused-name-solo-prefix-solo", t("失効済み・未利用・同名なし・同接頭辞なし")],
+              ] as const
+            ).map(([detailCategory, label]) => {
+              const count = triggerDetailCategoryCounts.find(
+                (entry) => entry.detailCategory === detailCategory,
+              )?.count;
+              return (
+                <option key={detailCategory} value={detailCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの発行時で絞り込み")}
+            value={webhookFilters.createdHour}
+            onChange={(event) =>
+              updateWebhookFilters({ createdHour: event.target.value })
+            }
+          >
+            <option value="">{t("発行時すべて")}</option>
+            {triggerCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外発行時で絞り込み")}
+            value={webhookFilters.excludeCreatedHour}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeCreatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行時なし")}</option>
+            {triggerCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの最終利用時で絞り込み")}
+            value={webhookFilters.lastUsedHour}
+            onChange={(event) =>
+              updateWebhookFilters({ lastUsedHour: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用時すべて")}</option>
+            {triggerLastUsedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外最終利用時で絞り込み")}
+            value={webhookFilters.excludeLastUsedHour}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeLastUsedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用時なし")}</option>
+            {triggerLastUsedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの失効時で絞り込み")}
+            value={webhookFilters.revokedHour}
+            onChange={(event) =>
+              updateWebhookFilters({ revokedHour: event.target.value })
+            }
+          >
+            <option value="">{t("失効時すべて")}</option>
+            {triggerRevokedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外失効時で絞り込み")}
+            value={webhookFilters.excludeRevokedHour}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeRevokedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効時なし")}</option>
+            {triggerRevokedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("Webhookの最小合計（レシピID含む）文字数")}
+            type="number"
+            min="0"
+            max="4000"
+            placeholder={t("合計（ID含む）文字数 ≥")}
+            value={webhookFilters.minCombinedLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最大合計（レシピID含む）文字数")}
+            type="number"
+            min="0"
+            max="4000"
+            placeholder={t("合計（ID含む）文字数 ≤")}
+            value={webhookFilters.maxCombinedLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最小最短項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目文字数 ≥")}
+            value={webhookFilters.minShortestLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最大最短項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最短項目文字数 ≤")}
+            value={webhookFilters.maxShortestLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxShortestLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("Webhookの並び順")}
             value={webhookFilters.sort}
             onChange={(event) =>
@@ -12391,14 +12625,12 @@ export default function App() {
             <option value="recipe-id-length-desc">{t("レシピIDの長い順")}</option>
             <option value="detail-category">{t("詳細区分順")}</option>
             <option value="detail-category-desc">{t("詳細区分逆順")}</option>
-            <option value="created-hour-asc">{t("登録時の早い順")}</option>
-            <option value="created-hour-desc">{t("登録時の遅い順")}</option>
-            <option value="updated-hour-asc">{t("更新時の早い順")}</option>
-            <option value="updated-hour-desc">{t("更新時の遅い順")}</option>
-            <option value="last-run-hour-asc">{t("最終実行時の早い順")}</option>
-            <option value="last-run-hour-desc">{t("最終実行時の遅い順")}</option>
-            <option value="next-hour-asc">{t("次回時の早い順")}</option>
-            <option value="next-hour-desc">{t("次回時の遅い順")}</option>
+            <option value="created-hour-asc">{t("発行時の早い順")}</option>
+            <option value="created-hour-desc">{t("発行時の遅い順")}</option>
+            <option value="last-used-hour-asc">{t("最終利用時の早い順")}</option>
+            <option value="last-used-hour-desc">{t("最終利用時の遅い順")}</option>
+            <option value="revoked-hour-asc">{t("失効時の早い順")}</option>
+            <option value="revoked-hour-desc">{t("失効時の遅い順")}</option>
             <option value="combined-length-asc">{t("合計（ID含む）の短い順")}</option>
             <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
             <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
@@ -12578,7 +12810,32 @@ export default function App() {
                                                   ? t(
                                                       "レシピID文字数の下限は上限以下にしてください。",
                                                     )
-                                                  : t(
+                                                  : webhookListFilterError(
+                                                        webhookFilters,
+                                                      ) === "detail-category"
+                                                    ? t(
+                                                        "詳細区分と他の条件が矛盾しています。",
+                                                      )
+                                                    : webhookListFilterError(
+                                                          webhookFilters,
+                                                        ) === "hour"
+                                                      ? t(
+                                                          "時と除外時・利用有無・状態の条件を見直してください。",
+                                                        )
+                                                      : webhookListFilterError(
+                                                            webhookFilters,
+                                                          ) === "combinedLength"
+                                                        ? t(
+                                                            "合計（ID含む）文字数の範囲と個別の文字数範囲を見直してください。",
+                                                          )
+                                                        : webhookListFilterError(
+                                                              webhookFilters,
+                                                            ) ===
+                                                            "shortestLength"
+                                                          ? t(
+                                                              "最短項目文字数の範囲と個別の文字数範囲を見直してください。",
+                                                            )
+                                                          : t(
                                                       "開始日は終了日以前にしてください。",
                                                     )}
           </p>
@@ -14052,6 +14309,20 @@ export default function App() {
             <option value="longest-length-desc">{t("最長項目の長い順")}</option>
             <option value="recipe-id-length-asc">{t("レシピIDの短い順")}</option>
             <option value="recipe-id-length-desc">{t("レシピIDの長い順")}</option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="created-hour-asc">{t("登録時の早い順")}</option>
+            <option value="created-hour-desc">{t("登録時の遅い順")}</option>
+            <option value="updated-hour-asc">{t("更新時の早い順")}</option>
+            <option value="updated-hour-desc">{t("更新時の遅い順")}</option>
+            <option value="last-run-hour-asc">{t("最終実行時の早い順")}</option>
+            <option value="last-run-hour-desc">{t("最終実行時の遅い順")}</option>
+            <option value="next-hour-asc">{t("次回時の早い順")}</option>
+            <option value="next-hour-desc">{t("次回時の遅い順")}</option>
+            <option value="combined-length-asc">{t("合計（ID含む）の短い順")}</option>
+            <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
+            <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
+            <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
           </select>
           <input
             aria-label={t("間隔の下限（分）")}
