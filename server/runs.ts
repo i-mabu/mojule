@@ -244,9 +244,40 @@ export type UsageSort =
   | "name-length-asc"
   | "name-length-desc"
   | "llm-share-desc"
-  | "llm-share-asc";
+  | "llm-share-asc"
+  | "category"
+  | "category-desc"
+  | "last-run-month-asc"
+  | "last-run-month-desc"
+  | "id-length-asc"
+  | "id-length-desc";
 // 📊 集計後の成否区分。全成功・成功と失敗の混在・全失敗。
 export type UsageOutcome = "all-success" | "mixed" | "all-failed";
+// 📊 集計後の複合区分。成否区分×モード構成（LLMのみ／
+// LLMとデモの混在／デモのみ）の組み合わせ。
+export type UsageCategory =
+  | "all-success-llm-only"
+  | "all-success-mixed-mode"
+  | "all-success-demo-only"
+  | "mixed-llm-only"
+  | "mixed-mixed-mode"
+  | "mixed-demo-only"
+  | "all-failed-llm-only"
+  | "all-failed-mixed-mode"
+  | "all-failed-demo-only";
+// 📊 複合区分の並び。全成功・混在・全失敗の順に、
+// LLMのみ・混在・デモのみを並べる。
+const usageCategories: UsageCategory[] = [
+  "all-success-llm-only",
+  "all-success-mixed-mode",
+  "all-success-demo-only",
+  "mixed-llm-only",
+  "mixed-mixed-mode",
+  "mixed-demo-only",
+  "all-failed-llm-only",
+  "all-failed-mixed-mode",
+  "all-failed-demo-only",
+];
 // 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
 // 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
 export type UsageQuery = {
@@ -290,6 +321,16 @@ export type UsageQuery = {
   maxSuccess?: number;
   minNameLength?: number;
   maxNameLength?: number;
+  // 📊 集計後の複合区分・最終実行年月（UTC）・ID文字数・
+  // LLM割合（%）の範囲。
+  category?: UsageCategory;
+  excludeCategory?: UsageCategory;
+  lastRunMonth?: string;
+  excludeLastRunMonth?: string;
+  minIdLength?: number;
+  maxIdLength?: number;
+  minLlmShare?: number;
+  maxLlmShare?: number;
   sort?: UsageSort;
   from?: string;
   to?: string;
@@ -333,6 +374,8 @@ export type UsageSummary = {
     // 📊 集計後の成否区分・最終実行年の内訳（メンバー＋API キーの件数）。
     outcomes: Array<{ outcome: UsageOutcome; count: number }>;
     lastRunYears: Array<{ year: number; count: number }>;
+    categories: Array<{ category: UsageCategory; count: number }>;
+    lastRunMonths: Array<{ month: string; count: number }>;
   };
 };
 
@@ -1193,9 +1236,28 @@ export const runs = {
       const year = new Date(entry.lastRunAt).getUTCFullYear();
       return Number.isNaN(year) ? null : year;
     };
+    // 📊 複合区分と最終実行年月（UTC）。記録が無い・読めない
+    // 日時は年月なしとして扱う。
+    const categoryOf = (entry: UsageBucket): UsageCategory => {
+      const mode =
+        entry.modes.demo === 0
+          ? "llm-only"
+          : entry.modes.llm === 0
+            ? "demo-only"
+            : "mixed-mode";
+      return `${outcomeOf(entry)}-${mode}` as UsageCategory;
+    };
+    const categoryRank = (entry: UsageBucket) =>
+      usageCategories.indexOf(categoryOf(entry));
+    const lastRunMonthOf = (entry: UsageBucket) => {
+      if (!entry.lastRunAt) return null;
+      const date = new Date(entry.lastRunAt);
+      if (Number.isNaN(date.getTime())) return null;
+      return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+    };
     // 📌 既定は従来どおり回数の多い順。同点は名前順で安定させる。
     const compareUsage = <
-      T extends UsageBucket & { name: string; relevance: number },
+      T extends UsageBucket & { name: string; id: string; relevance: number },
     >(
       a: T,
       b: T,
@@ -1285,12 +1347,37 @@ export const runs = {
           return llmShare(b) - llmShare(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
         case "llm-share-asc":
           return llmShare(a) - llmShare(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "category":
+          return categoryRank(a) - categoryRank(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "category-desc":
+          return categoryRank(b) - categoryRank(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        // 📌 最終実行の記録が無いものは、どちらの向きでも後ろに置く。
+        case "last-run-month-asc":
+          return (
+            (lastRunMonthOf(a) || "9999-99").localeCompare(
+              lastRunMonthOf(b) || "9999-99",
+            ) ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "last-run-month-desc":
+          return (
+            (lastRunMonthOf(b) || "").localeCompare(
+              lastRunMonthOf(a) || "",
+            ) ||
+            b.total - a.total ||
+            a.name.localeCompare(b.name, "ja")
+          );
+        case "id-length-asc":
+          return [...a.id].length - [...b.id].length || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "id-length-desc":
+          return [...b.id].length - [...a.id].length || b.total - a.total || a.name.localeCompare(b.name, "ja");
         default:
           return b.total - a.total || a.name.localeCompare(b.name, "ja");
       }
     };
     // 📊 回数範囲は集計後の各一覧へ適用する（全体の集計は変えない）。
-    const withinTotal = (entry: UsageBucket & { name: string }) =>
+    const withinTotal = (entry: UsageBucket & { name: string; id: string }) =>
       (filter.minTotal === undefined || entry.total >= filter.minTotal) &&
       (filter.maxTotal === undefined || entry.total <= filter.maxTotal) &&
       (filter.minFailed === undefined || entry.failed >= filter.minFailed) &&
@@ -1314,10 +1401,26 @@ export const runs = {
       (filter.minNameLength === undefined ||
         [...entry.name].length >= filter.minNameLength) &&
       (filter.maxNameLength === undefined ||
-        [...entry.name].length <= filter.maxNameLength);
+        [...entry.name].length <= filter.maxNameLength) &&
+      (!filter.category || categoryOf(entry) === filter.category) &&
+      (!filter.excludeCategory ||
+        categoryOf(entry) !== filter.excludeCategory) &&
+      (!filter.lastRunMonth ||
+        lastRunMonthOf(entry) === filter.lastRunMonth) &&
+      (!filter.excludeLastRunMonth ||
+        lastRunMonthOf(entry) !== filter.excludeLastRunMonth) &&
+      (filter.minIdLength === undefined ||
+        [...entry.id].length >= filter.minIdLength) &&
+      (filter.maxIdLength === undefined ||
+        [...entry.id].length <= filter.maxIdLength) &&
+      (filter.minLlmShare === undefined ||
+        llmShare(entry) * 100 >= filter.minLlmShare) &&
+      (filter.maxLlmShare === undefined ||
+        llmShare(entry) * 100 <= filter.maxLlmShare);
     const memberEntries = [...members.entries()]
       .map(([userId, entry]) => ({
         userId,
+        id: userId,
         name: entry.name,
         role: entry.role,
         relevance: entry.relevance,
@@ -1328,6 +1431,7 @@ export const runs = {
     const apiKeyEntries = [...apiKeys.entries()]
       .map(([apiKeyId, entry]) => ({
         apiKeyId,
+        id: apiKeyId,
         name: entry.name,
         prefix: entry.prefix,
         relevance: entry.relevance,
@@ -1376,8 +1480,12 @@ export const runs = {
     return {
       period: { from: filter.from || null, to: filter.to || null },
       totals: finishBucket(totals),
-      members: page(memberEntries).map(({ relevance, ...entry }) => entry),
-      apiKeys: page(apiKeyEntries).map(({ relevance, ...entry }) => entry),
+      members: page(memberEntries).map(
+        ({ relevance, id, ...entry }) => entry,
+      ),
+      apiKeys: page(apiKeyEntries).map(
+        ({ relevance, id, ...entry }) => entry,
+      ),
       unattributed: {
         ...finishBucket(unattributed),
         byKind: [...byKind.entries()]
@@ -1441,6 +1549,26 @@ export const runs = {
             year,
             count: allBuckets.filter(
               (entry) => lastRunYearOf(entry) === year,
+            ).length,
+          })),
+        categories: usageCategories.map((category) => ({
+          category,
+          count: allBuckets.filter(
+            (entry) => categoryOf(entry) === category,
+          ).length,
+        })),
+        lastRunMonths: [
+          ...new Set(
+            allBuckets
+              .map(lastRunMonthOf)
+              .filter((month): month is string => month !== null),
+          ),
+        ]
+          .sort((a, b) => b.localeCompare(a))
+          .map((month) => ({
+            month,
+            count: allBuckets.filter(
+              (entry) => lastRunMonthOf(entry) === month,
             ).length,
           })),
       },

@@ -175,6 +175,7 @@ try {
       "test/usage-list-search.mjs",
       "test/usage-list-search2.mjs",
       "test/usage-list-search3.mjs",
+      "test/usage-list-search4.mjs",
       "test/version-list-search2.mjs",
       "test/version-list-search3.mjs",
     ],

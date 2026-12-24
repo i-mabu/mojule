@@ -39,6 +39,14 @@ export interface UsageListFilters {
   maxSuccess: string;
   minNameLength: string;
   maxNameLength: string;
+  category: string;
+  excludeCategory: string;
+  lastRunMonth: string;
+  excludeLastRunMonth: string;
+  minIdLength: string;
+  maxIdLength: string;
+  minLlmShare: string;
+  maxLlmShare: string;
   sort: string;
   from: string;
   to: string;
@@ -84,6 +92,14 @@ export const emptyUsageListFilters: UsageListFilters = {
   maxSuccess: "",
   minNameLength: "",
   maxNameLength: "",
+  category: "",
+  excludeCategory: "",
+  lastRunMonth: "",
+  excludeLastRunMonth: "",
+  minIdLength: "",
+  maxIdLength: "",
+  minLlmShare: "",
+  maxLlmShare: "",
   sort: "total-desc",
   from: "",
   to: "",
@@ -151,6 +167,12 @@ export function activeUsageListFilterCount(
     filters.excludeLastRunYear,
     filters.minSuccess || filters.maxSuccess,
     filters.minNameLength || filters.maxNameLength,
+    filters.category,
+    filters.excludeCategory,
+    filters.lastRunMonth,
+    filters.excludeLastRunMonth,
+    filters.minIdLength || filters.maxIdLength,
+    filters.minLlmShare || filters.maxLlmShare,
     filters.sort === "total-desc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -182,6 +204,8 @@ export function usageListFilterError(
     [filters.role, filters.excludeRole],
     [filters.outcome, filters.excludeOutcome],
     [filters.lastRunYear, filters.excludeLastRunYear],
+    [filters.category, filters.excludeCategory],
+    [filters.lastRunMonth, filters.excludeLastRunMonth],
   ];
   if (pairs.some(([a, b]) => a && a === b)) return "conflict";
   if (filters.hasError === "false" && filters.errorCode) return "conflict";
@@ -213,12 +237,92 @@ export function usageListFilterError(
           Number(filters.maxSuccessRate) <= 0)))
   )
     return "conflict";
+  // 📊 複合区分と成否区分・成否・モード・LLM割合、年月と年の矛盾。
+  const categoryParts = (category: string) => ({
+    outcome: category.startsWith("all-success")
+      ? "all-success"
+      : category.startsWith("all-failed")
+        ? "all-failed"
+        : "mixed",
+    mode: category.endsWith("llm-only")
+      ? "llm-only"
+      : category.endsWith("demo-only")
+        ? "demo-only"
+        : "mixed-mode",
+  });
+  if (filters.category) {
+    const { outcome: catOutcome, mode: catMode } = categoryParts(
+      filters.category,
+    );
+    if (
+      (filters.outcome && filters.outcome !== catOutcome) ||
+      filters.excludeOutcome === catOutcome ||
+      (filters.status === "success" && catOutcome !== "all-success") ||
+      (filters.status === "failed" && catOutcome !== "all-failed") ||
+      (filters.excludeStatus === "success" && catOutcome !== "all-failed") ||
+      (filters.excludeStatus === "failed" && catOutcome !== "all-success") ||
+      (filters.mode === "llm" && catMode !== "llm-only") ||
+      (filters.mode === "demo" && catMode !== "demo-only") ||
+      (filters.excludeMode === "llm" && catMode !== "demo-only") ||
+      (filters.excludeMode === "demo" && catMode !== "llm-only") ||
+      (catOutcome === "all-success" && Number(filters.minFailed || 0) > 0) ||
+      (catOutcome !== "all-success" && filters.maxFailed === "0") ||
+      (catOutcome === "all-failed" &&
+        (Number(filters.minSuccess || 0) > 0 ||
+          Number(filters.minSuccessRate || 0) > 0)) ||
+      (catOutcome !== "all-failed" && filters.maxSuccess === "0") ||
+      (catMode === "demo-only" && Number(filters.minLlmShare || 0) > 0) ||
+      (catMode === "llm-only" &&
+        filters.maxLlmShare !== "" &&
+        Number(filters.maxLlmShare) < 100) ||
+      (catMode === "mixed-mode" &&
+        (Number(filters.minLlmShare || 0) >= 100 ||
+          (filters.maxLlmShare !== "" &&
+            Number(filters.maxLlmShare) <= 0)))
+    )
+      return "conflict";
+  }
+  if (filters.excludeCategory) {
+    const { outcome: exOutcome, mode: exMode } = categoryParts(
+      filters.excludeCategory,
+    );
+    const outcomeFixed =
+      filters.outcome === exOutcome ||
+      (filters.status === "success" && exOutcome === "all-success") ||
+      (filters.status === "failed" && exOutcome === "all-failed") ||
+      (filters.excludeStatus === "success" && exOutcome === "all-failed") ||
+      (filters.excludeStatus === "failed" && exOutcome === "all-success");
+    const modeFixed =
+      (filters.mode === "llm" && exMode === "llm-only") ||
+      (filters.mode === "demo" && exMode === "demo-only") ||
+      (filters.excludeMode === "llm" && exMode === "demo-only") ||
+      (filters.excludeMode === "demo" && exMode === "llm-only");
+    if (outcomeFixed && modeFixed) return "conflict";
+  }
+  if (
+    filters.lastRunMonth &&
+    ((filters.lastRunYear &&
+      filters.lastRunMonth.slice(0, 4) !== filters.lastRunYear) ||
+      (filters.excludeLastRunYear &&
+        filters.lastRunMonth.slice(0, 4) === filters.excludeLastRunYear))
+  )
+    return "conflict";
+  if (
+    ((filters.mode === "llm" || filters.excludeMode === "demo") &&
+      filters.maxLlmShare !== "" &&
+      Number(filters.maxLlmShare) < 100) ||
+    ((filters.mode === "demo" || filters.excludeMode === "llm") &&
+      Number(filters.minLlmShare || 0) > 0)
+  )
+    return "conflict";
   const ranges: Array<[string, string]> = [
     [filters.minFailed, filters.maxFailed],
     [filters.minSuccessRate, filters.maxSuccessRate],
     [filters.minAverageDurationMs, filters.maxAverageDurationMs],
     [filters.minSuccess, filters.maxSuccess],
     [filters.minNameLength, filters.maxNameLength],
+    [filters.minIdLength, filters.maxIdLength],
+    [filters.minLlmShare, filters.maxLlmShare],
   ];
   if (
     ranges.some(
@@ -289,6 +393,17 @@ export function usageListParams(
     params.set("minNameLength", filters.minNameLength);
   if (filters.maxNameLength)
     params.set("maxNameLength", filters.maxNameLength);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory)
+    params.set("excludeCategory", filters.excludeCategory);
+  if (filters.lastRunMonth)
+    params.set("lastRunMonth", filters.lastRunMonth);
+  if (filters.excludeLastRunMonth)
+    params.set("excludeLastRunMonth", filters.excludeLastRunMonth);
+  if (filters.minIdLength) params.set("minIdLength", filters.minIdLength);
+  if (filters.maxIdLength) params.set("maxIdLength", filters.maxIdLength);
+  if (filters.minLlmShare) params.set("minLlmShare", filters.minLlmShare);
+  if (filters.maxLlmShare) params.set("maxLlmShare", filters.maxLlmShare);
   if (filters.sort !== "total-desc") params.set("sort", filters.sort);
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());

@@ -475,6 +475,8 @@ type UsageSummary = {
     }>;
     outcomes?: Array<{ outcome: string; count: number }>;
     lastRunYears?: Array<{ year: number; count: number }>;
+    categories?: Array<{ category: string; count: number }>;
+    lastRunMonths?: Array<{ month: string; count: number }>;
   };
 };
 type JobView = {
@@ -12980,6 +12982,28 @@ export default function App() {
           <input aria-label={t("利用状況の成功数の上限")} type="number" min="0" placeholder={t("成功数の上限")} value={usageFilters.maxSuccess} onChange={(e)=>updateUsageFilters({maxSuccess:e.target.value})} />
           <input aria-label={t("利用状況の名前文字数の下限")} type="number" min="0" placeholder={t("名前文字数の下限")} value={usageFilters.minNameLength} onChange={(e)=>updateUsageFilters({minNameLength:e.target.value})} />
           <input aria-label={t("利用状況の名前文字数の上限")} type="number" min="0" placeholder={t("名前文字数の上限")} value={usageFilters.maxNameLength} onChange={(e)=>updateUsageFilters({maxNameLength:e.target.value})} />
+          <select aria-label={t("利用状況の複合区分で絞り込み")} value={usageFilters.category} onChange={(e)=>updateUsageFilters({category:e.target.value})}>
+            <option value="">{t("複合区分すべて")}</option>
+            {([["all-success-llm-only",t("全成功・LLMのみ")],["all-success-mixed-mode",t("全成功・LLMとデモの混在")],["all-success-demo-only",t("全成功・デモのみ")],["mixed-llm-only",t("成功と失敗の混在・LLMのみ")],["mixed-mixed-mode",t("成功と失敗の混在・LLMとデモの混在")],["mixed-demo-only",t("成功と失敗の混在・デモのみ")],["all-failed-llm-only",t("全失敗・LLMのみ")],["all-failed-mixed-mode",t("全失敗・LLMとデモの混在")],["all-failed-demo-only",t("全失敗・デモのみ")]] as const).map(([category,label])=>{const count=usage?.counts.categories?.find((x)=>x.category===category)?.count;return <option key={category} value={category}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外複合区分で絞り込み")} value={usageFilters.excludeCategory} onChange={(e)=>updateUsageFilters({excludeCategory:e.target.value})}>
+            <option value="">{t("除外複合区分なし")}</option>
+            {([["all-success-llm-only",t("全成功・LLMのみ")],["all-success-mixed-mode",t("全成功・LLMとデモの混在")],["all-success-demo-only",t("全成功・デモのみ")],["mixed-llm-only",t("成功と失敗の混在・LLMのみ")],["mixed-mixed-mode",t("成功と失敗の混在・LLMとデモの混在")],["mixed-demo-only",t("成功と失敗の混在・デモのみ")],["all-failed-llm-only",t("全失敗・LLMのみ")],["all-failed-mixed-mode",t("全失敗・LLMとデモの混在")],["all-failed-demo-only",t("全失敗・デモのみ")]] as const).map(([category,label])=>{const count=usage?.counts.categories?.find((x)=>x.category===category)?.count;return <option key={category} value={category}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の最終実行年月で絞り込み")} value={usageFilters.lastRunMonth} onChange={(e)=>updateUsageFilters({lastRunMonth:e.target.value})}>
+            <option value="">{t("最終実行年月すべて")}</option>
+            {usageFilters.lastRunMonth && !(usage?.counts.lastRunMonths||[]).some((x)=>x.month===usageFilters.lastRunMonth) && <option value={usageFilters.lastRunMonth}>{usageFilters.lastRunMonth}</option>}
+            {(usage?.counts.lastRunMonths||[]).map((entry)=><option key={entry.month} value={entry.month}>{entry.month} ({entry.count})</option>)}
+          </select>
+          <select aria-label={t("利用状況の除外最終実行年月で絞り込み")} value={usageFilters.excludeLastRunMonth} onChange={(e)=>updateUsageFilters({excludeLastRunMonth:e.target.value})}>
+            <option value="">{t("除外最終実行年月なし")}</option>
+            {usageFilters.excludeLastRunMonth && !(usage?.counts.lastRunMonths||[]).some((x)=>x.month===usageFilters.excludeLastRunMonth) && <option value={usageFilters.excludeLastRunMonth}>{usageFilters.excludeLastRunMonth}</option>}
+            {(usage?.counts.lastRunMonths||[]).map((entry)=><option key={entry.month} value={entry.month}>{entry.month} ({entry.count})</option>)}
+          </select>
+          <input aria-label={t("利用状況のID文字数の下限")} type="number" min="0" placeholder={t("ID文字数の下限")} value={usageFilters.minIdLength} onChange={(e)=>updateUsageFilters({minIdLength:e.target.value})} />
+          <input aria-label={t("利用状況のID文字数の上限")} type="number" min="0" placeholder={t("ID文字数の上限")} value={usageFilters.maxIdLength} onChange={(e)=>updateUsageFilters({maxIdLength:e.target.value})} />
+          <input aria-label={t("利用状況のLLM割合の下限")} type="number" min="0" max="100" placeholder={t("LLM割合の下限（%）")} value={usageFilters.minLlmShare} onChange={(e)=>updateUsageFilters({minLlmShare:e.target.value})} />
+          <input aria-label={t("利用状況のLLM割合の上限")} type="number" min="0" max="100" placeholder={t("LLM割合の上限（%）")} value={usageFilters.maxLlmShare} onChange={(e)=>updateUsageFilters({maxLlmShare:e.target.value})} />
           <select
             aria-label={t("利用状況の並び順")}
             value={usageFilters.sort}
@@ -13012,6 +13036,12 @@ export default function App() {
             <option value="name-length-desc">{t("名前の長い順")}</option>
             <option value="llm-share-desc">{t("LLM割合の高い順")}</option>
             <option value="llm-share-asc">{t("LLM割合の低い順")}</option>
+            <option value="category">{t("複合区分順")}</option>
+            <option value="category-desc">{t("複合区分逆順")}</option>
+            <option value="last-run-month-asc">{t("最終実行年月の古い順")}</option>
+            <option value="last-run-month-desc">{t("最終実行年月の新しい順")}</option>
+            <option value="id-length-asc">{t("IDの短い順")}</option>
+            <option value="id-length-desc">{t("IDの長い順")}</option>
           </select>
           <select
             aria-label={t("利用状況の期間プリセット")}

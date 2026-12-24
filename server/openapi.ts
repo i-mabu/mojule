@@ -282,7 +282,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.96.0",
+    version: "1.97.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -3148,6 +3148,78 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "category",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "all-success-llm-only",
+                "all-success-mixed-mode",
+                "all-success-demo-only",
+                "mixed-llm-only",
+                "mixed-mixed-mode",
+                "mixed-demo-only",
+                "all-failed-llm-only",
+                "all-failed-mixed-mode",
+                "all-failed-demo-only",
+              ],
+            },
+            description:
+              "Aggregated combined group (outcome group by mode composition) of member and API key entries",
+          },
+          {
+            name: "excludeCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: [
+                "all-success-llm-only",
+                "all-success-mixed-mode",
+                "all-success-demo-only",
+                "mixed-llm-only",
+                "mixed-mixed-mode",
+                "mixed-demo-only",
+                "all-failed-llm-only",
+                "all-failed-mixed-mode",
+                "all-failed-demo-only",
+              ],
+            },
+          },
+          {
+            name: "lastRunMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+            description: "Aggregated last run month (UTC, YYYY-MM)",
+          },
+          {
+            name: "excludeLastRunMonth",
+            in: "query",
+            schema: { type: "string", pattern: "^(19\\d\\d|[2-9]\\d{3})-(0[1-9]|1[0-2])$" },
+          },
+          {
+            name: "minIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Minimum entry ID length in code points",
+          },
+          {
+            name: "maxIdLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minLlmShare",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 100 },
+            description: "Minimum aggregated LLM share in percent",
+          },
+          {
+            name: "maxLlmShare",
+            in: "query",
+            schema: { type: "number", minimum: 0, maximum: 100 },
+            description: "Maximum aggregated LLM share in percent",
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -3178,6 +3250,12 @@ export const openapiDocument = {
                 "name-length-desc",
                 "llm-share-desc",
                 "llm-share-asc",
+                "category",
+                "category-desc",
+                "last-run-month-asc",
+                "last-run-month-desc",
+                "id-length-asc",
+                "id-length-desc",
               ],
             },
             description:
@@ -3213,7 +3291,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, aggregated outcome group and its exclusion, last run year (UTC) and its exclusion, success-count and entry name-length (code points) ranges, and period and sorted (default is most runs first; relevance, failure/success-count, mode-count, outcome-group, name-length, and LLM-share orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, aggregated outcome group and its exclusion, last run year (UTC) and its exclusion, success-count and entry name-length (code points) ranges, aggregated combined group (outcome group by mode composition) and its exclusion, last run month (UTC) and its exclusion, entry ID-length (code points) and LLM-share (percent) ranges, and period and sorted (default is most runs first; relevance, failure/success-count, mode-count, outcome-group, name-length, LLM-share, combined-group, last-run-month, and ID-length orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
             content: {
               "application/json": {
                 schema: {
@@ -7062,6 +7140,8 @@ export const openapiDocument = {
               "versionPresence",
               "outcomes",
               "lastRunYears",
+              "categories",
+              "lastRunMonths",
             ],
             properties: {
               members: {
@@ -7230,6 +7310,41 @@ export const openapiDocument = {
                   required: ["year", "count"],
                   properties: {
                     year: { type: "integer" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              categories: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["category", "count"],
+                  properties: {
+                    category: {
+                      type: "string",
+                      enum: [
+                          "all-success-llm-only",
+                          "all-success-mixed-mode",
+                          "all-success-demo-only",
+                          "mixed-llm-only",
+                          "mixed-mixed-mode",
+                          "mixed-demo-only",
+                          "all-failed-llm-only",
+                          "all-failed-mixed-mode",
+                          "all-failed-demo-only",
+                      ],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              lastRunMonths: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["month", "count"],
+                  properties: {
+                    month: { type: "string" },
                     count: { type: "integer", minimum: 0 },
                   },
                 },
