@@ -161,6 +161,7 @@ try {
       "test/schedule-list-search3.mjs",
       "test/webhook-list-search.mjs",
       "test/webhook-list-search2.mjs",
+      "test/webhook-list-search3.mjs",
       "test/usage-list-search.mjs",
       "test/usage-list-search2.mjs",
     ],

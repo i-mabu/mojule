@@ -1046,6 +1046,12 @@ export default function App() {
   const [triggerYearCounts, setTriggerYearCounts] = useState<
     Array<{ year: number; count: number }>
   >([]);
+  const [triggerLastUsedYearCounts, setTriggerLastUsedYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
+  const [triggerRevokedYearCounts, setTriggerRevokedYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
   const [triggerVisible, setTriggerVisible] = useState(webhookListPageSize);
   const [triggerLoadingMore, setTriggerLoadingMore] = useState(false);
   const [webhookListStatus, setWebhookListStatus] = useState("");
@@ -2117,6 +2123,8 @@ export default function App() {
       setTriggerUsageCounts([]);
       setTriggerLifecycleCounts([]);
       setTriggerYearCounts([]);
+      setTriggerLastUsedYearCounts([]);
+      setTriggerRevokedYearCounts([]);
       setTriggerVisible(webhookListPageSize);
       setWebhookListStatus("");
       return;
@@ -2142,6 +2150,8 @@ export default function App() {
       setTriggerUsageCounts(data.usages || []);
       setTriggerLifecycleCounts(data.lifecycles || []);
       setTriggerYearCounts(data.years || []);
+      setTriggerLastUsedYearCounts(data.lastUsedYears || []);
+      setTriggerRevokedYearCounts(data.revokedYears || []);
       setTriggerVisible(webhookListPageSize);
       if (!triggersLoaded) triggerSkipNextAutoRef.current = true;
       setTriggersLoaded(true);
@@ -2205,6 +2215,12 @@ export default function App() {
       setTriggerUsageCounts(data.usages || triggerUsageCounts);
       setTriggerLifecycleCounts(data.lifecycles || triggerLifecycleCounts);
       setTriggerYearCounts(data.years || triggerYearCounts);
+      setTriggerLastUsedYearCounts(
+        data.lastUsedYears || triggerLastUsedYearCounts,
+      );
+      setTriggerRevokedYearCounts(
+        data.revokedYears || triggerRevokedYearCounts,
+      );
       setTriggerVisible(nextVisible);
       setWebhookListStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -7761,6 +7777,104 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("Webhookの最終利用年で絞り込み")}
+            value={webhookFilters.lastUsedYear}
+            onChange={(event) =>
+              updateWebhookFilters({ lastUsedYear: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用年すべて")}</option>
+            {triggerLastUsedYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外最終利用年で絞り込み")}
+            value={webhookFilters.excludeLastUsedYear}
+            onChange={(event) =>
+              updateWebhookFilters({
+                excludeLastUsedYear: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外最終利用年なし")}</option>
+            {triggerLastUsedYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの失効年で絞り込み")}
+            value={webhookFilters.revokedYear}
+            onChange={(event) =>
+              updateWebhookFilters({ revokedYear: event.target.value })
+            }
+          >
+            <option value="">{t("失効年すべて")}</option>
+            {triggerRevokedYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外失効年で絞り込み")}
+            value={webhookFilters.excludeRevokedYear}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeRevokedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効年なし")}</option>
+            {triggerRevokedYearCounts.map((entry) => (
+              <option key={entry.year} value={String(entry.year)}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("Webhookの公開接頭辞文字数下限")}
+            type="number"
+            min="0"
+            placeholder={t("接頭辞 ≥ 文字")}
+            value={webhookFilters.minPrefixLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minPrefixLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの公開接頭辞文字数上限")}
+            type="number"
+            min="0"
+            placeholder={t("接頭辞 ≤ 文字")}
+            value={webhookFilters.maxPrefixLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxPrefixLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの有効期間下限")}
+            type="number"
+            min="0"
+            placeholder={t("有効期間 ≥ 日")}
+            value={webhookFilters.minLifetimeDays}
+            onChange={(event) =>
+              updateWebhookFilters({ minLifetimeDays: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの有効期間上限")}
+            type="number"
+            min="0"
+            placeholder={t("有効期間 ≤ 日")}
+            value={webhookFilters.maxLifetimeDays}
+            onChange={(event) =>
+              updateWebhookFilters({ maxLifetimeDays: event.target.value })
+            }
+          />
+          <select
             aria-label={t("Webhookの並び順")}
             value={webhookFilters.sort}
             onChange={(event) =>
@@ -7788,6 +7902,15 @@ export default function App() {
             <option value="lifecycle">{t("複合区分順")}</option>
             <option value="revoked-desc">{t("失効の新しい順")}</option>
             <option value="revoked-asc">{t("失効の古い順")}</option>
+            <option value="lifecycle-desc">{t("複合区分逆順")}</option>
+            <option value="prefix-length-asc">
+              {t("公開接頭辞の短い順")}
+            </option>
+            <option value="prefix-length-desc">
+              {t("公開接頭辞の長い順")}
+            </option>
+            <option value="lifetime-asc">{t("有効期間の短い順")}</option>
+            <option value="lifetime-desc">{t("有効期間の長い順")}</option>
           </select>
           <select
             aria-label={t("Webhookの発行期間プリセット")}
@@ -7887,7 +8010,27 @@ export default function App() {
                     ? t("発行年と除外発行年は別のものにしてください。")
                     : webhookListFilterError(webhookFilters) === "nameLength"
                       ? t("名前文字数の下限は上限以下にしてください。")
-                      : t("開始日は終了日以前にしてください。")}
+                      : webhookListFilterError(webhookFilters) ===
+                          "lastUsedYear"
+                        ? t(
+                            "最終利用年と除外最終利用年は別のものにし、未利用とは組み合わせないでください。",
+                          )
+                        : webhookListFilterError(webhookFilters) ===
+                            "revokedYear"
+                          ? t(
+                              "失効年と除外失効年は別のものにし、有効なものとは組み合わせないでください。",
+                            )
+                          : webhookListFilterError(webhookFilters) ===
+                              "prefixLength"
+                            ? t(
+                                "公開接頭辞文字数の下限は上限以下にしてください。",
+                              )
+                            : webhookListFilterError(webhookFilters) ===
+                                "lifetime"
+                              ? t(
+                                  "有効期間の下限は上限以下にし、有効なものとは組み合わせないでください。",
+                                )
+                              : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {webhookListStatus && (

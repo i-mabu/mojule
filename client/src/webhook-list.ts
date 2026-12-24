@@ -23,6 +23,18 @@ export interface WebhookListFilters {
   // 🔤 名前の文字数範囲。
   minNameLength: string;
   maxNameLength: string;
+  // 🗓️ 最終利用年（UTC）とその除外。
+  lastUsedYear: string;
+  excludeLastUsedYear: string;
+  // 🗓️ 失効年（UTC）とその除外。
+  revokedYear: string;
+  excludeRevokedYear: string;
+  // 🔤 公開接頭辞の文字数範囲。
+  minPrefixLength: string;
+  maxPrefixLength: string;
+  // ⏳ 有効期間（発行から失効までの日数）の範囲。
+  minLifetimeDays: string;
+  maxLifetimeDays: string;
   sort: string;
   from: string;
   to: string;
@@ -50,6 +62,14 @@ export const emptyWebhookListFilters: WebhookListFilters = {
   excludeCreatedYear: "",
   minNameLength: "",
   maxNameLength: "",
+  lastUsedYear: "",
+  excludeLastUsedYear: "",
+  revokedYear: "",
+  excludeRevokedYear: "",
+  minPrefixLength: "",
+  maxPrefixLength: "",
+  minLifetimeDays: "",
+  maxLifetimeDays: "",
   sort: "registered",
   from: "",
   to: "",
@@ -98,6 +118,12 @@ export function activeWebhookListFilterCount(
     filters.createdYear,
     filters.excludeCreatedYear,
     filters.minNameLength || filters.maxNameLength,
+    filters.lastUsedYear,
+    filters.excludeLastUsedYear,
+    filters.revokedYear,
+    filters.excludeRevokedYear,
+    filters.minPrefixLength || filters.maxPrefixLength,
+    filters.minLifetimeDays || filters.maxLifetimeDays,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastFrom || filters.lastTo,
@@ -117,6 +143,10 @@ export function webhookListFilterError(
   | "lifecycle"
   | "year"
   | "nameLength"
+  | "lastUsedYear"
+  | "revokedYear"
+  | "prefixLength"
+  | "lifetime"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -141,7 +171,11 @@ export function webhookListFilterError(
       filters.excludeStatus === status ||
       filters.excludeUsage === usage ||
       (status === "active" && (filters.revokedFrom || filters.revokedTo)) ||
-      (usage === "unused" && (filters.lastFrom || filters.lastTo))
+      (usage === "unused" && (filters.lastFrom || filters.lastTo)) ||
+      (status === "active" && filters.revokedYear) ||
+      (status === "active" &&
+        (filters.minLifetimeDays || filters.maxLifetimeDays)) ||
+      (usage === "unused" && filters.lastUsedYear)
     )
       return "lifecycle";
   }
@@ -156,6 +190,40 @@ export function webhookListFilterError(
     Number(filters.minNameLength) > Number(filters.maxNameLength)
   )
     return "nameLength";
+  if (
+    filters.lastUsedYear &&
+    filters.lastUsedYear === filters.excludeLastUsedYear
+  )
+    return "lastUsedYear";
+  if (
+    (filters.usage === "unused" || filters.excludeUsage === "used") &&
+    filters.lastUsedYear
+  )
+    return "lastUsedYear";
+  if (filters.revokedYear && filters.revokedYear === filters.excludeRevokedYear)
+    return "revokedYear";
+  if (
+    (filters.status === "active" || filters.excludeStatus === "revoked") &&
+    filters.revokedYear
+  )
+    return "revokedYear";
+  if (
+    filters.minPrefixLength &&
+    filters.maxPrefixLength &&
+    Number(filters.minPrefixLength) > Number(filters.maxPrefixLength)
+  )
+    return "prefixLength";
+  if (
+    filters.minLifetimeDays &&
+    filters.maxLifetimeDays &&
+    Number(filters.minLifetimeDays) > Number(filters.maxLifetimeDays)
+  )
+    return "lifetime";
+  if (
+    (filters.status === "active" || filters.excludeStatus === "revoked") &&
+    (filters.minLifetimeDays || filters.maxLifetimeDays)
+  )
+    return "lifetime";
   return null;
 }
 
@@ -183,6 +251,20 @@ export function webhookListParams(
     params.set("minNameLength", filters.minNameLength);
   if (filters.maxNameLength)
     params.set("maxNameLength", filters.maxNameLength);
+  if (filters.lastUsedYear) params.set("lastUsedYear", filters.lastUsedYear);
+  if (filters.excludeLastUsedYear)
+    params.set("excludeLastUsedYear", filters.excludeLastUsedYear);
+  if (filters.revokedYear) params.set("revokedYear", filters.revokedYear);
+  if (filters.excludeRevokedYear)
+    params.set("excludeRevokedYear", filters.excludeRevokedYear);
+  if (filters.minPrefixLength)
+    params.set("minPrefixLength", filters.minPrefixLength);
+  if (filters.maxPrefixLength)
+    params.set("maxPrefixLength", filters.maxPrefixLength);
+  if (filters.minLifetimeDays)
+    params.set("minLifetimeDays", filters.minLifetimeDays);
+  if (filters.maxLifetimeDays)
+    params.set("maxLifetimeDays", filters.maxLifetimeDays);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

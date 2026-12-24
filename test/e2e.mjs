@@ -371,6 +371,14 @@ describe("e2e", () => {
       "Webhookの名前文字数上限",
       "Webhook失効開始日",
       "Webhook失効終了日",
+      "Webhookの最終利用年で絞り込み",
+      "Webhookの除外最終利用年で絞り込み",
+      "Webhookの失効年で絞り込み",
+      "Webhookの除外失効年で絞り込み",
+      "Webhookの公開接頭辞文字数下限",
+      "Webhookの公開接頭辞文字数上限",
+      "Webhookの有効期間下限",
+      "Webhookの有効期間上限",
     ])
       assert.ok(labels.includes(label), label);
   });

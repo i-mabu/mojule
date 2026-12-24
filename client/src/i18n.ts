@@ -584,6 +584,29 @@ const english: Record<string, string> = {
     "Choose different values for issued year and excluded issued year.",
   "名前文字数の下限は上限以下にしてください。":
     "The minimum name length must not exceed the maximum name length.",
+  "Webhookの最終利用年で絞り込み": "Filter webhooks by last used year",
+  "Webhookの除外最終利用年で絞り込み":
+    "Filter webhooks by excluded last used year",
+  "Webhookの失効年で絞り込み": "Filter webhooks by revoked year",
+  "Webhookの除外失効年で絞り込み": "Filter webhooks by excluded revoked year",
+  "Webhookの公開接頭辞文字数下限": "Minimum webhook public prefix length",
+  "接頭辞 ≥ 文字": "Prefix ≥ chars",
+  "Webhookの公開接頭辞文字数上限": "Maximum webhook public prefix length",
+  "接頭辞 ≤ 文字": "Prefix ≤ chars",
+  "Webhookの有効期間下限": "Minimum webhook lifetime in days",
+  "有効期間 ≥ 日": "Lifetime ≥ days",
+  "Webhookの有効期間上限": "Maximum webhook lifetime in days",
+  "有効期間 ≤ 日": "Lifetime ≤ days",
+  "公開接頭辞の短い順": "Shortest public prefix first",
+  "公開接頭辞の長い順": "Longest public prefix first",
+  "最終利用年と除外最終利用年は別のものにし、未利用とは組み合わせないでください。":
+    "Choose different values for last used year and excluded last used year, and do not combine them with unused.",
+  "失効年と除外失効年は別のものにし、有効なものとは組み合わせないでください。":
+    "Choose different values for revoked year and excluded revoked year, and do not combine them with active.",
+  "公開接頭辞文字数の下限は上限以下にしてください。":
+    "The minimum public prefix length must not exceed the maximum public prefix length.",
+  "有効期間の下限は上限以下にし、有効なものとは組み合わせないでください。":
+    "The minimum lifetime must not exceed the maximum lifetime, and do not combine it with active.",
   "昇順": "ascending",
   "降順": "descending",
   "状態と除外状態は別のものにしてください。":

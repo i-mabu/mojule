@@ -795,7 +795,8 @@ export const scheduleListQuerySchema = z
 // 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として ID・名前・公開接頭辞・レシピ ID・状態・利用有無へ
 // 照合し、match で対象を絞れる。status / usage / lifecycle とその除外、
-// 発行年は完全一致、名前の文字数と発行・最終利用・失効は範囲で絞る。
+// 発行年・最終利用年・失効年は完全一致、名前・公開接頭辞の文字数と
+// 有効期間（発行から失効までの日数）、発行・最終利用・失効は範囲で絞る。
 // 未知のパラメータは 400 で拒否する。
 export const webhookListQuerySchema = z
   .object({
@@ -830,6 +831,28 @@ export const webhookListQuerySchema = z
     // 🔤 名前の文字数（コードポイント数）の範囲。
     minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🗓️ 最終利用年（UTC）とその除外。
+    lastUsedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeLastUsedYear: z.coerce
+      .number()
+      .int()
+      .min(1900)
+      .max(9999)
+      .optional(),
+    // 🗓️ 失効年（UTC）とその除外。
+    revokedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeRevokedYear: z.coerce
+      .number()
+      .int()
+      .min(1900)
+      .max(9999)
+      .optional(),
+    // 🔤 公開接頭辞の文字数（コードポイント数）の範囲。
+    minPrefixLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxPrefixLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // ⏳ 有効期間（発行から失効までの日数）の範囲。
+    minLifetimeDays: z.coerce.number().int().min(0).max(36500).optional(),
+    maxLifetimeDays: z.coerce.number().int().min(0).max(36500).optional(),
     sort: z
       .enum([
         "registered",
@@ -853,6 +876,11 @@ export const webhookListQuerySchema = z
         "lifecycle",
         "revoked-desc",
         "revoked-asc",
+        "lifecycle-desc",
+        "prefix-length-asc",
+        "prefix-length-desc",
+        "lifetime-asc",
+        "lifetime-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -924,6 +952,49 @@ export const webhookListQuerySchema = z
       query.minNameLength <= query.maxNameLength,
     { message: "minNameLength must not exceed maxNameLength" },
   )
+  .refine(
+    (query) =>
+      query.lastUsedYear === undefined ||
+      query.lastUsedYear !== query.excludeLastUsedYear,
+    { message: "lastUsedYear and excludeLastUsedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.revokedYear === undefined ||
+      query.revokedYear !== query.excludeRevokedYear,
+    { message: "revokedYear and excludeRevokedYear must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minPrefixLength === undefined ||
+      query.maxPrefixLength === undefined ||
+      query.minPrefixLength <= query.maxPrefixLength,
+    { message: "minPrefixLength must not exceed maxPrefixLength" },
+  )
+  .refine(
+    (query) =>
+      query.minLifetimeDays === undefined ||
+      query.maxLifetimeDays === undefined ||
+      query.minLifetimeDays <= query.maxLifetimeDays,
+    { message: "minLifetimeDays must not exceed maxLifetimeDays" },
+  )
+  // 🗓️ 未利用には最終利用年が無く、有効なものには失効年・有効期間が無い。
+  .refine(
+    (query) =>
+      query.usage !== "unused" && query.excludeUsage !== "used"
+        ? true
+        : query.lastUsedYear === undefined,
+    { message: "unused triggers have no last-used year" },
+  )
+  .refine(
+    (query) =>
+      query.status !== "active" && query.excludeStatus !== "revoked"
+        ? true
+        : query.revokedYear === undefined &&
+          query.minLifetimeDays === undefined &&
+          query.maxLifetimeDays === undefined,
+    { message: "active triggers have no revoked year or lifetime" },
+  )
   // 🔀 複合区分は状態・利用有無・期間と矛盾しない範囲だけ受け付ける。
   .refine(
     (query) => {
@@ -936,6 +1007,16 @@ export const webhookListQuerySchema = z
       if (status === "active" && (query.revokedFrom || query.revokedTo))
         return false;
       if (usage === "unused" && (query.lastUsedFrom || query.lastUsedTo))
+        return false;
+      if (status === "active" && query.revokedYear !== undefined)
+        return false;
+      if (
+        status === "active" &&
+        (query.minLifetimeDays !== undefined ||
+          query.maxLifetimeDays !== undefined)
+      )
+        return false;
+      if (usage === "unused" && query.lastUsedYear !== undefined)
         return false;
       return true;
     },
