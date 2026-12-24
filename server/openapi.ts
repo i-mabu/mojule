@@ -466,7 +466,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.17.0",
+    version: "2.18.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -6384,6 +6384,18 @@ export const openapiDocument = {
                 "longest-length-desc",
                 "recipe-id-length-asc",
                 "recipe-id-length-desc",
+                "detail-category",
+                "detail-category-desc",
+                "created-hour-asc",
+                "created-hour-desc",
+                "started-hour-asc",
+                "started-hour-desc",
+                "finished-hour-asc",
+                "finished-hour-desc",
+                "combined-length-asc",
+                "combined-length-desc",
+                "shortest-length-asc",
+                "shortest-length-desc",
               ],
             },
           },
@@ -7932,6 +7944,66 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 100000 },
           },
           {
+            name: "detailCategory",
+            in: "query",
+            schema: { type: "string", enum: ["active-no-error-no-cancel-actor","active-no-error-no-cancel-no-actor","active-no-error-cancel-requested-actor","active-no-error-cancel-requested-no-actor","active-error-no-cancel-actor","active-error-no-cancel-no-actor","active-error-cancel-requested-actor","active-error-cancel-requested-no-actor","finished-no-error-no-cancel-actor","finished-no-error-no-cancel-no-actor","finished-no-error-cancel-requested-actor","finished-no-error-cancel-requested-no-actor","finished-error-no-cancel-actor","finished-error-no-cancel-no-actor","finished-error-cancel-requested-actor","finished-error-cancel-requested-no-actor"] },
+          },
+          {
+            name: "excludeDetailCategory",
+            in: "query",
+            schema: { type: "string", enum: ["active-no-error-no-cancel-actor","active-no-error-no-cancel-no-actor","active-no-error-cancel-requested-actor","active-no-error-cancel-requested-no-actor","active-error-no-cancel-actor","active-error-no-cancel-no-actor","active-error-cancel-requested-actor","active-error-cancel-requested-no-actor","finished-no-error-no-cancel-actor","finished-no-error-no-cancel-no-actor","finished-no-error-cancel-requested-actor","finished-no-error-cancel-requested-no-actor","finished-error-no-cancel-actor","finished-error-no-cancel-no-actor","finished-error-cancel-requested-actor","finished-error-cancel-requested-no-actor"] },
+          },
+          {
+            name: "createdHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeCreatedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "startedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeStartedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "finishedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "excludeFinishedHour",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 23 },
+          },
+          {
+            name: "minCombinedLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 400000 },
+          },
+          {
+            name: "maxCombinedLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 400000 },
+          },
+          {
+            name: "minShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "maxShortestLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -8047,7 +8119,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Job list optionally filtered by keyword (space-separated terms, quoted phrases, -term exclusion; target selectable among id, message, recipe id/name, status, error, actor, progress), status, excluded status, error code, excluded error code, error presence, actor kind, excluded actor kind, recipe id, excluded recipe id, progress stage, excluded progress stage, progress range, wait range, active/finished lifecycle, cancel-request presence, created year, excluded created year, actor role, excluded actor role, message length range, recipe name length range, started presence, finished presence, category (active/finished by error presence), excluded category, created month, excluded created month, started month, excluded started month, finished month, excluded finished month, state category (active/finished by error presence by cancel-request presence), excluded state category, created weekday, excluded created weekday, started weekday, excluded started weekday, finished weekday, excluded finished weekday, created day, excluded created day, started day, excluded started day, finished day, excluded finished day (weekdays and days in UTC; unrecorded jobs excluded from weekday/day filters but kept by exclusions and last in weekday/day sorts), id length range, error message length range, progress message length range, total length range, longest item length range, recipe id length range, duration range, created period, started period, and finished period and sorted (default is created descending; relevance weighs recipe, id, message, status, error, actor, progress; unstarted/unfinished jobs last for started/wait/finished/duration sorts), with total, totalAll, per-status, per-error-code, per-actor-kind, per-recipe, error-presence, per-stage, per-lifecycle, cancel-request, per-created-year, per-actor-role, started-presence, finished-presence, per-category, per-created-month, per-started-month, per-finished-month, per-state-category, per-created-weekday, per-started-weekday, per-finished-weekday, per-created-day, per-started-day, and per-finished-day counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
+              "Job list optionally filtered by keyword (space-separated terms, quoted phrases, -term exclusion; target selectable among id, message, recipe id/name, status, error, actor, progress), status, excluded status, error code, excluded error code, error presence, actor kind, excluded actor kind, recipe id, excluded recipe id, progress stage, excluded progress stage, progress range, wait range, active/finished lifecycle, cancel-request presence, created year, excluded created year, actor role, excluded actor role, message length range, recipe name length range, started presence, finished presence, category (active/finished by error presence), excluded category, created month, excluded created month, started month, excluded started month, finished month, excluded finished month, state category (active/finished by error presence by cancel-request presence), excluded state category, created weekday, excluded created weekday, started weekday, excluded started weekday, finished weekday, excluded finished weekday, created day, excluded created day, started day, excluded started day, finished day, excluded finished day (weekdays and days in UTC; unrecorded jobs excluded from weekday/day filters but kept by exclusions and last in weekday/day sorts), id length range, error message length range, progress message length range, total length range, longest item length range, recipe id length range, detail category (active/finished by error presence by cancel-request presence by actor record presence), excluded detail category, created hour, excluded created hour, started hour, excluded started hour, finished hour, excluded finished hour (hours in UTC; unrecorded jobs excluded from hour filters but kept by exclusions and last in hour sorts), combined message, recipe name, id and recipe id length range, shortest item length range, duration range, created period, started period, and finished period and sorted (default is created descending; relevance weighs recipe, id, message, status, error, actor, progress; unstarted/unfinished jobs last for started/wait/finished/duration sorts), with total, totalAll, per-status, per-error-code, per-actor-kind, per-recipe, error-presence, per-stage, per-lifecycle, cancel-request, per-created-year, per-actor-role, started-presence, finished-presence, per-category, per-created-month, per-started-month, per-finished-month, per-state-category, per-created-weekday, per-started-weekday, per-finished-weekday, per-created-day, per-started-day, per-finished-day, per-detail-category, per-created-hour, per-started-hour, and per-finished-hour counts computed before filtering, and the retention policy; finished jobs (completed, failed, cancelled) are persisted and survive restarts. Job entries include recipeId and recipeName but not the recipe body.",
             content: {
               "application/json": {
                 schema: {
@@ -8079,6 +8151,10 @@ export const openapiDocument = {
                     "createdDays",
                     "startedDays",
                     "finishedDays",
+                    "detailCategories",
+                    "createdHours",
+                    "startedHours",
+                    "finishedHours",
                     "retention",
                   ],
                   properties: {
@@ -8171,6 +8247,22 @@ export const openapiDocument = {
                       items: { type: "object" },
                     },
                     finishedDays: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    detailCategories: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    createdHours: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    startedHours: {
+                      type: "array",
+                      items: { type: "object" },
+                    },
+                    finishedHours: {
                       type: "array",
                       items: { type: "object" },
                     },

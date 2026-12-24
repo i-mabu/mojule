@@ -114,6 +114,21 @@ export interface JobListQuery {
   maxLongestLength?: number;
   minRecipeIdLength?: number;
   maxRecipeIdLength?: number;
+  // 🧩 詳細区分（実行中／終了済み×エラー×キャンセル要求×実行者記録）と除外詳細区分。
+  detailCategory?: JobDetailCategory;
+  excludeDetailCategory?: JobDetailCategory;
+  // 🕒 投入・開始・終了時（UTC、0〜23）とその除外。記録なしは対象外。
+  createdHour?: number;
+  excludeCreatedHour?: number;
+  startedHour?: number;
+  excludeStartedHour?: number;
+  finishedHour?: number;
+  excludeFinishedHour?: number;
+  // 🔤 合計（入力・レシピ名・ID・レシピ ID）・最短項目の文字数範囲。
+  minCombinedLength?: number;
+  maxCombinedLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
   sort?:
     | "created-desc"
     | "created-asc"
@@ -177,7 +192,19 @@ export interface JobListQuery {
     | "longest-length-asc"
     | "longest-length-desc"
     | "recipe-id-length-asc"
-    | "recipe-id-length-desc";
+    | "recipe-id-length-desc"
+    | "detail-category"
+    | "detail-category-desc"
+    | "created-hour-asc"
+    | "created-hour-desc"
+    | "started-hour-asc"
+    | "started-hour-desc"
+    | "finished-hour-asc"
+    | "finished-hour-desc"
+    | "combined-length-asc"
+    | "combined-length-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   createdFrom?: string;
   createdTo?: string;
   startedFrom?: string;
@@ -305,12 +332,62 @@ function stateCategoryOf(job: JobListItem): JobStateCategory {
   return `${categoryOf(job)}-${job.cancelRequested ? "cancel-requested" : "no-cancel"}` as JobStateCategory;
 }
 
+// 🧩 詳細区分（状態区分×実行者記録の有無）。
+// 実行中・エラーなし・キャンセル要求なし・実行者記録ありを先頭に置く。
+export type JobDetailCategory =
+  | "active-no-error-no-cancel-actor"
+  | "active-no-error-no-cancel-no-actor"
+  | "active-no-error-cancel-requested-actor"
+  | "active-no-error-cancel-requested-no-actor"
+  | "active-error-no-cancel-actor"
+  | "active-error-no-cancel-no-actor"
+  | "active-error-cancel-requested-actor"
+  | "active-error-cancel-requested-no-actor"
+  | "finished-no-error-no-cancel-actor"
+  | "finished-no-error-no-cancel-no-actor"
+  | "finished-no-error-cancel-requested-actor"
+  | "finished-no-error-cancel-requested-no-actor"
+  | "finished-error-no-cancel-actor"
+  | "finished-error-no-cancel-no-actor"
+  | "finished-error-cancel-requested-actor"
+  | "finished-error-cancel-requested-no-actor";
+
+const detailCategoryOrder: Record<JobDetailCategory, number> = {
+  "active-no-error-no-cancel-actor": 0,
+  "active-no-error-no-cancel-no-actor": 1,
+  "active-no-error-cancel-requested-actor": 2,
+  "active-no-error-cancel-requested-no-actor": 3,
+  "active-error-no-cancel-actor": 4,
+  "active-error-no-cancel-no-actor": 5,
+  "active-error-cancel-requested-actor": 6,
+  "active-error-cancel-requested-no-actor": 7,
+  "finished-no-error-no-cancel-actor": 8,
+  "finished-no-error-no-cancel-no-actor": 9,
+  "finished-no-error-cancel-requested-actor": 10,
+  "finished-no-error-cancel-requested-no-actor": 11,
+  "finished-error-no-cancel-actor": 12,
+  "finished-error-no-cancel-no-actor": 13,
+  "finished-error-cancel-requested-actor": 14,
+  "finished-error-cancel-requested-no-actor": 15,
+};
+
+function detailCategoryOf(job: JobListItem): JobDetailCategory {
+  return `${stateCategoryOf(job)}-${job.actor ? "actor" : "no-actor"}` as JobDetailCategory;
+}
+
 // 🗓️ 曜日（UTC、0=日曜）と日（UTC、1〜31）。
 // 記録なし・読めなければ undefined。
 function utcWeekday(value?: string): number | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date.getUTCDay();
+}
+
+// 🕒 時（UTC、0〜23）。記録なし・読めなければ undefined。
+function utcHour(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCHours();
 }
 
 function utcDay(value?: string): number | undefined {
@@ -335,6 +412,24 @@ function totalLength(job: JobListItem): number {
 
 function longestLength(job: JobListItem): number {
   return Math.max(...textLengths(job));
+}
+
+// 🔤 合計（ID含む）・最短項目の文字数。常にある項目だけを数える。
+function combinedLengths(job: JobListItem): number[] {
+  return [
+    textLength(job.message),
+    textLength(job.recipeName),
+    textLength(job.id),
+    textLength(job.recipeId),
+  ];
+}
+
+function combinedLength(job: JobListItem): number {
+  return combinedLengths(job).reduce((sum, length) => sum + length, 0);
+}
+
+function shortestLength(job: JobListItem): number {
+  return Math.min(...combinedLengths(job));
 }
 
 // 🗓️ 年月（UTC、YYYY-MM）。記録なし・読めなければ undefined。
@@ -671,6 +766,43 @@ export function searchJobs<T extends JobListItem>(
       textLength(job.recipeId) > query.maxRecipeIdLength
     )
       return false;
+    if (query.detailCategory && detailCategoryOf(job) !== query.detailCategory)
+      return false;
+    if (
+      query.excludeDetailCategory &&
+      detailCategoryOf(job) === query.excludeDetailCategory
+    )
+      return false;
+    // 🕒 記録なし・読めない日時は時条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [job.createdAt, query.createdHour, query.excludeCreatedHour],
+      [job.startedAt, query.startedHour, query.excludeStartedHour],
+      [job.finishedAt, query.finishedHour, query.excludeFinishedHour],
+    ] as const) {
+      if (wanted !== undefined && utcHour(value) !== wanted) return false;
+      if (excluded !== undefined && utcHour(value) === excluded)
+        return false;
+    }
+    if (
+      query.minCombinedLength !== undefined &&
+      combinedLength(job) < query.minCombinedLength
+    )
+      return false;
+    if (
+      query.maxCombinedLength !== undefined &&
+      combinedLength(job) > query.maxCombinedLength
+    )
+      return false;
+    if (
+      query.minShortestLength !== undefined &&
+      shortestLength(job) < query.minShortestLength
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      shortestLength(job) > query.maxShortestLength
+    )
+      return false;
     if (query.createdFrom && job.createdAt < query.createdFrom) return false;
     if (query.createdTo && job.createdAt > query.createdTo) return false;
     if (
@@ -953,6 +1085,66 @@ export function searchJobs<T extends JobListItem>(
           textLength(right.recipeId) - textLength(left.recipeId) ||
           right.createdAt.localeCompare(left.createdAt)
         );
+      case "detail-category":
+        return (
+          detailCategoryOrder[detailCategoryOf(left)] -
+            detailCategoryOrder[detailCategoryOf(right)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "detail-category-desc":
+        return (
+          detailCategoryOrder[detailCategoryOf(right)] -
+            detailCategoryOrder[detailCategoryOf(left)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "created-hour-asc":
+      case "created-hour-desc":
+      case "started-hour-asc":
+      case "started-hour-desc":
+      case "finished-hour-asc":
+      case "finished-hour-desc": {
+        // 🕒 記録なしは向きによらず後ろへ置く。
+        const pick = (job: JobListItem) =>
+          utcHour(
+            query.sort?.startsWith("created")
+              ? job.createdAt
+              : query.sort?.startsWith("started")
+                ? job.startedAt
+                : job.finishedAt,
+          );
+        const leftHour = pick(left);
+        const rightHour = pick(right);
+        if (leftHour === undefined && rightHour === undefined)
+          return right.createdAt.localeCompare(left.createdAt);
+        if (leftHour === undefined) return 1;
+        if (rightHour === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftHour - rightHour
+            : rightHour - leftHour) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      }
+      case "combined-length-asc":
+        return (
+          combinedLength(left) - combinedLength(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "combined-length-desc":
+        return (
+          combinedLength(right) - combinedLength(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "shortest-length-asc":
+        return (
+          shortestLength(left) - shortestLength(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "shortest-length-desc":
+        return (
+          shortestLength(right) - shortestLength(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
@@ -979,6 +1171,16 @@ export function searchJobs<T extends JobListItem>(
     return [...counts.entries()]
       .sort(([left], [right]) => left - right)
       .map(([day, count]) => ({ day, count }));
+  };
+  const hourCounts = (values: Array<string | undefined>) => {
+    const counts = new Map<number, number>();
+    for (const value of values) {
+      const hour = utcHour(value);
+      if (hour !== undefined) counts.set(hour, (counts.get(hour) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([hour, count]) => ({ hour, count }));
   };
   const monthCounts = (values: Array<string | undefined>) => {
     const counts = new Map<string, number>();
@@ -1114,5 +1316,34 @@ export function searchJobs<T extends JobListItem>(
     createdDays: dayCounts(jobs.map((job) => job.createdAt)),
     startedDays: dayCounts(jobs.map((job) => job.startedAt)),
     finishedDays: dayCounts(jobs.map((job) => job.finishedAt)),
+    // 🧩 詳細区分（状態区分×実行者記録）の集計。
+    detailCategories: (
+      [
+        "active-no-error-no-cancel-actor",
+        "active-no-error-no-cancel-no-actor",
+        "active-no-error-cancel-requested-actor",
+        "active-no-error-cancel-requested-no-actor",
+        "active-error-no-cancel-actor",
+        "active-error-no-cancel-no-actor",
+        "active-error-cancel-requested-actor",
+        "active-error-cancel-requested-no-actor",
+        "finished-no-error-no-cancel-actor",
+        "finished-no-error-no-cancel-no-actor",
+        "finished-no-error-cancel-requested-actor",
+        "finished-no-error-cancel-requested-no-actor",
+        "finished-error-no-cancel-actor",
+        "finished-error-no-cancel-no-actor",
+        "finished-error-cancel-requested-actor",
+        "finished-error-cancel-requested-no-actor",
+      ] as const
+    ).map((detailCategory) => ({
+      detailCategory,
+      count: jobs.filter((job) => detailCategoryOf(job) === detailCategory)
+        .length,
+    })),
+    // 🕒 投入・開始・終了時（UTC）の集計。
+    createdHours: hourCounts(jobs.map((job) => job.createdAt)),
+    startedHours: hourCounts(jobs.map((job) => job.startedAt)),
+    finishedHours: hourCounts(jobs.map((job) => job.finishedAt)),
   };
 }

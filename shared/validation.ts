@@ -824,6 +824,59 @@ export const jobListQuerySchema = z
     maxLongestLength: z.coerce.number().int().min(0).max(100000).optional(),
     minRecipeIdLength: z.coerce.number().int().min(0).max(100000).optional(),
     maxRecipeIdLength: z.coerce.number().int().min(0).max(100000).optional(),
+    // 🧩 詳細区分（実行中／終了済み×エラー×キャンセル要求×実行者記録）と除外詳細区分。
+    detailCategory: z
+      .enum([
+        "active-no-error-no-cancel-actor",
+        "active-no-error-no-cancel-no-actor",
+        "active-no-error-cancel-requested-actor",
+        "active-no-error-cancel-requested-no-actor",
+        "active-error-no-cancel-actor",
+        "active-error-no-cancel-no-actor",
+        "active-error-cancel-requested-actor",
+        "active-error-cancel-requested-no-actor",
+        "finished-no-error-no-cancel-actor",
+        "finished-no-error-no-cancel-no-actor",
+        "finished-no-error-cancel-requested-actor",
+        "finished-no-error-cancel-requested-no-actor",
+        "finished-error-no-cancel-actor",
+        "finished-error-no-cancel-no-actor",
+        "finished-error-cancel-requested-actor",
+        "finished-error-cancel-requested-no-actor",
+      ])
+      .optional(),
+    excludeDetailCategory: z
+      .enum([
+        "active-no-error-no-cancel-actor",
+        "active-no-error-no-cancel-no-actor",
+        "active-no-error-cancel-requested-actor",
+        "active-no-error-cancel-requested-no-actor",
+        "active-error-no-cancel-actor",
+        "active-error-no-cancel-no-actor",
+        "active-error-cancel-requested-actor",
+        "active-error-cancel-requested-no-actor",
+        "finished-no-error-no-cancel-actor",
+        "finished-no-error-no-cancel-no-actor",
+        "finished-no-error-cancel-requested-actor",
+        "finished-no-error-cancel-requested-no-actor",
+        "finished-error-no-cancel-actor",
+        "finished-error-no-cancel-no-actor",
+        "finished-error-cancel-requested-actor",
+        "finished-error-cancel-requested-no-actor",
+      ])
+      .optional(),
+    // 🕒 投入・開始・終了時（UTC、0〜23）とその除外。
+    createdHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
+    startedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeStartedHour: z.coerce.number().int().min(0).max(23).optional(),
+    finishedHour: z.coerce.number().int().min(0).max(23).optional(),
+    excludeFinishedHour: z.coerce.number().int().min(0).max(23).optional(),
+    // 🔤 合計（入力・レシピ名・ID・レシピ ID）・最短項目の文字数範囲。
+    minCombinedLength: z.coerce.number().int().min(0).max(400000).optional(),
+    maxCombinedLength: z.coerce.number().int().min(0).max(400000).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(100000).optional(),
     // ⏱️ 所要時間の範囲（ミリ秒）。
     minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
@@ -892,6 +945,18 @@ export const jobListQuerySchema = z
         "longest-length-desc",
         "recipe-id-length-asc",
         "recipe-id-length-desc",
+        "detail-category",
+        "detail-category-desc",
+        "created-hour-asc",
+        "created-hour-desc",
+        "started-hour-asc",
+        "started-hour-desc",
+        "finished-hour-asc",
+        "finished-hour-desc",
+        "combined-length-asc",
+        "combined-length-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -1270,6 +1335,155 @@ export const jobListQuerySchema = z
       );
     },
     { message: "total/longest/recipe id length filters must not contradict" },
+  )
+  .refine(
+    (query) =>
+      (!query.detailCategory ||
+        query.detailCategory !== query.excludeDetailCategory) &&
+      (query.createdHour === undefined ||
+        query.createdHour !== query.excludeCreatedHour) &&
+      (query.startedHour === undefined ||
+        query.startedHour !== query.excludeStartedHour) &&
+      (query.finishedHour === undefined ||
+        query.finishedHour !== query.excludeFinishedHour),
+    { message: "detail category, hour and exclusions must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🧩 詳細区分と実行中／終了済み・状態・エラーの有無・
+      // キャンセル要求・複合区分・状態区分・実行者・エラー種別の矛盾を拒否する。
+      const parse = (value?: string) =>
+        value
+          ? {
+              active: value.startsWith("active"),
+              withError:
+                value.includes("-error-") && !value.includes("no-error"),
+              cancel: value.includes("cancel-requested"),
+              actor: value.endsWith("-actor") && !value.endsWith("no-actor"),
+              state: value.replace(/-(no-)?actor$/, ""),
+              category: value
+                .replace(/-(no-)?actor$/, "")
+                .replace(/-(no-cancel|cancel-requested)$/, ""),
+            }
+          : undefined;
+      const detail = parse(query.detailCategory);
+      const statusActive =
+        query.status === "queued" || query.status === "running";
+      const statusFinished =
+        query.status === "completed" ||
+        query.status === "failed" ||
+        query.status === "cancelled";
+      if (
+        detail &&
+        ((query.lifecycle &&
+          query.lifecycle !== (detail.active ? "active" : "finished")) ||
+          (query.hasError !== undefined && query.hasError !== detail.withError) ||
+          (query.cancelRequested !== undefined &&
+            query.cancelRequested !== detail.cancel) ||
+          (detail.active && statusFinished) ||
+          (!detail.active && statusActive) ||
+          (!detail.withError && query.errorCode) ||
+          (query.category && query.category !== detail.category) ||
+          (query.stateCategory && query.stateCategory !== detail.state) ||
+          // 👥 実行者記録なしと実行者種別・ロールの指定は矛盾する。
+          // unknown は記録なしも含むため許容する。
+          (!detail.actor &&
+            ((query.actorKind && query.actorKind !== "unknown") ||
+              query.actorRole)))
+      )
+        return false;
+      const excluded = parse(query.excludeDetailCategory);
+      if (!excluded) return true;
+      const fixed =
+        query.lifecycle === (excluded.active ? "active" : "finished") &&
+        query.hasError === excluded.withError &&
+        query.cancelRequested === excluded.cancel;
+      return !(
+        (fixed && query.stateCategory === excluded.state) ||
+        (query.stateCategory === excluded.state &&
+          ((excluded.actor &&
+            query.actorKind &&
+            query.actorKind !== "unknown") ||
+            (!excluded.actor && query.actorKind === "unknown")))
+      );
+    },
+    { message: "detail category conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      // 🏃 開始・終了記録なしと開始・終了時は矛盾として拒否する。
+      (query.hasStarted !== false ||
+        (query.startedHour === undefined &&
+          query.excludeStartedHour === undefined)) &&
+      (query.hasFinished !== false ||
+        (query.finishedHour === undefined &&
+          query.excludeFinishedHour === undefined)),
+    { message: "hour filters require recorded jobs" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 合計（ID含む）・最短項目と個別・合計・最長の文字数範囲の矛盾。
+      const mins = [
+        query.minMessageLength,
+        query.minRecipeNameLength,
+        query.minIdLength,
+        query.minRecipeIdLength,
+      ];
+      const maxes = [
+        query.maxMessageLength,
+        query.maxRecipeNameLength,
+        query.maxIdLength,
+        query.maxRecipeIdLength,
+      ];
+      const sumMins = mins.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+      const allMax = maxes.every((v) => v !== undefined);
+      const sumMaxes = maxes.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+      return (
+        (query.minCombinedLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minCombinedLength <= query.maxCombinedLength) &&
+        (query.minShortestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minShortestLength <= query.maxShortestLength) &&
+        (query.maxCombinedLength === undefined ||
+          sumMins <= query.maxCombinedLength) &&
+        (query.minCombinedLength === undefined ||
+          !allMax ||
+          query.minCombinedLength <= sumMaxes) &&
+        // 🔤 最短項目は各項目以下で、合計は最短項目の4倍以上。
+        (query.minShortestLength === undefined ||
+          !allMax ||
+          query.minShortestLength <= Math.min(...maxes.map((v) => v ?? 0))) &&
+        (query.maxShortestLength === undefined ||
+          mins.every(
+            (v) => v === undefined || v <= query.maxShortestLength!,
+          )) &&
+        (query.minCombinedLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minCombinedLength <= query.maxShortestLength * 4) &&
+        (query.minShortestLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minShortestLength * 4 <= query.maxCombinedLength) &&
+        // 🔤 合計（ID含む）は合計（入力・レシピ名・進捗・エラー）と
+        // ID・レシピ ID の範囲から外れない。
+        (query.maxCombinedLength === undefined ||
+          query.minTotalLength === undefined ||
+          query.minTotalLength +
+            (query.minIdLength ?? 0) +
+            (query.minRecipeIdLength ?? 0) <=
+            query.maxCombinedLength +
+              (query.maxProgressMessageLength ?? 100000) +
+              (query.maxErrorLength ?? 100000)) &&
+        (query.minCombinedLength === undefined ||
+          query.maxTotalLength === undefined ||
+          !allMax ||
+          query.minCombinedLength <=
+            query.maxTotalLength +
+              (query.maxIdLength ?? 0) +
+              (query.maxRecipeIdLength ?? 0))
+      );
+    },
+    { message: "combined/shortest length filters must not contradict" },
   );
 
 // 📋 スケジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・

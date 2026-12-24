@@ -1147,6 +1147,18 @@ export default function App() {
   const [jobFinishedDayCounts, setJobFinishedDayCounts] = useState<
     Array<{ day: number; count: number }>
   >([]);
+  const [jobDetailCategoryCounts, setJobDetailCategoryCounts] = useState<
+    Array<{ detailCategory: string; count: number }>
+  >([]);
+  const [jobCreatedHourCounts, setJobCreatedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
+  const [jobStartedHourCounts, setJobStartedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
+  const [jobFinishedHourCounts, setJobFinishedHourCounts] = useState<
+    Array<{ hour: number; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -3879,6 +3891,10 @@ export default function App() {
       setJobCreatedDayCounts(data.createdDays || []);
       setJobStartedDayCounts(data.startedDays || []);
       setJobFinishedDayCounts(data.finishedDays || []);
+      setJobDetailCategoryCounts(data.detailCategories || []);
+      setJobCreatedHourCounts(data.createdHours || []);
+      setJobStartedHourCounts(data.startedHours || []);
+      setJobFinishedHourCounts(data.finishedHours || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -3959,6 +3975,12 @@ export default function App() {
       setJobCreatedDayCounts(data.createdDays || jobCreatedDayCounts);
       setJobStartedDayCounts(data.startedDays || jobStartedDayCounts);
       setJobFinishedDayCounts(data.finishedDays || jobFinishedDayCounts);
+      setJobDetailCategoryCounts(
+        data.detailCategories || jobDetailCategoryCounts,
+      );
+      setJobCreatedHourCounts(data.createdHours || jobCreatedHourCounts);
+      setJobStartedHourCounts(data.startedHours || jobStartedHourCounts);
+      setJobFinishedHourCounts(data.finishedHours || jobFinishedHourCounts);
       setJobRetention(data.retention || jobRetention);
       setJobVisible(nextVisible);
       setJobListStatus(
@@ -8048,6 +8070,206 @@ export default function App() {
               updateJobFilters({ maxRecipeIdLength: event.target.value })
             }
           />
+          <select
+            aria-label={t("ジョブの詳細区分で絞り込み")}
+            value={jobFilters.detailCategory}
+            onChange={(event) =>
+              updateJobFilters({ detailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("詳細区分すべて")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel-actor", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり")],
+                ["active-no-error-no-cancel-no-actor", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし")],
+                ["active-no-error-cancel-requested-actor", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり")],
+                ["active-no-error-cancel-requested-no-actor", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし")],
+                ["active-error-no-cancel-actor", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり")],
+                ["active-error-no-cancel-no-actor", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし")],
+                ["active-error-cancel-requested-actor", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり")],
+                ["active-error-cancel-requested-no-actor", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし")],
+                ["finished-no-error-no-cancel-actor", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり")],
+                ["finished-no-error-no-cancel-no-actor", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし")],
+                ["finished-no-error-cancel-requested-actor", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり")],
+                ["finished-no-error-cancel-requested-no-actor", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし")],
+                ["finished-error-no-cancel-actor", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり")],
+                ["finished-error-no-cancel-no-actor", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし")],
+                ["finished-error-cancel-requested-actor", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり")],
+                ["finished-error-cancel-requested-no-actor", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし")],
+              ] as const
+            ).map(([detailCategory, label]) => {
+              const count = jobDetailCategoryCounts.find(
+                (entry) => entry.detailCategory === detailCategory,
+              )?.count;
+              return (
+                <option key={detailCategory} value={detailCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外詳細区分で絞り込み")}
+            value={jobFilters.excludeDetailCategory}
+            onChange={(event) =>
+              updateJobFilters({ excludeDetailCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外詳細区分なし")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel-actor", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり")],
+                ["active-no-error-no-cancel-no-actor", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし")],
+                ["active-no-error-cancel-requested-actor", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり")],
+                ["active-no-error-cancel-requested-no-actor", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし")],
+                ["active-error-no-cancel-actor", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり")],
+                ["active-error-no-cancel-no-actor", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし")],
+                ["active-error-cancel-requested-actor", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり")],
+                ["active-error-cancel-requested-no-actor", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし")],
+                ["finished-no-error-no-cancel-actor", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり")],
+                ["finished-no-error-no-cancel-no-actor", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし")],
+                ["finished-no-error-cancel-requested-actor", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり")],
+                ["finished-no-error-cancel-requested-no-actor", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし")],
+                ["finished-error-no-cancel-actor", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり")],
+                ["finished-error-no-cancel-no-actor", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし")],
+                ["finished-error-cancel-requested-actor", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり")],
+                ["finished-error-cancel-requested-no-actor", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし")],
+              ] as const
+            ).map(([detailCategory, label]) => {
+              const count = jobDetailCategoryCounts.find(
+                (entry) => entry.detailCategory === detailCategory,
+              )?.count;
+              return (
+                <option key={detailCategory} value={detailCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの投入時で絞り込み")}
+            value={jobFilters.createdHour}
+            onChange={(event) =>
+              updateJobFilters({ createdHour: event.target.value })
+            }
+          >
+            <option value="">{t("投入時すべて")}</option>
+            {jobCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外投入時で絞り込み")}
+            value={jobFilters.excludeCreatedHour}
+            onChange={(event) =>
+              updateJobFilters({ excludeCreatedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外投入時なし")}</option>
+            {jobCreatedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの開始時で絞り込み")}
+            value={jobFilters.startedHour}
+            onChange={(event) =>
+              updateJobFilters({ startedHour: event.target.value })
+            }
+          >
+            <option value="">{t("開始時すべて")}</option>
+            {jobStartedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外開始時で絞り込み")}
+            value={jobFilters.excludeStartedHour}
+            onChange={(event) =>
+              updateJobFilters({ excludeStartedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外開始時なし")}</option>
+            {jobStartedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの終了時で絞り込み")}
+            value={jobFilters.finishedHour}
+            onChange={(event) =>
+              updateJobFilters({ finishedHour: event.target.value })
+            }
+          >
+            <option value="">{t("終了時すべて")}</option>
+            {jobFinishedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外終了時で絞り込み")}
+            value={jobFilters.excludeFinishedHour}
+            onChange={(event) =>
+              updateJobFilters({ excludeFinishedHour: event.target.value })
+            }
+          >
+            <option value="">{t("除外終了時なし")}</option>
+            {jobFinishedHourCounts.map((entry) => (
+              <option key={entry.hour} value={String(entry.hour)}>
+                {`${entry.hour} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("ジョブの入力とレシピ名とIDとレシピIDの合計最小文字数")}
+            type="number"
+            min="0"
+            placeholder={t("合計（ID含む）文字数 ≥")}
+            value={jobFilters.minCombinedLength}
+            onChange={(event) =>
+              updateJobFilters({ minCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの入力とレシピ名とIDとレシピIDの合計最大文字数")}
+            type="number"
+            min="0"
+            placeholder={t("合計（ID含む）文字数 ≤")}
+            value={jobFilters.maxCombinedLength}
+            onChange={(event) =>
+              updateJobFilters({ maxCombinedLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最短項目の最小文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最短項目文字数 ≥")}
+            value={jobFilters.minShortestLength}
+            onChange={(event) =>
+              updateJobFilters({ minShortestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最短項目の最大文字数")}
+            type="number"
+            min="0"
+            placeholder={t("最短項目文字数 ≤")}
+            value={jobFilters.maxShortestLength}
+            onChange={(event) =>
+              updateJobFilters({ maxShortestLength: event.target.value })
+            }
+          />
           <input
             aria-label={t("ジョブの最小所要時間（秒）")}
             type="number"
@@ -8152,6 +8374,18 @@ export default function App() {
             <option value="longest-length-desc">{t("最長項目の長い順")}</option>
             <option value="recipe-id-length-asc">{t("レシピIDの短い順")}</option>
             <option value="recipe-id-length-desc">{t("レシピIDの長い順")}</option>
+            <option value="detail-category">{t("詳細区分順")}</option>
+            <option value="detail-category-desc">{t("詳細区分逆順")}</option>
+            <option value="created-hour-asc">{t("投入時の早い順")}</option>
+            <option value="created-hour-desc">{t("投入時の遅い順")}</option>
+            <option value="started-hour-asc">{t("開始時の早い順")}</option>
+            <option value="started-hour-desc">{t("開始時の遅い順")}</option>
+            <option value="finished-hour-asc">{t("終了時の早い順")}</option>
+            <option value="finished-hour-desc">{t("終了時の遅い順")}</option>
+            <option value="combined-length-asc">{t("合計（ID含む）の短い順")}</option>
+            <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
+            <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
+            <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
           </select>
           <select
             aria-label={t("ジョブの投入期間プリセット")}
@@ -8262,6 +8496,9 @@ export default function App() {
                                   : jobListFilterError(jobFilters) ===
                                       "state-category"
                                     ? t("状態区分と他の条件が矛盾しています。")
+                                    : jobListFilterError(jobFilters) ===
+                                        "detail-category"
+                                      ? t("詳細区分と他の条件が矛盾しています。")
                                 : t("開始日は終了日以前にしてください。")}
           </p>
         )}
