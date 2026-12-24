@@ -1437,6 +1437,12 @@ describe("e2e", () => {
       "監査ログの合計文字数上限",
       "監査ログの最長項目文字数下限",
       "監査ログの最長項目文字数上限",
+      "監査ログの拡張区分",
+      "監査ログの除外拡張区分",
+      "監査ログの記録分",
+      "監査ログの除外記録分",
+      "監査ログの最短項目文字数下限",
+      "監査ログの最短項目文字数上限",
     ])
       assert.ok(state.labels.includes(label), label);
     assert.equal(state.clearDisabled, true);

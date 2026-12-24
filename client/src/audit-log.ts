@@ -54,6 +54,14 @@ export interface AuditLogFilters {
   maxTotalLength: string;
   minLongestLength: string;
   maxLongestLength: string;
+  // 📋 拡張区分（記録範囲×ロール×対象・補足の有無）と記録分（UTC）、
+  // 記録ID・操作者ID・操作種別の最短項目の文字数。
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  createdMinute: string;
+  excludeCreatedMinute: string;
+  minShortestLength: string;
+  maxShortestLength: string;
   target: string;
   excludeTarget: string;
   detail: string;
@@ -148,6 +156,12 @@ export const emptyAuditLogFilters: AuditLogFilters = {
   maxTotalLength: "",
   minLongestLength: "",
   maxLongestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  createdMinute: "",
+  excludeCreatedMinute: "",
+  minShortestLength: "",
+  maxShortestLength: "",
   target: "",
   excludeTarget: "",
   detail: "",
@@ -222,6 +236,11 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
     filters.excludeCreatedHour,
     filters.minTotalLength || filters.maxTotalLength,
     filters.minLongestLength || filters.maxLongestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.createdMinute,
+    filters.excludeCreatedMinute,
+    filters.minShortestLength || filters.maxShortestLength,
     filters.target.trim(),
     filters.excludeTarget.trim(),
     filters.detail.trim(),
@@ -333,7 +352,117 @@ function auditDetailCategoryConflict(filters: AuditLogFilters): boolean {
       filters.maxActorIdLength === "0",
   );
 }
-// 🔢 合計・最長項目と個別文字数範囲の矛盾を見る。
+
+// 📋 拡張区分の部品（記録範囲・ロール・対象／補足の有無）を取り出す。
+function auditExtendedParts(extendedCategory: string) {
+  const [scope, role, ...rest] = extendedCategory.split("-");
+  const kind = rest.join("-");
+  return {
+    scope,
+    role,
+    completeness:
+      kind === "complete" ? "complete" : kind === "bare" ? "bare" : "partial",
+    hasTarget: kind === "complete" || kind === "target-only",
+    hasDetail: kind === "complete" || kind === "detail-only",
+  };
+}
+// 📋 拡張区分と他の条件の矛盾を見る。
+function auditExtendedCategoryConflict(filters: AuditLogFilters): boolean {
+  if (!filters.extendedCategory) return false;
+  const parts = auditExtendedParts(filters.extendedCategory);
+  if (filters.scope && filters.scope !== parts.scope) return true;
+  if (filters.excludeScope === parts.scope) return true;
+  if (filters.actorRole && filters.actorRole !== parts.role) return true;
+  if (filters.excludeActorRole === parts.role) return true;
+  if (
+    filters.recordKind &&
+    filters.recordKind !== `${parts.scope}-${parts.completeness}`
+  )
+    return true;
+  if (filters.excludeRecordKind === `${parts.scope}-${parts.completeness}`)
+    return true;
+  if (
+    filters.category &&
+    filters.category !== `${parts.role}-${parts.completeness}`
+  )
+    return true;
+  if (filters.excludeCategory === `${parts.role}-${parts.completeness}`)
+    return true;
+  const detailCategory = `${parts.scope}-${parts.role}-${parts.completeness}`;
+  if (filters.detailCategory && filters.detailCategory !== detailCategory)
+    return true;
+  if (filters.excludeDetailCategory === detailCategory) return true;
+  if (parts.hasTarget) {
+    if (filters.hasTarget === "no" || filters.maxTargetLength === "0")
+      return true;
+  } else if (
+    filters.hasTarget === "yes" ||
+    filters.target.trim() ||
+    Number(filters.minTargetLength) > 0
+  )
+    return true;
+  if (parts.hasDetail) {
+    if (filters.hasDetail === "no" || filters.maxDetailLength === "0")
+      return true;
+  } else if (
+    filters.hasDetail === "yes" ||
+    filters.detail.trim() ||
+    Number(filters.minDetailLength) > 0
+  )
+    return true;
+  if (parts.role === "local")
+    return Boolean(
+      filters.hasActor === "yes" ||
+        filters.actor.trim() ||
+        Number(filters.minActorNameLength) > 0 ||
+        Number(filters.minActorIdLength) > 0 ||
+        Number(filters.minShortestLength) > 0,
+    );
+  return Boolean(
+    filters.hasActor === "no" ||
+      filters.maxActorNameLength === "0" ||
+      filters.maxActorIdLength === "0",
+  );
+}
+// 📋 除外拡張区分が他の条件で固定されてしまうかを見る。
+function auditExcludeExtendedFixed(filters: AuditLogFilters): boolean {
+  if (!filters.excludeExtendedCategory) return false;
+  const parts = auditExtendedParts(filters.excludeExtendedCategory);
+  const scopeFixed =
+    filters.scope ||
+    filters.recordKind.split("-")[0] ||
+    filters.detailCategory.split("-")[0];
+  const roleFixed =
+    filters.actorRole ||
+    (filters.category
+      ? filters.category.slice(0, filters.category.lastIndexOf("-"))
+      : "") ||
+    filters.detailCategory.split("-")[1] ||
+    (filters.hasActor === "no" ? "local" : "");
+  const targetFixed =
+    filters.hasTarget === "yes" ||
+    filters.target.trim() ||
+    Number(filters.minTargetLength) > 0
+      ? true
+      : filters.hasTarget === "no" || filters.maxTargetLength === "0"
+        ? false
+        : undefined;
+  const detailFixed =
+    filters.hasDetail === "yes" ||
+    filters.detail.trim() ||
+    Number(filters.minDetailLength) > 0
+      ? true
+      : filters.hasDetail === "no" || filters.maxDetailLength === "0"
+        ? false
+        : undefined;
+  return (
+    scopeFixed === parts.scope &&
+    roleFixed === parts.role &&
+    targetFixed === parts.hasTarget &&
+    detailFixed === parts.hasDetail
+  );
+}
+// 🔢 合計・最長・最短項目と個別文字数範囲の矛盾を見る。
 function auditTotalLongestConflict(filters: AuditLogFilters): boolean {
   const mins = [
     filters.minIdLength,
@@ -351,6 +480,8 @@ function auditTotalLongestConflict(filters: AuditLogFilters): boolean {
   const maxTotal = num(filters.maxTotalLength);
   const minLongest = num(filters.minLongestLength);
   const maxLongest = num(filters.maxLongestLength);
+  const minShortest = num(filters.minShortestLength);
+  const maxShortest = num(filters.maxShortestLength);
   const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   return Boolean(
     (minTotal !== undefined &&
@@ -373,7 +504,27 @@ function auditTotalLongestConflict(filters: AuditLogFilters): boolean {
         minLongest > maxTotal) ||
       (minTotal !== undefined &&
         maxLongest !== undefined &&
-        minTotal > maxLongest * 3),
+        minTotal > maxLongest * 3) ||
+      // 🔢 最短項目は個別・合計・最長とも矛盾させない。
+      (minShortest !== undefined &&
+        maxShortest !== undefined &&
+        minShortest > maxShortest) ||
+      (minShortest !== undefined &&
+        maxes.some((value) => value !== undefined && value < minShortest)) ||
+      (maxShortest !== undefined &&
+        mins.every((value) => value !== undefined) &&
+        Math.min(...mins.map((v) => v ?? 0)) > maxShortest) ||
+      (minShortest !== undefined &&
+        maxTotal !== undefined &&
+        minShortest * 3 > maxTotal) ||
+      (minShortest !== undefined &&
+        maxLongest !== undefined &&
+        minShortest > maxLongest) ||
+      (Number(filters.minShortestLength) > 0 &&
+        (filters.hasActor === "no" || filters.actorRole === "local")) ||
+      (filters.action &&
+        minShortest !== undefined &&
+        minShortest > [...filters.action].length),
   );
 }
 
@@ -504,6 +655,16 @@ export function auditLogFilterError(
     (filters.createdHour &&
       filters.createdHour === filters.excludeCreatedHour) ||
     auditDetailCategoryConflict(filters) ||
+    // 📋 拡張区分／記録分とその除外の重なり、拡張区分と記録範囲・
+    // ロール・複合区分・操作者区分・詳細区分・対象／補足の有無・
+    // 操作者の有無、除外拡張区分が他の条件で固定される場合、
+    // 最短と個別・合計・最長の文字数範囲の矛盾も知らせる。
+    (filters.extendedCategory &&
+      filters.extendedCategory === filters.excludeExtendedCategory) ||
+    (filters.createdMinute &&
+      filters.createdMinute === filters.excludeCreatedMinute) ||
+    auditExtendedCategoryConflict(filters) ||
+    auditExcludeExtendedFixed(filters) ||
     auditTotalLongestConflict(filters);
   return conflict ? "conflict" : null;
 }
@@ -584,6 +745,17 @@ export function auditLogParams(
     params.set("minLongestLength", filters.minLongestLength);
   if (filters.maxLongestLength !== "")
     params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.extendedCategory)
+    params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory)
+    params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.createdMinute) params.set("createdMinute", filters.createdMinute);
+  if (filters.excludeCreatedMinute)
+    params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
+  if (filters.minShortestLength !== "")
+    params.set("minShortestLength", filters.minShortestLength);
+  if (filters.maxShortestLength !== "")
+    params.set("maxShortestLength", filters.maxShortestLength);
   if (filters.target.trim()) params.set("target", filters.target.trim());
   if (filters.excludeTarget.trim())
     params.set("excludeTarget", filters.excludeTarget.trim());

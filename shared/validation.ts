@@ -7909,6 +7909,41 @@ const auditDetailCategorySchema = z.enum([
   "local-local-partial",
   "local-local-bare"
 ]);
+// 📋 拡張区分（記録範囲×ロール×対象・補足の有無の組み合わせ）。
+const auditExtendedCategorySchema = z.enum([
+  "workspace-owner-complete",
+  "workspace-owner-target-only",
+  "workspace-owner-detail-only",
+  "workspace-owner-bare",
+  "workspace-editor-complete",
+  "workspace-editor-target-only",
+  "workspace-editor-detail-only",
+  "workspace-editor-bare",
+  "workspace-viewer-complete",
+  "workspace-viewer-target-only",
+  "workspace-viewer-detail-only",
+  "workspace-viewer-bare",
+  "workspace-local-complete",
+  "workspace-local-target-only",
+  "workspace-local-detail-only",
+  "workspace-local-bare",
+  "local-owner-complete",
+  "local-owner-target-only",
+  "local-owner-detail-only",
+  "local-owner-bare",
+  "local-editor-complete",
+  "local-editor-target-only",
+  "local-editor-detail-only",
+  "local-editor-bare",
+  "local-viewer-complete",
+  "local-viewer-target-only",
+  "local-viewer-detail-only",
+  "local-viewer-bare",
+  "local-local-complete",
+  "local-local-target-only",
+  "local-local-detail-only",
+  "local-local-bare"
+]);
 // 📋 操作者区分（ロール×対象・補足のそろい具合）と他の条件が矛盾しないかを見る。
 function auditCategoryAgrees(
   category: string | undefined,
@@ -8052,7 +8087,159 @@ function auditDetailCategoryAgrees(
     return false;
   return true;
 }
-// 🔢 合計・最長項目と個別文字数範囲の矛盾も 400 にする。
+
+// 📋 拡張区分の部品（記録範囲・ロール・対象／補足の有無）を取り出す。
+function auditExtendedParts(extendedCategory: string) {
+  const [scope, role, ...rest] = extendedCategory.split("-");
+  const kind = rest.join("-");
+  return {
+    scope,
+    role,
+    kind,
+    completeness:
+      kind === "complete" ? "complete" : kind === "bare" ? "bare" : "partial",
+    hasTarget: kind === "complete" || kind === "target-only",
+    hasDetail: kind === "complete" || kind === "detail-only",
+  };
+}
+// 📋 拡張区分と他の条件が矛盾しないかを見る。
+function auditExtendedCategoryAgrees(
+  extendedCategory: string | undefined,
+  query: {
+    scope?: string;
+    excludeScope?: string;
+    actorRole?: string;
+    excludeActorRole?: string;
+    recordKind?: string;
+    excludeRecordKind?: string;
+    category?: string;
+    excludeCategory?: string;
+    detailCategory?: string;
+    excludeDetailCategory?: string;
+    hasTarget?: string;
+    hasDetail?: string;
+    target?: string;
+    detail?: string;
+    minTargetLength?: number;
+    maxTargetLength?: number;
+    minDetailLength?: number;
+    maxDetailLength?: number;
+    hasActor?: string;
+    actor?: string;
+    actorId?: string;
+    minActorNameLength?: number;
+    maxActorNameLength?: number;
+    minActorIdLength?: number;
+    maxActorIdLength?: number;
+    minShortestLength?: number;
+  },
+): boolean {
+  if (!extendedCategory) return true;
+  const parts = auditExtendedParts(extendedCategory);
+  if (query.scope && query.scope !== parts.scope) return false;
+  if (query.excludeScope === parts.scope) return false;
+  if (query.actorRole && query.actorRole !== parts.role) return false;
+  if (query.excludeActorRole === parts.role) return false;
+  if (
+    query.recordKind &&
+    query.recordKind !== `${parts.scope}-${parts.completeness}`
+  )
+    return false;
+  if (query.excludeRecordKind === `${parts.scope}-${parts.completeness}`)
+    return false;
+  if (query.category && query.category !== `${parts.role}-${parts.completeness}`)
+    return false;
+  if (query.excludeCategory === `${parts.role}-${parts.completeness}`)
+    return false;
+  const detailCategory = `${parts.scope}-${parts.role}-${parts.completeness}`;
+  if (query.detailCategory && query.detailCategory !== detailCategory)
+    return false;
+  if (query.excludeDetailCategory === detailCategory) return false;
+  if (parts.hasTarget) {
+    if (query.hasTarget === "no" || query.maxTargetLength === 0) return false;
+  } else if (
+    query.hasTarget === "yes" ||
+    query.target ||
+    (query.minTargetLength ?? 0) > 0
+  )
+    return false;
+  if (parts.hasDetail) {
+    if (query.hasDetail === "no" || query.maxDetailLength === 0) return false;
+  } else if (
+    query.hasDetail === "yes" ||
+    query.detail ||
+    (query.minDetailLength ?? 0) > 0
+  )
+    return false;
+  if (parts.role === "local") {
+    if (
+      query.hasActor === "yes" ||
+      query.actor ||
+      query.actorId ||
+      (query.minActorNameLength ?? 0) > 0 ||
+      (query.minActorIdLength ?? 0) > 0 ||
+      (query.minShortestLength ?? 0) > 0
+    )
+      return false;
+  } else if (
+    query.hasActor === "no" ||
+    query.maxActorNameLength === 0 ||
+    query.maxActorIdLength === 0
+  )
+    return false;
+  return true;
+}
+// 📋 除外拡張区分が他の条件で固定されてしまうかを見る。
+function auditExcludeExtendedFixed(query: {
+  scope?: string;
+  actorRole?: string;
+  recordKind?: string;
+  category?: string;
+  detailCategory?: string;
+  hasTarget?: string;
+  hasDetail?: string;
+  target?: string;
+  detail?: string;
+  minTargetLength?: number;
+  maxTargetLength?: number;
+  minDetailLength?: number;
+  maxDetailLength?: number;
+  hasActor?: string;
+  excludeExtendedCategory?: string;
+}): boolean {
+  if (!query.excludeExtendedCategory) return false;
+  const parts = auditExtendedParts(query.excludeExtendedCategory);
+  const scopeFixed =
+    query.scope ??
+    query.recordKind?.split("-")[0] ??
+    query.detailCategory?.split("-")[0];
+  const roleFixed =
+    query.actorRole ??
+    (query.category
+      ? query.category.slice(0, query.category.lastIndexOf("-"))
+      : undefined) ??
+    query.detailCategory?.split("-")[1] ??
+    (query.hasActor === "no" ? "local" : undefined);
+  const targetFixed =
+    query.hasTarget === "yes" || query.target || (query.minTargetLength ?? 0) > 0
+      ? true
+      : query.hasTarget === "no" || query.maxTargetLength === 0
+        ? false
+        : undefined;
+  const detailFixed =
+    query.hasDetail === "yes" || query.detail || (query.minDetailLength ?? 0) > 0
+      ? true
+      : query.hasDetail === "no" || query.maxDetailLength === 0
+        ? false
+        : undefined;
+  return (
+    scopeFixed === parts.scope &&
+    roleFixed === parts.role &&
+    targetFixed === parts.hasTarget &&
+    detailFixed === parts.hasDetail
+  );
+}
+// 🔢 合計・最長・最短項目と個別文字数範囲の矛盾も 400 にする。
 function auditTotalLongestAgrees(query: {
   minIdLength?: number;
   maxIdLength?: number;
@@ -8064,6 +8251,12 @@ function auditTotalLongestAgrees(query: {
   maxTotalLength?: number;
   minLongestLength?: number;
   maxLongestLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
+  hasActor?: string;
+  actorRole?: string;
+  action?: string;
+  actorId?: string;
 }): boolean {
   const mins = [
     query.minIdLength,
@@ -8101,7 +8294,32 @@ function auditTotalLongestAgrees(query: {
       query.minLongestLength <= query.maxTotalLength) &&
     (query.minTotalLength === undefined ||
       query.maxLongestLength === undefined ||
-      query.minTotalLength <= query.maxLongestLength * 3)
+      query.minTotalLength <= query.maxLongestLength * 3) &&
+    // 🔢 最短項目は個別・合計・最長とも矛盾させない。
+    (query.minShortestLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.minShortestLength <= query.maxShortestLength) &&
+    (query.minShortestLength === undefined ||
+      maxes.every(
+        (value) => value === undefined || value >= query.minShortestLength!,
+      )) &&
+    (query.maxShortestLength === undefined ||
+      !mins.every((value) => value !== undefined) ||
+      Math.min(...mins.map((v) => v ?? 0)) <= query.maxShortestLength) &&
+    (query.minShortestLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minShortestLength * 3 <= query.maxTotalLength) &&
+    (query.minShortestLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minShortestLength <= query.maxLongestLength) &&
+    ((query.minShortestLength ?? 0) === 0 ||
+      (query.hasActor !== "no" && query.actorRole !== "local")) &&
+    (!query.action ||
+      query.minShortestLength === undefined ||
+      query.minShortestLength <= [...query.action].length) &&
+    (!query.actorId ||
+      query.minShortestLength === undefined ||
+      query.minShortestLength <= [...query.actorId].length)
   );
 }
 export const auditQuerySchema = z
@@ -8165,6 +8383,14 @@ export const auditQuerySchema = z
     maxTotalLength: z.coerce.number().int().min(0).max(3000).optional(),
     minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 📋 拡張区分（記録範囲×ロール×対象・補足の有無）と記録分（UTC）、
+    // 記録ID・操作者ID・操作種別の最短項目の文字数範囲。
+    extendedCategory: auditExtendedCategorySchema.optional(),
+    excludeExtendedCategory: auditExtendedCategorySchema.optional(),
+    createdMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     target: z.string().trim().min(1).max(200).optional(),
     excludeTarget: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
@@ -8224,6 +8450,12 @@ export const auditQuerySchema = z
         "total-length-desc",
         "longest-length-asc",
         "longest-length-desc",
+        "extended-category",
+        "extended-category-desc",
+        "created-minute-asc",
+        "created-minute-desc",
+        "shortest-length-asc",
+        "shortest-length-desc",
       ])
       .optional(),
     action: auditActionSchema.optional(),
@@ -8339,6 +8571,16 @@ export const auditQuerySchema = z
       (query.createdHour === undefined ||
         query.createdHour !== query.excludeCreatedHour) &&
       auditDetailCategoryAgrees(query.detailCategory, query) &&
+      // 📋 拡張区分／記録分とその除外の重なり、拡張区分と記録範囲・
+      // ロール・複合区分・操作者区分・詳細区分・対象／補足の有無・
+      // 操作者の有無、除外拡張区分が他の条件で固定される場合、
+      // 最短と個別・合計・最長の文字数範囲の矛盾も 400 にする。
+      (!query.extendedCategory ||
+        query.extendedCategory !== query.excludeExtendedCategory) &&
+      (query.createdMinute === undefined ||
+        query.createdMinute !== query.excludeCreatedMinute) &&
+      auditExtendedCategoryAgrees(query.extendedCategory, query) &&
+      !auditExcludeExtendedFixed(query) &&
       auditTotalLongestAgrees(query),
     { message: "conflicting audit log filters" },
   );

@@ -154,6 +154,14 @@ export type AuditFilter = {
   maxTotalLength?: number;
   minLongestLength?: number;
   maxLongestLength?: number;
+  // 📋 拡張区分（記録範囲×ロール×対象・補足の有無）と記録分（UTC）。
+  extendedCategory?: string;
+  excludeExtendedCategory?: string;
+  createdMinute?: number;
+  excludeCreatedMinute?: number;
+  // 🔢 記録ID・操作者ID・操作種別の最短項目の文字数。
+  minShortestLength?: number;
+  maxShortestLength?: number;
   target?: string;
   excludeTarget?: string;
   detail?: string;
@@ -208,7 +216,13 @@ export type AuditFilter = {
     | "total-length-asc"
     | "total-length-desc"
     | "longest-length-asc"
-    | "longest-length-desc";
+    | "longest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "created-minute-asc"
+    | "created-minute-desc"
+    | "shortest-length-asc"
+    | "shortest-length-desc";
   limit?: number;
   offset?: number;
 };
@@ -284,6 +298,34 @@ export const audit = {
       itemLengthsOf(entry).reduce((sum, length) => sum + length, 0);
     const longestLengthOf = (entry: AuditEntry) =>
       Math.max(...itemLengthsOf(entry));
+    const shortestLengthOf = (entry: AuditEntry) =>
+      Math.min(...itemLengthsOf(entry));
+    // 📋 拡張区分は記録範囲×ロール×対象・補足の有無の組み合わせ。
+    // ワークスペースの記録・owner・対象と補足ありを先に並べる。
+    const extendedCategoryOf = (entry: AuditEntry) =>
+      `${entry.workspaceId === null ? "local" : "workspace"}-${
+        entry.actor?.role ?? "local"
+      }-${
+        entry.target && entry.detail
+          ? "complete"
+          : entry.target
+            ? "target-only"
+            : entry.detail
+              ? "detail-only"
+              : "bare"
+      }`;
+    const extendedCategoryOrder = ["workspace", "local"].flatMap((scope) =>
+      ["owner", "editor", "viewer", "local"].flatMap((role) =>
+        ["complete", "target-only", "detail-only", "bare"].map(
+          (kind) => `${scope}-${role}-${kind}`,
+        ),
+      ),
+    );
+    // 🕐 記録分は UTC。日時が読めない記録は対象外にする。
+    const createdMinuteOf = (entry: AuditEntry) => {
+      const date = new Date(entry.createdAt);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCMinutes();
+    };
     // 🗓️ 記録年月・記録日は UTC。日時が読めない記録は対象外にする。
     const createdYearMonthOf = (entry: AuditEntry) => {
       const date = new Date(entry.createdAt);
@@ -393,6 +435,20 @@ export const audit = {
           (entry) => detailCategoryOf(entry) === value,
         ).length,
       })),
+      extendedCategories: extendedCategoryOrder.map((value) => ({
+        value,
+        count: visible.filter(
+          (entry) => extendedCategoryOf(entry) === value,
+        ).length,
+      })),
+      minutes: tally(
+        visible.flatMap((entry) => {
+          const minute = createdMinuteOf(entry);
+          return minute === null ? [] : [String(minute)];
+        }),
+      )
+        .map(({ key, count }) => ({ minute: Number(key), count }))
+        .sort((a, b) => a.minute - b.minute),
       hours: tally(
         visible.flatMap((entry) => {
           const hour = createdHourOf(entry);
@@ -616,6 +672,36 @@ export const audit = {
         (entry) =>
           filter.maxLongestLength === undefined ||
           longestLengthOf(entry) <= filter.maxLongestLength,
+      )
+      .filter(
+        (entry) =>
+          !filter.extendedCategory ||
+          extendedCategoryOf(entry) === filter.extendedCategory,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeExtendedCategory ||
+          extendedCategoryOf(entry) !== filter.excludeExtendedCategory,
+      )
+      .filter(
+        (entry) =>
+          filter.createdMinute === undefined ||
+          createdMinuteOf(entry) === filter.createdMinute,
+      )
+      .filter(
+        (entry) =>
+          filter.excludeCreatedMinute === undefined ||
+          createdMinuteOf(entry) !== filter.excludeCreatedMinute,
+      )
+      .filter(
+        (entry) =>
+          filter.minShortestLength === undefined ||
+          shortestLengthOf(entry) >= filter.minShortestLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxShortestLength === undefined ||
+          shortestLengthOf(entry) <= filter.maxShortestLength,
       )
       .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
@@ -879,14 +965,45 @@ export const audit = {
           filter.sort === "total-length-asc" ||
           filter.sort === "total-length-desc" ||
           filter.sort === "longest-length-asc" ||
-          filter.sort === "longest-length-desc"
+          filter.sort === "longest-length-desc" ||
+          filter.sort === "shortest-length-asc" ||
+          filter.sort === "shortest-length-desc"
         ) {
           const lengthOf = (entry: AuditEntry) =>
             filter.sort?.startsWith("total")
               ? totalLengthOf(entry)
-              : longestLengthOf(entry);
+              : filter.sort?.startsWith("shortest")
+                ? shortestLengthOf(entry)
+                : longestLengthOf(entry);
           const byLength = lengthOf(a) - lengthOf(b);
           return (filter.sort.endsWith("-asc") ? byLength : -byLength) || newest;
+        }
+        if (
+          filter.sort === "extended-category" ||
+          filter.sort === "extended-category-desc"
+        ) {
+          const byExtended =
+            extendedCategoryOrder.indexOf(extendedCategoryOf(a)) -
+            extendedCategoryOrder.indexOf(extendedCategoryOf(b));
+          return (
+            (filter.sort === "extended-category" ? byExtended : -byExtended) ||
+            newest
+          );
+        }
+        if (
+          filter.sort === "created-minute-asc" ||
+          filter.sort === "created-minute-desc"
+        ) {
+          // 🕐 日時が読めない記録は向きによらず後ろへ置く。
+          const aMinute = createdMinuteOf(a);
+          const bMinute = createdMinuteOf(b);
+          if (aMinute === null || bMinute === null)
+            return aMinute !== null ? -1 : bMinute !== null ? 1 : newest;
+          const byMinute = aMinute - bMinute;
+          return (
+            (filter.sort === "created-minute-asc" ? byMinute : -byMinute) ||
+            newest
+          );
         }
         if (filter.sort === "workspace-first" || filter.sort === "local-first") {
           const rank = (entry: AuditEntry) =>
