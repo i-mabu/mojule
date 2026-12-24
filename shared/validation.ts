@@ -375,6 +375,20 @@ export const jobListQuerySchema = z
     // 🔄 実行中／終了済みの区別とキャンセル要求の有無。
     lifecycle: z.enum(["active", "finished"]).optional(),
     cancelRequested: booleanQuery.optional(),
+    // 📅 投入年（UTC）とその除外。
+    createdYear: z.coerce.number().int().min(1970).max(9999).optional(),
+    excludeCreatedYear: z.coerce.number().int().min(1970).max(9999).optional(),
+    // 👥 実行者のロールとその除外。
+    actorRole: z.string().trim().min(1).max(100).optional(),
+    excludeActorRole: z.string().trim().min(1).max(100).optional(),
+    // 🔤 入力・レシピ名の文字数範囲（コードポイント数）。
+    minMessageLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxMessageLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minRecipeNameLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxRecipeNameLength: z.coerce.number().int().min(0).max(100000).optional(),
+    // 🏃 開始・終了の記録の有無。
+    hasStarted: booleanQuery.optional(),
+    hasFinished: booleanQuery.optional(),
     // ⏱️ 所要時間の範囲（ミリ秒）。
     minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
@@ -399,6 +413,16 @@ export const jobListQuerySchema = z
         "message-asc",
         "message-desc",
         "stage",
+        "message-length-asc",
+        "message-length-desc",
+        "recipe-name-length-asc",
+        "recipe-name-length-desc",
+        "id-asc",
+        "id-desc",
+        "active-first",
+        "finished-first",
+        "error-first",
+        "no-error-first",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -468,6 +492,47 @@ export const jobListQuerySchema = z
       query.maxWaitMs === undefined ||
       query.minWaitMs <= query.maxWaitMs,
     { message: "minWaitMs must not exceed maxWaitMs" },
+  )
+  .refine(
+    (query) =>
+      (query.createdYear === undefined ||
+        query.createdYear !== query.excludeCreatedYear) &&
+      (!query.actorRole || query.actorRole !== query.excludeActorRole),
+    { message: "filter and exclusion must not overlap" },
+  )
+  .refine(
+    (query) =>
+      (query.minMessageLength === undefined ||
+        query.maxMessageLength === undefined ||
+        query.minMessageLength <= query.maxMessageLength) &&
+      (query.minRecipeNameLength === undefined ||
+        query.maxRecipeNameLength === undefined ||
+        query.minRecipeNameLength <= query.maxRecipeNameLength),
+    { message: "length range must not be reversed" },
+  )
+  .refine(
+    (query) =>
+      // 🏃 未開始と開始期間・待ち時間・所要時間、未終了と終了期間・
+      // 所要時間、終了済み区分と未終了は矛盾として拒否する。
+      !(
+        query.hasStarted === false &&
+        (query.startedFrom ||
+          query.startedTo ||
+          query.minWaitMs !== undefined ||
+          query.maxWaitMs !== undefined ||
+          query.minDurationMs !== undefined ||
+          query.maxDurationMs !== undefined)
+      ) &&
+      !(
+        query.hasFinished === false &&
+        (query.finishedFrom ||
+          query.finishedTo ||
+          query.minDurationMs !== undefined ||
+          query.maxDurationMs !== undefined ||
+          query.lifecycle === "finished")
+      ) &&
+      !(query.hasStarted === false && query.hasFinished === true),
+    { message: "started/finished presence filters must not contradict" },
   )
   .refine(
     (query) => {

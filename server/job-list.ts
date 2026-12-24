@@ -57,6 +57,20 @@ export interface JobListQuery {
   // 🔄 実行中（待機・実行）／終了済みの区別とキャンセル要求の有無。
   lifecycle?: "active" | "finished";
   cancelRequested?: boolean;
+  // 📅 投入年（UTC）とその除外。
+  createdYear?: number;
+  excludeCreatedYear?: number;
+  // 👥 実行者のロールとその除外。記録が無いジョブは対象外。
+  actorRole?: string;
+  excludeActorRole?: string;
+  // 🔤 入力・レシピ名の文字数範囲（コードポイント数）。
+  minMessageLength?: number;
+  maxMessageLength?: number;
+  minRecipeNameLength?: number;
+  maxRecipeNameLength?: number;
+  // 🏃 開始・終了の記録の有無。
+  hasStarted?: boolean;
+  hasFinished?: boolean;
   sort?:
     | "created-desc"
     | "created-asc"
@@ -76,7 +90,17 @@ export interface JobListQuery {
     | "wait-asc"
     | "message-asc"
     | "message-desc"
-    | "stage";
+    | "stage"
+    | "message-length-asc"
+    | "message-length-desc"
+    | "recipe-name-length-asc"
+    | "recipe-name-length-desc"
+    | "id-asc"
+    | "id-desc"
+    | "active-first"
+    | "finished-first"
+    | "error-first"
+    | "no-error-first";
   createdFrom?: string;
   createdTo?: string;
   startedFrom?: string;
@@ -139,6 +163,17 @@ function waitMs(job: JobListItem): number | null {
   if (!job.startedAt) return null;
   const wait = Date.parse(job.startedAt) - Date.parse(job.createdAt);
   return Number.isNaN(wait) ? null : wait;
+}
+
+// 📅 投入年は UTC の年で数える。不正な日時は対象外にする。
+function createdYearOf(job: JobListItem): number | null {
+  const year = new Date(job.createdAt).getUTCFullYear();
+  return Number.isNaN(year) ? null : year;
+}
+
+// 🔤 文字数はコードポイント数で数える。
+function textLength(value: string): number {
+  return [...value].length;
 }
 
 function lifecycleOf(job: JobListItem): "active" | "finished" {
@@ -293,6 +328,50 @@ export function searchJobs<T extends JobListItem>(
       Boolean(job.cancelRequested) !== query.cancelRequested
     )
       return false;
+    if (
+      query.createdYear !== undefined &&
+      createdYearOf(job) !== query.createdYear
+    )
+      return false;
+    if (
+      query.excludeCreatedYear !== undefined &&
+      createdYearOf(job) === query.excludeCreatedYear
+    )
+      return false;
+    // 👥 ロールの記録が無いジョブはロール条件の対象外で、除外では残る。
+    if (query.actorRole && job.actor?.role !== query.actorRole) return false;
+    if (query.excludeActorRole && job.actor?.role === query.excludeActorRole)
+      return false;
+    if (
+      query.minMessageLength !== undefined &&
+      textLength(job.message) < query.minMessageLength
+    )
+      return false;
+    if (
+      query.maxMessageLength !== undefined &&
+      textLength(job.message) > query.maxMessageLength
+    )
+      return false;
+    if (
+      query.minRecipeNameLength !== undefined &&
+      textLength(job.recipeName) < query.minRecipeNameLength
+    )
+      return false;
+    if (
+      query.maxRecipeNameLength !== undefined &&
+      textLength(job.recipeName) > query.maxRecipeNameLength
+    )
+      return false;
+    if (
+      query.hasStarted !== undefined &&
+      Boolean(job.startedAt) !== query.hasStarted
+    )
+      return false;
+    if (
+      query.hasFinished !== undefined &&
+      Boolean(job.finishedAt) !== query.hasFinished
+    )
+      return false;
     if (query.minDurationMs !== undefined || query.maxDurationMs !== undefined) {
       const duration = durationMs(job);
       if (duration === null) return false;
@@ -400,6 +479,52 @@ export function searchJobs<T extends JobListItem>(
             (stageOrder[right.progress.stage] ?? stages.length) ||
           right.createdAt.localeCompare(left.createdAt)
         );
+      case "message-length-asc":
+        return (
+          textLength(left.message) - textLength(right.message) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "message-length-desc":
+        return (
+          textLength(right.message) - textLength(left.message) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "recipe-name-length-asc":
+        return (
+          textLength(left.recipeName) - textLength(right.recipeName) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "recipe-name-length-desc":
+        return (
+          textLength(right.recipeName) - textLength(left.recipeName) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "id-asc":
+        return left.id.localeCompare(right.id);
+      case "id-desc":
+        return right.id.localeCompare(left.id);
+      case "active-first":
+        return (
+          (lifecycleOf(left) === "active" ? 0 : 1) -
+            (lifecycleOf(right) === "active" ? 0 : 1) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "finished-first":
+        return (
+          (lifecycleOf(left) === "finished" ? 0 : 1) -
+            (lifecycleOf(right) === "finished" ? 0 : 1) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "error-first":
+        return (
+          (left.error ? 0 : 1) - (right.error ? 0 : 1) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "no-error-first":
+        return (
+          (left.error ? 1 : 0) - (right.error ? 1 : 0) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
@@ -456,6 +581,37 @@ export function searchJobs<T extends JobListItem>(
       count: jobs.filter(
         (job) => Boolean(job.cancelRequested) === cancelRequested,
       ).length,
+    })),
+    // 📅 投入年の選択肢は絞り込み前の全件から数える。
+    years: [...new Set(jobs.map(createdYearOf))]
+      .filter((year): year is number => year !== null)
+      .sort((left, right) => right - left)
+      .map((year) => ({
+        year,
+        count: jobs.filter((job) => createdYearOf(job) === year).length,
+      })),
+    // 👥 ロールの選択肢は記録があるジョブだけから数える。
+    actorRoles: [
+      ...new Set(
+        jobs
+          .map((job) => job.actor?.role)
+          .filter((role): role is string => Boolean(role)),
+      ),
+    ]
+      .sort((left, right) => left.localeCompare(right))
+      .map((role) => ({
+        role,
+        count: jobs.filter((job) => job.actor?.role === role).length,
+      })),
+    startedPresence: [true, false].map((hasStarted) => ({
+      hasStarted,
+      count: jobs.filter((job) => Boolean(job.startedAt) === hasStarted)
+        .length,
+    })),
+    finishedPresence: [true, false].map((hasFinished) => ({
+      hasFinished,
+      count: jobs.filter((job) => Boolean(job.finishedAt) === hasFinished)
+        .length,
     })),
   };
 }

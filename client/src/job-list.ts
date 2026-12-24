@@ -32,6 +32,20 @@ export interface JobListFilters {
   // 🔄 実行中／終了済みとキャンセル要求の有無（"" / requested / not-requested）。
   lifecycle: string;
   cancelRequest: string;
+  // 📅 投入年（UTC）とその除外。空欄は制限なし。
+  createdYear: string;
+  excludeCreatedYear: string;
+  // 👥 実行者のロールとその除外。
+  actorRole: string;
+  excludeActorRole: string;
+  // 🔤 入力・レシピ名の文字数範囲。空欄は制限なし。
+  minMessageLength: string;
+  maxMessageLength: string;
+  minRecipeNameLength: string;
+  maxRecipeNameLength: string;
+  // 🏃 開始・終了の記録の有無（"" / with / without）。
+  startedPresence: string;
+  finishedPresence: string;
   // ⏱️ 所要時間の範囲（秒）。空欄は制限なし。
   minDurationSeconds: string;
   maxDurationSeconds: string;
@@ -41,6 +55,9 @@ export interface JobListFilters {
   // 🕒 開始期間。空欄は制限なし。
   startedFrom: string;
   startedTo: string;
+  // 🕒 終了期間。空欄は制限なし。
+  finishedFrom: string;
+  finishedTo: string;
 }
 
 export type JobListPeriod = "all" | "today" | "last7" | "last30";
@@ -66,6 +83,16 @@ export const emptyJobListFilters: JobListFilters = {
   maxWaitSeconds: "",
   lifecycle: "",
   cancelRequest: "",
+  createdYear: "",
+  excludeCreatedYear: "",
+  actorRole: "",
+  excludeActorRole: "",
+  minMessageLength: "",
+  maxMessageLength: "",
+  minRecipeNameLength: "",
+  maxRecipeNameLength: "",
+  startedPresence: "",
+  finishedPresence: "",
   minDurationSeconds: "",
   maxDurationSeconds: "",
   sort: "created-desc",
@@ -73,6 +100,8 @@ export const emptyJobListFilters: JobListFilters = {
   to: "",
   startedFrom: "",
   startedTo: "",
+  finishedFrom: "",
+  finishedTo: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -114,10 +143,19 @@ export function activeJobListFilterCount(filters: JobListFilters): number {
     filters.minWaitSeconds || filters.maxWaitSeconds,
     filters.lifecycle,
     filters.cancelRequest,
+    filters.createdYear,
+    filters.excludeCreatedYear,
+    filters.actorRole,
+    filters.excludeActorRole,
+    filters.minMessageLength || filters.maxMessageLength,
+    filters.minRecipeNameLength || filters.maxRecipeNameLength,
+    filters.startedPresence,
+    filters.finishedPresence,
     filters.minDurationSeconds || filters.maxDurationSeconds,
     filters.sort === "created-desc" ? "" : filters.sort,
     filters.from || filters.to,
     filters.startedFrom || filters.startedTo,
+    filters.finishedFrom || filters.finishedTo,
   ].filter(Boolean).length;
 }
 
@@ -133,6 +171,9 @@ export function jobListFilterError(
   | "progress"
   | "wait"
   | "lifecycle"
+  | "finished-period"
+  | "length"
+  | "presence"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -142,13 +183,22 @@ export function jobListFilterError(
     filters.startedFrom > filters.startedTo
   )
     return "started-period";
+  if (
+    filters.finishedFrom &&
+    filters.finishedTo &&
+    filters.finishedFrom > filters.finishedTo
+  )
+    return "finished-period";
   if (filters.status && filters.status === filters.excludeStatus)
     return "status";
   if (
     (filters.errorCode && filters.errorCode === filters.excludeErrorCode) ||
     (filters.actorKind && filters.actorKind === filters.excludeActorKind) ||
     (filters.recipeId && filters.recipeId === filters.excludeRecipeId) ||
-    (filters.stage && filters.stage === filters.excludeStage)
+    (filters.stage && filters.stage === filters.excludeStage) ||
+    (filters.createdYear &&
+      filters.createdYear === filters.excludeCreatedYear) ||
+    (filters.actorRole && filters.actorRole === filters.excludeActorRole)
   )
     return "overlap";
   if (
@@ -179,6 +229,36 @@ export function jobListFilterError(
     minWait > maxWait
   )
     return "wait";
+  // 🏃 未開始と開始期間・待ち時間・所要時間、未終了と終了期間・
+  // 所要時間・終了済み区分の矛盾を知らせる。
+  if (
+    (filters.startedPresence === "without" &&
+      (filters.startedFrom ||
+        filters.startedTo ||
+        filters.minWaitSeconds ||
+        filters.maxWaitSeconds ||
+        filters.minDurationSeconds ||
+        filters.maxDurationSeconds ||
+        filters.finishedPresence === "with")) ||
+    (filters.finishedPresence === "without" &&
+      (filters.finishedFrom ||
+        filters.finishedTo ||
+        filters.minDurationSeconds ||
+        filters.maxDurationSeconds ||
+        filters.lifecycle === "finished"))
+  )
+    return "presence";
+  const lengthRange = (minValue: string, maxValue: string) =>
+    Boolean(minValue) &&
+    Boolean(maxValue) &&
+    Number.isFinite(Number(minValue)) &&
+    Number.isFinite(Number(maxValue)) &&
+    Number(minValue) > Number(maxValue);
+  if (
+    lengthRange(filters.minMessageLength, filters.maxMessageLength) ||
+    lengthRange(filters.minRecipeNameLength, filters.maxRecipeNameLength)
+  )
+    return "length";
   const min = Number(filters.minDurationSeconds);
   const max = Number(filters.maxDurationSeconds);
   if (
@@ -230,6 +310,30 @@ export function jobListParams(
       String(Math.round(Number(filters.maxWaitSeconds) * 1000)),
     );
   if (filters.lifecycle) params.set("lifecycle", filters.lifecycle);
+  if (filters.createdYear) params.set("createdYear", filters.createdYear);
+  if (filters.excludeCreatedYear)
+    params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.actorRole) params.set("actorRole", filters.actorRole);
+  if (filters.excludeActorRole)
+    params.set("excludeActorRole", filters.excludeActorRole);
+  if (filters.minMessageLength)
+    params.set("minMessageLength", filters.minMessageLength);
+  if (filters.maxMessageLength)
+    params.set("maxMessageLength", filters.maxMessageLength);
+  if (filters.minRecipeNameLength)
+    params.set("minRecipeNameLength", filters.minRecipeNameLength);
+  if (filters.maxRecipeNameLength)
+    params.set("maxRecipeNameLength", filters.maxRecipeNameLength);
+  if (filters.startedPresence)
+    params.set(
+      "hasStarted",
+      filters.startedPresence === "with" ? "true" : "false",
+    );
+  if (filters.finishedPresence)
+    params.set(
+      "hasFinished",
+      filters.finishedPresence === "with" ? "true" : "false",
+    );
   if (filters.cancelRequest)
     params.set(
       "cancelRequested",
@@ -263,6 +367,16 @@ export function jobListParams(
     params.set(
       "startedTo",
       new Date(`${filters.startedTo}T23:59:59`).toISOString(),
+    );
+  if (filters.finishedFrom)
+    params.set(
+      "finishedFrom",
+      new Date(`${filters.finishedFrom}T00:00:00`).toISOString(),
+    );
+  if (filters.finishedTo)
+    params.set(
+      "finishedTo",
+      new Date(`${filters.finishedTo}T23:59:59`).toISOString(),
     );
   if (page) {
     params.set("limit", String(page.limit));

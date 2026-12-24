@@ -1003,6 +1003,18 @@ export default function App() {
   const [jobCancelRequestCounts, setJobCancelRequestCounts] = useState<
     Array<{ cancelRequested: boolean; count: number }>
   >([]);
+  const [jobYearCounts, setJobYearCounts] = useState<
+    Array<{ year: number; count: number }>
+  >([]);
+  const [jobActorRoleCounts, setJobActorRoleCounts] = useState<
+    Array<{ role: string; count: number }>
+  >([]);
+  const [jobStartedPresenceCounts, setJobStartedPresenceCounts] = useState<
+    Array<{ hasStarted: boolean; count: number }>
+  >([]);
+  const [jobFinishedPresenceCounts, setJobFinishedPresenceCounts] = useState<
+    Array<{ hasFinished: boolean; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -3303,6 +3315,10 @@ export default function App() {
       setJobStageCounts(data.stages || []);
       setJobLifecycleCounts(data.lifecycles || []);
       setJobCancelRequestCounts(data.cancelRequests || []);
+      setJobYearCounts(data.years || []);
+      setJobActorRoleCounts(data.actorRoles || []);
+      setJobStartedPresenceCounts(data.startedPresence || []);
+      setJobFinishedPresenceCounts(data.finishedPresence || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -5629,6 +5645,150 @@ export default function App() {
               );
             })}
           </select>
+          <select
+            aria-label={t("ジョブの投入年で絞り込み")}
+            value={jobFilters.createdYear}
+            onChange={(event) =>
+              updateJobFilters({ createdYear: event.target.value })
+            }
+          >
+            <option value="">{t("投入年すべて")}</option>
+            {jobYearCounts.map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外投入年で絞り込み")}
+            value={jobFilters.excludeCreatedYear}
+            onChange={(event) =>
+              updateJobFilters({ excludeCreatedYear: event.target.value })
+            }
+          >
+            <option value="">{t("除外投入年なし")}</option>
+            {jobYearCounts.map((entry) => (
+              <option key={entry.year} value={entry.year}>
+                {`${entry.year} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの実行者ロールで絞り込み")}
+            value={jobFilters.actorRole}
+            onChange={(event) =>
+              updateJobFilters({ actorRole: event.target.value })
+            }
+          >
+            <option value="">{t("実行者ロールすべて")}</option>
+            {jobActorRoleCounts.map((entry) => (
+              <option key={entry.role} value={entry.role}>
+                {`${entry.role} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外実行者ロールで絞り込み")}
+            value={jobFilters.excludeActorRole}
+            onChange={(event) =>
+              updateJobFilters({ excludeActorRole: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行者ロールなし")}</option>
+            {jobActorRoleCounts.map((entry) => (
+              <option key={entry.role} value={entry.role}>
+                {`${entry.role} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("ジョブの最小入力文字数")}
+            type="number"
+            min="0"
+            placeholder={t("入力文字数 ≥")}
+            value={jobFilters.minMessageLength}
+            onChange={(event) =>
+              updateJobFilters({ minMessageLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大入力文字数")}
+            type="number"
+            min="0"
+            placeholder={t("入力文字数 ≤")}
+            value={jobFilters.maxMessageLength}
+            onChange={(event) =>
+              updateJobFilters({ maxMessageLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最小レシピ名文字数")}
+            type="number"
+            min="0"
+            placeholder={t("レシピ名文字数 ≥")}
+            value={jobFilters.minRecipeNameLength}
+            onChange={(event) =>
+              updateJobFilters({ minRecipeNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの最大レシピ名文字数")}
+            type="number"
+            min="0"
+            placeholder={t("レシピ名文字数 ≤")}
+            value={jobFilters.maxRecipeNameLength}
+            onChange={(event) =>
+              updateJobFilters({ maxRecipeNameLength: event.target.value })
+            }
+          />
+          <select
+            aria-label={t("ジョブの開始記録の有無で絞り込み")}
+            value={jobFilters.startedPresence}
+            onChange={(event) =>
+              updateJobFilters({ startedPresence: event.target.value })
+            }
+          >
+            <option value="">{t("開始記録すべて")}</option>
+            {(
+              [
+                ["with", true, t("開始記録あり")],
+                ["without", false, t("開始記録なし")],
+              ] as const
+            ).map(([value, hasStarted, label]) => {
+              const count = jobStartedPresenceCounts.find(
+                (entry) => entry.hasStarted === hasStarted,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの終了記録の有無で絞り込み")}
+            value={jobFilters.finishedPresence}
+            onChange={(event) =>
+              updateJobFilters({ finishedPresence: event.target.value })
+            }
+          >
+            <option value="">{t("終了記録すべて")}</option>
+            {(
+              [
+                ["with", true, t("終了記録あり")],
+                ["without", false, t("終了記録なし")],
+              ] as const
+            ).map(([value, hasFinished, label]) => {
+              const count = jobFinishedPresenceCounts.find(
+                (entry) => entry.hasFinished === hasFinished,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
           <input
             aria-label={t("ジョブの最小所要時間（秒）")}
             type="number"
@@ -5674,12 +5834,20 @@ export default function App() {
             <option value="wait-asc">{t("待ち時間の短い順")}</option>
             <option value="message-asc">{t("入力の昇順")}</option>
             <option value="message-desc">{t("入力の降順")}</option>
-            <option value="disabled">{t("無効なもの優先")}</option>
-            <option value="overdue-first">{t("期限切れ優先")}</option>
-            <option value="name-length-asc">{t("名前の短い順")}</option>
-            <option value="name-length-desc">{t("名前の長い順")}</option>
             <option value="message-length-asc">{t("入力の短い順")}</option>
             <option value="message-length-desc">{t("入力の長い順")}</option>
+            <option value="recipe-name-length-asc">
+              {t("レシピ名の短い順")}
+            </option>
+            <option value="recipe-name-length-desc">
+              {t("レシピ名の長い順")}
+            </option>
+            <option value="id-asc">{t("IDの昇順")}</option>
+            <option value="id-desc">{t("IDの降順")}</option>
+            <option value="active-first">{t("実行中・待機中を優先")}</option>
+            <option value="finished-first">{t("終了済みを優先")}</option>
+            <option value="error-first">{t("エラーありを優先")}</option>
+            <option value="no-error-first">{t("エラーなしを優先")}</option>
             <option value="stage">{t("進捗段階順")}</option>
           </select>
           <select
@@ -5728,6 +5896,22 @@ export default function App() {
               updateJobFilters({ startedTo: event.target.value })
             }
           />
+          <input
+            aria-label={t("ジョブ終了開始日")}
+            type="date"
+            value={jobFilters.finishedFrom}
+            onChange={(event) =>
+              updateJobFilters({ finishedFrom: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブ終了終了日")}
+            type="date"
+            value={jobFilters.finishedTo}
+            onChange={(event) =>
+              updateJobFilters({ finishedTo: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -5763,7 +5947,14 @@ export default function App() {
                         ? t("最小待ち時間は最大待ち時間以下にしてください。")
                         : jobListFilterError(jobFilters) === "lifecycle"
                           ? t("実行中・終了済みと状態の条件が矛盾しています。")
-                          : t("開始日は終了日以前にしてください。")}
+                          : jobListFilterError(jobFilters) ===
+                              "finished-period"
+                            ? t("終了期間の開始日は終了日以前にしてください。")
+                            : jobListFilterError(jobFilters) === "length"
+                              ? t("最小文字数は最大文字数以下にしてください。")
+                              : jobListFilterError(jobFilters) === "presence"
+                                ? t("開始・終了記録の有無と他の条件が矛盾しています。")
+                                : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {jobListStatus && (
@@ -8089,6 +8280,12 @@ export default function App() {
             <option value="updated-asc">{t("更新の古い順")}</option>
             <option value="message-asc">{t("入力の昇順")}</option>
             <option value="message-desc">{t("入力の降順")}</option>
+            <option value="disabled">{t("無効なもの優先")}</option>
+            <option value="overdue-first">{t("期限切れ優先")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="message-length-asc">{t("入力の短い順")}</option>
+            <option value="message-length-desc">{t("入力の長い順")}</option>
           </select>
           <input
             aria-label={t("間隔の下限（分）")}
