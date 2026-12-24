@@ -25,7 +25,7 @@ function catalogBody() {
         id: "community.summary-plus",
         moduleId: "text.summarize",
         name: "要約プラス",
-        version: "2.30.0",
+        version: "2.31.0",
         category: "transform",
         description: "既存の要約モジュールへ対応付けた外部項目です。",
         author: "community",

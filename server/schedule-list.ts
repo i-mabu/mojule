@@ -124,6 +124,23 @@ export interface ScheduleListQuery {
   maxCombinedLength?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 🧩 拡張区分（詳細区分×入力の空白の有無）と除外拡張区分。
+  // spaced は入力に空白を含む、compact は含まない。
+  extendedCategory?: ScheduleExtendedCategory;
+  excludeExtendedCategory?: ScheduleExtendedCategory;
+  // 🕒 登録・更新・最終実行・次回分（UTC、0〜59）とその除外。
+  // 最終実行の記録が無いものは最終実行分の対象外で、除外では残る。
+  createdMinute?: number;
+  excludeCreatedMinute?: number;
+  updatedMinute?: number;
+  excludeUpdatedMinute?: number;
+  lastRunMinute?: number;
+  excludeLastRunMinute?: number;
+  nextMinute?: number;
+  excludeNextMinute?: number;
+  // 🔤 名前・入力・ID・レシピ ID の最長と最短の文字数差の範囲。
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -205,7 +222,19 @@ export interface ScheduleListQuery {
     | "combined-length-asc"
     | "combined-length-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "extended-category"
+    | "extended-category-desc"
+    | "created-minute-asc"
+    | "created-minute-desc"
+    | "updated-minute-asc"
+    | "updated-minute-desc"
+    | "last-run-minute-asc"
+    | "last-run-minute-desc"
+    | "next-minute-asc"
+    | "next-minute-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
   minIntervalMinutes?: number;
   maxIntervalMinutes?: number;
   nextFrom?: string;
@@ -367,11 +396,42 @@ function detailCategoryOf(
   return `${stateCategoryOf(schedule)}-${isEdited(schedule) ? "edited" : "unedited"}` as (typeof detailCategories)[number];
 }
 
+// 🧩 拡張区分（詳細区分×入力の空白の有無）。
+// 詳細区分の順に入力の空白あり（spaced）を空白なし（compact）より先に置く。
+export type ScheduleExtendedCategory = "enabled-no-error-run-edited-spaced" | "enabled-no-error-run-edited-compact" | "enabled-no-error-run-unedited-spaced" | "enabled-no-error-run-unedited-compact" | "enabled-no-error-no-run-edited-spaced" | "enabled-no-error-no-run-edited-compact" | "enabled-no-error-no-run-unedited-spaced" | "enabled-no-error-no-run-unedited-compact" | "enabled-error-run-edited-spaced" | "enabled-error-run-edited-compact" | "enabled-error-run-unedited-spaced" | "enabled-error-run-unedited-compact" | "enabled-error-no-run-edited-spaced" | "enabled-error-no-run-edited-compact" | "enabled-error-no-run-unedited-spaced" | "enabled-error-no-run-unedited-compact" | "disabled-no-error-run-edited-spaced" | "disabled-no-error-run-edited-compact" | "disabled-no-error-run-unedited-spaced" | "disabled-no-error-run-unedited-compact" | "disabled-no-error-no-run-edited-spaced" | "disabled-no-error-no-run-edited-compact" | "disabled-no-error-no-run-unedited-spaced" | "disabled-no-error-no-run-unedited-compact" | "disabled-error-run-edited-spaced" | "disabled-error-run-edited-compact" | "disabled-error-run-unedited-spaced" | "disabled-error-run-unedited-compact" | "disabled-error-no-run-edited-spaced" | "disabled-error-no-run-edited-compact" | "disabled-error-no-run-unedited-spaced" | "disabled-error-no-run-unedited-compact";
+
+const extendedCategories = ["enabled-no-error-run-edited-spaced", "enabled-no-error-run-edited-compact", "enabled-no-error-run-unedited-spaced", "enabled-no-error-run-unedited-compact", "enabled-no-error-no-run-edited-spaced", "enabled-no-error-no-run-edited-compact", "enabled-no-error-no-run-unedited-spaced", "enabled-no-error-no-run-unedited-compact", "enabled-error-run-edited-spaced", "enabled-error-run-edited-compact", "enabled-error-run-unedited-spaced", "enabled-error-run-unedited-compact", "enabled-error-no-run-edited-spaced", "enabled-error-no-run-edited-compact", "enabled-error-no-run-unedited-spaced", "enabled-error-no-run-unedited-compact", "disabled-no-error-run-edited-spaced", "disabled-no-error-run-edited-compact", "disabled-no-error-run-unedited-spaced", "disabled-no-error-run-unedited-compact", "disabled-no-error-no-run-edited-spaced", "disabled-no-error-no-run-edited-compact", "disabled-no-error-no-run-unedited-spaced", "disabled-no-error-no-run-unedited-compact", "disabled-error-run-edited-spaced", "disabled-error-run-edited-compact", "disabled-error-run-unedited-spaced", "disabled-error-run-unedited-compact", "disabled-error-no-run-edited-spaced", "disabled-error-no-run-edited-compact", "disabled-error-no-run-unedited-spaced", "disabled-error-no-run-unedited-compact"] as const;
+
+function extendedCategoryOf(
+  schedule: RecipeSchedule,
+): (typeof extendedCategories)[number] {
+  return `${detailCategoryOf(schedule)}-${/\s/.test(schedule.message) ? "spaced" : "compact"}` as (typeof extendedCategories)[number];
+}
+
 // 🕐 時（UTC、0〜23）。記録なし・読めなければ undefined。
 function utcHour(value?: string): number | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date.getUTCHours();
+}
+
+// 🕒 分（UTC、0〜59）。記録なし・読めなければ undefined。
+function utcMinute(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMinutes();
+}
+
+function minuteCounts(values: Array<string | undefined>) {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const minute = utcMinute(value);
+    if (minute !== undefined)
+      counts.set(minute, (counts.get(minute) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([minute, count]) => ({ minute, count }));
 }
 
 function hourCounts(values: Array<string | undefined>) {
@@ -454,6 +514,17 @@ function shortestLength(schedule: RecipeSchedule): number {
     textLength(schedule.id),
     textLength(schedule.recipeId),
   );
+}
+
+// 🔤 名前・入力・ID・レシピ ID の最長と最短の文字数差。
+function lengthSpread(schedule: RecipeSchedule): number {
+  const lengths = [
+    textLength(schedule.name),
+    textLength(schedule.message),
+    textLength(schedule.id),
+    textLength(schedule.recipeId),
+  ];
+  return Math.max(...lengths) - Math.min(...lengths);
 }
 
 // 🗓️ 年月（UTC、YYYY-MM）。記録が無いものは undefined。
@@ -782,6 +853,37 @@ export function searchSchedules(
     if (
       query.maxShortestLength !== undefined &&
       shortestLength(schedule) > query.maxShortestLength
+    )
+      return false;
+    if (
+      query.extendedCategory &&
+      extendedCategoryOf(schedule) !== query.extendedCategory
+    )
+      return false;
+    if (
+      query.excludeExtendedCategory &&
+      extendedCategoryOf(schedule) === query.excludeExtendedCategory
+    )
+      return false;
+    // 🕒 記録なし・読めない日時は分条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [schedule.createdAt, query.createdMinute, query.excludeCreatedMinute],
+      [schedule.updatedAt, query.updatedMinute, query.excludeUpdatedMinute],
+      [schedule.lastRunAt, query.lastRunMinute, query.excludeLastRunMinute],
+      [schedule.nextRunAt, query.nextMinute, query.excludeNextMinute],
+    ] as const) {
+      if (wanted !== undefined && utcMinute(value) !== wanted) return false;
+      if (excluded !== undefined && utcMinute(value) === excluded)
+        return false;
+    }
+    if (
+      query.minLengthSpread !== undefined &&
+      lengthSpread(schedule) < query.minLengthSpread
+    )
+      return false;
+    if (
+      query.maxLengthSpread !== undefined &&
+      lengthSpread(schedule) > query.maxLengthSpread
     )
       return false;
     if (
@@ -1166,6 +1268,60 @@ export function searchSchedules(
           shortestLength(right) - shortestLength(left) ||
           left.createdAt.localeCompare(right.createdAt)
         );
+      case "extended-category":
+        return (
+          extendedCategories.indexOf(extendedCategoryOf(left)) -
+            extendedCategories.indexOf(extendedCategoryOf(right)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "extended-category-desc":
+        return (
+          extendedCategories.indexOf(extendedCategoryOf(right)) -
+            extendedCategories.indexOf(extendedCategoryOf(left)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-minute-asc":
+      case "created-minute-desc":
+      case "updated-minute-asc":
+      case "updated-minute-desc":
+      case "last-run-minute-asc":
+      case "last-run-minute-desc":
+      case "next-minute-asc":
+      case "next-minute-desc": {
+        // 🕒 記録なしは向きによらず後ろへ置く。
+        const pick = (schedule: RecipeSchedule) =>
+          utcMinute(
+            query.sort?.startsWith("created")
+              ? schedule.createdAt
+              : query.sort?.startsWith("updated")
+                ? schedule.updatedAt
+                : query.sort?.startsWith("last-run")
+                  ? schedule.lastRunAt
+                  : schedule.nextRunAt,
+          );
+        const leftValue = pick(left);
+        const rightValue = pick(right);
+        if (leftValue === undefined && rightValue === undefined)
+          return left.createdAt.localeCompare(right.createdAt);
+        if (leftValue === undefined) return 1;
+        if (rightValue === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftValue - rightValue
+            : rightValue - leftValue) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      }
+      case "length-spread-asc":
+        return (
+          lengthSpread(left) - lengthSpread(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "length-spread-desc":
+        return (
+          lengthSpread(right) - lengthSpread(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
       default:
         return 0;
     }
@@ -1277,5 +1433,21 @@ export function searchSchedules(
       schedules.map((schedule) => schedule.lastRunAt),
     ),
     nextHours: hourCounts(schedules.map((schedule) => schedule.nextRunAt)),
+    extendedCategories: extendedCategories.map((extendedCategory) => ({
+      extendedCategory,
+      count: schedules.filter(
+        (schedule) => extendedCategoryOf(schedule) === extendedCategory,
+      ).length,
+    })),
+    createdMinutes: minuteCounts(
+      schedules.map((schedule) => schedule.createdAt),
+    ),
+    updatedMinutes: minuteCounts(
+      schedules.map((schedule) => schedule.updatedAt),
+    ),
+    lastRunMinutes: minuteCounts(
+      schedules.map((schedule) => schedule.lastRunAt),
+    ),
+    nextMinutes: minuteCounts(schedules.map((schedule) => schedule.nextRunAt)),
   };
 }

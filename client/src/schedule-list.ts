@@ -99,6 +99,21 @@ export interface ScheduleListFilters {
   maxCombinedLength: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 拡張区分（詳細区分×入力の空白の有無）と除外拡張区分。
+  extendedCategory: string;
+  excludeExtendedCategory: string;
+  // 🕒 登録・更新・最終実行・次回分（UTC、0〜59）とその除外。
+  createdMinute: string;
+  excludeCreatedMinute: string;
+  updatedMinute: string;
+  excludeUpdatedMinute: string;
+  lastRunMinute: string;
+  excludeLastRunMinute: string;
+  nextMinute: string;
+  excludeNextMinute: string;
+  // 🔤 名前・入力・ID・レシピ ID の最長と最短の文字数差の範囲。
+  minLengthSpread: string;
+  maxLengthSpread: string;
   sort: string;
   minInterval: string;
   maxInterval: string;
@@ -186,6 +201,18 @@ export const emptyScheduleListFilters: ScheduleListFilters = {
   maxCombinedLength: "",
   minShortestLength: "",
   maxShortestLength: "",
+  extendedCategory: "",
+  excludeExtendedCategory: "",
+  createdMinute: "",
+  excludeCreatedMinute: "",
+  updatedMinute: "",
+  excludeUpdatedMinute: "",
+  lastRunMinute: "",
+  excludeLastRunMinute: "",
+  nextMinute: "",
+  excludeNextMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   sort: "registered",
   minInterval: "",
   maxInterval: "",
@@ -284,6 +311,17 @@ export function activeScheduleListFilterCount(
     filters.excludeNextHour,
     filters.minCombinedLength || filters.maxCombinedLength,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.extendedCategory,
+    filters.excludeExtendedCategory,
+    filters.createdMinute,
+    filters.excludeCreatedMinute,
+    filters.updatedMinute,
+    filters.excludeUpdatedMinute,
+    filters.lastRunMinute,
+    filters.excludeLastRunMinute,
+    filters.nextMinute,
+    filters.excludeNextMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
     filters.sort === "registered" ? "" : filters.sort,
     filters.minInterval || filters.maxInterval,
     filters.from || filters.to,
@@ -323,6 +361,12 @@ export function scheduleListFilterError(
   | "hour"
   | "combinedLength"
   | "shortestLength"
+  | "extended-category"
+  | "created-minute"
+  | "updated-minute"
+  | "last-run-minute"
+  | "next-minute"
+  | "length-spread"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -786,6 +830,172 @@ export function scheduleListFilterError(
       Number(filters.minShortestLength) * 3 > Number(filters.maxTotalLength))
   )
     return "shortestLength";
+  // 🧩 拡張区分と詳細区分・有効状態・エラー・最終実行記録・変更記録・
+  // 複合区分・状態区分・詳細状態区分・期限状態・最終結果・
+  // エラー文字数・入力の空白の矛盾。
+  if (filters.extendedCategory) {
+    const spaced = filters.extendedCategory.endsWith("-spaced");
+    const detailValue = filters.extendedCategory.replace(
+      /-(spaced|compact)$/,
+      "",
+    );
+    const parsed = parseDetailCategory(detailValue);
+    const category = parsed
+      ? `${parsed.enabled ? "enabled" : "disabled"}-${parsed.withError ? "error" : "no-error"}`
+      : "";
+    const stateCategory = parsed
+      ? `${category}-${parsed.hasRun ? "run" : "no-run"}`
+      : "";
+    if (
+      !parsed ||
+      filters.extendedCategory === filters.excludeExtendedCategory ||
+      (filters.detailCategory && filters.detailCategory !== detailValue) ||
+      filters.excludeDetailCategory === detailValue ||
+      (filters.enabled && filters.enabled !== String(parsed.enabled)) ||
+      (filters.errorPresence &&
+        filters.errorPresence !== (parsed.withError ? "with" : "without")) ||
+      (filters.runPresence &&
+        filters.runPresence !== (parsed.hasRun ? "with" : "without")) ||
+      (filters.editedPresence &&
+        filters.editedPresence !== (parsed.edited ? "with" : "without")) ||
+      (parsed.enabled
+        ? filters.lifecycle === "disabled"
+        : Boolean(filters.lifecycle) && filters.lifecycle !== "disabled") ||
+      (!parsed.enabled && Boolean(filters.dueState)) ||
+      (filters.category && filters.category !== category) ||
+      filters.excludeCategory === category ||
+      (filters.stateCategory && filters.stateCategory !== stateCategory) ||
+      filters.excludeStateCategory === stateCategory ||
+      (!parsed.hasRun &&
+        Boolean(filters.lastStatus) &&
+        filters.lastStatus !== "none") ||
+      (parsed.hasRun && filters.lastStatus === "none") ||
+      (!parsed.withError && Number(filters.minErrorLength) > 0) ||
+      (parsed.withError && filters.maxErrorLength === "0") ||
+      (spaced &&
+        filters.maxMessageLength &&
+        Number(filters.maxMessageLength) < 2)
+    )
+      return "extended-category";
+  }
+  // 🧩 詳細区分が決まり入力が最大 1 文字なら compact に固定される。
+  if (
+    filters.excludeExtendedCategory &&
+    filters.excludeExtendedCategory.endsWith("-compact") &&
+    filters.maxMessageLength &&
+    Number(filters.maxMessageLength) <= 1
+  ) {
+    const editedPart = filters.editedPresence
+      ? filters.editedPresence === "with"
+        ? "edited"
+        : "unedited"
+      : "";
+    const determinedDetail =
+      filters.detailCategory ||
+      (filters.stateCategory && editedPart
+        ? `${filters.stateCategory}-${editedPart}`
+        : filters.category && filters.runPresence && editedPart
+          ? `${filters.category}-${filters.runPresence === "with" ? "run" : "no-run"}-${editedPart}`
+          : filters.enabled &&
+              filters.errorPresence &&
+              filters.runPresence &&
+              editedPart
+            ? `${filters.enabled === "true" ? "enabled" : "disabled"}-${filters.errorPresence === "with" ? "error" : "no-error"}-${filters.runPresence === "with" ? "run" : "no-run"}-${editedPart}`
+            : filters.lifecycle === "disabled" &&
+                filters.errorPresence &&
+                filters.runPresence &&
+                editedPart
+              ? `disabled-${filters.errorPresence === "with" ? "error" : "no-error"}-${filters.runPresence === "with" ? "run" : "no-run"}-${editedPart}`
+              : (filters.lifecycle || filters.dueState) &&
+                  filters.errorPresence &&
+                  filters.runPresence &&
+                  editedPart
+                ? `enabled-${filters.errorPresence === "with" ? "error" : "no-error"}-${filters.runPresence === "with" ? "run" : "no-run"}-${editedPart}`
+                : "");
+    if (
+      determinedDetail &&
+      `${determinedDetail}-compact` === filters.excludeExtendedCategory
+    )
+      return "extended-category";
+  }
+  if (
+    filters.createdMinute &&
+    filters.createdMinute === filters.excludeCreatedMinute
+  )
+    return "created-minute";
+  if (
+    filters.updatedMinute &&
+    filters.updatedMinute === filters.excludeUpdatedMinute
+  )
+    return "updated-minute";
+  if (
+    (filters.lastRunMinute &&
+      filters.lastRunMinute === filters.excludeLastRunMinute) ||
+    (filters.runPresence === "without" &&
+      (filters.lastRunMinute || filters.excludeLastRunMinute))
+  )
+    return "last-run-minute";
+  if (filters.nextMinute && filters.nextMinute === filters.excludeNextMinute)
+    return "next-minute";
+  // 🔤 文字数差と個別・合計（レシピ ID 含む）・最長・最短項目の矛盾。
+  const spreadMins = [
+    filters.minNameLength,
+    filters.minMessageLength,
+    filters.minIdLength,
+    filters.minRecipeIdLength,
+  ];
+  const spreadMaxes = [
+    filters.maxNameLength,
+    filters.maxMessageLength,
+    filters.maxIdLength,
+    filters.maxRecipeIdLength,
+  ];
+  if (
+    (filters.minLengthSpread &&
+      filters.maxLengthSpread &&
+      Number(filters.minLengthSpread) > Number(filters.maxLengthSpread)) ||
+    (filters.minLengthSpread &&
+      filters.maxCombinedLength &&
+      Number(filters.minLengthSpread) > Number(filters.maxCombinedLength)) ||
+    (filters.minLengthSpread &&
+      filters.maxCombinedLength &&
+      filters.minShortestLength &&
+      Number(filters.minLengthSpread) +
+        Number(filters.minShortestLength) * 4 >
+        Number(filters.maxCombinedLength)) ||
+    (filters.minLengthSpread &&
+      filters.maxLongestLength &&
+      Number(filters.minLengthSpread) > Number(filters.maxLongestLength)) ||
+    (filters.minLengthSpread &&
+      spreadMaxes.every(Boolean) &&
+      Number(filters.minLengthSpread) >
+        Math.max(...spreadMaxes.map(Number))) ||
+    (filters.maxLengthSpread &&
+      filters.minCombinedLength &&
+      filters.maxErrorLength &&
+      filters.maxShortestLength &&
+      Number(filters.maxLengthSpread) <
+        Math.ceil(
+          (Number(filters.minCombinedLength) -
+            Number(filters.maxErrorLength)) /
+            4,
+        ) -
+          Number(filters.maxShortestLength)) ||
+    (filters.maxLengthSpread &&
+      spreadMins.some(
+        (min, index) =>
+          min &&
+          spreadMaxes.every((value, other) => other === index || value) &&
+          Number(min) -
+            Math.max(
+              ...spreadMaxes
+                .filter((_, other) => other !== index)
+                .map(Number),
+            ) >
+            Number(filters.maxLengthSpread),
+      ))
+  )
+    return "length-spread";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) &&
     Boolean(max) &&
@@ -927,6 +1137,18 @@ export function scheduleListParams(
   if (filters.maxCombinedLength) params.set("maxCombinedLength", filters.maxCombinedLength);
   if (filters.minShortestLength) params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength) params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.extendedCategory) params.set("extendedCategory", filters.extendedCategory);
+  if (filters.excludeExtendedCategory) params.set("excludeExtendedCategory", filters.excludeExtendedCategory);
+  if (filters.createdMinute) params.set("createdMinute", filters.createdMinute);
+  if (filters.excludeCreatedMinute) params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
+  if (filters.updatedMinute) params.set("updatedMinute", filters.updatedMinute);
+  if (filters.excludeUpdatedMinute) params.set("excludeUpdatedMinute", filters.excludeUpdatedMinute);
+  if (filters.lastRunMinute) params.set("lastRunMinute", filters.lastRunMinute);
+  if (filters.excludeLastRunMinute) params.set("excludeLastRunMinute", filters.excludeLastRunMinute);
+  if (filters.nextMinute) params.set("nextMinute", filters.nextMinute);
+  if (filters.excludeNextMinute) params.set("excludeNextMinute", filters.excludeNextMinute);
+  if (filters.minLengthSpread) params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread) params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.minInterval)
     params.set("minIntervalMinutes", filters.minInterval);
