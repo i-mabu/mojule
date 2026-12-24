@@ -213,7 +213,15 @@ export type UsageSort =
   | "llm-desc"
   | "llm-asc"
   | "demo-desc"
-  | "demo-asc";
+  | "demo-asc"
+  | "outcome"
+  | "outcome-desc"
+  | "name-length-asc"
+  | "name-length-desc"
+  | "llm-share-desc"
+  | "llm-share-asc";
+// 📊 集計後の成否区分。全成功・成功と失敗の混在・全失敗。
+export type UsageOutcome = "all-success" | "mixed" | "all-failed";
 // 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
 // 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
 export type UsageQuery = {
@@ -248,6 +256,15 @@ export type UsageQuery = {
   maxSuccessRate?: number;
   minAverageDurationMs?: number;
   maxAverageDurationMs?: number;
+  // 📊 集計後の成否区分・最終実行年（UTC）・成功数・名前文字数の範囲。
+  outcome?: UsageOutcome;
+  excludeOutcome?: UsageOutcome;
+  lastRunYear?: number;
+  excludeLastRunYear?: number;
+  minSuccess?: number;
+  maxSuccess?: number;
+  minNameLength?: number;
+  maxNameLength?: number;
   sort?: UsageSort;
   from?: string;
   to?: string;
@@ -288,6 +305,9 @@ export type UsageSummary = {
       hasRecipeVersion: boolean;
       count: number;
     }>;
+    // 📊 集計後の成否区分・最終実行年の内訳（メンバー＋API キーの件数）。
+    outcomes: Array<{ outcome: UsageOutcome; count: number }>;
+    lastRunYears: Array<{ year: number; count: number }>;
   };
 };
 
@@ -1034,6 +1054,26 @@ export const runs = {
         byKind.set(actor.kind, (byKind.get(actor.kind) || 0) + 1);
       }
     }
+    // 📊 集計後の成否区分と LLM 実行の割合。
+    const outcomeOf = (entry: UsageBucket): UsageOutcome =>
+      entry.failed === 0
+        ? "all-success"
+        : entry.success === 0
+          ? "all-failed"
+          : "mixed";
+    const outcomeRank = (entry: UsageBucket) =>
+      outcomeOf(entry) === "all-success"
+        ? 0
+        : outcomeOf(entry) === "mixed"
+          ? 1
+          : 2;
+    const llmShare = (entry: UsageBucket) =>
+      entry.total ? entry.modes.llm / entry.total : 0;
+    const lastRunYearOf = (entry: UsageBucket) => {
+      if (!entry.lastRunAt) return null;
+      const year = new Date(entry.lastRunAt).getUTCFullYear();
+      return Number.isNaN(year) ? null : year;
+    };
     // 📌 既定は従来どおり回数の多い順。同点は名前順で安定させる。
     const compareUsage = <
       T extends UsageBucket & { name: string; relevance: number },
@@ -1114,12 +1154,24 @@ export const runs = {
           return b.modes.demo - a.modes.demo || b.total - a.total || a.name.localeCompare(b.name, "ja");
         case "demo-asc":
           return a.modes.demo - b.modes.demo || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "outcome":
+          return outcomeRank(a) - outcomeRank(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "outcome-desc":
+          return outcomeRank(b) - outcomeRank(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "name-length-asc":
+          return [...a.name].length - [...b.name].length || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "name-length-desc":
+          return [...b.name].length - [...a.name].length || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "llm-share-desc":
+          return llmShare(b) - llmShare(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "llm-share-asc":
+          return llmShare(a) - llmShare(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
         default:
           return b.total - a.total || a.name.localeCompare(b.name, "ja");
       }
     };
     // 📊 回数範囲は集計後の各一覧へ適用する（全体の集計は変えない）。
-    const withinTotal = (entry: UsageBucket) =>
+    const withinTotal = (entry: UsageBucket & { name: string }) =>
       (filter.minTotal === undefined || entry.total >= filter.minTotal) &&
       (filter.maxTotal === undefined || entry.total <= filter.maxTotal) &&
       (filter.minFailed === undefined || entry.failed >= filter.minFailed) &&
@@ -1131,7 +1183,19 @@ export const runs = {
       (filter.minAverageDurationMs === undefined ||
         entry.averageDurationMs >= filter.minAverageDurationMs) &&
       (filter.maxAverageDurationMs === undefined ||
-        entry.averageDurationMs <= filter.maxAverageDurationMs);
+        entry.averageDurationMs <= filter.maxAverageDurationMs) &&
+      (!filter.outcome || outcomeOf(entry) === filter.outcome) &&
+      (!filter.excludeOutcome || outcomeOf(entry) !== filter.excludeOutcome) &&
+      (filter.lastRunYear === undefined ||
+        lastRunYearOf(entry) === filter.lastRunYear) &&
+      (filter.excludeLastRunYear === undefined ||
+        lastRunYearOf(entry) !== filter.excludeLastRunYear) &&
+      (filter.minSuccess === undefined || entry.success >= filter.minSuccess) &&
+      (filter.maxSuccess === undefined || entry.success <= filter.maxSuccess) &&
+      (filter.minNameLength === undefined ||
+        [...entry.name].length >= filter.minNameLength) &&
+      (filter.maxNameLength === undefined ||
+        [...entry.name].length <= filter.maxNameLength);
     const memberEntries = [...members.entries()]
       .map(([userId, entry]) => ({
         userId,
@@ -1166,6 +1230,22 @@ export const runs = {
       if (actor.kind === "api_key" && actor.id) allApiKeyIds.add(actor.id);
     }
     const historyCounts = runHistoryCounts(inPeriod);
+    // 📊 成否区分・最終実行年は集計後の内訳なので、期間・
+    // ワークスペースだけを適用した全件を集計し直して数える。
+    const allEntries = new Map<string, UsageAccumulator>();
+    for (const record of inPeriod) {
+      const actor = actorOf(record);
+      if (
+        (actor.kind !== "member" && actor.kind !== "api_key") ||
+        !actor.id
+      )
+        continue;
+      const key = `${actor.kind}:${actor.id}`;
+      const entry = allEntries.get(key) || newUsageBucket();
+      addToBucket(entry, record);
+      allEntries.set(key, entry);
+    }
+    const allBuckets = [...allEntries.values()].map(finishBucket);
     const actorKinds: RunActorKind[] = [
       "member",
       "api_key",
@@ -1223,6 +1303,27 @@ export const runs = {
           })),
         errorPresence: historyCounts.errorPresence,
         versionPresence: historyCounts.versionPresence,
+        outcomes: (
+          ["all-success", "mixed", "all-failed"] as UsageOutcome[]
+        ).map((outcome) => ({
+          outcome,
+          count: allBuckets.filter((entry) => outcomeOf(entry) === outcome)
+            .length,
+        })),
+        lastRunYears: [
+          ...new Set(
+            allBuckets
+              .map(lastRunYearOf)
+              .filter((year): year is number => year !== null),
+          ),
+        ]
+          .sort((a, b) => b - a)
+          .map((year) => ({
+            year,
+            count: allBuckets.filter(
+              (entry) => lastRunYearOf(entry) === year,
+            ).length,
+          })),
       },
     };
   },

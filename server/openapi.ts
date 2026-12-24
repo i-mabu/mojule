@@ -224,7 +224,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "1.84.0",
+    version: "1.85.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -2452,6 +2452,56 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 86400000 },
           },
           {
+            name: "outcome",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["all-success", "mixed", "all-failed"],
+            },
+            description:
+              "Aggregated outcome group of member and API key entries",
+          },
+          {
+            name: "excludeOutcome",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["all-success", "mixed", "all-failed"],
+            },
+          },
+          {
+            name: "lastRunYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+            description: "Aggregated last run year (UTC)",
+          },
+          {
+            name: "excludeLastRunYear",
+            in: "query",
+            schema: { type: "integer", minimum: 1900, maximum: 9999 },
+          },
+          {
+            name: "minSuccess",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "maxSuccess",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 100000 },
+          },
+          {
+            name: "minNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+            description: "Minimum entry name length in code points",
+          },
+          {
+            name: "maxNameLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -2476,6 +2526,12 @@ export const openapiDocument = {
                 "llm-asc",
                 "demo-desc",
                 "demo-asc",
+                "outcome",
+                "outcome-desc",
+                "name-length-asc",
+                "name-length-desc",
+                "llm-share-desc",
+                "llm-share-asc",
               ],
             },
             description:
@@ -2511,7 +2567,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, and period and sorted (default is most runs first; relevance, failure/success-count, and mode-count orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
+              "Usage summary aggregated from run history, per member and per API key (owner only), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), actor kind and its exclusion, status, mode, recipe, source, and module used and their exclusions, role and excluded role, error kind, error-text and recipe-version presence, recipe version, aggregated run-count, failure-count, success-rate (percent), and average-duration ranges, aggregated outcome group and its exclusion, last run year (UTC) and its exclusion, success-count and entry name-length (code points) ranges, and period and sorted (default is most runs first; relevance, failure/success-count, mode-count, outcome-group, name-length, and LLM-share orders are also available). Counts for filter choices are computed within the period before the other filters. Runs record only actor identifiers (id, name, prefix); secrets are never recorded. Runs without attribution (webhook, schedule, anonymous, or legacy records) are reported separately as unattributed.",
             content: {
               "application/json": {
                 schema: {
@@ -5770,6 +5826,8 @@ export const openapiDocument = {
               "roles",
               "errorPresence",
               "versionPresence",
+              "outcomes",
+              "lastRunYears",
             ],
             properties: {
               members: {
@@ -5913,6 +5971,31 @@ export const openapiDocument = {
                   required: ["hasRecipeVersion", "count"],
                   properties: {
                     hasRecipeVersion: { type: "boolean" },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              outcomes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["outcome", "count"],
+                  properties: {
+                    outcome: {
+                      type: "string",
+                      enum: ["all-success", "mixed", "all-failed"],
+                    },
+                    count: { type: "integer", minimum: 0 },
+                  },
+                },
+              },
+              lastRunYears: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["year", "count"],
+                  properties: {
+                    year: { type: "integer" },
                     count: { type: "integer", minimum: 0 },
                   },
                 },

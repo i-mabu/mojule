@@ -31,6 +31,14 @@ export interface UsageListFilters {
   maxSuccessRate: string;
   minAverageDurationMs: string;
   maxAverageDurationMs: string;
+  outcome: string;
+  excludeOutcome: string;
+  lastRunYear: string;
+  excludeLastRunYear: string;
+  minSuccess: string;
+  maxSuccess: string;
+  minNameLength: string;
+  maxNameLength: string;
   sort: string;
   from: string;
   to: string;
@@ -68,6 +76,14 @@ export const emptyUsageListFilters: UsageListFilters = {
   maxSuccessRate: "",
   minAverageDurationMs: "",
   maxAverageDurationMs: "",
+  outcome: "",
+  excludeOutcome: "",
+  lastRunYear: "",
+  excludeLastRunYear: "",
+  minSuccess: "",
+  maxSuccess: "",
+  minNameLength: "",
+  maxNameLength: "",
   sort: "total-desc",
   from: "",
   to: "",
@@ -129,6 +145,12 @@ export function activeUsageListFilterCount(
     filters.minFailed || filters.maxFailed,
     filters.minSuccessRate || filters.maxSuccessRate,
     filters.minAverageDurationMs || filters.maxAverageDurationMs,
+    filters.outcome,
+    filters.excludeOutcome,
+    filters.lastRunYear,
+    filters.excludeLastRunYear,
+    filters.minSuccess || filters.maxSuccess,
+    filters.minNameLength || filters.maxNameLength,
     filters.sort === "total-desc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -158,15 +180,45 @@ export function usageListFilterError(
     [filters.recipeId.trim(), filters.excludeRecipeId],
     [filters.moduleId.trim(), filters.excludeModuleId],
     [filters.role, filters.excludeRole],
+    [filters.outcome, filters.excludeOutcome],
+    [filters.lastRunYear, filters.excludeLastRunYear],
   ];
   if (pairs.some(([a, b]) => a && a === b)) return "conflict";
   if (filters.hasError === "false" && filters.errorCode) return "conflict";
   if (filters.hasRecipeVersion === "false" && filters.recipeVersion)
     return "conflict";
+  // 📊 成否区分と成否条件・集計値範囲の矛盾。
+  const outcome = filters.outcome;
+  if (
+    (filters.status === "success" && outcome && outcome !== "all-success") ||
+    (filters.status === "failed" && outcome && outcome !== "all-failed") ||
+    (filters.excludeStatus === "success" &&
+      outcome &&
+      outcome !== "all-failed") ||
+    (filters.excludeStatus === "failed" &&
+      outcome &&
+      outcome !== "all-success") ||
+    (outcome === "all-success" && Number(filters.minFailed || 0) > 0) ||
+    (outcome && outcome !== "all-success" && filters.maxFailed === "0") ||
+    (outcome === "all-failed" &&
+      (Number(filters.minSuccess || 0) > 0 ||
+        Number(filters.minSuccessRate || 0) > 0)) ||
+    (outcome && outcome !== "all-failed" && filters.maxSuccess === "0") ||
+    (outcome === "all-success" &&
+      filters.maxSuccessRate !== "" &&
+      Number(filters.maxSuccessRate) < 100) ||
+    (outcome === "mixed" &&
+      (Number(filters.minSuccessRate || 0) >= 100 ||
+        (filters.maxSuccessRate !== "" &&
+          Number(filters.maxSuccessRate) <= 0)))
+  )
+    return "conflict";
   const ranges: Array<[string, string]> = [
     [filters.minFailed, filters.maxFailed],
     [filters.minSuccessRate, filters.maxSuccessRate],
     [filters.minAverageDurationMs, filters.maxAverageDurationMs],
+    [filters.minSuccess, filters.maxSuccess],
+    [filters.minNameLength, filters.maxNameLength],
   ];
   if (
     ranges.some(
@@ -225,6 +277,18 @@ export function usageListParams(
     params.set("minAverageDurationMs", filters.minAverageDurationMs);
   if (filters.maxAverageDurationMs)
     params.set("maxAverageDurationMs", filters.maxAverageDurationMs);
+  if (filters.outcome) params.set("outcome", filters.outcome);
+  if (filters.excludeOutcome)
+    params.set("excludeOutcome", filters.excludeOutcome);
+  if (filters.lastRunYear) params.set("lastRunYear", filters.lastRunYear);
+  if (filters.excludeLastRunYear)
+    params.set("excludeLastRunYear", filters.excludeLastRunYear);
+  if (filters.minSuccess) params.set("minSuccess", filters.minSuccess);
+  if (filters.maxSuccess) params.set("maxSuccess", filters.maxSuccess);
+  if (filters.minNameLength)
+    params.set("minNameLength", filters.minNameLength);
+  if (filters.maxNameLength)
+    params.set("maxNameLength", filters.maxNameLength);
   if (filters.sort !== "total-desc") params.set("sort", filters.sort);
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());

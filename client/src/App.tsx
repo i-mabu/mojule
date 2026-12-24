@@ -449,6 +449,8 @@ type UsageSummary = {
       hasRecipeVersion: boolean;
       count: number;
     }>;
+    outcomes?: Array<{ outcome: string; count: number }>;
+    lastRunYears?: Array<{ year: number; count: number }>;
   };
 };
 type JobView = {
@@ -10862,6 +10864,28 @@ export default function App() {
           <input aria-label={t("利用状況の成功率の上限")} type="number" min="0" max="100" placeholder={t("成功率の上限（%）")} value={usageFilters.maxSuccessRate} onChange={(e)=>updateUsageFilters({maxSuccessRate:e.target.value})} />
           <input aria-label={t("利用状況の平均所要時間の下限")} type="number" min="0" placeholder={t("平均所要時間の下限（ms）")} value={usageFilters.minAverageDurationMs} onChange={(e)=>updateUsageFilters({minAverageDurationMs:e.target.value})} />
           <input aria-label={t("利用状況の平均所要時間の上限")} type="number" min="0" placeholder={t("平均所要時間の上限（ms）")} value={usageFilters.maxAverageDurationMs} onChange={(e)=>updateUsageFilters({maxAverageDurationMs:e.target.value})} />
+          <select aria-label={t("利用状況の成否区分で絞り込み")} value={usageFilters.outcome} onChange={(e)=>updateUsageFilters({outcome:e.target.value})}>
+            <option value="">{t("成否区分すべて")}</option>
+            {([["all-success",t("全成功")],["mixed",t("成功と失敗の混在")],["all-failed",t("全失敗")]] as const).map(([outcome,label])=>{const count=usage?.counts.outcomes?.find((x)=>x.outcome===outcome)?.count;return <option key={outcome} value={outcome}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の除外成否区分で絞り込み")} value={usageFilters.excludeOutcome} onChange={(e)=>updateUsageFilters({excludeOutcome:e.target.value})}>
+            <option value="">{t("除外成否区分なし")}</option>
+            {([["all-success",t("全成功")],["mixed",t("成功と失敗の混在")],["all-failed",t("全失敗")]] as const).map(([outcome,label])=>{const count=usage?.counts.outcomes?.find((x)=>x.outcome===outcome)?.count;return <option key={outcome} value={outcome}>{count===undefined?label:`${label} (${count})`}</option>;})}
+          </select>
+          <select aria-label={t("利用状況の最終実行年で絞り込み")} value={usageFilters.lastRunYear} onChange={(e)=>updateUsageFilters({lastRunYear:e.target.value})}>
+            <option value="">{t("最終実行年すべて")}</option>
+            {usageFilters.lastRunYear && !(usage?.counts.lastRunYears||[]).some((x)=>String(x.year)===usageFilters.lastRunYear) && <option value={usageFilters.lastRunYear}>{usageFilters.lastRunYear}</option>}
+            {(usage?.counts.lastRunYears||[]).map((entry)=><option key={entry.year} value={entry.year}>{entry.year} ({entry.count})</option>)}
+          </select>
+          <select aria-label={t("利用状況の除外最終実行年で絞り込み")} value={usageFilters.excludeLastRunYear} onChange={(e)=>updateUsageFilters({excludeLastRunYear:e.target.value})}>
+            <option value="">{t("除外最終実行年なし")}</option>
+            {usageFilters.excludeLastRunYear && !(usage?.counts.lastRunYears||[]).some((x)=>String(x.year)===usageFilters.excludeLastRunYear) && <option value={usageFilters.excludeLastRunYear}>{usageFilters.excludeLastRunYear}</option>}
+            {(usage?.counts.lastRunYears||[]).map((entry)=><option key={entry.year} value={entry.year}>{entry.year} ({entry.count})</option>)}
+          </select>
+          <input aria-label={t("利用状況の成功数の下限")} type="number" min="0" placeholder={t("成功数の下限")} value={usageFilters.minSuccess} onChange={(e)=>updateUsageFilters({minSuccess:e.target.value})} />
+          <input aria-label={t("利用状況の成功数の上限")} type="number" min="0" placeholder={t("成功数の上限")} value={usageFilters.maxSuccess} onChange={(e)=>updateUsageFilters({maxSuccess:e.target.value})} />
+          <input aria-label={t("利用状況の名前文字数の下限")} type="number" min="0" placeholder={t("名前文字数の下限")} value={usageFilters.minNameLength} onChange={(e)=>updateUsageFilters({minNameLength:e.target.value})} />
+          <input aria-label={t("利用状況の名前文字数の上限")} type="number" min="0" placeholder={t("名前文字数の上限")} value={usageFilters.maxNameLength} onChange={(e)=>updateUsageFilters({maxNameLength:e.target.value})} />
           <select
             aria-label={t("利用状況の並び順")}
             value={usageFilters.sort}
@@ -10888,6 +10912,12 @@ export default function App() {
             <option value="llm-asc">{t("LLM実行の少ない順")}</option>
             <option value="demo-desc">{t("デモ実行の多い順")}</option>
             <option value="demo-asc">{t("デモ実行の少ない順")}</option>
+            <option value="outcome">{t("全成功・混在・全失敗の順")}</option>
+            <option value="outcome-desc">{t("全失敗・混在・全成功の順")}</option>
+            <option value="name-length-asc">{t("名前の短い順")}</option>
+            <option value="name-length-desc">{t("名前の長い順")}</option>
+            <option value="llm-share-desc">{t("LLM割合の高い順")}</option>
+            <option value="llm-share-asc">{t("LLM割合の低い順")}</option>
           </select>
           <select
             aria-label={t("利用状況の期間プリセット")}

@@ -164,6 +164,7 @@ try {
       "test/webhook-list-search3.mjs",
       "test/usage-list-search.mjs",
       "test/usage-list-search2.mjs",
+      "test/usage-list-search3.mjs",
     ],
     {
       cwd: root,

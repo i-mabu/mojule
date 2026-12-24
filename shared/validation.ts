@@ -2797,6 +2797,15 @@ export const usageQuerySchema = z
     maxSuccessRate: z.coerce.number().min(0).max(100).optional(),
     minAverageDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     maxAverageDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
+    // 📊 集計後の成否区分・最終実行年・成功数・名前文字数。
+    outcome: z.enum(["all-success", "mixed", "all-failed"]).optional(),
+    excludeOutcome: z.enum(["all-success", "mixed", "all-failed"]).optional(),
+    lastRunYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    excludeLastRunYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    minSuccess: z.coerce.number().int().min(0).max(100000).optional(),
+    maxSuccess: z.coerce.number().int().min(0).max(100000).optional(),
+    minNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "relevance",
@@ -2818,6 +2827,12 @@ export const usageQuerySchema = z
         "llm-asc",
         "demo-desc",
         "demo-asc",
+        "outcome",
+        "outcome-desc",
+        "name-length-asc",
+        "name-length-desc",
+        "llm-share-desc",
+        "llm-share-asc",
       ])
       .optional(),
     from: isoDateTime.optional(),
@@ -2837,7 +2852,21 @@ export const usageQuerySchema = z
       (!query.moduleId || query.moduleId !== query.excludeModuleId) &&
       (!query.role || query.role !== query.excludeRole) &&
       !(query.hasError === false && query.errorCode) &&
-      !(query.hasRecipeVersion === false && query.recipeVersion !== undefined),
+      !(query.hasRecipeVersion === false && query.recipeVersion !== undefined) &&
+      (!query.outcome || query.outcome !== query.excludeOutcome) &&
+      (!query.lastRunYear ||
+        query.lastRunYear !== query.excludeLastRunYear) &&
+      // 📊 成否区分は記録側の成否条件・集計値範囲と矛盾しない範囲だけ受ける。
+      !(query.status === "success" && query.outcome && query.outcome !== "all-success") &&
+      !(query.status === "failed" && query.outcome && query.outcome !== "all-failed") &&
+      !(query.excludeStatus === "success" && query.outcome && query.outcome !== "all-failed") &&
+      !(query.excludeStatus === "failed" && query.outcome && query.outcome !== "all-success") &&
+      !(query.outcome === "all-success" && (query.minFailed || 0) > 0) &&
+      !(query.outcome !== "all-success" && query.outcome && query.maxFailed === 0) &&
+      !(query.outcome === "all-failed" && ((query.minSuccess || 0) > 0 || (query.minSuccessRate || 0) > 0)) &&
+      !(query.outcome !== "all-failed" && query.outcome && query.maxSuccess === 0) &&
+      !(query.outcome === "all-success" && query.maxSuccessRate !== undefined && query.maxSuccessRate < 100) &&
+      !(query.outcome === "mixed" && ((query.minSuccessRate || 0) >= 100 || (query.maxSuccessRate !== undefined && query.maxSuccessRate <= 0))),
     { message: "conflicting usage filters" },
   )
   .refine(
@@ -2853,6 +2882,12 @@ export const usageQuerySchema = z
         query.minSuccessRate <= query.maxSuccessRate) &&
       (query.minAverageDurationMs === undefined ||
         query.maxAverageDurationMs === undefined ||
-        query.minAverageDurationMs <= query.maxAverageDurationMs),
+        query.minAverageDurationMs <= query.maxAverageDurationMs) &&
+      (query.minSuccess === undefined ||
+        query.maxSuccess === undefined ||
+        query.minSuccess <= query.maxSuccess) &&
+      (query.minNameLength === undefined ||
+        query.maxNameLength === undefined ||
+        query.minNameLength <= query.maxNameLength),
     { message: "usage range minimum must be at most maximum" },
   );
