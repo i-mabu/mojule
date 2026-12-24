@@ -4,7 +4,8 @@
 // テストデータは必ず一時ディレクトリに隔離し、開発用 data/ を汚さない。
 
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, openSync, readFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,14 +15,27 @@ const tsxCli = path.join(root, "node_modules", "tsx", "dist", "cli.mjs");
 if (!existsSync(tsxCli))
   throw new Error("tsx が見つかりません。先に pnpm install を実行してください。");
 
-const PORT = 3210;
+// 🔌 固定ポートは並行実行や残留プロセスと衝突して不安定になるため、空きポートを取る。
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+const PORT = await freePort();
 const baseUrl = `http://127.0.0.1:${PORT}`;
 const dataDir = mkdtempSync(path.join(tmpdir(), "mojule-smoke-data-"));
+const serverLogPath = path.join(dataDir, "server.log");
+const serverLogFd = openSync(serverLogPath, "a");
 
 const server = spawn(process.execPath, [tsxCli, "server/index.ts"], {
   cwd: root,
   detached: process.platform !== "win32",
-  stdio: "ignore",
+  stdio: ["ignore", serverLogFd, serverLogFd],
   env: {
     ...process.env,
     PORT: String(PORT),
@@ -62,6 +76,11 @@ function stopServer() {
 
 async function waitForHealth() {
   for (let attempt = 0; attempt < 120; attempt += 1) {
+    // 💀 サーバーが先に落ちていたら、待ち続けずログを出して失敗させる。
+    if (server.exitCode !== null) {
+      const log = readFileSync(serverLogPath, "utf8").slice(-2000);
+      throw new Error(`サーバーが起動前に終了しました (exit ${server.exitCode}):\n${log}`);
+    }
     try {
       const response = await fetch(`${baseUrl}/api/health`);
       if (response.ok) return;
@@ -70,7 +89,8 @@ async function waitForHealth() {
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  throw new Error("サーバーが起動しませんでした");
+  const log = readFileSync(serverLogPath, "utf8").slice(-2000);
+  throw new Error(`サーバーが起動しませんでした:\n${log}`);
 }
 
 try {

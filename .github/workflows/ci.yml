@@ -47,9 +47,13 @@ jobs:
 
       # 🌐 E2E 用に Chrome を用意する（無い環境ではランナーがスキップする）。
       - name: Setup Chrome
+        id: setup-chrome
         uses: browser-actions/setup-chrome@v2
         with:
           chrome-version: stable
 
       - name: Verify
         run: pnpm verify
+        env:
+          # 🌐 E2E ランナーが確実に同じ Chrome を使うようパスを明示する。
+          CHROMIUM_BINARY: ${{ steps.setup-chrome.outputs.chrome-path }}

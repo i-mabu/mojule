@@ -6,12 +6,24 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, openSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createServer } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PORT = 3100;
-const CDP_PORT = 9333;
+// 🔌 固定ポートは並行実行や残留プロセスと衝突して不安定になるため、空きポートを取る。
+async function freePort() {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => resolve(port));
+    });
+  });
+}
+const PORT = await freePort();
+const CDP_PORT = await freePort();
 const baseUrl = `http://127.0.0.1:${PORT}`;
 
 function resolveChrome() {
@@ -40,6 +52,14 @@ function resolveChrome() {
 
 const chromeBinary = resolveChrome();
 if (!chromeBinary) {
+  // 🚨 CI では Chrome を用意する前提なので、見つからなければ黙って
+  // スキップせず失敗させる（E2E が回っていないのに緑になるのを防ぐ）。
+  if (process.env.CI) {
+    console.error(
+      "CI なのに Chromium が見つかりません。E2E テストを実行できないため失敗します。",
+    );
+    process.exit(1);
+  }
   console.log(
     "Chromium が見つからないため E2E テストをスキップします（CHROMIUM_BINARY で指定可能）。",
   );
