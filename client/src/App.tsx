@@ -1244,6 +1244,10 @@ export default function App() {
     hasDetail: Array<{ value: string; count: number }>;
     scopes: Array<{ value: string; count: number }>;
     years: Array<{ year: number; count: number }>;
+    recordKinds: Array<{ value: string; count: number }>;
+    months: Array<{ month: number; count: number }>;
+    weekdays: Array<{ weekday: number; count: number }>;
+    actorPresence: Array<{ value: string; count: number }>;
   } | null>(null);
   const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
@@ -11752,6 +11756,200 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("監査ログの複合区分")}
+            value={auditFilters.recordKind}
+            onChange={(event) =>
+              updateAuditFilters({ recordKind: event.target.value })
+            }
+          >
+            <option value="">{t("複合区分すべて")}</option>
+            {(
+              [
+                ["workspace-complete", t("ワークスペース・対象と補足あり")],
+                ["workspace-partial", t("ワークスペース・対象か補足のみ")],
+                ["workspace-bare", t("ワークスペース・対象と補足なし")],
+                ["local-complete", t("ローカル・対象と補足あり")],
+                ["local-partial", t("ローカル・対象か補足のみ")],
+                ["local-bare", t("ローカル・対象と補足なし")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = auditCounts?.recordKinds.find((entry) => entry.value === value)?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの除外複合区分")}
+            value={auditFilters.excludeRecordKind}
+            onChange={(event) =>
+              updateAuditFilters({ excludeRecordKind: event.target.value })
+            }
+          >
+            <option value="">{t("除外複合区分なし")}</option>
+            {(
+              [
+                ["workspace-complete", t("ワークスペース・対象と補足あり")],
+                ["workspace-partial", t("ワークスペース・対象か補足のみ")],
+                ["workspace-bare", t("ワークスペース・対象と補足なし")],
+                ["local-complete", t("ローカル・対象と補足あり")],
+                ["local-partial", t("ローカル・対象か補足のみ")],
+                ["local-bare", t("ローカル・対象と補足なし")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = auditCounts?.recordKinds.find((entry) => entry.value === value)?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの記録月")}
+            value={auditFilters.createdMonth}
+            onChange={(event) =>
+              updateAuditFilters({ createdMonth: event.target.value })
+            }
+          >
+            <option value="">{t("記録月すべて")}</option>
+            {auditFilters.createdMonth &&
+              !(auditCounts?.months || []).some(
+                (entry) => String(entry.month) === auditFilters.createdMonth,
+              ) && (
+                <option value={auditFilters.createdMonth}>
+                  {t("{month}月", { month: auditFilters.createdMonth })}
+                </option>
+              )}
+            {(auditCounts?.months || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {t("{month}月", { month: entry.month })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの除外記録月")}
+            value={auditFilters.excludeCreatedMonth}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCreatedMonth: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録月なし")}</option>
+            {auditFilters.excludeCreatedMonth &&
+              !(auditCounts?.months || []).some(
+                (entry) => String(entry.month) === auditFilters.excludeCreatedMonth,
+              ) && (
+                <option value={auditFilters.excludeCreatedMonth}>
+                  {t("{month}月", { month: auditFilters.excludeCreatedMonth })}
+                </option>
+              )}
+            {(auditCounts?.months || []).map((entry) => (
+              <option key={entry.month} value={entry.month}>
+                {t("{month}月", { month: entry.month })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの記録曜日")}
+            value={auditFilters.createdWeekday}
+            onChange={(event) =>
+              updateAuditFilters({ createdWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("記録曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = auditCounts?.weekdays.find((entry) => String(entry.weekday) === value)?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの除外記録曜日")}
+            value={auditFilters.excludeCreatedWeekday}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCreatedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = auditCounts?.weekdays.find((entry) => String(entry.weekday) === value)?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("監査ログの操作者の有無")}
+            value={auditFilters.hasActor}
+            onChange={(event) =>
+              updateAuditFilters({ hasActor: event.target.value })
+            }
+          >
+            <option value="">{t("操作者の有無すべて")}</option>
+            {(
+              [
+                ["yes", t("操作者あり")],
+                ["no", t("操作者なし")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = auditCounts?.actorPresence.find((entry) => entry.value === value)?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <input
+            aria-label={t("監査ログの操作者名文字数下限")}
+            placeholder={t("操作者名 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minActorNameLength}
+            onChange={(event) =>
+              updateAuditFilters({ minActorNameLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの操作者名文字数上限")}
+            placeholder={t("操作者名 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxActorNameLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxActorNameLength: event.target.value })
+            }
+          />
           <input
             type="search"
             autoComplete="off"
@@ -11899,6 +12097,12 @@ export default function App() {
             <option value="detail-length-desc">{t("補足の長い順")}</option>
             <option value="workspace-first">{t("ワークスペースの記録優先")}</option>
             <option value="local-first">{t("ローカル操作の記録優先")}</option>
+            <option value="record-kind">{t("複合区分順")}</option>
+            <option value="record-kind-desc">{t("複合区分逆順")}</option>
+            <option value="actor-length-asc">{t("操作者名の短い順")}</option>
+            <option value="actor-length-desc">{t("操作者名の長い順")}</option>
+            <option value="id-asc">{t("記録IDの昇順")}</option>
+            <option value="id-desc">{t("記録IDの降順")}</option>
           </select>
           <select
             aria-label={t("監査ログの期間プリセット")}

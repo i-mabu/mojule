@@ -119,6 +119,17 @@ export type AuditFilter = {
   excludeScope?: "workspace" | "local";
   createdYear?: number;
   excludeCreatedYear?: number;
+  // 📋 複合区分（記録範囲×対象・補足のそろい具合）と記録月・曜日（UTC）。
+  recordKind?: "workspace-complete" | "workspace-partial" | "workspace-bare" | "local-complete" | "local-partial" | "local-bare";
+  excludeRecordKind?: "workspace-complete" | "workspace-partial" | "workspace-bare" | "local-complete" | "local-partial" | "local-bare";
+  createdMonth?: number;
+  excludeCreatedMonth?: number;
+  createdWeekday?: number;
+  excludeCreatedWeekday?: number;
+  // 👤 操作者の有無と操作者名の文字数（操作者なしは 0）。
+  hasActor?: "yes" | "no";
+  minActorNameLength?: number;
+  maxActorNameLength?: number;
   target?: string;
   excludeTarget?: string;
   detail?: string;
@@ -147,7 +158,13 @@ export type AuditFilter = {
     | "detail-length-asc"
     | "detail-length-desc"
     | "workspace-first"
-    | "local-first";
+    | "local-first"
+    | "record-kind"
+    | "record-kind-desc"
+    | "actor-length-asc"
+    | "actor-length-desc"
+    | "id-asc"
+    | "id-desc";
   limit?: number;
   offset?: number;
 };
@@ -177,6 +194,23 @@ export const audit = {
         key,
         count: keys.filter((item) => item === key).length,
       }));
+    // 📋 複合区分は記録範囲と対象・補足のそろい具合の組み合わせ。
+    const recordKindOf = (entry: AuditEntry) =>
+      `${entry.workspaceId === null ? "local" : "workspace"}-${
+        entry.target && entry.detail
+          ? "complete"
+          : entry.target || entry.detail
+            ? "partial"
+            : "bare"
+      }`;
+    const recordKindOrder = [
+      "workspace-complete",
+      "workspace-partial",
+      "workspace-bare",
+      "local-complete",
+      "local-partial",
+      "local-bare",
+    ];
     const counts = {
       actionGroups: tally(
         visible.map((entry) => entry.action.split(".")[0]),
@@ -217,6 +251,28 @@ export const audit = {
           value === "local"
             ? entry.workspaceId === null
             : entry.workspaceId !== null,
+        ).length,
+      })),
+      recordKinds: recordKindOrder.map((value) => ({
+        value,
+        count: visible.filter((entry) => recordKindOf(entry) === value).length,
+      })),
+      months: tally(
+        visible.map((entry) =>
+          String(new Date(entry.createdAt).getUTCMonth() + 1),
+        ),
+      )
+        .map(({ key, count }) => ({ month: Number(key), count }))
+        .sort((a, b) => a.month - b.month),
+      weekdays: tally(
+        visible.map((entry) => String(new Date(entry.createdAt).getUTCDay())),
+      )
+        .map(({ key, count }) => ({ weekday: Number(key), count }))
+        .sort((a, b) => a.weekday - b.weekday),
+      actorPresence: (["yes", "no"] as const).map((value) => ({
+        value,
+        count: visible.filter((entry) =>
+          value === "yes" ? Boolean(entry.actor) : !entry.actor,
         ).length,
       })),
     };
@@ -290,6 +346,52 @@ export const audit = {
           !filter.excludeCreatedYear ||
           new Date(entry.createdAt).getUTCFullYear() !==
             filter.excludeCreatedYear,
+      )
+      .filter(
+        (entry) =>
+          !filter.recordKind || recordKindOf(entry) === filter.recordKind,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeRecordKind ||
+          recordKindOf(entry) !== filter.excludeRecordKind,
+      )
+      .filter(
+        (entry) =>
+          !filter.createdMonth ||
+          new Date(entry.createdAt).getUTCMonth() + 1 === filter.createdMonth,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeCreatedMonth ||
+          new Date(entry.createdAt).getUTCMonth() + 1 !==
+            filter.excludeCreatedMonth,
+      )
+      .filter(
+        (entry) =>
+          filter.createdWeekday === undefined ||
+          new Date(entry.createdAt).getUTCDay() === filter.createdWeekday,
+      )
+      .filter(
+        (entry) =>
+          filter.excludeCreatedWeekday === undefined ||
+          new Date(entry.createdAt).getUTCDay() !==
+            filter.excludeCreatedWeekday,
+      )
+      .filter(
+        (entry) =>
+          !filter.hasActor ||
+          (filter.hasActor === "yes" ? Boolean(entry.actor) : !entry.actor),
+      )
+      .filter(
+        (entry) =>
+          filter.minActorNameLength === undefined ||
+          [...(entry.actor?.name ?? "")].length >= filter.minActorNameLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxActorNameLength === undefined ||
+          [...(entry.actor?.name ?? "")].length <= filter.maxActorNameLength,
       )
       .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
@@ -450,6 +552,31 @@ export const audit = {
             newest
           );
         }
+        if (
+          filter.sort === "record-kind" ||
+          filter.sort === "record-kind-desc"
+        ) {
+          const byKind =
+            recordKindOrder.indexOf(recordKindOf(a)) -
+            recordKindOrder.indexOf(recordKindOf(b));
+          return (filter.sort === "record-kind" ? byKind : -byKind) || newest;
+        }
+        if (
+          filter.sort === "actor-length-asc" ||
+          filter.sort === "actor-length-desc"
+        ) {
+          const byLength =
+            [...(a.actor?.name ?? "")].length -
+            [...(b.actor?.name ?? "")].length;
+          return (
+            (filter.sort === "actor-length-asc" ? byLength : -byLength) ||
+            newest
+          );
+        }
+        if (filter.sort === "id-asc")
+          return a.id.localeCompare(b.id) || newest;
+        if (filter.sort === "id-desc")
+          return b.id.localeCompare(a.id) || newest;
         if (filter.sort === "workspace-first" || filter.sort === "local-first") {
           const rank = (entry: AuditEntry) =>
             entry.workspaceId === null ? 1 : 0;

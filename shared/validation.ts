@@ -2812,6 +2812,14 @@ const auditActorRoleSchema = z.enum([
   "viewer",
   "local",
 ]);
+const auditRecordKindSchema = z.enum([
+  "workspace-complete",
+  "workspace-partial",
+  "workspace-bare",
+  "local-complete",
+  "local-partial",
+  "local-bare",
+]);
 export const auditQuerySchema = z
   .object({
     // 🔎 複数語・引用句・除外語のキーワード。対象は match で選べる。
@@ -2832,6 +2840,17 @@ export const auditQuerySchema = z
     // 🗓️ 記録年（UTC）と、その除外。
     createdYear: z.coerce.number().int().min(1900).max(9999).optional(),
     excludeCreatedYear: z.coerce.number().int().min(1900).max(9999).optional(),
+    // 📋 複合区分（記録範囲×対象・補足のそろい具合）と記録月・曜日（UTC）。
+    recordKind: auditRecordKindSchema.optional(),
+    excludeRecordKind: auditRecordKindSchema.optional(),
+    createdMonth: z.coerce.number().int().min(1).max(12).optional(),
+    excludeCreatedMonth: z.coerce.number().int().min(1).max(12).optional(),
+    createdWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeCreatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    // 👤 操作者の有無と操作者名の文字数（操作者なしは 0）。
+    hasActor: z.enum(["yes", "no"]).optional(),
+    minActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxActorNameLength: z.coerce.number().int().min(0).max(1000).optional(),
     target: z.string().trim().min(1).max(200).optional(),
     excludeTarget: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
@@ -2865,6 +2884,12 @@ export const auditQuerySchema = z
         "detail-length-desc",
         "workspace-first",
         "local-first",
+        "record-kind",
+        "record-kind-desc",
+        "actor-length-asc",
+        "actor-length-desc",
+        "id-asc",
+        "id-desc",
       ])
       .optional(),
     action: auditActionSchema.optional(),
@@ -2912,7 +2937,25 @@ export const auditQuerySchema = z
         query.minTargetLength <= query.maxTargetLength) &&
       (query.minDetailLength === undefined ||
         query.maxDetailLength === undefined ||
-        query.minDetailLength <= query.maxDetailLength),
+        query.minDetailLength <= query.maxDetailLength) &&
+      // 📋 複合区分／記録月／曜日とその除外の重なり、複合区分と
+      // 記録範囲・対象／補足の有無の矛盾は 400 にする。
+      (!query.recordKind || query.recordKind !== query.excludeRecordKind) &&
+      (!query.createdMonth ||
+        query.createdMonth !== query.excludeCreatedMonth) &&
+      (query.createdWeekday === undefined ||
+        query.createdWeekday !== query.excludeCreatedWeekday) &&
+      !(query.recordKind && query.scope && !query.recordKind.startsWith(`${query.scope}-`)) &&
+      !(query.recordKind && query.excludeScope && query.recordKind.startsWith(`${query.excludeScope}-`)) &&
+      !(query.recordKind?.endsWith("-complete") && (query.hasTarget === "no" || query.hasDetail === "no")) &&
+      !(query.recordKind?.endsWith("-bare") && (query.hasTarget === "yes" || query.hasDetail === "yes" || query.target || query.detail)) &&
+      !(query.recordKind?.endsWith("-partial") && ((query.hasTarget === "yes" && query.hasDetail === "yes") || (query.hasTarget === "no" && query.hasDetail === "no"))) &&
+      // 👤 操作者の有無と操作者条件・名前文字数の矛盾も 400 にする。
+      !(query.hasActor === "no" && (query.actor || query.actorId || (query.actorRole && query.actorRole !== "local") || (query.minActorNameLength ?? 0) > 0)) &&
+      !(query.hasActor === "yes" && (query.actorRole === "local" || query.maxActorNameLength === 0)) &&
+      (query.minActorNameLength === undefined ||
+        query.maxActorNameLength === undefined ||
+        query.minActorNameLength <= query.maxActorNameLength),
     { message: "conflicting audit log filters" },
   );
 

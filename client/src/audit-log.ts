@@ -19,6 +19,17 @@ export interface AuditLogFilters {
   excludeScope: string;
   createdYear: string;
   excludeCreatedYear: string;
+  // 📋 複合区分（記録範囲×対象・補足のそろい具合）と記録月・曜日（UTC）。
+  recordKind: string;
+  excludeRecordKind: string;
+  createdMonth: string;
+  excludeCreatedMonth: string;
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  // 👤 操作者の有無と操作者名の文字数（操作者なしは 0）。
+  hasActor: string;
+  minActorNameLength: string;
+  maxActorNameLength: string;
   target: string;
   excludeTarget: string;
   detail: string;
@@ -84,6 +95,15 @@ export const emptyAuditLogFilters: AuditLogFilters = {
   excludeScope: "",
   createdYear: "",
   excludeCreatedYear: "",
+  recordKind: "",
+  excludeRecordKind: "",
+  createdMonth: "",
+  excludeCreatedMonth: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  hasActor: "",
+  minActorNameLength: "",
+  maxActorNameLength: "",
   target: "",
   excludeTarget: "",
   detail: "",
@@ -135,6 +155,14 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
     filters.excludeScope,
     filters.createdYear,
     filters.excludeCreatedYear,
+    filters.recordKind,
+    filters.excludeRecordKind,
+    filters.createdMonth,
+    filters.excludeCreatedMonth,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.hasActor,
+    filters.minActorNameLength || filters.maxActorNameLength,
     filters.target.trim(),
     filters.excludeTarget.trim(),
     filters.detail.trim(),
@@ -194,7 +222,43 @@ export function auditLogFilterError(
       Number(filters.minTargetLength) > Number(filters.maxTargetLength)) ||
     (filters.minDetailLength !== "" &&
       filters.maxDetailLength !== "" &&
-      Number(filters.minDetailLength) > Number(filters.maxDetailLength));
+      Number(filters.minDetailLength) > Number(filters.maxDetailLength)) ||
+    // 📋 複合区分／記録月／曜日とその除外の重なり、複合区分と
+    // 記録範囲・対象／補足の有無の矛盾は送信前に知らせる。
+    (filters.recordKind &&
+      filters.recordKind === filters.excludeRecordKind) ||
+    (filters.createdMonth &&
+      filters.createdMonth === filters.excludeCreatedMonth) ||
+    (filters.createdWeekday &&
+      filters.createdWeekday === filters.excludeCreatedWeekday) ||
+    (filters.recordKind &&
+      filters.scope &&
+      !filters.recordKind.startsWith(`${filters.scope}-`)) ||
+    (filters.recordKind &&
+      filters.excludeScope &&
+      filters.recordKind.startsWith(`${filters.excludeScope}-`)) ||
+    (filters.recordKind.endsWith("-complete") &&
+      (filters.hasTarget === "no" || filters.hasDetail === "no")) ||
+    (filters.recordKind.endsWith("-bare") &&
+      (filters.hasTarget === "yes" ||
+        filters.hasDetail === "yes" ||
+        filters.target.trim() ||
+        filters.detail.trim())) ||
+    (filters.recordKind.endsWith("-partial") &&
+      ((filters.hasTarget === "yes" && filters.hasDetail === "yes") ||
+        (filters.hasTarget === "no" && filters.hasDetail === "no"))) ||
+    // 👤 操作者の有無と操作者条件・名前文字数の矛盾も知らせる。
+    (filters.hasActor === "no" &&
+      (filters.actor.trim() ||
+        (filters.actorRole && filters.actorRole !== "local") ||
+        Number(filters.minActorNameLength) > 0)) ||
+    (filters.hasActor === "yes" &&
+      (filters.actorRole === "local" ||
+        filters.maxActorNameLength === "0")) ||
+    (filters.minActorNameLength !== "" &&
+      filters.maxActorNameLength !== "" &&
+      Number(filters.minActorNameLength) >
+        Number(filters.maxActorNameLength));
   return conflict ? "conflict" : null;
 }
 
@@ -222,6 +286,21 @@ export function auditLogParams(
   if (filters.createdYear) params.set("createdYear", filters.createdYear);
   if (filters.excludeCreatedYear)
     params.set("excludeCreatedYear", filters.excludeCreatedYear);
+  if (filters.recordKind) params.set("recordKind", filters.recordKind);
+  if (filters.excludeRecordKind)
+    params.set("excludeRecordKind", filters.excludeRecordKind);
+  if (filters.createdMonth) params.set("createdMonth", filters.createdMonth);
+  if (filters.excludeCreatedMonth)
+    params.set("excludeCreatedMonth", filters.excludeCreatedMonth);
+  if (filters.createdWeekday)
+    params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday)
+    params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.hasActor) params.set("hasActor", filters.hasActor);
+  if (filters.minActorNameLength !== "")
+    params.set("minActorNameLength", filters.minActorNameLength);
+  if (filters.maxActorNameLength !== "")
+    params.set("maxActorNameLength", filters.maxActorNameLength);
   if (filters.target.trim()) params.set("target", filters.target.trim());
   if (filters.excludeTarget.trim())
     params.set("excludeTarget", filters.excludeTarget.trim());
