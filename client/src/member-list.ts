@@ -43,6 +43,22 @@ export interface MemberListFilters {
   maxIdLength: string;
   minDomainLength: string;
   maxDomainLength: string;
+  // 🧩 状態区分（ロール×ドメイン共有）と除外。
+  category: string;
+  excludeCategory: string;
+  // 🗓️ 参加曜日（UTC、0=日曜〜6=土曜）と除外。
+  joinedWeekday: string;
+  excludeJoinedWeekday: string;
+  // 🗓️ 参加日（UTC、1〜31）と除外。
+  joinedDay: string;
+  excludeJoinedDay: string;
+  // 🔤 名前とメールの合計、最長項目、ドメインのラベル数の下限・上限。
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minDomainLabels: string;
+  maxDomainLabels: string;
   sort: string;
   from: string;
   to: string;
@@ -78,6 +94,18 @@ export const emptyMemberListFilters: MemberListFilters = {
   maxIdLength: "",
   minDomainLength: "",
   maxDomainLength: "",
+  category: "",
+  excludeCategory: "",
+  joinedWeekday: "",
+  excludeJoinedWeekday: "",
+  joinedDay: "",
+  excludeJoinedDay: "",
+  minTotalLength: "",
+  maxTotalLength: "",
+  minLongestLength: "",
+  maxLongestLength: "",
+  minDomainLabels: "",
+  maxDomainLabels: "",
   sort: "joined-asc",
   from: "",
   to: "",
@@ -128,6 +156,15 @@ export function activeMemberListFilterCount(
     filters.excludeJoinedYearMonth,
     filters.minIdLength || filters.maxIdLength,
     filters.minDomainLength || filters.maxDomainLength,
+    filters.category,
+    filters.excludeCategory,
+    filters.joinedWeekday,
+    filters.excludeJoinedWeekday,
+    filters.joinedDay,
+    filters.excludeJoinedDay,
+    filters.minTotalLength || filters.maxTotalLength,
+    filters.minLongestLength || filters.maxLongestLength,
+    filters.minDomainLabels || filters.maxDomainLabels,
     filters.sort === "joined-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -150,6 +187,12 @@ export function memberListFilterError(
   | "yearMonth"
   | "idLength"
   | "domainLength"
+  | "category"
+  | "weekday"
+  | "day"
+  | "totalLength"
+  | "longestLength"
+  | "domainLabels"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -260,6 +303,124 @@ export function memberListFilterError(
     Number(filters.minDomainLength) > Number(filters.maxDomainLength)
   )
     return "domainLength";
+  if (filters.category && filters.category === filters.excludeCategory)
+    return "category";
+  // 🧩 状態区分とロール・権限区分・複合区分の矛盾。
+  if (filters.category) {
+    const role = filters.category.split("-")[0];
+    const privilege = role === "viewer" ? "viewer" : "manager";
+    const lifecycle = `${privilege}-${filters.category.split("-")[1]}`;
+    if (
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.privilege && filters.privilege !== privilege) ||
+      filters.excludePrivilege === privilege ||
+      (filters.lifecycle && filters.lifecycle !== lifecycle) ||
+      filters.excludeLifecycle === lifecycle
+    )
+      return "category";
+  }
+  if (filters.excludeCategory && filters.role && filters.lifecycle) {
+    const role = filters.excludeCategory.split("-")[0];
+    const privilege = role === "viewer" ? "viewer" : "manager";
+    if (
+      filters.role === role &&
+      filters.lifecycle ===
+        `${privilege}-${filters.excludeCategory.split("-")[1]}`
+    )
+      return "category";
+  }
+  if (
+    filters.joinedWeekday &&
+    filters.joinedWeekday === filters.excludeJoinedWeekday
+  )
+    return "weekday";
+  if (filters.joinedDay && filters.joinedDay === filters.excludeJoinedDay)
+    return "day";
+  // 🗓️ 参加日と参加月・参加年月の矛盾（2月はうるう年を許す）。
+  if (filters.joinedDay) {
+    const month = filters.joinedMonth
+      ? Number(filters.joinedMonth)
+      : filters.joinedYearMonth
+        ? Number(filters.joinedYearMonth.slice(5))
+        : undefined;
+    if (
+      month !== undefined &&
+      Number(filters.joinedDay) >
+        [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+    )
+      return "day";
+  }
+  if (
+    filters.minTotalLength &&
+    filters.maxTotalLength &&
+    Number(filters.minTotalLength) > Number(filters.maxTotalLength)
+  )
+    return "totalLength";
+  if (
+    filters.minLongestLength &&
+    filters.maxLongestLength &&
+    Number(filters.minLongestLength) > Number(filters.maxLongestLength)
+  )
+    return "longestLength";
+  if (
+    filters.minDomainLabels &&
+    filters.maxDomainLabels &&
+    Number(filters.minDomainLabels) > Number(filters.maxDomainLabels)
+  )
+    return "domainLabels";
+  // 🔤 合計・最長と個別の文字数範囲の矛盾。
+  if (
+    (filters.maxTotalLength &&
+      Number(filters.maxTotalLength) <
+        Number(filters.minNameLength || 0) +
+          Number(filters.minEmailLength || 0)) ||
+    (filters.minTotalLength &&
+      filters.maxNameLength &&
+      filters.maxEmailLength &&
+      Number(filters.minTotalLength) >
+        Number(filters.maxNameLength) + Number(filters.maxEmailLength)) ||
+    (filters.minTotalLength &&
+      filters.maxLongestLength &&
+      Number(filters.minTotalLength) > 2 * Number(filters.maxLongestLength))
+  )
+    return "totalLength";
+  if (
+    (filters.maxLongestLength &&
+      (Number(filters.maxLongestLength) < Number(filters.minNameLength || 0) ||
+        Number(filters.maxLongestLength) <
+          Number(filters.minEmailLength || 0) ||
+        Number(filters.maxLongestLength) < Number(filters.minIdLength || 0))) ||
+    (filters.minLongestLength &&
+      filters.maxNameLength &&
+      filters.maxEmailLength &&
+      filters.maxIdLength &&
+      Number(filters.minLongestLength) >
+        Math.max(
+          Number(filters.maxNameLength),
+          Number(filters.maxEmailLength),
+          Number(filters.maxIdLength),
+        ))
+  )
+    return "longestLength";
+  // 📧 ドメインのラベル数とドメイン・ドメイン文字数の矛盾。
+  if (filters.domain) {
+    const labels = filters.domain.split(".").length;
+    if (
+      (filters.minDomainLabels && labels < Number(filters.minDomainLabels)) ||
+      (filters.maxDomainLabels && labels > Number(filters.maxDomainLabels))
+    )
+      return "domainLabels";
+  }
+  if (
+    (filters.minDomainLabels &&
+      Number(filters.minDomainLabels) >= 1 &&
+      filters.maxDomainLength === "0") ||
+    (filters.maxDomainLabels === "0" &&
+      filters.minDomainLength &&
+      Number(filters.minDomainLength) >= 1)
+  )
+    return "domainLabels";
   return null;
 }
 
@@ -308,6 +469,28 @@ export function memberListParams(
     params.set("minDomainLength", filters.minDomainLength);
   if (filters.maxDomainLength)
     params.set("maxDomainLength", filters.maxDomainLength);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory)
+    params.set("excludeCategory", filters.excludeCategory);
+  if (filters.joinedWeekday)
+    params.set("joinedWeekday", filters.joinedWeekday);
+  if (filters.excludeJoinedWeekday)
+    params.set("excludeJoinedWeekday", filters.excludeJoinedWeekday);
+  if (filters.joinedDay) params.set("joinedDay", filters.joinedDay);
+  if (filters.excludeJoinedDay)
+    params.set("excludeJoinedDay", filters.excludeJoinedDay);
+  if (filters.minTotalLength)
+    params.set("minTotalLength", filters.minTotalLength);
+  if (filters.maxTotalLength)
+    params.set("maxTotalLength", filters.maxTotalLength);
+  if (filters.minLongestLength)
+    params.set("minLongestLength", filters.minLongestLength);
+  if (filters.maxLongestLength)
+    params.set("maxLongestLength", filters.maxLongestLength);
+  if (filters.minDomainLabels)
+    params.set("minDomainLabels", filters.minDomainLabels);
+  if (filters.maxDomainLabels)
+    params.set("maxDomainLabels", filters.maxDomainLabels);
   if (filters.sort !== "joined-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

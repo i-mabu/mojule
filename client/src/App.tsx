@@ -1400,6 +1400,15 @@ export default function App() {
   const [memberYearMonthCounts, setMemberYearMonthCounts] = useState<
     Array<{ month: string; count: number }>
   >([]);
+  const [memberCategoryCounts, setMemberCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [memberWeekdayCounts, setMemberWeekdayCounts] = useState<
+    Array<{ weekday: number; count: number }>
+  >([]);
+  const [memberDayCounts, setMemberDayCounts] = useState<
+    Array<{ day: number; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -3260,6 +3269,9 @@ export default function App() {
       setMemberPrivilegeCounts(data.privileges || []);
       setMemberLifecycleCounts(data.lifecycles || []);
       setMemberYearMonthCounts(data.yearMonths || []);
+      setMemberCategoryCounts(data.categories || []);
+      setMemberWeekdayCounts(data.weekdays || []);
+      setMemberDayCounts(data.days || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -3315,6 +3327,9 @@ export default function App() {
       setMemberPrivilegeCounts(data.privileges || memberPrivilegeCounts);
       setMemberLifecycleCounts(data.lifecycles || memberLifecycleCounts);
       setMemberYearMonthCounts(data.yearMonths || memberYearMonthCounts);
+      setMemberCategoryCounts(data.categories || memberCategoryCounts);
+      setMemberWeekdayCounts(data.weekdays || memberWeekdayCounts);
+      setMemberDayCounts(data.days || memberDayCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -12503,7 +12518,7 @@ export default function App() {
           <b>{memberTotalAll} members</b>
         </div>
         <p className="empty-state">
-          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・参加期間で絞り込めます。")}
+          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・状態区分・除外状態区分・参加曜日・除外参加曜日・参加日・除外参加日・名前とメールの合計・最長項目・ドメインのラベル数・参加期間で絞り込めます。")}
         </p>
         <div className="history-tools">
           <input
@@ -12844,6 +12859,188 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("メンバーの状態区分で絞り込み")}
+            value={memberFilters.category}
+            onChange={(event) =>
+              updateMemberFilters({ category: event.target.value })
+            }
+          >
+            <option value="">{t("状態区分すべて")}</option>
+            {memberCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メンバーの除外状態区分で絞り込み")}
+            value={memberFilters.excludeCategory}
+            onChange={(event) =>
+              updateMemberFilters({ excludeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外状態区分なし")}</option>
+            {memberCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("参加曜日で絞り込み")}
+            value={memberFilters.joinedWeekday}
+            onChange={(event) =>
+              updateMemberFilters({ joinedWeekday: event.target.value })
+            }
+          >
+            <option value="">{t("参加曜日すべて")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = memberWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("除外参加曜日で絞り込み")}
+            value={memberFilters.excludeJoinedWeekday}
+            onChange={(event) =>
+              updateMemberFilters({
+                excludeJoinedWeekday: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外参加曜日なし")}</option>
+            {(
+              [
+                ["0", t("日曜")],
+                ["1", t("月曜")],
+                ["2", t("火曜")],
+                ["3", t("水曜")],
+                ["4", t("木曜")],
+                ["5", t("金曜")],
+                ["6", t("土曜")],
+              ] as const
+            ).map(([value, label]) => {
+              const count = memberWeekdayCounts.find(
+                (entry) => String(entry.weekday) === value,
+              )?.count;
+              return (
+                <option key={value} value={value}>
+                  {count === undefined ? label : `${label}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("参加日で絞り込み")}
+            value={memberFilters.joinedDay}
+            onChange={(event) =>
+              updateMemberFilters({ joinedDay: event.target.value })
+            }
+          >
+            <option value="">{t("参加日すべて")}</option>
+            {memberDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {entry.day}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外参加日で絞り込み")}
+            value={memberFilters.excludeJoinedDay}
+            onChange={(event) =>
+              updateMemberFilters({ excludeJoinedDay: event.target.value })
+            }
+          >
+            <option value="">{t("除外参加日なし")}</option>
+            {memberDayCounts.map((entry) => (
+              <option key={entry.day} value={String(entry.day)}>
+                {entry.day}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("メンバーの名前とメールの合計最小文字数")}
+            type="number"
+            min="0"
+            max="2000"
+            placeholder={t("合計の最小文字数")}
+            value={memberFilters.minTotalLength}
+            onChange={(event) =>
+              updateMemberFilters({ minTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの名前とメールの合計最大文字数")}
+            type="number"
+            min="0"
+            max="2000"
+            placeholder={t("合計の最大文字数")}
+            value={memberFilters.maxTotalLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxTotalLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの最長項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目の最小文字数")}
+            value={memberFilters.minLongestLength}
+            onChange={(event) =>
+              updateMemberFilters({ minLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの最長項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("最長項目の最大文字数")}
+            value={memberFilters.maxLongestLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxLongestLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのドメインの最小ラベル数")}
+            type="number"
+            min="0"
+            max="253"
+            placeholder={t("ドメインの最小ラベル数")}
+            value={memberFilters.minDomainLabels}
+            onChange={(event) =>
+              updateMemberFilters({ minDomainLabels: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのドメインの最大ラベル数")}
+            type="number"
+            min="0"
+            max="253"
+            placeholder={t("ドメインの最大ラベル数")}
+            value={memberFilters.maxDomainLabels}
+            onChange={(event) =>
+              updateMemberFilters({ maxDomainLabels: event.target.value })
+            }
+          />
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -12885,6 +13082,18 @@ export default function App() {
             <option value="id-length-desc">{t("IDの長い順")}</option>
             <option value="domain-length-asc">{t("ドメインの短い順")}</option>
             <option value="domain-length-desc">{t("ドメインの長い順")}</option>
+            <option value="category">{t("状態区分順")}</option>
+            <option value="category-desc">{t("状態区分逆順")}</option>
+            <option value="joined-weekday-asc">{t("参加曜日の早い順")}</option>
+            <option value="joined-weekday-desc">{t("参加曜日の遅い順")}</option>
+            <option value="joined-day-asc">{t("参加日の早い順")}</option>
+            <option value="joined-day-desc">{t("参加日の遅い順")}</option>
+            <option value="total-length-asc">{t("合計の短い順")}</option>
+            <option value="total-length-desc">{t("合計の長い順")}</option>
+            <option value="longest-length-asc">{t("最長項目の短い順")}</option>
+            <option value="longest-length-desc">{t("最長項目の長い順")}</option>
+            <option value="domain-labels-asc">{t("ドメインのラベル数の少ない順")}</option>
+            <option value="domain-labels-desc">{t("ドメインのラベル数の多い順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -12969,7 +13178,29 @@ export default function App() {
                                   : memberListFilterError(memberFilters) ===
                                       "domainLength"
                                     ? t("ドメインの最小文字数は最大文字数以下にしてください。")
-                                    : t("開始日は終了日以前にしてください。")}
+                                    : memberListFilterError(memberFilters) ===
+                                        "category"
+                                      ? t("状態区分・除外状態区分・ロール・権限区分・複合区分は矛盾しない組み合わせにしてください。")
+                                      : memberListFilterError(memberFilters) ===
+                                          "weekday"
+                                        ? t("参加曜日と除外参加曜日は違うものにしてください。")
+                                        : memberListFilterError(
+                                              memberFilters,
+                                            ) === "day"
+                                          ? t("参加日・除外参加日・参加月は矛盾しない組み合わせにしてください。")
+                                          : memberListFilterError(
+                                                memberFilters,
+                                              ) === "totalLength"
+                                            ? t("名前とメールの合計文字数の範囲は矛盾しない組み合わせにしてください。")
+                                            : memberListFilterError(
+                                                  memberFilters,
+                                                ) === "longestLength"
+                                              ? t("最長項目の文字数の範囲は矛盾しない組み合わせにしてください。")
+                                              : memberListFilterError(
+                                                    memberFilters,
+                                                  ) === "domainLabels"
+                                                ? t("ドメインのラベル数の範囲は矛盾しない組み合わせにしてください。")
+                                                : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (

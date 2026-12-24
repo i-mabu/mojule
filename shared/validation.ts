@@ -3219,6 +3219,40 @@ export const memberListQuerySchema = z
     maxIdLength: z.coerce.number().int().min(0).max(1000).optional(),
     minDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxDomainLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 状態区分（ロール×ドメイン共有）と除外。
+    category: z
+      .enum([
+        "owner-shared",
+        "owner-unique",
+        "editor-shared",
+        "editor-unique",
+        "viewer-shared",
+        "viewer-unique",
+      ])
+      .optional(),
+    excludeCategory: z
+      .enum([
+        "owner-shared",
+        "owner-unique",
+        "editor-shared",
+        "editor-unique",
+        "viewer-shared",
+        "viewer-unique",
+      ])
+      .optional(),
+    // 🗓️ 参加曜日（UTC、0=日曜〜6=土曜）と除外。
+    joinedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeJoinedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    // 🗓️ 参加日（UTC、1〜31）と除外。
+    joinedDay: z.coerce.number().int().min(1).max(31).optional(),
+    excludeJoinedDay: z.coerce.number().int().min(1).max(31).optional(),
+    // 🔤 名前とメールの合計、最長項目、ドメインのラベル数の範囲。
+    minTotalLength: z.coerce.number().int().min(0).max(2000).optional(),
+    maxTotalLength: z.coerce.number().int().min(0).max(2000).optional(),
+    minLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLongestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minDomainLabels: z.coerce.number().int().min(0).max(253).optional(),
+    maxDomainLabels: z.coerce.number().int().min(0).max(253).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -3252,6 +3286,18 @@ export const memberListQuerySchema = z
         "id-length-desc",
         "domain-length-asc",
         "domain-length-desc",
+        "category",
+        "category-desc",
+        "joined-weekday-asc",
+        "joined-weekday-desc",
+        "joined-day-asc",
+        "joined-day-desc",
+        "total-length-asc",
+        "total-length-desc",
+        "longest-length-asc",
+        "longest-length-desc",
+        "domain-labels-asc",
+        "domain-labels-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -3389,6 +3435,141 @@ export const memberListQuerySchema = z
       query.maxDomainLength === undefined ||
       query.minDomainLength <= query.maxDomainLength,
     { message: "minDomainLength must not exceed maxDomainLength" },
+  )
+  .refine((query) => !query.category || query.category !== query.excludeCategory, {
+    message: "category and excludeCategory must differ",
+  })
+  // 🧩 状態区分とロール・権限区分・複合区分の矛盾。
+  .refine(
+    (query) => {
+      if (!query.category) return true;
+      const role = query.category.split("-")[0];
+      const privilege = role === "viewer" ? "viewer" : "manager";
+      const lifecycle = `${privilege}-${query.category.split("-")[1]}`;
+      return (
+        (!query.role || query.role === role) &&
+        query.excludeRole !== role &&
+        (!query.privilege || query.privilege === privilege) &&
+        query.excludePrivilege !== privilege &&
+        (!query.lifecycle || query.lifecycle === lifecycle) &&
+        query.excludeLifecycle !== lifecycle
+      );
+    },
+    { message: "category conflicts with role, privilege, or lifecycle" },
+  )
+  // 🧩 ロールと複合区分で除外状態区分に固定される場合も矛盾とする。
+  .refine(
+    (query) => {
+      if (!query.excludeCategory || !query.role || !query.lifecycle)
+        return true;
+      const role = query.excludeCategory.split("-")[0];
+      const privilege = role === "viewer" ? "viewer" : "manager";
+      return !(
+        query.role === role &&
+        query.lifecycle ===
+          `${privilege}-${query.excludeCategory.split("-")[1]}`
+      );
+    },
+    { message: "excludeCategory conflicts with role and lifecycle" },
+  )
+  .refine(
+    (query) =>
+      query.joinedWeekday === undefined ||
+      query.joinedWeekday !== query.excludeJoinedWeekday,
+    { message: "joinedWeekday and excludeJoinedWeekday must differ" },
+  )
+  .refine(
+    (query) =>
+      query.joinedDay === undefined ||
+      query.joinedDay !== query.excludeJoinedDay,
+    { message: "joinedDay and excludeJoinedDay must differ" },
+  )
+  // 🗓️ 参加日と参加月・参加年月の矛盾（2月はうるう年を許す）。
+  .refine(
+    (query) => {
+      if (query.joinedDay === undefined) return true;
+      const month =
+        query.joinedMonth ??
+        (query.joinedYearMonth
+          ? Number(query.joinedYearMonth.slice(5))
+          : undefined);
+      if (month === undefined) return true;
+      const maxDay = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][
+        month - 1
+      ];
+      return query.joinedDay <= maxDay;
+    },
+    { message: "joinedDay conflicts with joined month" },
+  )
+  .refine(
+    (query) =>
+      query.minTotalLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minTotalLength <= query.maxTotalLength,
+    { message: "minTotalLength must not exceed maxTotalLength" },
+  )
+  .refine(
+    (query) =>
+      query.minLongestLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minLongestLength <= query.maxLongestLength,
+    { message: "minLongestLength must not exceed maxLongestLength" },
+  )
+  .refine(
+    (query) =>
+      query.minDomainLabels === undefined ||
+      query.maxDomainLabels === undefined ||
+      query.minDomainLabels <= query.maxDomainLabels,
+    { message: "minDomainLabels must not exceed maxDomainLabels" },
+  )
+  // 🔤 合計・最長と個別の文字数範囲の矛盾。
+  .refine(
+    (query) =>
+      (query.maxTotalLength === undefined ||
+        query.maxTotalLength >=
+          (query.minNameLength || 0) + (query.minEmailLength || 0)) &&
+      (query.minTotalLength === undefined ||
+        query.maxNameLength === undefined ||
+        query.maxEmailLength === undefined ||
+        query.minTotalLength <= query.maxNameLength + query.maxEmailLength) &&
+      (query.maxLongestLength === undefined ||
+        (query.maxLongestLength >= (query.minNameLength || 0) &&
+          query.maxLongestLength >= (query.minEmailLength || 0) &&
+          query.maxLongestLength >= (query.minIdLength || 0))) &&
+      (query.minLongestLength === undefined ||
+        query.maxNameLength === undefined ||
+        query.maxEmailLength === undefined ||
+        query.maxIdLength === undefined ||
+        query.minLongestLength <=
+          Math.max(query.maxNameLength, query.maxEmailLength, query.maxIdLength)) &&
+      (query.minTotalLength === undefined ||
+        query.maxLongestLength === undefined ||
+        query.minTotalLength <= 2 * query.maxLongestLength),
+    { message: "total or longest length conflicts with field lengths" },
+  )
+  // 📧 ドメインのラベル数とドメイン・ドメイン文字数の矛盾。
+  .refine(
+    (query) => {
+      if (query.domain) {
+        const labels = query.domain.split(".").length;
+        if (
+          (query.minDomainLabels !== undefined &&
+            labels < query.minDomainLabels) ||
+          (query.maxDomainLabels !== undefined &&
+            labels > query.maxDomainLabels)
+        )
+          return false;
+      }
+      return !(
+        (query.minDomainLabels !== undefined &&
+          query.minDomainLabels >= 1 &&
+          query.maxDomainLength === 0) ||
+        (query.maxDomainLabels === 0 &&
+          query.minDomainLength !== undefined &&
+          query.minDomainLength >= 1)
+      );
+    },
+    { message: "domain labels conflict with domain or domain length" },
   );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。

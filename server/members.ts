@@ -66,6 +66,22 @@ export interface MemberListQuery {
   maxIdLength?: number;
   minDomainLength?: number;
   maxDomainLength?: number;
+  // 🧩 状態区分（ロール×ドメイン共有）と除外。
+  category?: "owner-shared" | "owner-unique" | "editor-shared" | "editor-unique" | "viewer-shared" | "viewer-unique";
+  excludeCategory?: "owner-shared" | "owner-unique" | "editor-shared" | "editor-unique" | "viewer-shared" | "viewer-unique";
+  // 🗓️ 参加曜日（UTC、0=日曜〜6=土曜）と除外。
+  joinedWeekday?: number;
+  excludeJoinedWeekday?: number;
+  // 🗓️ 参加日（UTC、1〜31）と除外。
+  joinedDay?: number;
+  excludeJoinedDay?: number;
+  // 🔤 名前とメールの合計、最長項目、ドメインのラベル数の範囲。
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minDomainLabels?: number;
+  maxDomainLabels?: number;
   sort?:
     | "joined-asc"
     | "joined-desc"
@@ -97,7 +113,19 @@ export interface MemberListQuery {
     | "id-length-asc"
     | "id-length-desc"
     | "domain-length-asc"
-    | "domain-length-desc";
+    | "domain-length-desc"
+    | "category"
+    | "category-desc"
+    | "joined-weekday-asc"
+    | "joined-weekday-desc"
+    | "joined-day-asc"
+    | "joined-day-desc"
+    | "total-length-asc"
+    | "total-length-desc"
+    | "longest-length-asc"
+    | "longest-length-desc"
+    | "domain-labels-asc"
+    | "domain-labels-desc";
   joinedFrom?: string;
   joinedTo?: string;
   limit?: number;
@@ -155,6 +183,48 @@ function joinedYearMonth(member: User): string | undefined {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
+// 🗓️ 参加曜日（UTC、0=日曜）。読めない日時は undefined にする。
+function joinedWeekday(member: User): number | undefined {
+  const date = new Date(member.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDay();
+}
+
+// 🗓️ 参加日（UTC、1〜31）。読めない日時は undefined にする。
+function joinedDay(member: User): number | undefined {
+  const date = new Date(member.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCDate();
+}
+
+// 🔤 名前とメールの合計文字数（コードポイント数）。
+function totalLength(member: User): number {
+  return nameLength(member) + [...member.email].length;
+}
+
+// 🔤 名前・メール・ID のうち最長の文字数（コードポイント数）。
+function longestLength(member: User): number {
+  return Math.max(
+    nameLength(member),
+    [...member.email].length,
+    [...member.id].length,
+  );
+}
+
+// 📧 ドメインのラベル数。ドメインが無ければ 0 とする。
+function domainLabels(member: User): number {
+  const domain = emailDomain(member);
+  return domain ? domain.split(".").length : 0;
+}
+
+// 🧩 状態区分の並び。owner・共有を先に置く。
+const categoryOrder = [
+  "owner-shared",
+  "owner-unique",
+  "editor-shared",
+  "editor-unique",
+  "viewer-shared",
+  "viewer-unique",
+] as const;
+
 // 🧩 複合区分の並び。管理側・共有を先に置く。
 const lifecycleOrder = [
   "manager-shared",
@@ -194,6 +264,10 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     `${privilege(member)}-${
       (domainTotals.get(emailDomain(member)) || 0) > 1 ? "shared" : "unique"
     }` as (typeof lifecycleOrder)[number];
+  const category = (member: User) =>
+    `${member.role}-${
+      (domainTotals.get(emailDomain(member)) || 0) > 1 ? "shared" : "unique"
+    }` as (typeof categoryOrder)[number];
   const excludeDomain = query.excludeDomain?.trim().toLowerCase();
   const filtered = members.filter((member) => {
     if (query.role && member.role !== query.role) return false;
@@ -289,6 +363,59 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     if (
       query.maxDomainLength !== undefined &&
       [...emailDomain(member)].length > query.maxDomainLength
+    )
+      return false;
+    if (query.category && category(member) !== query.category) return false;
+    if (query.excludeCategory && category(member) === query.excludeCategory)
+      return false;
+    if (
+      query.joinedWeekday !== undefined &&
+      joinedWeekday(member) !== query.joinedWeekday
+    )
+      return false;
+    if (
+      query.excludeJoinedWeekday !== undefined &&
+      joinedWeekday(member) === query.excludeJoinedWeekday
+    )
+      return false;
+    if (
+      query.joinedDay !== undefined &&
+      joinedDay(member) !== query.joinedDay
+    )
+      return false;
+    if (
+      query.excludeJoinedDay !== undefined &&
+      joinedDay(member) === query.excludeJoinedDay
+    )
+      return false;
+    if (
+      query.minTotalLength !== undefined &&
+      totalLength(member) < query.minTotalLength
+    )
+      return false;
+    if (
+      query.maxTotalLength !== undefined &&
+      totalLength(member) > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.minLongestLength !== undefined &&
+      longestLength(member) < query.minLongestLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      longestLength(member) > query.maxLongestLength
+    )
+      return false;
+    if (
+      query.minDomainLabels !== undefined &&
+      domainLabels(member) < query.minDomainLabels
+    )
+      return false;
+    if (
+      query.maxDomainLabels !== undefined &&
+      domainLabels(member) > query.maxDomainLabels
     )
       return false;
     if (query.joinedFrom && member.createdAt < query.joinedFrom) return false;
@@ -439,6 +566,55 @@ export function searchMembers(members: User[], query: MemberListQuery) {
           [...emailDomain(right)].length - [...emailDomain(left)].length ||
           byJoined(left, right)
         );
+      case "category":
+        return (
+          categoryOrder.indexOf(category(left)) -
+            categoryOrder.indexOf(category(right)) ||
+          byJoined(left, right)
+        );
+      case "category-desc":
+        return (
+          categoryOrder.indexOf(category(right)) -
+            categoryOrder.indexOf(category(left)) ||
+          byJoined(left, right)
+        );
+      // 🗓️ 読めない日時は向きによらず後ろへ置く。
+      case "joined-weekday-asc":
+        return (
+          (joinedWeekday(left) ?? 7) - (joinedWeekday(right) ?? 7) ||
+          byJoined(left, right)
+        );
+      case "joined-weekday-desc":
+        return (
+          (joinedWeekday(right) ?? -1) - (joinedWeekday(left) ?? -1) ||
+          byJoined(left, right)
+        );
+      case "joined-day-asc":
+        return (
+          (joinedDay(left) ?? 32) - (joinedDay(right) ?? 32) ||
+          byJoined(left, right)
+        );
+      case "joined-day-desc":
+        return (
+          (joinedDay(right) ?? 0) - (joinedDay(left) ?? 0) ||
+          byJoined(left, right)
+        );
+      case "total-length-asc":
+        return totalLength(left) - totalLength(right) || byJoined(left, right);
+      case "total-length-desc":
+        return totalLength(right) - totalLength(left) || byJoined(left, right);
+      case "longest-length-asc":
+        return (
+          longestLength(left) - longestLength(right) || byJoined(left, right)
+        );
+      case "longest-length-desc":
+        return (
+          longestLength(right) - longestLength(left) || byJoined(left, right)
+        );
+      case "domain-labels-asc":
+        return domainLabels(left) - domainLabels(right) || byJoined(left, right);
+      case "domain-labels-desc":
+        return domainLabels(right) - domainLabels(left) || byJoined(left, right);
       default:
         return byJoined(left, right);
     }
@@ -452,6 +628,8 @@ export function searchMembers(members: User[], query: MemberListQuery) {
   const yearCounts = new Map<number, number>();
   const monthCounts = new Map<number, number>();
   const yearMonthCounts = new Map<string, number>();
+  const weekdayCounts = new Map<number, number>();
+  const dayCounts = new Map<number, number>();
   for (const member of members) {
     const value = emailDomain(member);
     if (value) domainCounts.set(value, (domainCounts.get(value) || 0) + 1);
@@ -463,6 +641,11 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     const yearMonth = joinedYearMonth(member);
     if (yearMonth)
       yearMonthCounts.set(yearMonth, (yearMonthCounts.get(yearMonth) || 0) + 1);
+    const weekday = joinedWeekday(member);
+    if (weekday !== undefined)
+      weekdayCounts.set(weekday, (weekdayCounts.get(weekday) || 0) + 1);
+    const day = joinedDay(member);
+    if (day !== undefined) dayCounts.set(day, (dayCounts.get(day) || 0) + 1);
   }
   return {
     members: page,
@@ -495,5 +678,15 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     yearMonths: [...yearMonthCounts.entries()]
       .map(([month, count]) => ({ month, count }))
       .sort((left, right) => right.month.localeCompare(left.month)),
+    categories: categoryOrder.map((value) => ({
+      category: value,
+      count: members.filter((member) => category(member) === value).length,
+    })),
+    weekdays: [...weekdayCounts.entries()]
+      .map(([weekday, count]) => ({ weekday, count }))
+      .sort((left, right) => left.weekday - right.weekday),
+    days: [...dayCounts.entries()]
+      .map(([day, count]) => ({ day, count }))
+      .sort((left, right) => left.day - right.day),
   };
 }

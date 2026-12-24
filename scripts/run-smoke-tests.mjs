@@ -156,6 +156,7 @@ try {
       "test/member-list-search2.mjs",
       "test/member-list-search3.mjs",
       "test/member-list-search4.mjs",
+      "test/member-list-search5.mjs",
       "test/api-key-list-search.mjs",
       "test/api-key-list-search2.mjs",
       "test/api-key-list-search3.mjs",
