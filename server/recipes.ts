@@ -173,7 +173,23 @@ export type RecipeListSort =
   | "config-nodes-asc"
   | "config-nodes-desc"
   | "restore-count-asc"
-  | "restore-count-desc";
+  | "restore-count-desc"
+  | "category"
+  | "category-desc"
+  | "created-year-month-asc"
+  | "created-year-month-desc"
+  | "updated-year-month-asc"
+  | "updated-year-month-desc"
+  | "created-weekday-asc"
+  | "created-weekday-desc"
+  | "updated-weekday-asc"
+  | "updated-weekday-desc"
+  | "longest-module-id-asc"
+  | "longest-module-id-desc"
+  | "total-tag-length-asc"
+  | "total-tag-length-desc"
+  | "config-length-asc"
+  | "config-length-desc";
 // 🔎 キーワードの対象。all はノード設定の文字列まで含む。
 export type RecipeListMatch =
   | "all"
@@ -236,6 +252,62 @@ function configNodeCount(recipe: StoredRecord): number {
 // 🕘 保持している履歴の中で復元で生まれた版の件数。
 function restoreCount(recipe: StoredRecord): number {
   return recipe.history.filter((entry) => entry.source === "restore").length;
+}
+// 📌 状態区分はお気に入り×タイムアウト設定。順序はお気に入り・
+// 指定ありを先にし、無制限、サーバー既定の順に並べる。
+export type RecipeCategory =
+  | "pinned-set"
+  | "pinned-unlimited"
+  | "pinned-default"
+  | "unpinned-set"
+  | "unpinned-unlimited"
+  | "unpinned-default";
+const categoryOrder: RecipeCategory[] = [
+  "pinned-set",
+  "pinned-unlimited",
+  "pinned-default",
+  "unpinned-set",
+  "unpinned-unlimited",
+  "unpinned-default",
+];
+function timeoutKind(recipe: StoredRecord): "set" | "unlimited" | "default" {
+  return recipe.timeoutMs === undefined
+    ? "default"
+    : recipe.timeoutMs === 0
+      ? "unlimited"
+      : "set";
+}
+function categoryOf(recipe: StoredRecord): RecipeCategory {
+  return `${recipe.pinned ? "pinned" : "unpinned"}-${timeoutKind(recipe)}` as RecipeCategory;
+}
+// 🗓️ 作成・更新年月は UTC の年月（YYYY-MM）で数える。
+function utcYearMonth(value: string): string {
+  const date = new Date(value);
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+// 🗓️ 作成・更新曜日は UTC の曜日（日曜 0〜土曜 6）で数える。
+function utcWeekday(value: string): number {
+  return new Date(value).getUTCDay();
+}
+// 🧩 最も長い使用モジュール ID の文字数。ノードが無ければ 0 とする。
+function longestModuleIdLength(recipe: StoredRecord): number {
+  return Math.max(
+    0,
+    ...recipe.nodes.map((node) => textLength(node.moduleId)),
+  );
+}
+// 🏷️ タグ文字数の合計。タグが無ければ 0 とする。
+function totalTagLength(recipe: StoredRecord): number {
+  return (recipe.tags || []).reduce(
+    (sum, tag) => sum + textLength(tag),
+    0,
+  );
+}
+// ⚙️ ノード設定の文字列（キーと値）の文字数の合計。
+function configLength(recipe: StoredRecord): number {
+  const strings: string[] = [];
+  for (const node of recipe.nodes) configStrings(node.config, 0, strings);
+  return strings.reduce((sum, value) => sum + textLength(value), 0);
 }
 function recipeComparator(
   sort: RecipeListSort = "pinned",
@@ -348,6 +420,56 @@ function recipeComparator(
       return (a, b) => restoreCount(a) - restoreCount(b) || tie(a, b);
     case "restore-count-desc":
       return (a, b) => restoreCount(b) - restoreCount(a) || tie(a, b);
+    case "category":
+    case "category-desc":
+      return (a, b) => {
+        const diff =
+          categoryOrder.indexOf(categoryOf(a)) -
+          categoryOrder.indexOf(categoryOf(b));
+        return (sort === "category" ? diff : -diff) || tie(a, b);
+      };
+    case "created-year-month-asc":
+      return (a, b) =>
+        utcYearMonth(a.createdAt).localeCompare(utcYearMonth(b.createdAt)) ||
+        tie(a, b);
+    case "created-year-month-desc":
+      return (a, b) =>
+        utcYearMonth(b.createdAt).localeCompare(utcYearMonth(a.createdAt)) ||
+        tie(a, b);
+    case "updated-year-month-asc":
+      return (a, b) =>
+        utcYearMonth(a.updatedAt).localeCompare(utcYearMonth(b.updatedAt)) ||
+        tie(a, b);
+    case "updated-year-month-desc":
+      return (a, b) =>
+        utcYearMonth(b.updatedAt).localeCompare(utcYearMonth(a.updatedAt)) ||
+        tie(a, b);
+    case "created-weekday-asc":
+      return (a, b) =>
+        utcWeekday(a.createdAt) - utcWeekday(b.createdAt) || tie(a, b);
+    case "created-weekday-desc":
+      return (a, b) =>
+        utcWeekday(b.createdAt) - utcWeekday(a.createdAt) || tie(a, b);
+    case "updated-weekday-asc":
+      return (a, b) =>
+        utcWeekday(a.updatedAt) - utcWeekday(b.updatedAt) || tie(a, b);
+    case "updated-weekday-desc":
+      return (a, b) =>
+        utcWeekday(b.updatedAt) - utcWeekday(a.updatedAt) || tie(a, b);
+    case "longest-module-id-asc":
+      return (a, b) =>
+        longestModuleIdLength(a) - longestModuleIdLength(b) || tie(a, b);
+    case "longest-module-id-desc":
+      return (a, b) =>
+        longestModuleIdLength(b) - longestModuleIdLength(a) || tie(a, b);
+    case "total-tag-length-asc":
+      return (a, b) => totalTagLength(a) - totalTagLength(b) || tie(a, b);
+    case "total-tag-length-desc":
+      return (a, b) => totalTagLength(b) - totalTagLength(a) || tie(a, b);
+    case "config-length-asc":
+      return (a, b) => configLength(a) - configLength(b) || tie(a, b);
+    case "config-length-desc":
+      return (a, b) => configLength(b) - configLength(a) || tie(a, b);
     default:
       return byPinnedThenUpdated;
   }
@@ -509,6 +631,22 @@ export const recipes = {
       maxConfigNodes?: number;
       minRestoreCount?: number;
       maxRestoreCount?: number;
+      category?: RecipeCategory;
+      excludeCategory?: RecipeCategory;
+      createdYearMonth?: string;
+      excludeCreatedYearMonth?: string;
+      updatedYearMonth?: string;
+      excludeUpdatedYearMonth?: string;
+      createdWeekday?: number;
+      excludeCreatedWeekday?: number;
+      updatedWeekday?: number;
+      excludeUpdatedWeekday?: number;
+      minLongestModuleIdLength?: number;
+      maxLongestModuleIdLength?: number;
+      minTotalTagLength?: number;
+      maxTotalTagLength?: number;
+      minConfigLength?: number;
+      maxConfigLength?: number;
     } = {},
   ) => {
     const all = (await store.read()).map(normalize);
@@ -763,6 +901,86 @@ export const recipes = {
           restoreCount(recipe) > filter.maxRestoreCount
         )
           return false;
+        if (
+          filter.category !== undefined &&
+          categoryOf(recipe) !== filter.category
+        )
+          return false;
+        if (
+          filter.excludeCategory !== undefined &&
+          categoryOf(recipe) === filter.excludeCategory
+        )
+          return false;
+        if (
+          filter.createdYearMonth !== undefined &&
+          utcYearMonth(recipe.createdAt) !== filter.createdYearMonth
+        )
+          return false;
+        if (
+          filter.excludeCreatedYearMonth !== undefined &&
+          utcYearMonth(recipe.createdAt) === filter.excludeCreatedYearMonth
+        )
+          return false;
+        if (
+          filter.updatedYearMonth !== undefined &&
+          utcYearMonth(recipe.updatedAt) !== filter.updatedYearMonth
+        )
+          return false;
+        if (
+          filter.excludeUpdatedYearMonth !== undefined &&
+          utcYearMonth(recipe.updatedAt) === filter.excludeUpdatedYearMonth
+        )
+          return false;
+        if (
+          filter.createdWeekday !== undefined &&
+          utcWeekday(recipe.createdAt) !== filter.createdWeekday
+        )
+          return false;
+        if (
+          filter.excludeCreatedWeekday !== undefined &&
+          utcWeekday(recipe.createdAt) === filter.excludeCreatedWeekday
+        )
+          return false;
+        if (
+          filter.updatedWeekday !== undefined &&
+          utcWeekday(recipe.updatedAt) !== filter.updatedWeekday
+        )
+          return false;
+        if (
+          filter.excludeUpdatedWeekday !== undefined &&
+          utcWeekday(recipe.updatedAt) === filter.excludeUpdatedWeekday
+        )
+          return false;
+        if (
+          filter.minLongestModuleIdLength !== undefined &&
+          longestModuleIdLength(recipe) < filter.minLongestModuleIdLength
+        )
+          return false;
+        if (
+          filter.maxLongestModuleIdLength !== undefined &&
+          longestModuleIdLength(recipe) > filter.maxLongestModuleIdLength
+        )
+          return false;
+        if (
+          filter.minTotalTagLength !== undefined &&
+          totalTagLength(recipe) < filter.minTotalTagLength
+        )
+          return false;
+        if (
+          filter.maxTotalTagLength !== undefined &&
+          totalTagLength(recipe) > filter.maxTotalTagLength
+        )
+          return false;
+        if (
+          filter.minConfigLength !== undefined &&
+          configLength(recipe) < filter.minConfigLength
+        )
+          return false;
+        if (
+          filter.maxConfigLength !== undefined &&
+          configLength(recipe) > filter.maxConfigLength
+        )
+          return false;
         if (terms.length === 0) return true;
         const fields = searchFields(recipe, match);
         return terms.every((term) =>
@@ -801,6 +1019,27 @@ export const recipes = {
       return [...byMonth.entries()]
         .map(([month, count]) => ({ month, count }))
         .sort((a, b) => a.month - b.month);
+    };
+    // 🗓️ 年月・曜日集計も絞り込み前の全件から数える。
+    const yearMonthCounts = (pick: (recipe: StoredRecord) => string) => {
+      const byYearMonth = new Map<string, number>();
+      for (const recipe of all) {
+        const yearMonth = utcYearMonth(pick(recipe));
+        byYearMonth.set(yearMonth, (byYearMonth.get(yearMonth) || 0) + 1);
+      }
+      return [...byYearMonth.entries()]
+        .map(([yearMonth, count]) => ({ yearMonth, count }))
+        .sort((a, b) => b.yearMonth.localeCompare(a.yearMonth));
+    };
+    const weekdayCounts = (pick: (recipe: StoredRecord) => string) => {
+      const byWeekday = new Map<number, number>();
+      for (const recipe of all) {
+        const weekday = utcWeekday(pick(recipe));
+        byWeekday.set(weekday, (byWeekday.get(weekday) || 0) + 1);
+      }
+      return [...byWeekday.entries()]
+        .map(([weekday, count]) => ({ weekday, count }))
+        .sort((a, b) => a.weekday - b.weekday);
     };
     return {
       recipes: matched.map(publicRecipe),
@@ -865,6 +1104,34 @@ export const recipes = {
         months: {
           created: monthCounts((recipe) => recipe.createdAt),
           updated: monthCounts((recipe) => recipe.updatedAt),
+        },
+        categories: {
+          pinnedSet: all.filter(
+            (recipe) => categoryOf(recipe) === "pinned-set",
+          ).length,
+          pinnedUnlimited: all.filter(
+            (recipe) => categoryOf(recipe) === "pinned-unlimited",
+          ).length,
+          pinnedDefault: all.filter(
+            (recipe) => categoryOf(recipe) === "pinned-default",
+          ).length,
+          unpinnedSet: all.filter(
+            (recipe) => categoryOf(recipe) === "unpinned-set",
+          ).length,
+          unpinnedUnlimited: all.filter(
+            (recipe) => categoryOf(recipe) === "unpinned-unlimited",
+          ).length,
+          unpinnedDefault: all.filter(
+            (recipe) => categoryOf(recipe) === "unpinned-default",
+          ).length,
+        },
+        yearMonths: {
+          created: yearMonthCounts((recipe) => recipe.createdAt),
+          updated: yearMonthCounts((recipe) => recipe.updatedAt),
+        },
+        weekdays: {
+          created: weekdayCounts((recipe) => recipe.createdAt),
+          updated: weekdayCounts((recipe) => recipe.updatedAt),
         },
       },
       tags: [...counts.values()].sort(

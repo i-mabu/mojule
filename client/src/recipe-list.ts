@@ -56,6 +56,22 @@ export interface RecipeListFilters {
   maxConfigNodes: string;
   minRestoreCount: string;
   maxRestoreCount: string;
+  category: string;
+  excludeCategory: string;
+  createdYearMonth: string;
+  excludeCreatedYearMonth: string;
+  updatedYearMonth: string;
+  excludeUpdatedYearMonth: string;
+  createdWeekday: string;
+  excludeCreatedWeekday: string;
+  updatedWeekday: string;
+  excludeUpdatedWeekday: string;
+  minLongestModuleIdLength: string;
+  maxLongestModuleIdLength: string;
+  minTotalTagLength: string;
+  maxTotalTagLength: string;
+  minConfigLength: string;
+  maxConfigLength: string;
 }
 
 export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
@@ -115,6 +131,22 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   maxConfigNodes: "",
   minRestoreCount: "",
   maxRestoreCount: "",
+  category: "",
+  excludeCategory: "",
+  createdYearMonth: "",
+  excludeCreatedYearMonth: "",
+  updatedYearMonth: "",
+  excludeUpdatedYearMonth: "",
+  createdWeekday: "",
+  excludeCreatedWeekday: "",
+  updatedWeekday: "",
+  excludeUpdatedWeekday: "",
+  minLongestModuleIdLength: "",
+  maxLongestModuleIdLength: "",
+  minTotalTagLength: "",
+  maxTotalTagLength: "",
+  minConfigLength: "",
+  maxConfigLength: "",
 };
 
 // 📄 画面で一度に広げる件数。
@@ -192,6 +224,22 @@ export function activeRecipeListFilterCount(
     filters.maxConfigNodes,
     filters.minRestoreCount,
     filters.maxRestoreCount,
+    filters.category,
+    filters.excludeCategory,
+    filters.createdYearMonth,
+    filters.excludeCreatedYearMonth,
+    filters.updatedYearMonth,
+    filters.excludeUpdatedYearMonth,
+    filters.createdWeekday,
+    filters.excludeCreatedWeekday,
+    filters.updatedWeekday,
+    filters.excludeUpdatedWeekday,
+    filters.minLongestModuleIdLength,
+    filters.maxLongestModuleIdLength,
+    filters.minTotalTagLength,
+    filters.maxTotalTagLength,
+    filters.minConfigLength,
+    filters.maxConfigLength,
   ].filter(Boolean).length;
 }
 
@@ -228,6 +276,12 @@ export function recipeListFilterError(
   | "longest-tag-length"
   | "config-nodes"
   | "restore-count"
+  | "category"
+  | "year-month"
+  | "weekday"
+  | "longest-module-id-length"
+  | "total-tag-length"
+  | "config-length"
   | null {
   if (
     filters.updatedFrom &&
@@ -372,6 +426,91 @@ export function recipeListFilterError(
       Number(filters.minRestoreCount) > Number(filters.maxHistory))
   )
     return "restore-count";
+  // 📌 状態区分はお気に入り×タイムアウト設定。
+  const categoryKind = filters.category
+    ? filters.category.slice(filters.category.lastIndexOf("-") + 1)
+    : "";
+  const categoryPinned = filters.category.startsWith("pinned-");
+  if (
+    (filters.category && filters.category === filters.excludeCategory) ||
+    (filters.category &&
+      ((categoryPinned && filters.unpinnedOnly) ||
+        (!categoryPinned && filters.pinnedOnly) ||
+        (filters.timeout !== "" && filters.timeout !== categoryKind) ||
+        (filters.lifecycle !== "" &&
+          filters.lifecycle.startsWith("pinned-") !== categoryPinned) ||
+        ((categoryKind === "unlimited" || categoryKind === "default") &&
+          (filters.minTimeoutSec !== "" ||
+            filters.maxTimeoutSec !== "")) ||
+        (categoryKind === "set" && filters.maxTimeoutSec === "0")))
+  )
+    return "category";
+  const yearMonthAgrees = (
+    yearMonth: string,
+    year: string,
+    excludeYear: string,
+    month: string,
+    excludeMonth: string,
+  ) =>
+    !yearMonth ||
+    ((!year || yearMonth.slice(0, 4) === year) &&
+      (!excludeYear || yearMonth.slice(0, 4) !== excludeYear) &&
+      (!month || Number(yearMonth.slice(5)) === Number(month)) &&
+      (!excludeMonth ||
+        Number(yearMonth.slice(5)) !== Number(excludeMonth)));
+  if (
+    (filters.createdYearMonth &&
+      filters.createdYearMonth === filters.excludeCreatedYearMonth) ||
+    (filters.updatedYearMonth &&
+      filters.updatedYearMonth === filters.excludeUpdatedYearMonth) ||
+    !yearMonthAgrees(
+      filters.createdYearMonth,
+      filters.createdYear,
+      filters.excludeCreatedYear,
+      filters.createdMonth,
+      filters.excludeCreatedMonth,
+    ) ||
+    !yearMonthAgrees(
+      filters.updatedYearMonth,
+      filters.updatedYear,
+      filters.excludeUpdatedYear,
+      filters.updatedMonth,
+      filters.excludeUpdatedMonth,
+    )
+  )
+    return "year-month";
+  if (
+    (filters.createdWeekday &&
+      filters.createdWeekday === filters.excludeCreatedWeekday) ||
+    (filters.updatedWeekday &&
+      filters.updatedWeekday === filters.excludeUpdatedWeekday)
+  )
+    return "weekday";
+  if (
+    rangeError(
+      filters.minLongestModuleIdLength,
+      filters.maxLongestModuleIdLength,
+    ) ||
+    (filters.moduleId !== "" &&
+      filters.maxLongestModuleIdLength !== "" &&
+      Number(filters.maxLongestModuleIdLength) <
+        [...filters.moduleId].length)
+  )
+    return "longest-module-id-length";
+  if (
+    rangeError(filters.minTotalTagLength, filters.maxTotalTagLength) ||
+    (filters.hasTags === "false" && Number(filters.minTotalTagLength) > 0) ||
+    (filters.hasTags === "true" && filters.maxTotalTagLength === "0")
+  )
+    return "total-tag-length";
+  if (
+    rangeError(filters.minConfigLength, filters.maxConfigLength) ||
+    (filters.maxConfigNodes === "0" &&
+      Number(filters.minConfigLength) > 0) ||
+    (Number(filters.minConfigNodes) > 0 &&
+      filters.maxConfigLength === "0")
+  )
+    return "config-length";
   return null;
 }
 
@@ -476,5 +615,21 @@ export function recipeListParams(
     params.set("minRestoreCount", filters.minRestoreCount);
   if (filters.maxRestoreCount)
     params.set("maxRestoreCount", filters.maxRestoreCount);
+  if (filters.category) params.set("category", filters.category);
+  if (filters.excludeCategory) params.set("excludeCategory", filters.excludeCategory);
+  if (filters.createdYearMonth) params.set("createdYearMonth", filters.createdYearMonth);
+  if (filters.excludeCreatedYearMonth) params.set("excludeCreatedYearMonth", filters.excludeCreatedYearMonth);
+  if (filters.updatedYearMonth) params.set("updatedYearMonth", filters.updatedYearMonth);
+  if (filters.excludeUpdatedYearMonth) params.set("excludeUpdatedYearMonth", filters.excludeUpdatedYearMonth);
+  if (filters.createdWeekday) params.set("createdWeekday", filters.createdWeekday);
+  if (filters.excludeCreatedWeekday) params.set("excludeCreatedWeekday", filters.excludeCreatedWeekday);
+  if (filters.updatedWeekday) params.set("updatedWeekday", filters.updatedWeekday);
+  if (filters.excludeUpdatedWeekday) params.set("excludeUpdatedWeekday", filters.excludeUpdatedWeekday);
+  if (filters.minLongestModuleIdLength) params.set("minLongestModuleIdLength", filters.minLongestModuleIdLength);
+  if (filters.maxLongestModuleIdLength) params.set("maxLongestModuleIdLength", filters.maxLongestModuleIdLength);
+  if (filters.minTotalTagLength) params.set("minTotalTagLength", filters.minTotalTagLength);
+  if (filters.maxTotalTagLength) params.set("maxTotalTagLength", filters.maxTotalTagLength);
+  if (filters.minConfigLength) params.set("minConfigLength", filters.minConfigLength);
+  if (filters.maxConfigLength) params.set("maxConfigLength", filters.maxConfigLength);
   return params;
 }

@@ -116,7 +116,7 @@ import {
 const app = express();
 const server = createServer(app);
 const port = Number(process.env.PORT || 3000);
-const version = process.env.npm_package_version || "2.0.0";
+const version = process.env.npm_package_version || "2.1.0";
 if (!Number.isInteger(port) || port < 1 || port > 65535)
   throw new Error("PORT must be an integer between 1 and 65535");
 
@@ -1905,6 +1905,22 @@ app.get("/api/recipes", async (req, res, next) => {
         maxConfigNodes: query.data.maxConfigNodes,
         minRestoreCount: query.data.minRestoreCount,
         maxRestoreCount: query.data.maxRestoreCount,
+        category: query.data.category,
+        excludeCategory: query.data.excludeCategory,
+        createdYearMonth: query.data.createdYearMonth,
+        excludeCreatedYearMonth: query.data.excludeCreatedYearMonth,
+        updatedYearMonth: query.data.updatedYearMonth,
+        excludeUpdatedYearMonth: query.data.excludeUpdatedYearMonth,
+        createdWeekday: query.data.createdWeekday,
+        excludeCreatedWeekday: query.data.excludeCreatedWeekday,
+        updatedWeekday: query.data.updatedWeekday,
+        excludeUpdatedWeekday: query.data.excludeUpdatedWeekday,
+        minLongestModuleIdLength: query.data.minLongestModuleIdLength,
+        maxLongestModuleIdLength: query.data.maxLongestModuleIdLength,
+        minTotalTagLength: query.data.minTotalTagLength,
+        maxTotalTagLength: query.data.maxTotalTagLength,
+        minConfigLength: query.data.minConfigLength,
+        maxConfigLength: query.data.maxConfigLength,
       }),
     );
   } catch (error) {

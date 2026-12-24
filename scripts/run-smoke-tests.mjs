@@ -146,6 +146,7 @@ try {
       "test/recipe-list-search2.mjs",
       "test/recipe-list-search3.mjs",
       "test/recipe-list-search4.mjs",
+      "test/recipe-list-search5.mjs",
       "test/module-list-search.mjs",
       "test/module-list-search2.mjs",
       "test/module-list-search3.mjs",

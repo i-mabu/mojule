@@ -2035,6 +2035,22 @@ export const recipeListQuerySchema = z
         "config-nodes-desc",
         "restore-count-asc",
         "restore-count-desc",
+        "category",
+        "category-desc",
+        "created-year-month-asc",
+        "created-year-month-desc",
+        "updated-year-month-asc",
+        "updated-year-month-desc",
+        "created-weekday-asc",
+        "created-weekday-desc",
+        "updated-weekday-asc",
+        "updated-weekday-desc",
+        "longest-module-id-asc",
+        "longest-module-id-desc",
+        "total-tag-length-asc",
+        "total-tag-length-desc",
+        "config-length-asc",
+        "config-length-desc",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -2131,6 +2147,66 @@ export const recipeListQuerySchema = z
     // 🕘 保持履歴の中で復元で生まれた版の件数範囲。
     minRestoreCount: z.coerce.number().int().min(0).max(20).optional(),
     maxRestoreCount: z.coerce.number().int().min(0).max(20).optional(),
+    // 📌 状態区分（お気に入り×タイムアウト設定）とその除外。
+    category: z
+      .enum([
+        "pinned-set",
+        "pinned-unlimited",
+        "pinned-default",
+        "unpinned-set",
+        "unpinned-unlimited",
+        "unpinned-default",
+      ])
+      .optional(),
+    excludeCategory: z
+      .enum([
+        "pinned-set",
+        "pinned-unlimited",
+        "pinned-default",
+        "unpinned-set",
+        "unpinned-unlimited",
+        "unpinned-default",
+      ])
+      .optional(),
+    // 🗓️ 作成年月・更新年月とその除外（UTC の年月）。
+    createdYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    excludeCreatedYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    updatedYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    excludeUpdatedYearMonth: z
+      .string()
+      .regex(/^(19\d\d|[2-9]\d{3})-(0[1-9]|1[0-2])$/)
+      .optional(),
+    // 🗓️ 作成曜日・更新曜日とその除外（UTC、日曜 0〜土曜 6）。
+    createdWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeCreatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    updatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    excludeUpdatedWeekday: z.coerce.number().int().min(0).max(6).optional(),
+    // 🔤 最長モジュールID・タグ合計・設定の文字数範囲（コードポイント数）。
+    minLongestModuleIdLength: z.coerce.number().int().min(0).max(120).optional(),
+    maxLongestModuleIdLength: z.coerce.number().int().min(0).max(120).optional(),
+    minTotalTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_RECIPE_TAGS * MAX_RECIPE_TAG_LENGTH)
+      .optional(),
+    maxTotalTagLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_RECIPE_TAGS * MAX_RECIPE_TAG_LENGTH)
+      .optional(),
+    minConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxConfigLength: z.coerce.number().int().min(0).max(100000).optional(),
   })
   .strict()
   .refine(
@@ -2312,6 +2388,88 @@ export const recipeListQuerySchema = z
           query.minRestoreCount > query.maxHistory)
       ),
     { message: "recipe ranges must not be reversed or contradictory" },
+  )
+  // 📌 状態区分／年月／曜日とその除外の重なり、状態区分とお気に入り・
+  // タイムアウト設定・複合区分・タイムアウト値範囲、年月と年・月、
+  // タグ・設定・使用モジュールの条件、逆転した文字数範囲は矛盾する。
+  .refine(
+    (query) => {
+      const category = query.category;
+      const pinned = category?.startsWith("pinned-");
+      const kind = category?.slice(category.lastIndexOf("-") + 1);
+      const yearMonthAgrees = (
+        yearMonth: string | undefined,
+        year: number | undefined,
+        excludeYear: number | undefined,
+        month: number | undefined,
+        excludeMonth: number | undefined,
+      ) =>
+        !yearMonth ||
+        ((year === undefined || Number(yearMonth.slice(0, 4)) === year) &&
+          (excludeYear === undefined ||
+            Number(yearMonth.slice(0, 4)) !== excludeYear) &&
+          (month === undefined || Number(yearMonth.slice(5)) === month) &&
+          (excludeMonth === undefined ||
+            Number(yearMonth.slice(5)) !== excludeMonth));
+      return (
+        (!category || category !== query.excludeCategory) &&
+        (!query.createdYearMonth ||
+          query.createdYearMonth !== query.excludeCreatedYearMonth) &&
+        (!query.updatedYearMonth ||
+          query.updatedYearMonth !== query.excludeUpdatedYearMonth) &&
+        (query.createdWeekday === undefined ||
+          query.createdWeekday !== query.excludeCreatedWeekday) &&
+        (query.updatedWeekday === undefined ||
+          query.updatedWeekday !== query.excludeUpdatedWeekday) &&
+        (!category ||
+          !(
+            (pinned && query.pinned === false) ||
+            (!pinned && query.pinned === true) ||
+            (query.timeout !== undefined && query.timeout !== kind) ||
+            (query.lifecycle !== undefined &&
+              query.lifecycle.startsWith("pinned-") !== pinned) ||
+            ((kind === "unlimited" || kind === "default") &&
+              (query.minTimeoutMs !== undefined ||
+                query.maxTimeoutMs !== undefined)) ||
+            (kind === "set" && query.maxTimeoutMs === 0)
+          )) &&
+        yearMonthAgrees(
+          query.createdYearMonth,
+          query.createdYear,
+          query.excludeCreatedYear,
+          query.createdMonth,
+          query.excludeCreatedMonth,
+        ) &&
+        yearMonthAgrees(
+          query.updatedYearMonth,
+          query.updatedYear,
+          query.excludeUpdatedYear,
+          query.updatedMonth,
+          query.excludeUpdatedMonth,
+        ) &&
+        (query.minLongestModuleIdLength === undefined ||
+          query.maxLongestModuleIdLength === undefined ||
+          query.minLongestModuleIdLength <=
+            query.maxLongestModuleIdLength) &&
+        (query.minTotalTagLength === undefined ||
+          query.maxTotalTagLength === undefined ||
+          query.minTotalTagLength <= query.maxTotalTagLength) &&
+        (query.minConfigLength === undefined ||
+          query.maxConfigLength === undefined ||
+          query.minConfigLength <= query.maxConfigLength) &&
+        !(
+          (query.hasTags === false && (query.minTotalTagLength || 0) > 0) ||
+          (query.hasTags === true && query.maxTotalTagLength === 0) ||
+          (query.maxConfigNodes === 0 && (query.minConfigLength || 0) > 0) ||
+          ((query.minConfigNodes || 0) > 0 &&
+            query.maxConfigLength === 0) ||
+          (query.moduleId !== undefined &&
+            query.maxLongestModuleIdLength !== undefined &&
+            query.maxLongestModuleIdLength < [...query.moduleId].length)
+        )
+      );
+    },
+    { message: "recipe category, year-month, or length filters conflict" },
   );
 
 // 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
