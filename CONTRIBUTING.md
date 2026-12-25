@@ -1,5 +1,7 @@
 # Contributing
 
+[English](CONTRIBUTING.md) | [日本語](CONTRIBUTING.ja.md)
+
 This repository follows a unified development workflow. Work moves in one
 direction: **Issue → branch → Pull Request → CI green → Rebase and merge**.
 Direct pushes to `main` are not part of the workflow.
@@ -60,6 +62,9 @@ pnpm verify     # type check + tests + build + e2e (the CI gate)
 - Source comments are written in Japanese, with a banner header per file
   and emoji markers matched to each comment's subject (for example 🔐 for
   authentication, ⚠️ for pitfalls). Commit subjects stay in English.
-- User-facing documentation (README and the project documents) is written
-  in Japanese. Design decisions are recorded in `DESIGN.md` as they are
-  made, not reconstructed later.
+- The README, CONTRIBUTING and SECURITY are bilingual: English in
+  `README.md` / `CONTRIBUTING.md` / `SECURITY.md`, Japanese in the
+  matching `*.ja.md` files, with a language switcher at the top of
+  each. Keep both sides in step when you change one. Other project
+  documents are written in Japanese. Design decisions are recorded in
+  `DESIGN.md` as they are made, not reconstructed later.
