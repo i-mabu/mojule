@@ -2767,6 +2767,158 @@ export const scheduleListQuerySchema = z
     // 🔤 名前・入力・ID・レシピ ID の最長と最短の文字数差の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(12000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(12000).optional(),
+    // 🧩 全区分（拡張区分×名前の空白の有無）と除外全区分。
+    fullCategory: z
+      .enum([
+        "enabled-no-error-run-edited-spaced-name-spaced",
+        "enabled-no-error-run-edited-spaced-name-compact",
+        "enabled-no-error-run-edited-compact-name-spaced",
+        "enabled-no-error-run-edited-compact-name-compact",
+        "enabled-no-error-run-unedited-spaced-name-spaced",
+        "enabled-no-error-run-unedited-spaced-name-compact",
+        "enabled-no-error-run-unedited-compact-name-spaced",
+        "enabled-no-error-run-unedited-compact-name-compact",
+        "enabled-no-error-no-run-edited-spaced-name-spaced",
+        "enabled-no-error-no-run-edited-spaced-name-compact",
+        "enabled-no-error-no-run-edited-compact-name-spaced",
+        "enabled-no-error-no-run-edited-compact-name-compact",
+        "enabled-no-error-no-run-unedited-spaced-name-spaced",
+        "enabled-no-error-no-run-unedited-spaced-name-compact",
+        "enabled-no-error-no-run-unedited-compact-name-spaced",
+        "enabled-no-error-no-run-unedited-compact-name-compact",
+        "enabled-error-run-edited-spaced-name-spaced",
+        "enabled-error-run-edited-spaced-name-compact",
+        "enabled-error-run-edited-compact-name-spaced",
+        "enabled-error-run-edited-compact-name-compact",
+        "enabled-error-run-unedited-spaced-name-spaced",
+        "enabled-error-run-unedited-spaced-name-compact",
+        "enabled-error-run-unedited-compact-name-spaced",
+        "enabled-error-run-unedited-compact-name-compact",
+        "enabled-error-no-run-edited-spaced-name-spaced",
+        "enabled-error-no-run-edited-spaced-name-compact",
+        "enabled-error-no-run-edited-compact-name-spaced",
+        "enabled-error-no-run-edited-compact-name-compact",
+        "enabled-error-no-run-unedited-spaced-name-spaced",
+        "enabled-error-no-run-unedited-spaced-name-compact",
+        "enabled-error-no-run-unedited-compact-name-spaced",
+        "enabled-error-no-run-unedited-compact-name-compact",
+        "disabled-no-error-run-edited-spaced-name-spaced",
+        "disabled-no-error-run-edited-spaced-name-compact",
+        "disabled-no-error-run-edited-compact-name-spaced",
+        "disabled-no-error-run-edited-compact-name-compact",
+        "disabled-no-error-run-unedited-spaced-name-spaced",
+        "disabled-no-error-run-unedited-spaced-name-compact",
+        "disabled-no-error-run-unedited-compact-name-spaced",
+        "disabled-no-error-run-unedited-compact-name-compact",
+        "disabled-no-error-no-run-edited-spaced-name-spaced",
+        "disabled-no-error-no-run-edited-spaced-name-compact",
+        "disabled-no-error-no-run-edited-compact-name-spaced",
+        "disabled-no-error-no-run-edited-compact-name-compact",
+        "disabled-no-error-no-run-unedited-spaced-name-spaced",
+        "disabled-no-error-no-run-unedited-spaced-name-compact",
+        "disabled-no-error-no-run-unedited-compact-name-spaced",
+        "disabled-no-error-no-run-unedited-compact-name-compact",
+        "disabled-error-run-edited-spaced-name-spaced",
+        "disabled-error-run-edited-spaced-name-compact",
+        "disabled-error-run-edited-compact-name-spaced",
+        "disabled-error-run-edited-compact-name-compact",
+        "disabled-error-run-unedited-spaced-name-spaced",
+        "disabled-error-run-unedited-spaced-name-compact",
+        "disabled-error-run-unedited-compact-name-spaced",
+        "disabled-error-run-unedited-compact-name-compact",
+        "disabled-error-no-run-edited-spaced-name-spaced",
+        "disabled-error-no-run-edited-spaced-name-compact",
+        "disabled-error-no-run-edited-compact-name-spaced",
+        "disabled-error-no-run-edited-compact-name-compact",
+        "disabled-error-no-run-unedited-spaced-name-spaced",
+        "disabled-error-no-run-unedited-spaced-name-compact",
+        "disabled-error-no-run-unedited-compact-name-spaced",
+        "disabled-error-no-run-unedited-compact-name-compact",
+      ])
+      .optional(),
+    excludeFullCategory: z
+      .enum([
+        "enabled-no-error-run-edited-spaced-name-spaced",
+        "enabled-no-error-run-edited-spaced-name-compact",
+        "enabled-no-error-run-edited-compact-name-spaced",
+        "enabled-no-error-run-edited-compact-name-compact",
+        "enabled-no-error-run-unedited-spaced-name-spaced",
+        "enabled-no-error-run-unedited-spaced-name-compact",
+        "enabled-no-error-run-unedited-compact-name-spaced",
+        "enabled-no-error-run-unedited-compact-name-compact",
+        "enabled-no-error-no-run-edited-spaced-name-spaced",
+        "enabled-no-error-no-run-edited-spaced-name-compact",
+        "enabled-no-error-no-run-edited-compact-name-spaced",
+        "enabled-no-error-no-run-edited-compact-name-compact",
+        "enabled-no-error-no-run-unedited-spaced-name-spaced",
+        "enabled-no-error-no-run-unedited-spaced-name-compact",
+        "enabled-no-error-no-run-unedited-compact-name-spaced",
+        "enabled-no-error-no-run-unedited-compact-name-compact",
+        "enabled-error-run-edited-spaced-name-spaced",
+        "enabled-error-run-edited-spaced-name-compact",
+        "enabled-error-run-edited-compact-name-spaced",
+        "enabled-error-run-edited-compact-name-compact",
+        "enabled-error-run-unedited-spaced-name-spaced",
+        "enabled-error-run-unedited-spaced-name-compact",
+        "enabled-error-run-unedited-compact-name-spaced",
+        "enabled-error-run-unedited-compact-name-compact",
+        "enabled-error-no-run-edited-spaced-name-spaced",
+        "enabled-error-no-run-edited-spaced-name-compact",
+        "enabled-error-no-run-edited-compact-name-spaced",
+        "enabled-error-no-run-edited-compact-name-compact",
+        "enabled-error-no-run-unedited-spaced-name-spaced",
+        "enabled-error-no-run-unedited-spaced-name-compact",
+        "enabled-error-no-run-unedited-compact-name-spaced",
+        "enabled-error-no-run-unedited-compact-name-compact",
+        "disabled-no-error-run-edited-spaced-name-spaced",
+        "disabled-no-error-run-edited-spaced-name-compact",
+        "disabled-no-error-run-edited-compact-name-spaced",
+        "disabled-no-error-run-edited-compact-name-compact",
+        "disabled-no-error-run-unedited-spaced-name-spaced",
+        "disabled-no-error-run-unedited-spaced-name-compact",
+        "disabled-no-error-run-unedited-compact-name-spaced",
+        "disabled-no-error-run-unedited-compact-name-compact",
+        "disabled-no-error-no-run-edited-spaced-name-spaced",
+        "disabled-no-error-no-run-edited-spaced-name-compact",
+        "disabled-no-error-no-run-edited-compact-name-spaced",
+        "disabled-no-error-no-run-edited-compact-name-compact",
+        "disabled-no-error-no-run-unedited-spaced-name-spaced",
+        "disabled-no-error-no-run-unedited-spaced-name-compact",
+        "disabled-no-error-no-run-unedited-compact-name-spaced",
+        "disabled-no-error-no-run-unedited-compact-name-compact",
+        "disabled-error-run-edited-spaced-name-spaced",
+        "disabled-error-run-edited-spaced-name-compact",
+        "disabled-error-run-edited-compact-name-spaced",
+        "disabled-error-run-edited-compact-name-compact",
+        "disabled-error-run-unedited-spaced-name-spaced",
+        "disabled-error-run-unedited-spaced-name-compact",
+        "disabled-error-run-unedited-compact-name-spaced",
+        "disabled-error-run-unedited-compact-name-compact",
+        "disabled-error-no-run-edited-spaced-name-spaced",
+        "disabled-error-no-run-edited-spaced-name-compact",
+        "disabled-error-no-run-edited-compact-name-spaced",
+        "disabled-error-no-run-edited-compact-name-compact",
+        "disabled-error-no-run-unedited-spaced-name-spaced",
+        "disabled-error-no-run-unedited-spaced-name-compact",
+        "disabled-error-no-run-unedited-compact-name-spaced",
+        "disabled-error-no-run-unedited-compact-name-compact",
+      ])
+      .optional(),
+    // 🕒 登録・更新・最終実行・次回秒（UTC、0〜59）とその除外。
+    createdSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    updatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeUpdatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    lastRunSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeLastRunSecond: z.coerce.number().int().min(0).max(59).optional(),
+    nextSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeNextSecond: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 中央値項目（名前・入力・IDの真ん中）の文字数範囲。
+    minMedianLength: z.coerce.number().int().min(0).max(12000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(12000).optional(),
+    // 🔤 入力の単語数（空白区切り）の範囲。
+    minMessageWords: z.coerce.number().int().min(0).max(12000).optional(),
+    maxMessageWords: z.coerce.number().int().min(0).max(12000).optional(),
     sort: z
       .enum([
         "registered",
@@ -2862,6 +3014,20 @@ export const scheduleListQuerySchema = z
         "next-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "full-category",
+        "full-category-desc",
+        "created-second-asc",
+        "created-second-desc",
+        "updated-second-asc",
+        "updated-second-desc",
+        "last-run-second-asc",
+        "last-run-second-desc",
+        "next-second-asc",
+        "next-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "message-words-asc",
+        "message-words-desc",
       ])
       .optional(),
     minIntervalMinutes: z.coerce.number().int().min(1).max(10080).optional(),
@@ -3621,6 +3787,215 @@ export const scheduleListQuerySchema = z
       );
     },
     { message: "length spread filters must not contradict" },
+  )
+  // 🧩 全区分と拡張区分・詳細区分・有効状態・エラー・最終実行記録・変更記録・
+  // 複合区分・状態区分・詳細状態区分・期限状態・最終結果・
+  // エラー文字数・入力／名前の空白・入力の単語数の矛盾を拒否する。
+  .refine(
+    (query) => {
+      if (query.fullCategory) {
+        const nameSpaced = query.fullCategory.endsWith("-name-spaced");
+        const extendedValue = query.fullCategory.replace(
+          /-name-(spaced|compact)$/,
+          "",
+        );
+        const spaced = extendedValue.endsWith("-spaced");
+        const detailValue = extendedValue.replace(/-(spaced|compact)$/, "");
+        const enabled = detailValue.startsWith("enabled");
+        const withError =
+          detailValue.includes("-error-") && !detailValue.includes("no-error");
+        const hasRun =
+          detailValue.includes("-run-") && !detailValue.includes("no-run");
+        const edited = detailValue.endsWith("-edited");
+        const category = `${enabled ? "enabled" : "disabled"}-${withError ? "error" : "no-error"}`;
+        const stateCategory = `${category}-${hasRun ? "run" : "no-run"}`;
+        if (
+          query.fullCategory === query.excludeFullCategory ||
+          (query.extendedCategory &&
+            query.extendedCategory !== extendedValue) ||
+          query.excludeExtendedCategory === extendedValue ||
+          (query.detailCategory && query.detailCategory !== detailValue) ||
+          query.excludeDetailCategory === detailValue ||
+          (query.enabled !== undefined && query.enabled !== enabled) ||
+          (query.hasError !== undefined && query.hasError !== withError) ||
+          (query.hasLastRun !== undefined && query.hasLastRun !== hasRun) ||
+          (query.edited !== undefined && query.edited !== edited) ||
+          (enabled
+            ? query.lifecycle === "disabled"
+            : Boolean(query.lifecycle) && query.lifecycle !== "disabled") ||
+          (!enabled && Boolean(query.dueState)) ||
+          (query.category && query.category !== category) ||
+          query.excludeCategory === category ||
+          (query.stateCategory && query.stateCategory !== stateCategory) ||
+          query.excludeStateCategory === stateCategory ||
+          (!hasRun &&
+            Boolean(query.lastStatus) &&
+            query.lastStatus !== "none") ||
+          (hasRun && query.lastStatus === "none") ||
+          (!withError && (query.minErrorLength ?? 0) > 0) ||
+          (withError && query.maxErrorLength === 0) ||
+          (spaced &&
+            query.maxMessageLength !== undefined &&
+            query.maxMessageLength < 2) ||
+          (spaced && query.maxMessageWords === 0) ||
+          (!spaced &&
+            query.minMessageWords !== undefined &&
+            query.minMessageWords >= 2) ||
+          (nameSpaced &&
+            query.maxNameLength !== undefined &&
+            query.maxNameLength < 2)
+        )
+          return false;
+      }
+      // 🧩 拡張区分と名前形状で除外全区分に固定される場合も矛盾とする。
+      if (query.excludeFullCategory) {
+        const excludedExtended = query.excludeFullCategory.replace(
+          /-name-(spaced|compact)$/,
+          "",
+        );
+        const editedPart =
+          query.edited === undefined
+            ? ""
+            : query.edited
+              ? "edited"
+              : "unedited";
+        const determinedDetail =
+          query.detailCategory ||
+          (query.stateCategory && editedPart
+            ? `${query.stateCategory}-${editedPart}`
+            : query.category &&
+                query.hasLastRun !== undefined &&
+                editedPart
+              ? `${query.category}-${query.hasLastRun ? "run" : "no-run"}-${editedPart}`
+              : query.enabled !== undefined &&
+                  query.hasError !== undefined &&
+                  query.hasLastRun !== undefined &&
+                  editedPart
+                ? `${query.enabled ? "enabled" : "disabled"}-${query.hasError ? "error" : "no-error"}-${query.hasLastRun ? "run" : "no-run"}-${editedPart}`
+                : query.lifecycle === "disabled" &&
+                    query.hasError !== undefined &&
+                    query.hasLastRun !== undefined &&
+                    editedPart
+                  ? `disabled-${query.hasError ? "error" : "no-error"}-${query.hasLastRun ? "run" : "no-run"}-${editedPart}`
+                  : (query.lifecycle || query.dueState) &&
+                      query.hasError !== undefined &&
+                      query.hasLastRun !== undefined &&
+                      editedPart
+                    ? `enabled-${query.hasError ? "error" : "no-error"}-${query.hasLastRun ? "run" : "no-run"}-${editedPart}`
+                    : "");
+        const determinedExtended =
+          query.extendedCategory ||
+          (determinedDetail &&
+          query.maxMessageLength !== undefined &&
+          query.maxMessageLength <= 1
+            ? `${determinedDetail}-compact`
+            : determinedDetail &&
+                query.minMessageWords !== undefined &&
+                query.minMessageWords >= 2
+              ? `${determinedDetail}-spaced`
+              : "");
+        if (
+          determinedExtended === excludedExtended &&
+          query.excludeFullCategory.endsWith("-name-compact") &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength <= 1
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "full category conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      (query.createdSecond === undefined ||
+        query.createdSecond !== query.excludeCreatedSecond) &&
+      (query.updatedSecond === undefined ||
+        query.updatedSecond !== query.excludeUpdatedSecond) &&
+      (query.lastRunSecond === undefined ||
+        query.lastRunSecond !== query.excludeLastRunSecond) &&
+      (query.nextSecond === undefined ||
+        query.nextSecond !== query.excludeNextSecond),
+    { message: "second and excluded second must differ" },
+  )
+  .refine(
+    (query) =>
+      // 🏃 最終実行記録なしと最終実行秒は矛盾として拒否する。
+      query.hasLastRun !== false ||
+      (query.lastRunSecond === undefined &&
+        query.excludeLastRunSecond === undefined),
+    { message: "last-run second filters require recorded schedules" },
+  )
+  .refine(
+    (query) =>
+      query.minMedianLength === undefined ||
+      query.maxMedianLength === undefined ||
+      query.minMedianLength <= query.maxMedianLength,
+    { message: "minMedianLength must not exceed maxMedianLength" },
+  )
+  // 🔤 中央値項目と個別・合計（レシピ ID 含む）・最短・文字数差の範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [
+        query.minNameLength,
+        query.minMessageLength,
+        query.minIdLength,
+      ].filter((value) => value !== undefined) as number[];
+      const maxes = [
+        query.maxNameLength,
+        query.maxMessageLength,
+        query.maxIdLength,
+      ].filter((value) => value !== undefined) as number[];
+      return (
+        (query.minMedianLength === undefined ||
+          maxes.length < 3 ||
+          query.minMedianLength <= [...maxes].sort((a, b) => a - b)[1]) &&
+        (query.maxMedianLength === undefined ||
+          mins.length < 3 ||
+          query.maxMedianLength >= [...mins].sort((a, b) => a - b)[1]) &&
+        (query.minMedianLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minMedianLength <= query.maxCombinedLength) &&
+        (query.maxMedianLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.maxMedianLength >= query.minShortestLength) &&
+        (query.minMedianLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minMedianLength - query.maxShortestLength <=
+            query.maxLengthSpread)
+      );
+    },
+    { message: "median length conflicts with field lengths" },
+  )
+  .refine(
+    (query) =>
+      query.minMessageWords === undefined ||
+      query.maxMessageWords === undefined ||
+      query.minMessageWords <= query.maxMessageWords,
+    { message: "minMessageWords must not exceed maxMessageWords" },
+  )
+  // 🔤 入力の単語数と入力文字数・入力の空白の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minMessageWords !== undefined &&
+        query.minMessageWords >= 1 &&
+        query.maxMessageLength !== undefined &&
+        query.maxMessageLength < 2 * query.minMessageWords - 1
+      ) &&
+      !(
+        query.minMessageWords !== undefined &&
+        query.minMessageWords >= 2 &&
+        (query.extendedCategory?.endsWith("-compact") ||
+          query.fullCategory?.includes("-compact-name-"))
+      ) &&
+      !(
+        query.maxMessageWords === 0 &&
+        (query.extendedCategory?.endsWith("-spaced") ||
+          query.fullCategory?.includes("-spaced-name-"))
+      ),
+    { message: "message words conflict with message length or spacing" },
   );
 
 // 🪝 Webhook トリガー一覧の絞り込み。q は空白区切りの複数語・"引用句"・

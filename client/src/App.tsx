@@ -1412,6 +1412,17 @@ export default function App() {
   const [scheduleNextMinuteCounts, setScheduleNextMinuteCounts] = useState<
     Array<{ minute: number; count: number }>
   >([]);
+  const [scheduleFullCategoryCounts, setScheduleFullCategoryCounts] =
+    useState<Array<{ fullCategory: string; count: number }>>([]);
+  const [scheduleCreatedSecondCounts, setScheduleCreatedSecondCounts] =
+    useState<Array<{ second: number; count: number }>>([]);
+  const [scheduleUpdatedSecondCounts, setScheduleUpdatedSecondCounts] =
+    useState<Array<{ second: number; count: number }>>([]);
+  const [scheduleLastRunSecondCounts, setScheduleLastRunSecondCounts] =
+    useState<Array<{ second: number; count: number }>>([]);
+  const [scheduleNextSecondCounts, setScheduleNextSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
   const [scheduleVisible, setScheduleVisible] =
     useState(scheduleListPageSize);
   const [scheduleLoadingMore, setScheduleLoadingMore] = useState(false);
@@ -2992,6 +3003,11 @@ export default function App() {
       setScheduleUpdatedMinuteCounts(data.updatedMinutes || []);
       setScheduleLastRunMinuteCounts(data.lastRunMinutes || []);
       setScheduleNextMinuteCounts(data.nextMinutes || []);
+      setScheduleFullCategoryCounts(data.fullCategories || []);
+      setScheduleCreatedSecondCounts(data.createdSeconds || []);
+      setScheduleUpdatedSecondCounts(data.updatedSeconds || []);
+      setScheduleLastRunSecondCounts(data.lastRunSeconds || []);
+      setScheduleNextSecondCounts(data.nextSeconds || []);
       setScheduleVisible(scheduleListPageSize);
       if (!schedulesLoaded) scheduleSkipNextAutoRef.current = true;
       setSchedulesLoaded(true);
@@ -3127,6 +3143,21 @@ export default function App() {
       );
       setScheduleNextMinuteCounts(
         data.nextMinutes || scheduleNextMinuteCounts,
+      );
+      setScheduleFullCategoryCounts(
+        data.fullCategories || scheduleFullCategoryCounts,
+      );
+      setScheduleCreatedSecondCounts(
+        data.createdSeconds || scheduleCreatedSecondCounts,
+      );
+      setScheduleUpdatedSecondCounts(
+        data.updatedSeconds || scheduleUpdatedSecondCounts,
+      );
+      setScheduleLastRunSecondCounts(
+        data.lastRunSeconds || scheduleLastRunSecondCounts,
+      );
+      setScheduleNextSecondCounts(
+        data.nextSeconds || scheduleNextSecondCounts,
       );
       setScheduleVisible(nextVisible);
       setScheduleListStatus(
@@ -16931,6 +16962,334 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("スケジュールの全区分で絞り込み")}
+            value={scheduleFilters.fullCategory}
+            onChange={(event) =>
+              updateScheduleFilters({ fullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("全区分すべて")}</option>
+            {(
+              [
+                ["enabled-no-error-run-edited-spaced-name-spaced", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-run-edited-spaced-name-compact", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-run-edited-compact-name-spaced", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-run-edited-compact-name-compact", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-no-error-run-unedited-spaced-name-spaced", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-run-unedited-spaced-name-compact", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-run-unedited-compact-name-spaced", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-run-unedited-compact-name-compact", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["enabled-no-error-no-run-edited-spaced-name-spaced", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-no-run-edited-spaced-name-compact", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-no-run-edited-compact-name-spaced", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-no-run-edited-compact-name-compact", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-no-error-no-run-unedited-spaced-name-spaced", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-no-run-unedited-spaced-name-compact", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-no-run-unedited-compact-name-spaced", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-no-run-unedited-compact-name-compact", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["enabled-error-run-edited-spaced-name-spaced", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-error-run-edited-spaced-name-compact", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-error-run-edited-compact-name-spaced", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-error-run-edited-compact-name-compact", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-error-run-unedited-spaced-name-spaced", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-error-run-unedited-spaced-name-compact", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-error-run-unedited-compact-name-spaced", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-error-run-unedited-compact-name-compact", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["enabled-error-no-run-edited-spaced-name-spaced", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-error-no-run-edited-spaced-name-compact", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-error-no-run-edited-compact-name-spaced", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-error-no-run-edited-compact-name-compact", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-error-no-run-unedited-spaced-name-spaced", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-error-no-run-unedited-spaced-name-compact", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-error-no-run-unedited-compact-name-spaced", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-error-no-run-unedited-compact-name-compact", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-run-edited-spaced-name-spaced", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-run-edited-spaced-name-compact", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-run-edited-compact-name-spaced", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-run-edited-compact-name-compact", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-run-unedited-spaced-name-spaced", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-run-unedited-spaced-name-compact", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-run-unedited-compact-name-spaced", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-run-unedited-compact-name-compact", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-no-run-edited-spaced-name-spaced", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-no-run-edited-spaced-name-compact", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-no-run-edited-compact-name-spaced", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-no-run-edited-compact-name-compact", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-no-run-unedited-spaced-name-spaced", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-no-run-unedited-spaced-name-compact", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-no-run-unedited-compact-name-spaced", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-no-run-unedited-compact-name-compact", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-error-run-edited-spaced-name-spaced", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-error-run-edited-spaced-name-compact", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-error-run-edited-compact-name-spaced", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-error-run-edited-compact-name-compact", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-error-run-unedited-spaced-name-spaced", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-error-run-unedited-spaced-name-compact", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-error-run-unedited-compact-name-spaced", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-error-run-unedited-compact-name-compact", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-error-no-run-edited-spaced-name-spaced", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-error-no-run-edited-spaced-name-compact", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-error-no-run-edited-compact-name-spaced", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-error-no-run-edited-compact-name-compact", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-error-no-run-unedited-spaced-name-spaced", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-error-no-run-unedited-spaced-name-compact", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-error-no-run-unedited-compact-name-spaced", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-error-no-run-unedited-compact-name-compact", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+              ] as const
+            ).map(([fullCategory, label]) => {
+              const count = scheduleFullCategoryCounts.find(
+                (entry) => entry.fullCategory === fullCategory,
+              )?.count;
+              return (
+                <option key={fullCategory} value={fullCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外全区分で絞り込み")}
+            value={scheduleFilters.excludeFullCategory}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeFullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外全区分なし")}</option>
+            {(
+              [
+                ["enabled-no-error-run-edited-spaced-name-spaced", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-run-edited-spaced-name-compact", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-run-edited-compact-name-spaced", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-run-edited-compact-name-compact", t("有効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-no-error-run-unedited-spaced-name-spaced", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-run-unedited-spaced-name-compact", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-run-unedited-compact-name-spaced", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-run-unedited-compact-name-compact", t("有効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["enabled-no-error-no-run-edited-spaced-name-spaced", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-no-run-edited-spaced-name-compact", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-no-run-edited-compact-name-spaced", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-no-run-edited-compact-name-compact", t("有効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-no-error-no-run-unedited-spaced-name-spaced", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-no-error-no-run-unedited-spaced-name-compact", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-no-error-no-run-unedited-compact-name-spaced", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-no-error-no-run-unedited-compact-name-compact", t("有効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["enabled-error-run-edited-spaced-name-spaced", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-error-run-edited-spaced-name-compact", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-error-run-edited-compact-name-spaced", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-error-run-edited-compact-name-compact", t("有効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-error-run-unedited-spaced-name-spaced", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-error-run-unedited-spaced-name-compact", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-error-run-unedited-compact-name-spaced", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-error-run-unedited-compact-name-compact", t("有効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["enabled-error-no-run-edited-spaced-name-spaced", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["enabled-error-no-run-edited-spaced-name-compact", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["enabled-error-no-run-edited-compact-name-spaced", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["enabled-error-no-run-edited-compact-name-compact", t("有効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["enabled-error-no-run-unedited-spaced-name-spaced", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["enabled-error-no-run-unedited-spaced-name-compact", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["enabled-error-no-run-unedited-compact-name-spaced", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["enabled-error-no-run-unedited-compact-name-compact", t("有効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-run-edited-spaced-name-spaced", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-run-edited-spaced-name-compact", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-run-edited-compact-name-spaced", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-run-edited-compact-name-compact", t("無効／エラーなし／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-run-unedited-spaced-name-spaced", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-run-unedited-spaced-name-compact", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-run-unedited-compact-name-spaced", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-run-unedited-compact-name-compact", t("無効／エラーなし／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-no-run-edited-spaced-name-spaced", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-no-run-edited-spaced-name-compact", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-no-run-edited-compact-name-spaced", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-no-run-edited-compact-name-compact", t("無効／エラーなし／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-no-error-no-run-unedited-spaced-name-spaced", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-no-error-no-run-unedited-spaced-name-compact", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-no-error-no-run-unedited-compact-name-spaced", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-no-error-no-run-unedited-compact-name-compact", t("無効／エラーなし／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-error-run-edited-spaced-name-spaced", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-error-run-edited-spaced-name-compact", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-error-run-edited-compact-name-spaced", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-error-run-edited-compact-name-compact", t("無効／エラーあり／最終実行あり／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-error-run-unedited-spaced-name-spaced", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-error-run-unedited-spaced-name-compact", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-error-run-unedited-compact-name-spaced", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-error-run-unedited-compact-name-compact", t("無効／エラーあり／最終実行あり／変更記録なし／入力の空白なし／名前の空白なし")],
+                ["disabled-error-no-run-edited-spaced-name-spaced", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白あり")],
+                ["disabled-error-no-run-edited-spaced-name-compact", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白あり／名前の空白なし")],
+                ["disabled-error-no-run-edited-compact-name-spaced", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白あり")],
+                ["disabled-error-no-run-edited-compact-name-compact", t("無効／エラーあり／最終実行なし／変更記録あり／入力の空白なし／名前の空白なし")],
+                ["disabled-error-no-run-unedited-spaced-name-spaced", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白あり")],
+                ["disabled-error-no-run-unedited-spaced-name-compact", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白あり／名前の空白なし")],
+                ["disabled-error-no-run-unedited-compact-name-spaced", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白あり")],
+                ["disabled-error-no-run-unedited-compact-name-compact", t("無効／エラーあり／最終実行なし／変更記録なし／入力の空白なし／名前の空白なし")],
+              ] as const
+            ).map(([fullCategory, label]) => {
+              const count = scheduleFullCategoryCounts.find(
+                (entry) => entry.fullCategory === fullCategory,
+              )?.count;
+              return (
+                <option key={fullCategory} value={fullCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("スケジュールの登録秒で絞り込み")}
+            value={scheduleFilters.createdSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ createdSecond: event.target.value })
+            }
+          >
+            <option value="">{t("登録秒すべて")}</option>
+            {scheduleCreatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外登録秒で絞り込み")}
+            value={scheduleFilters.excludeCreatedSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeCreatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外登録秒なし")}</option>
+            {scheduleCreatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの更新秒で絞り込み")}
+            value={scheduleFilters.updatedSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ updatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("更新秒すべて")}</option>
+            {scheduleUpdatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外更新秒で絞り込み")}
+            value={scheduleFilters.excludeUpdatedSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeUpdatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新秒なし")}</option>
+            {scheduleUpdatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの最終実行秒で絞り込み")}
+            value={scheduleFilters.lastRunSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ lastRunSecond: event.target.value })
+            }
+          >
+            <option value="">{t("最終実行秒すべて")}</option>
+            {scheduleLastRunSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外最終実行秒で絞り込み")}
+            value={scheduleFilters.excludeLastRunSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeLastRunSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終実行秒なし")}</option>
+            {scheduleLastRunSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの次回秒で絞り込み")}
+            value={scheduleFilters.nextSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ nextSecond: event.target.value })
+            }
+          >
+            <option value="">{t("次回秒すべて")}</option>
+            {scheduleNextSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("スケジュールの除外次回秒で絞り込み")}
+            value={scheduleFilters.excludeNextSecond}
+            onChange={(event) =>
+              updateScheduleFilters({ excludeNextSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外次回秒なし")}</option>
+            {scheduleNextSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("スケジュールの中央値項目の最小文字数")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("中央値項目文字数 ≥")}
+            value={scheduleFilters.minMedianLength}
+            onChange={(event) =>
+              updateScheduleFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの中央値項目の最大文字数")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("中央値項目文字数 ≤")}
+            value={scheduleFilters.maxMedianLength}
+            onChange={(event) =>
+              updateScheduleFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの入力の単語数の最小値")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("入力の単語数 ≥")}
+            value={scheduleFilters.minMessageWords}
+            onChange={(event) =>
+              updateScheduleFilters({ minMessageWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("スケジュールの入力の単語数の最大値")}
+            type="number"
+            min="0"
+            max="12000"
+            placeholder={t("入力の単語数 ≤")}
+            value={scheduleFilters.maxMessageWords}
+            onChange={(event) =>
+              updateScheduleFilters({ maxMessageWords: event.target.value })
+            }
+          />
+          <select
             aria-label={t("スケジュールの並び順")}
             value={scheduleFilters.sort}
             onChange={(event) =>
@@ -17034,6 +17393,20 @@ export default function App() {
             <option value="next-minute-desc">{t("次回分の遅い順")}</option>
             <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
             <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
+            <option value="full-category">{t("全区分順")}</option>
+            <option value="full-category-desc">{t("全区分逆順")}</option>
+            <option value="created-second-asc">{t("登録秒の早い順")}</option>
+            <option value="created-second-desc">{t("登録秒の遅い順")}</option>
+            <option value="updated-second-asc">{t("更新秒の早い順")}</option>
+            <option value="updated-second-desc">{t("更新秒の遅い順")}</option>
+            <option value="last-run-second-asc">{t("最終実行秒の早い順")}</option>
+            <option value="last-run-second-desc">{t("最終実行秒の遅い順")}</option>
+            <option value="next-second-asc">{t("次回秒の早い順")}</option>
+            <option value="next-second-desc">{t("次回秒の遅い順")}</option>
+            <option value="median-length-asc">{t("中央値項目の短い順")}</option>
+            <option value="median-length-desc">{t("中央値項目の長い順")}</option>
+            <option value="message-words-asc">{t("入力の単語数の少ない順")}</option>
+            <option value="message-words-desc">{t("入力の単語数の多い順")}</option>
           </select>
           <input
             aria-label={t("間隔の下限（分）")}
@@ -17331,7 +17704,42 @@ export default function App() {
                                                                                 ) ===
                                                                                 "length-spread"
                                                                                 ? t("文字数差の範囲と個別の文字数範囲を確認してください。")
-                                                                                : t("開始日は終了日以前にしてください。")}
+                                                                                : scheduleListFilterError(
+                                                                                      scheduleFilters,
+                                                                                    ) ===
+                                                                                    "full-category"
+                                                                                  ? t("全区分と他の条件が矛盾しています。")
+                                                                                  : scheduleListFilterError(
+                                                                                        scheduleFilters,
+                                                                                      ) ===
+                                                                                      "created-second"
+                                                                                    ? t("登録秒と除外登録秒は違うものにしてください。")
+                                                                                    : scheduleListFilterError(
+                                                                                          scheduleFilters,
+                                                                                        ) ===
+                                                                                        "updated-second"
+                                                                                      ? t("更新秒と除外更新秒は違うものにしてください。")
+                                                                                      : scheduleListFilterError(
+                                                                                            scheduleFilters,
+                                                                                          ) ===
+                                                                                          "last-run-second"
+                                                                                        ? t("最終実行秒と除外最終実行秒・最終実行の有無の条件を見直してください。")
+                                                                                        : scheduleListFilterError(
+                                                                                              scheduleFilters,
+                                                                                            ) ===
+                                                                                            "next-second"
+                                                                                          ? t("次回秒と除外次回秒は違うものにしてください。")
+                                                                                          : scheduleListFilterError(
+                                                                                                scheduleFilters,
+                                                                                              ) ===
+                                                                                              "median-length"
+                                                                                            ? t("中央値項目文字数の範囲と個別の文字数範囲を見直してください。")
+                                                                                            : scheduleListFilterError(
+                                                                                                  scheduleFilters,
+                                                                                                ) ===
+                                                                                                "message-words"
+                                                                                              ? t("入力の単語数の範囲と入力文字数・入力の空白の条件を確認してください。")
+                                                                                              : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {scheduleListStatus && (

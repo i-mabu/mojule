@@ -141,6 +141,26 @@ export interface ScheduleListQuery {
   // 🔤 名前・入力・ID・レシピ ID の最長と最短の文字数差の範囲。
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 🧩 全区分（拡張区分×名前の空白の有無）と除外全区分。
+  // name-spaced は名前に空白を含む、name-compact は含まない。
+  fullCategory?: ScheduleFullCategory;
+  excludeFullCategory?: ScheduleFullCategory;
+  // 🕒 登録・更新・最終実行・次回秒（UTC、0〜59）とその除外。
+  // 最終実行の記録が無いものは最終実行秒の対象外で、除外では残る。
+  createdSecond?: number;
+  excludeCreatedSecond?: number;
+  updatedSecond?: number;
+  excludeUpdatedSecond?: number;
+  lastRunSecond?: number;
+  excludeLastRunSecond?: number;
+  nextSecond?: number;
+  excludeNextSecond?: number;
+  // 🔤 中央値項目（名前・入力・ID の真ん中）の文字数範囲。
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  // 🔤 入力の単語数（空白区切り）の範囲。
+  minMessageWords?: number;
+  maxMessageWords?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -234,7 +254,21 @@ export interface ScheduleListQuery {
     | "next-minute-asc"
     | "next-minute-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "created-second-asc"
+    | "created-second-desc"
+    | "updated-second-asc"
+    | "updated-second-desc"
+    | "last-run-second-asc"
+    | "last-run-second-desc"
+    | "next-second-asc"
+    | "next-second-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "message-words-asc"
+    | "message-words-desc";
   minIntervalMinutes?: number;
   maxIntervalMinutes?: number;
   nextFrom?: string;
@@ -406,6 +440,52 @@ function extendedCategoryOf(
   schedule: RecipeSchedule,
 ): (typeof extendedCategories)[number] {
   return `${detailCategoryOf(schedule)}-${/\s/.test(schedule.message) ? "spaced" : "compact"}` as (typeof extendedCategories)[number];
+}
+
+// 🧩 全区分（拡張区分×名前の空白の有無）。
+// 拡張区分の順に名前の空白あり（name-spaced）を空白なし（name-compact）より先に置く。
+export type ScheduleFullCategory = "enabled-no-error-run-edited-spaced-name-spaced" | "enabled-no-error-run-edited-spaced-name-compact" | "enabled-no-error-run-edited-compact-name-spaced" | "enabled-no-error-run-edited-compact-name-compact" | "enabled-no-error-run-unedited-spaced-name-spaced" | "enabled-no-error-run-unedited-spaced-name-compact" | "enabled-no-error-run-unedited-compact-name-spaced" | "enabled-no-error-run-unedited-compact-name-compact" | "enabled-no-error-no-run-edited-spaced-name-spaced" | "enabled-no-error-no-run-edited-spaced-name-compact" | "enabled-no-error-no-run-edited-compact-name-spaced" | "enabled-no-error-no-run-edited-compact-name-compact" | "enabled-no-error-no-run-unedited-spaced-name-spaced" | "enabled-no-error-no-run-unedited-spaced-name-compact" | "enabled-no-error-no-run-unedited-compact-name-spaced" | "enabled-no-error-no-run-unedited-compact-name-compact" | "enabled-error-run-edited-spaced-name-spaced" | "enabled-error-run-edited-spaced-name-compact" | "enabled-error-run-edited-compact-name-spaced" | "enabled-error-run-edited-compact-name-compact" | "enabled-error-run-unedited-spaced-name-spaced" | "enabled-error-run-unedited-spaced-name-compact" | "enabled-error-run-unedited-compact-name-spaced" | "enabled-error-run-unedited-compact-name-compact" | "enabled-error-no-run-edited-spaced-name-spaced" | "enabled-error-no-run-edited-spaced-name-compact" | "enabled-error-no-run-edited-compact-name-spaced" | "enabled-error-no-run-edited-compact-name-compact" | "enabled-error-no-run-unedited-spaced-name-spaced" | "enabled-error-no-run-unedited-spaced-name-compact" | "enabled-error-no-run-unedited-compact-name-spaced" | "enabled-error-no-run-unedited-compact-name-compact" | "disabled-no-error-run-edited-spaced-name-spaced" | "disabled-no-error-run-edited-spaced-name-compact" | "disabled-no-error-run-edited-compact-name-spaced" | "disabled-no-error-run-edited-compact-name-compact" | "disabled-no-error-run-unedited-spaced-name-spaced" | "disabled-no-error-run-unedited-spaced-name-compact" | "disabled-no-error-run-unedited-compact-name-spaced" | "disabled-no-error-run-unedited-compact-name-compact" | "disabled-no-error-no-run-edited-spaced-name-spaced" | "disabled-no-error-no-run-edited-spaced-name-compact" | "disabled-no-error-no-run-edited-compact-name-spaced" | "disabled-no-error-no-run-edited-compact-name-compact" | "disabled-no-error-no-run-unedited-spaced-name-spaced" | "disabled-no-error-no-run-unedited-spaced-name-compact" | "disabled-no-error-no-run-unedited-compact-name-spaced" | "disabled-no-error-no-run-unedited-compact-name-compact" | "disabled-error-run-edited-spaced-name-spaced" | "disabled-error-run-edited-spaced-name-compact" | "disabled-error-run-edited-compact-name-spaced" | "disabled-error-run-edited-compact-name-compact" | "disabled-error-run-unedited-spaced-name-spaced" | "disabled-error-run-unedited-spaced-name-compact" | "disabled-error-run-unedited-compact-name-spaced" | "disabled-error-run-unedited-compact-name-compact" | "disabled-error-no-run-edited-spaced-name-spaced" | "disabled-error-no-run-edited-spaced-name-compact" | "disabled-error-no-run-edited-compact-name-spaced" | "disabled-error-no-run-edited-compact-name-compact" | "disabled-error-no-run-unedited-spaced-name-spaced" | "disabled-error-no-run-unedited-spaced-name-compact" | "disabled-error-no-run-unedited-compact-name-spaced" | "disabled-error-no-run-unedited-compact-name-compact";
+
+const fullCategories = ["enabled-no-error-run-edited-spaced-name-spaced", "enabled-no-error-run-edited-spaced-name-compact", "enabled-no-error-run-edited-compact-name-spaced", "enabled-no-error-run-edited-compact-name-compact", "enabled-no-error-run-unedited-spaced-name-spaced", "enabled-no-error-run-unedited-spaced-name-compact", "enabled-no-error-run-unedited-compact-name-spaced", "enabled-no-error-run-unedited-compact-name-compact", "enabled-no-error-no-run-edited-spaced-name-spaced", "enabled-no-error-no-run-edited-spaced-name-compact", "enabled-no-error-no-run-edited-compact-name-spaced", "enabled-no-error-no-run-edited-compact-name-compact", "enabled-no-error-no-run-unedited-spaced-name-spaced", "enabled-no-error-no-run-unedited-spaced-name-compact", "enabled-no-error-no-run-unedited-compact-name-spaced", "enabled-no-error-no-run-unedited-compact-name-compact", "enabled-error-run-edited-spaced-name-spaced", "enabled-error-run-edited-spaced-name-compact", "enabled-error-run-edited-compact-name-spaced", "enabled-error-run-edited-compact-name-compact", "enabled-error-run-unedited-spaced-name-spaced", "enabled-error-run-unedited-spaced-name-compact", "enabled-error-run-unedited-compact-name-spaced", "enabled-error-run-unedited-compact-name-compact", "enabled-error-no-run-edited-spaced-name-spaced", "enabled-error-no-run-edited-spaced-name-compact", "enabled-error-no-run-edited-compact-name-spaced", "enabled-error-no-run-edited-compact-name-compact", "enabled-error-no-run-unedited-spaced-name-spaced", "enabled-error-no-run-unedited-spaced-name-compact", "enabled-error-no-run-unedited-compact-name-spaced", "enabled-error-no-run-unedited-compact-name-compact", "disabled-no-error-run-edited-spaced-name-spaced", "disabled-no-error-run-edited-spaced-name-compact", "disabled-no-error-run-edited-compact-name-spaced", "disabled-no-error-run-edited-compact-name-compact", "disabled-no-error-run-unedited-spaced-name-spaced", "disabled-no-error-run-unedited-spaced-name-compact", "disabled-no-error-run-unedited-compact-name-spaced", "disabled-no-error-run-unedited-compact-name-compact", "disabled-no-error-no-run-edited-spaced-name-spaced", "disabled-no-error-no-run-edited-spaced-name-compact", "disabled-no-error-no-run-edited-compact-name-spaced", "disabled-no-error-no-run-edited-compact-name-compact", "disabled-no-error-no-run-unedited-spaced-name-spaced", "disabled-no-error-no-run-unedited-spaced-name-compact", "disabled-no-error-no-run-unedited-compact-name-spaced", "disabled-no-error-no-run-unedited-compact-name-compact", "disabled-error-run-edited-spaced-name-spaced", "disabled-error-run-edited-spaced-name-compact", "disabled-error-run-edited-compact-name-spaced", "disabled-error-run-edited-compact-name-compact", "disabled-error-run-unedited-spaced-name-spaced", "disabled-error-run-unedited-spaced-name-compact", "disabled-error-run-unedited-compact-name-spaced", "disabled-error-run-unedited-compact-name-compact", "disabled-error-no-run-edited-spaced-name-spaced", "disabled-error-no-run-edited-spaced-name-compact", "disabled-error-no-run-edited-compact-name-spaced", "disabled-error-no-run-edited-compact-name-compact", "disabled-error-no-run-unedited-spaced-name-spaced", "disabled-error-no-run-unedited-spaced-name-compact", "disabled-error-no-run-unedited-compact-name-spaced", "disabled-error-no-run-unedited-compact-name-compact"] as const;
+
+function fullCategoryOf(
+  schedule: RecipeSchedule,
+): (typeof fullCategories)[number] {
+  return `${extendedCategoryOf(schedule)}-name-${/\s/.test(schedule.name) ? "spaced" : "compact"}` as (typeof fullCategories)[number];
+}
+
+// 🕒 秒（UTC、0〜59）。記録なし・読めなければ undefined。
+function utcSecond(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCSeconds();
+}
+
+function secondCounts(values: Array<string | undefined>) {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const second = utcSecond(value);
+    if (second !== undefined)
+      counts.set(second, (counts.get(second) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([second, count]) => ({ second, count }));
+}
+
+// 🔤 中央値項目（名前・入力・ID の真ん中）の文字数。
+function medianLength(schedule: RecipeSchedule): number {
+  return [
+    textLength(schedule.name),
+    textLength(schedule.message),
+    textLength(schedule.id),
+  ].sort((left, right) => left - right)[1];
+}
+
+// 🔤 入力の単語数。空白区切りで数え、空白だけは 0。
+function messageWords(schedule: RecipeSchedule): number {
+  const trimmed = schedule.message.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
 // 🕐 時（UTC、0〜23）。記録なし・読めなければ undefined。
@@ -886,6 +966,44 @@ export function searchSchedules(
       lengthSpread(schedule) > query.maxLengthSpread
     )
       return false;
+    if (query.fullCategory && fullCategoryOf(schedule) !== query.fullCategory)
+      return false;
+    if (
+      query.excludeFullCategory &&
+      fullCategoryOf(schedule) === query.excludeFullCategory
+    )
+      return false;
+    // 🕒 記録なし・読めない日時は秒条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [schedule.createdAt, query.createdSecond, query.excludeCreatedSecond],
+      [schedule.updatedAt, query.updatedSecond, query.excludeUpdatedSecond],
+      [schedule.lastRunAt, query.lastRunSecond, query.excludeLastRunSecond],
+      [schedule.nextRunAt, query.nextSecond, query.excludeNextSecond],
+    ] as const) {
+      if (wanted !== undefined && utcSecond(value) !== wanted) return false;
+      if (excluded !== undefined && utcSecond(value) === excluded)
+        return false;
+    }
+    if (
+      query.minMedianLength !== undefined &&
+      medianLength(schedule) < query.minMedianLength
+    )
+      return false;
+    if (
+      query.maxMedianLength !== undefined &&
+      medianLength(schedule) > query.maxMedianLength
+    )
+      return false;
+    if (
+      query.minMessageWords !== undefined &&
+      messageWords(schedule) < query.minMessageWords
+    )
+      return false;
+    if (
+      query.maxMessageWords !== undefined &&
+      messageWords(schedule) > query.maxMessageWords
+    )
+      return false;
     if (
       query.minIntervalMinutes !== undefined &&
       schedule.intervalMinutes < query.minIntervalMinutes
@@ -1322,6 +1440,70 @@ export function searchSchedules(
           lengthSpread(right) - lengthSpread(left) ||
           left.createdAt.localeCompare(right.createdAt)
         );
+      case "full-category":
+        return (
+          fullCategories.indexOf(fullCategoryOf(left)) -
+            fullCategories.indexOf(fullCategoryOf(right)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "full-category-desc":
+        return (
+          fullCategories.indexOf(fullCategoryOf(right)) -
+            fullCategories.indexOf(fullCategoryOf(left)) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-second-asc":
+      case "created-second-desc":
+      case "updated-second-asc":
+      case "updated-second-desc":
+      case "last-run-second-asc":
+      case "last-run-second-desc":
+      case "next-second-asc":
+      case "next-second-desc": {
+        // 🕒 記録なしは向きによらず後ろへ置く。
+        const pick = (schedule: RecipeSchedule) =>
+          utcSecond(
+            query.sort?.startsWith("created")
+              ? schedule.createdAt
+              : query.sort?.startsWith("updated")
+                ? schedule.updatedAt
+                : query.sort?.startsWith("last-run")
+                  ? schedule.lastRunAt
+                  : schedule.nextRunAt,
+          );
+        const leftValue = pick(left);
+        const rightValue = pick(right);
+        if (leftValue === undefined && rightValue === undefined)
+          return left.createdAt.localeCompare(right.createdAt);
+        if (leftValue === undefined) return 1;
+        if (rightValue === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftValue - rightValue
+            : rightValue - leftValue) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      }
+      case "median-length-asc":
+        return (
+          medianLength(left) - medianLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "median-length-desc":
+        return (
+          medianLength(right) - medianLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "message-words-asc":
+        return (
+          messageWords(left) - messageWords(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "message-words-desc":
+        return (
+          messageWords(right) - messageWords(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
       default:
         return 0;
     }
@@ -1449,5 +1631,21 @@ export function searchSchedules(
       schedules.map((schedule) => schedule.lastRunAt),
     ),
     nextMinutes: minuteCounts(schedules.map((schedule) => schedule.nextRunAt)),
+    fullCategories: fullCategories.map((fullCategory) => ({
+      fullCategory,
+      count: schedules.filter(
+        (schedule) => fullCategoryOf(schedule) === fullCategory,
+      ).length,
+    })),
+    createdSeconds: secondCounts(
+      schedules.map((schedule) => schedule.createdAt),
+    ),
+    updatedSeconds: secondCounts(
+      schedules.map((schedule) => schedule.updatedAt),
+    ),
+    lastRunSeconds: secondCounts(
+      schedules.map((schedule) => schedule.lastRunAt),
+    ),
+    nextSeconds: secondCounts(schedules.map((schedule) => schedule.nextRunAt)),
   };
 }

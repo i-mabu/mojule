@@ -50,7 +50,8 @@ reference for exact API shapes.
   keys with per-key rate limits, workspace roles
   (owner / editor / viewer), invitations (optionally by SMTP mail) with a searchable list,
   an audit log, usage statistics, and workspace backup/restore.
-- **Automation**: webhook triggers, scheduled (periodic) execution,
+- **Automation**: webhook triggers, scheduled (periodic) execution
+  with a searchable schedule list,
   and webhook notifications of run results — all off unless
   explicitly configured.
 - **UI**: theme and display-density switching, print view, offline
