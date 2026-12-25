@@ -159,7 +159,9 @@ included in neither git nor the Docker image.
 - `POST /api/jobs` — asynchronous execution (`GET /api/jobs/:id/events`
   for SSE progress), plus list / get / cancel / retry
 - `/api/recipes` / `/api/runs` — recipes and run history, including
-  search, per-recipe statistics (`GET /api/runs/stats`) and export
+  search (complete-category, run-second, median-field length, and
+  actor-name/message word-count filters with pre-filter counts),
+  per-recipe statistics (`GET /api/runs/stats`) and export
   (`GET /api/runs/export?format=json|csv`)
 - `PUT /api/recipes/:id/pin` — pin/unpin a recipe (owner / editor)
 - `GET /api/recipes/:id/export` / `POST /api/recipes/import` —

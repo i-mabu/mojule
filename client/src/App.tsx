@@ -442,6 +442,8 @@ type RunHistoryCounts = {
   hours: { hour: number; count: number }[];
   fullCategories: { fullCategory: string; count: number }[];
   minutes: { minute: number; count: number }[];
+  completeCategories: { completeCategory: string; count: number }[];
+  seconds: { second: number; count: number }[];
 };
 type RecipeStats = {
   recipeId: string;
@@ -2598,6 +2600,19 @@ export default function App() {
       {
         value: `${option.value}-compact`,
         label: `${option.label}・${t("実行者名の空白なし")}`,
+      },
+    ],
+  );
+  // 📊 完全区分の選択肢。全区分の順にエラー文の記録あり・なしを並べる。
+  const runCompleteCategoryOptions = runFullCategoryOptions.flatMap(
+    (option) => [
+      {
+        value: `${option.value}-with-error`,
+        label: `${option.label}・${t("エラー文の記録あり")}`,
+      },
+      {
+        value: `${option.value}-without-error`,
+        label: `${option.label}・${t("エラー文の記録なし")}`,
       },
     ],
   );
@@ -7335,6 +7350,72 @@ export default function App() {
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("実行履歴の完全区分で絞り込み")}
+            value={runFilters.completeCategory}
+            onChange={(event) =>
+              updateRunFilters({ completeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("完全区分すべて")}</option>
+            {runCompleteCategoryOptions.map((option, index) => (
+              <option key={option.value} value={option.value}>
+                {runCountLabel(
+                  option.label,
+                  runHistoryCounts?.completeCategories,
+                  index,
+                )}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外完全区分で絞り込み")}
+            value={runFilters.excludeCompleteCategory}
+            onChange={(event) =>
+              updateRunFilters({
+                excludeCompleteCategory: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外完全区分なし")}</option>
+            {runCompleteCategoryOptions.map((option, index) => (
+              <option key={option.value} value={option.value}>
+                {runCountLabel(
+                  option.label,
+                  runHistoryCounts?.completeCategories,
+                  index,
+                )}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の実行秒で絞り込み")}
+            value={runFilters.createdSecond}
+            onChange={(event) =>
+              updateRunFilters({ createdSecond: event.target.value })
+            }
+          >
+            <option value="">{t("実行秒すべて")}</option>
+            {(runHistoryCounts?.seconds || []).map((entry) => (
+              <option key={entry.second} value={entry.second}>
+                {t("{second}秒", { second: entry.second })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("実行履歴の除外実行秒で絞り込み")}
+            value={runFilters.excludeCreatedSecond}
+            onChange={(event) =>
+              updateRunFilters({ excludeCreatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外実行秒なし")}</option>
+            {(runHistoryCounts?.seconds || []).map((entry) => (
+              <option key={entry.second} value={entry.second}>
+                {t("{second}秒", { second: entry.second })} ({entry.count})
+              </option>
+            ))}
+          </select>
           <input
             aria-label={t("実行履歴のID文字数下限")}
             placeholder={t("ID ≥ 文字")}
@@ -7487,6 +7568,72 @@ export default function App() {
             value={runFilters.maxLengthSpread}
             onChange={(event) =>
               updateRunFilters({ maxLengthSpread: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最小中央値項目文字数")}
+            placeholder={t("中央値 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minMedianLength}
+            onChange={(event) =>
+              updateRunFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の最大中央値項目文字数")}
+            placeholder={t("中央値 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxMedianLength}
+            onChange={(event) =>
+              updateRunFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の実行者名の単語数の下限")}
+            placeholder={t("実行者名の単語 ≥")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minActorNameWords}
+            onChange={(event) =>
+              updateRunFilters({ minActorNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の実行者名の単語数の上限")}
+            placeholder={t("実行者名の単語 ≤")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxActorNameWords}
+            onChange={(event) =>
+              updateRunFilters({ maxActorNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の入力の単語数の下限")}
+            placeholder={t("入力の単語 ≥")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.minMessageWords}
+            onChange={(event) =>
+              updateRunFilters({ minMessageWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("実行履歴の入力の単語数の上限")}
+            placeholder={t("入力の単語 ≤")}
+            type="number"
+            min="0"
+            step="1"
+            value={runFilters.maxMessageWords}
+            onChange={(event) =>
+              updateRunFilters({ maxMessageWords: event.target.value })
             }
           />
           <input
@@ -7815,6 +7962,30 @@ export default function App() {
             <option value="length-spread-desc">
               {t("文字数差の大きい順")}
             </option>
+            <option value="complete-category">{t("完全区分順")}</option>
+            <option value="complete-category-desc">
+              {t("完全区分逆順")}
+            </option>
+            <option value="created-second-asc">{t("実行秒の早い順")}</option>
+            <option value="created-second-desc">{t("実行秒の遅い順")}</option>
+            <option value="median-length-asc">
+              {t("中央値項目の短い順")}
+            </option>
+            <option value="median-length-desc">
+              {t("中央値項目の長い順")}
+            </option>
+            <option value="actor-name-words-asc">
+              {t("実行者名の単語数の少ない順")}
+            </option>
+            <option value="actor-name-words-desc">
+              {t("実行者名の単語数の多い順")}
+            </option>
+            <option value="message-words-asc">
+              {t("入力の単語数の少ない順")}
+            </option>
+            <option value="message-words-desc">
+              {t("入力の単語数の多い順")}
+            </option>
           </select>
           <select
             aria-label={t("期間のプリセット")}
@@ -7907,7 +8078,16 @@ export default function App() {
                                         "lengthSpread"
                                       ? t("文字数差の下限は上限以下にしてください。")
                                       : runHistoryFilterError(runFilters) ===
-                                          "createdDay"
+                                          "medianLength"
+                                        ? t("中央値項目の文字数下限は上限以下にしてください。")
+                                        : runHistoryFilterError(runFilters) ===
+                                            "actorNameWords"
+                                          ? t("実行者名の単語数の下限は上限以下にしてください。")
+                                          : runHistoryFilterError(runFilters) ===
+                                              "messageWords"
+                                            ? t("入力の単語数の下限は上限以下にしてください。")
+                                            : runHistoryFilterError(runFilters) ===
+                                                "createdDay"
                                     ? t("実行日と実行年月の条件を見直してください。")
                 : runHistoryFilterError(runFilters) === "overlap"
                   ? t("条件と除外条件は別のものにしてください。")

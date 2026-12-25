@@ -174,6 +174,18 @@ export type RunFilter = {
   excludeCreatedMinute?: number;
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 📊 全区分×エラー文の記録の有無の完全区分・実行秒（UTC）と、
+  // ID／レシピID／実行者名の中央値項目、実行者名・入力の単語数の範囲。
+  completeCategory?: RunCompleteCategory;
+  excludeCompleteCategory?: RunCompleteCategory;
+  createdSecond?: number;
+  excludeCreatedSecond?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  minActorNameWords?: number;
+  maxActorNameWords?: number;
+  minMessageWords?: number;
+  maxMessageWords?: number;
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError?: boolean;
   hasRecipeVersion?: boolean;
@@ -244,7 +256,17 @@ export type RunFilter = {
     | "created-minute-asc"
     | "created-minute-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "complete-category"
+    | "complete-category-desc"
+    | "created-second-asc"
+    | "created-second-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "actor-name-words-asc"
+    | "actor-name-words-desc"
+    | "message-words-asc"
+    | "message-words-desc";
   from?: string;
   to?: string;
   limit?: number;
@@ -325,6 +347,16 @@ const runFullCategories: RunFullCategory[] = runExtendedCategories.flatMap(
     `${extendedCategory}-compact` as RunFullCategory,
   ],
 );
+// 📊 全区分×エラー文の記録の有無の完全区分。全区分の順に、
+// エラー文の記録あり（with-error）を記録なし（without-error）より
+// 先に並べる。
+export type RunCompleteCategory =
+  `${RunFullCategory}-${"with-error" | "without-error"}`;
+const runCompleteCategories: RunCompleteCategory[] =
+  runFullCategories.flatMap((fullCategory) => [
+    `${fullCategory}-with-error` as RunCompleteCategory,
+    `${fullCategory}-without-error` as RunCompleteCategory,
+  ]);
 
 export type RecipeRunStats = {
   recipeId: string;
@@ -929,6 +961,39 @@ function createdMinuteOf(record: RunRecord) {
 function lengthSpreadOf(record: RunRecord) {
   return longestLengthOf(record) - shortestLengthOf(record);
 }
+// 📊 完全区分は全区分にエラー文の記録の有無を重ねる。
+// エラー文そのものは集計へ含めない。
+function completeCategoryOf(record: RunRecord): RunCompleteCategory {
+  return `${fullCategoryOf(record)}-${
+    record.error ? "with-error" : "without-error"
+  }` as RunCompleteCategory;
+}
+const completeCategoryRank = (record: RunRecord) =>
+  runCompleteCategories.indexOf(completeCategoryOf(record));
+// 🗓️ 実行秒は UTC の秒。日時として読めない旧レコードは対象外。
+function createdSecondOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  return Number.isNaN(created) ? null : new Date(created).getUTCSeconds();
+}
+// 🔤 中央値項目は ID・レシピID・実行者名の真ん中の文字数。
+function medianLengthOf(record: RunRecord) {
+  const lengths = [
+    idLengthOf(record),
+    recipeIdLengthOf(record),
+    actorNameLengthOf(record),
+  ].sort((a, b) => a - b);
+  return lengths[1];
+}
+// 🔤 単語数は空白区切りで数える（空白だけは 0）。
+function wordsOf(value: string) {
+  return value.trim() ? value.trim().split(/\s+/).length : 0;
+}
+function actorNameWordsOf(record: RunRecord) {
+  return wordsOf(actorOf(record).name || "");
+}
+function messageWordsOf(record: RunRecord) {
+  return wordsOf(record.message || "");
+}
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
 // 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
 // 各種 ID も拾う（従来の対象を落とさない）。
@@ -1292,6 +1357,56 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter(
       (record) =>
+        !filter.completeCategory ||
+        completeCategoryOf(record) === filter.completeCategory,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeCompleteCategory ||
+        completeCategoryOf(record) !== filter.excludeCompleteCategory,
+    )
+    .filter(
+      (record) =>
+        filter.createdSecond === undefined ||
+        createdSecondOf(record) === filter.createdSecond,
+    )
+    .filter(
+      (record) =>
+        filter.excludeCreatedSecond === undefined ||
+        createdSecondOf(record) !== filter.excludeCreatedSecond,
+    )
+    .filter(
+      (record) =>
+        filter.minMedianLength === undefined ||
+        medianLengthOf(record) >= filter.minMedianLength,
+    )
+    .filter(
+      (record) =>
+        filter.maxMedianLength === undefined ||
+        medianLengthOf(record) <= filter.maxMedianLength,
+    )
+    .filter(
+      (record) =>
+        filter.minActorNameWords === undefined ||
+        actorNameWordsOf(record) >= filter.minActorNameWords,
+    )
+    .filter(
+      (record) =>
+        filter.maxActorNameWords === undefined ||
+        actorNameWordsOf(record) <= filter.maxActorNameWords,
+    )
+    .filter(
+      (record) =>
+        filter.minMessageWords === undefined ||
+        messageWordsOf(record) >= filter.minMessageWords,
+    )
+    .filter(
+      (record) =>
+        filter.maxMessageWords === undefined ||
+        messageWordsOf(record) <= filter.maxMessageWords,
+    )
+    .filter(
+      (record) =>
         filter.hasError === undefined ||
         Boolean(record.error) === filter.hasError,
     )
@@ -1495,6 +1610,31 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
           return lengthSpreadOf(a) - lengthSpreadOf(b) || newest;
         case "length-spread-desc":
           return lengthSpreadOf(b) - lengthSpreadOf(a) || newest;
+        case "complete-category":
+          return completeCategoryRank(a) - completeCategoryRank(b) || newest;
+        case "complete-category-desc":
+          return completeCategoryRank(b) - completeCategoryRank(a) || newest;
+        // 🗓️ 秒の記録が無い実行は、どちらの向きでも後ろ。
+        case "created-second-asc":
+          return (
+            (createdSecondOf(a) ?? 60) - (createdSecondOf(b) ?? 60) || newest
+          );
+        case "created-second-desc":
+          return (
+            (createdSecondOf(b) ?? -1) - (createdSecondOf(a) ?? -1) || newest
+          );
+        case "median-length-asc":
+          return medianLengthOf(a) - medianLengthOf(b) || newest;
+        case "median-length-desc":
+          return medianLengthOf(b) - medianLengthOf(a) || newest;
+        case "actor-name-words-asc":
+          return actorNameWordsOf(a) - actorNameWordsOf(b) || newest;
+        case "actor-name-words-desc":
+          return actorNameWordsOf(b) - actorNameWordsOf(a) || newest;
+        case "message-words-asc":
+          return messageWordsOf(a) - messageWordsOf(b) || newest;
+        case "message-words-desc":
+          return messageWordsOf(b) - messageWordsOf(a) || newest;
         default:
           return (
             direction *
@@ -1731,6 +1871,20 @@ function runHistoryCounts(records: RunRecord[]) {
     })
       .map(({ key, count }) => ({ minute: Number(key), count }))
       .sort((a, b) => a.minute - b.minute),
+    // 📊 完全区分・実行秒の集計。秒は記録がある実行だけ数える。
+    // エラー文そのものは集計へ含めない。
+    completeCategories: runCompleteCategories.map((completeCategory) => ({
+      completeCategory,
+      count: countWhere(
+        (record) => completeCategoryOf(record) === completeCategory,
+      ),
+    })),
+    seconds: tally((record) => {
+      const second = createdSecondOf(record);
+      return second === null ? [] : [String(second)];
+    })
+      .map(({ key, count }) => ({ second: Number(key), count }))
+      .sort((a, b) => a.second - b.second),
   };
 }
 

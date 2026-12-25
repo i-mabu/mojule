@@ -337,6 +337,42 @@ const english: Record<string, string> = {
   "文字数差 ≤ 文字": "Spread ≤ chars",
   "実行分の早い順": "Earliest run minute first",
   "実行分の遅い順": "Latest run minute first",
+  "実行履歴の完全区分で絞り込み": "Filter run history by complete state",
+  "実行履歴の除外完全区分で絞り込み":
+    "Filter run history by excluded complete state",
+  "エラー文の記録あり": "error message recorded",
+  "エラー文の記録なし": "no error message recorded",
+  "実行履歴の実行秒で絞り込み": "Filter run history by run second",
+  "実行秒すべて": "All run seconds",
+  "実行履歴の除外実行秒で絞り込み":
+    "Filter run history by excluded run second",
+  "除外実行秒なし": "No excluded run second",
+  "実行履歴の最小中央値項目文字数":
+    "Minimum run history median-field length",
+  "中央値 ≥ 文字": "Median ≥ chars",
+  "実行履歴の最大中央値項目文字数":
+    "Maximum run history median-field length",
+  "中央値 ≤ 文字": "Median ≤ chars",
+  "実行履歴の実行者名の単語数の下限":
+    "Minimum run history actor name words",
+  "実行者名の単語 ≥": "Actor name words ≥",
+  "実行履歴の実行者名の単語数の上限":
+    "Maximum run history actor name words",
+  "実行者名の単語 ≤": "Actor name words ≤",
+  "実行履歴の入力の単語数の下限": "Minimum run history message words",
+  "入力の単語 ≥": "Message words ≥",
+  "実行履歴の入力の単語数の上限": "Maximum run history message words",
+  "入力の単語 ≤": "Message words ≤",
+  "実行秒の早い順": "Earliest run second first",
+  "実行秒の遅い順": "Latest run second first",
+  "実行者名の単語数の少ない順": "Fewest actor name words first",
+  "実行者名の単語数の多い順": "Most actor name words first",
+  "中央値項目の文字数下限は上限以下にしてください。":
+    "Minimum median-field length must not exceed the maximum.",
+  "実行者名の単語数の下限は上限以下にしてください。":
+    "Minimum actor name words must not exceed the maximum.",
+  "入力の単語数の下限は上限以下にしてください。":
+    "Minimum message words must not exceed the maximum.",
   "文字数差の下限は上限以下にしてください。":
     "Minimum length spread must not exceed the maximum.",
   "実行時の早い順": "Earliest run hour first",

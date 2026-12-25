@@ -64,6 +64,16 @@ export interface RunHistoryFilters {
   excludeCreatedMinute: string;
   minLengthSpread: string;
   maxLengthSpread: string;
+  completeCategory: string;
+  excludeCompleteCategory: string;
+  createdSecond: string;
+  excludeCreatedSecond: string;
+  minMedianLength: string;
+  maxMedianLength: string;
+  minActorNameWords: string;
+  maxActorNameWords: string;
+  minMessageWords: string;
+  maxMessageWords: string;
   hasError: string;
   hasRecipeVersion: string;
   recipeVersion: string;
@@ -145,6 +155,16 @@ export const emptyRunHistoryFilters: RunHistoryFilters = {
   excludeCreatedMinute: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  completeCategory: "",
+  excludeCompleteCategory: "",
+  createdSecond: "",
+  excludeCreatedSecond: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minActorNameWords: "",
+  maxActorNameWords: "",
+  minMessageWords: "",
+  maxMessageWords: "",
   hasError: "",
   hasRecipeVersion: "",
   recipeVersion: "",
@@ -246,6 +266,16 @@ export function activeRunHistoryFilterCount(
     filters.excludeCreatedMinute,
     filters.minLengthSpread,
     filters.maxLengthSpread,
+    filters.completeCategory,
+    filters.excludeCompleteCategory,
+    filters.createdSecond,
+    filters.excludeCreatedSecond,
+    filters.minMedianLength,
+    filters.maxMedianLength,
+    filters.minActorNameWords,
+    filters.maxActorNameWords,
+    filters.minMessageWords,
+    filters.maxMessageWords,
     filters.hasError,
     filters.hasRecipeVersion,
     filters.recipeVersion,
@@ -281,6 +311,9 @@ export function runHistoryFilterError(
   | "longestLength"
   | "shortestLength"
   | "lengthSpread"
+  | "medianLength"
+  | "actorNameWords"
+  | "messageWords"
   | "createdDay"
   | "overlap"
   | null {
@@ -664,7 +697,161 @@ export function runHistoryFilterError(
           maxTotal !== undefined &&
           maxSpread * 2 + maxTotal < minLongest * 3)
       );
-    })()
+    })() ||
+    (filters.completeCategory &&
+      filters.completeCategory === filters.excludeCompleteCategory) ||
+    (filters.createdSecond &&
+      filters.createdSecond === filters.excludeCreatedSecond) ||
+    // 📊 完全区分は全区分・拡張区分・詳細区分・起動経路・成否・
+    // モード・実行区分・複合区分・レシピ版記録の有無・レシピ版・
+    // 実行者名の空白・単語数・エラー文の記録の有無と矛盾しないこと。
+    (filters.completeCategory &&
+      (() => {
+        const withError = filters.completeCategory.endsWith("-with-error");
+        const full = filters.completeCategory.replace(
+          /-(?:with-error|without-error)$/,
+          "",
+        );
+        const spaced = full.endsWith("-spaced");
+        const extended = full.replace(/-(?:spaced|compact)$/, "");
+        const versioned = extended.endsWith("-versioned");
+        const detail = extended.replace(/-(?:un)?versioned$/, "");
+        const [source, status, mode] = detail.split("-");
+        return (
+          (filters.fullCategory && filters.fullCategory !== full) ||
+          filters.excludeFullCategory === full ||
+          (filters.extendedCategory &&
+            filters.extendedCategory !== extended) ||
+          filters.excludeExtendedCategory === extended ||
+          (filters.detailCategory && filters.detailCategory !== detail) ||
+          filters.excludeDetailCategory === detail ||
+          (filters.source && filters.source !== source) ||
+          (filters.status && filters.status !== status) ||
+          (filters.mode && filters.mode !== mode) ||
+          filters.excludeSource === source ||
+          filters.excludeStatus === status ||
+          filters.excludeMode === mode ||
+          (filters.originKind &&
+            filters.originKind !== `${source}-${status}`) ||
+          (filters.resultKind &&
+            filters.resultKind !== `${status}-${mode}`) ||
+          filters.excludeOriginKind === `${source}-${status}` ||
+          filters.excludeResultKind === `${status}-${mode}` ||
+          (filters.hasRecipeVersion &&
+            (filters.hasRecipeVersion === "true") !== versioned) ||
+          (!versioned && Boolean(filters.recipeVersion)) ||
+          (spaced &&
+            (filters.actorKind === "anonymous" ||
+              filters.actorKind === "unknown" ||
+              filters.maxActorNameLength === "0")) ||
+          (!spaced && Number(filters.minActorNameWords) >= 2) ||
+          (filters.hasError &&
+            (filters.hasError === "true") !== withError) ||
+          (!withError && Boolean(filters.errorCode)) ||
+          (withError && filters.maxErrorLength === "0") ||
+          (!withError && Number(filters.minErrorLength) > 0)
+        );
+      })()) ||
+    // 📊 他の条件で完全区分が固定され、除外と一致する場合。
+    (() => {
+      if (!filters.excludeCompleteCategory) return false;
+      const withError = filters.hasError
+        ? filters.hasError === "true"
+        : filters.errorCode || Number(filters.minErrorLength) > 0
+          ? true
+          : filters.maxErrorLength === "0"
+            ? false
+            : undefined;
+      const spaced =
+        filters.actorKind === "anonymous" ||
+        filters.actorKind === "unknown" ||
+        filters.maxActorNameLength === "0"
+          ? false
+          : Number(filters.minActorNameWords) >= 2
+            ? true
+            : undefined;
+      const versioned = filters.hasRecipeVersion
+        ? filters.hasRecipeVersion === "true"
+        : filters.recipeVersion
+          ? true
+          : undefined;
+      const detail =
+        filters.detailCategory ||
+        (filters.source && filters.status && filters.mode
+          ? `${filters.source}-${filters.status}-${filters.mode}`
+          : "");
+      const extended =
+        filters.extendedCategory ||
+        (detail && versioned !== undefined
+          ? `${detail}-${versioned ? "versioned" : "unversioned"}`
+          : "");
+      const full =
+        filters.fullCategory ||
+        (extended && spaced !== undefined
+          ? `${extended}-${spaced ? "spaced" : "compact"}`
+          : "");
+      return Boolean(
+        full &&
+          withError !== undefined &&
+          `${full}-${withError ? "with-error" : "without-error"}` ===
+            filters.excludeCompleteCategory,
+      );
+    })() ||
+    (Number(filters.minActorNameWords) > 0 &&
+      (filters.actorKind === "anonymous" ||
+        filters.actorKind === "unknown")) ||
+    // 🔤 中央値項目と個別・合計・最長・最短の文字数範囲の矛盾。
+    (() => {
+      const num = (value: string) =>
+        value === "" ? undefined : Number(value);
+      const mins = [
+        num(filters.minIdLength),
+        num(filters.minRecipeIdLength),
+        num(filters.minActorNameLength),
+      ];
+      const maxes = [
+        num(filters.maxIdLength),
+        num(filters.maxRecipeIdLength),
+        num(filters.maxActorNameLength),
+      ];
+      const minMedian = num(filters.minMedianLength);
+      const maxMedian = num(filters.maxMedianLength);
+      const maxTotal = num(filters.maxTotalLength);
+      const minTotal = num(filters.minTotalLength);
+      const maxLongest = num(filters.maxLongestLength);
+      const minShortest = num(filters.minShortestLength);
+      return (
+        (minMedian !== undefined &&
+          maxLongest !== undefined &&
+          minMedian > maxLongest) ||
+        (maxMedian !== undefined &&
+          minShortest !== undefined &&
+          maxMedian < minShortest) ||
+        (minMedian !== undefined &&
+          maxTotal !== undefined &&
+          minMedian * 2 > maxTotal) ||
+        (maxMedian !== undefined &&
+          minTotal !== undefined &&
+          maxLongest !== undefined &&
+          minTotal > maxMedian * 2 + maxLongest) ||
+        (maxMedian !== undefined &&
+          mins.filter((v) => v !== undefined && v > maxMedian).length >=
+            2) ||
+        (minMedian !== undefined &&
+          maxes.filter((v) => v !== undefined && v < minMedian).length >= 2)
+      );
+    })() ||
+    // 🔤 単語数と文字数範囲の矛盾。
+    (Number(filters.minActorNameWords) >= 1 &&
+      filters.maxActorNameLength !== "" &&
+      Number(filters.maxActorNameLength) <
+        2 * Number(filters.minActorNameWords) - 1) ||
+    (Number(filters.minMessageWords) >= 1 &&
+      filters.maxMessageLength !== "" &&
+      Number(filters.maxMessageLength) <
+        2 * Number(filters.minMessageWords) - 1) ||
+    (filters.maxMessageWords === "0" &&
+      Number(filters.minMessageLength) > 0)
   )
     return "overlap";
   if (filters.from && filters.to && filters.from > filters.to) return "period";
@@ -747,6 +934,12 @@ export function runHistoryFilterError(
     return "shortestLength";
   if (reversed(filters.minLengthSpread, filters.maxLengthSpread))
     return "lengthSpread";
+  if (reversed(filters.minMedianLength, filters.maxMedianLength))
+    return "medianLength";
+  if (reversed(filters.minActorNameWords, filters.maxActorNameWords))
+    return "actorNameWords";
+  if (reversed(filters.minMessageWords, filters.maxMessageWords))
+    return "messageWords";
   // 🗓️ 指定月に存在しない実行日は送信前に知らせる
   // （年が不明な 2 月はうるう年を許容）。
   if (filters.createdDay) {
@@ -866,6 +1059,16 @@ export function runHistoryParams(
   if (filters.excludeCreatedMinute) params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
   if (filters.minLengthSpread) params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread) params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.completeCategory) params.set("completeCategory", filters.completeCategory);
+  if (filters.excludeCompleteCategory) params.set("excludeCompleteCategory", filters.excludeCompleteCategory);
+  if (filters.createdSecond) params.set("createdSecond", filters.createdSecond);
+  if (filters.excludeCreatedSecond) params.set("excludeCreatedSecond", filters.excludeCreatedSecond);
+  if (filters.minMedianLength) params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength) params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minActorNameWords) params.set("minActorNameWords", filters.minActorNameWords);
+  if (filters.maxActorNameWords) params.set("maxActorNameWords", filters.maxActorNameWords);
+  if (filters.minMessageWords) params.set("minMessageWords", filters.minMessageWords);
+  if (filters.maxMessageWords) params.set("maxMessageWords", filters.maxMessageWords);
   if (filters.hasError) params.set("hasError", filters.hasError);
   if (filters.hasRecipeVersion)
     params.set("hasRecipeVersion", filters.hasRecipeVersion);
@@ -941,6 +1144,16 @@ export function runHistoryParams(
       "created-minute-desc",
       "length-spread-asc",
       "length-spread-desc",
+      "complete-category",
+      "complete-category-desc",
+      "created-second-asc",
+      "created-second-desc",
+      "median-length-asc",
+      "median-length-desc",
+      "actor-name-words-asc",
+      "actor-name-words-desc",
+      "message-words-asc",
+      "message-words-desc",
     ].includes(filters.order)
   )
     params.set("sort", filters.order);

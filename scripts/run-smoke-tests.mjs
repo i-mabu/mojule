@@ -160,6 +160,7 @@ try {
       "test/run-history-search6.mjs",
       "test/run-history-search7.mjs",
       "test/run-history-search8.mjs",
+      "test/run-history-search9.mjs",
       "test/audit-log-search.mjs",
       "test/audit-log-search2.mjs",
       "test/audit-log-search3.mjs",

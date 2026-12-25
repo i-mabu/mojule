@@ -412,6 +412,216 @@ const runFilterShape = {
   excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
   minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
   maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+  // 📊 全区分×エラー文の記録の有無の完全区分・実行秒（UTC）と、
+  // ID／レシピID／実行者名の中央値項目、実行者名・入力の単語数の範囲。
+  completeCategory: z
+    .enum([
+        "direct-success-demo-versioned-spaced-with-error",
+        "direct-success-demo-versioned-spaced-without-error",
+        "direct-success-demo-versioned-compact-with-error",
+        "direct-success-demo-versioned-compact-without-error",
+        "direct-success-demo-unversioned-spaced-with-error",
+        "direct-success-demo-unversioned-spaced-without-error",
+        "direct-success-demo-unversioned-compact-with-error",
+        "direct-success-demo-unversioned-compact-without-error",
+        "direct-success-llm-versioned-spaced-with-error",
+        "direct-success-llm-versioned-spaced-without-error",
+        "direct-success-llm-versioned-compact-with-error",
+        "direct-success-llm-versioned-compact-without-error",
+        "direct-success-llm-unversioned-spaced-with-error",
+        "direct-success-llm-unversioned-spaced-without-error",
+        "direct-success-llm-unversioned-compact-with-error",
+        "direct-success-llm-unversioned-compact-without-error",
+        "direct-failed-demo-versioned-spaced-with-error",
+        "direct-failed-demo-versioned-spaced-without-error",
+        "direct-failed-demo-versioned-compact-with-error",
+        "direct-failed-demo-versioned-compact-without-error",
+        "direct-failed-demo-unversioned-spaced-with-error",
+        "direct-failed-demo-unversioned-spaced-without-error",
+        "direct-failed-demo-unversioned-compact-with-error",
+        "direct-failed-demo-unversioned-compact-without-error",
+        "direct-failed-llm-versioned-spaced-with-error",
+        "direct-failed-llm-versioned-spaced-without-error",
+        "direct-failed-llm-versioned-compact-with-error",
+        "direct-failed-llm-versioned-compact-without-error",
+        "direct-failed-llm-unversioned-spaced-with-error",
+        "direct-failed-llm-unversioned-spaced-without-error",
+        "direct-failed-llm-unversioned-compact-with-error",
+        "direct-failed-llm-unversioned-compact-without-error",
+        "webhook-success-demo-versioned-spaced-with-error",
+        "webhook-success-demo-versioned-spaced-without-error",
+        "webhook-success-demo-versioned-compact-with-error",
+        "webhook-success-demo-versioned-compact-without-error",
+        "webhook-success-demo-unversioned-spaced-with-error",
+        "webhook-success-demo-unversioned-spaced-without-error",
+        "webhook-success-demo-unversioned-compact-with-error",
+        "webhook-success-demo-unversioned-compact-without-error",
+        "webhook-success-llm-versioned-spaced-with-error",
+        "webhook-success-llm-versioned-spaced-without-error",
+        "webhook-success-llm-versioned-compact-with-error",
+        "webhook-success-llm-versioned-compact-without-error",
+        "webhook-success-llm-unversioned-spaced-with-error",
+        "webhook-success-llm-unversioned-spaced-without-error",
+        "webhook-success-llm-unversioned-compact-with-error",
+        "webhook-success-llm-unversioned-compact-without-error",
+        "webhook-failed-demo-versioned-spaced-with-error",
+        "webhook-failed-demo-versioned-spaced-without-error",
+        "webhook-failed-demo-versioned-compact-with-error",
+        "webhook-failed-demo-versioned-compact-without-error",
+        "webhook-failed-demo-unversioned-spaced-with-error",
+        "webhook-failed-demo-unversioned-spaced-without-error",
+        "webhook-failed-demo-unversioned-compact-with-error",
+        "webhook-failed-demo-unversioned-compact-without-error",
+        "webhook-failed-llm-versioned-spaced-with-error",
+        "webhook-failed-llm-versioned-spaced-without-error",
+        "webhook-failed-llm-versioned-compact-with-error",
+        "webhook-failed-llm-versioned-compact-without-error",
+        "webhook-failed-llm-unversioned-spaced-with-error",
+        "webhook-failed-llm-unversioned-spaced-without-error",
+        "webhook-failed-llm-unversioned-compact-with-error",
+        "webhook-failed-llm-unversioned-compact-without-error",
+        "schedule-success-demo-versioned-spaced-with-error",
+        "schedule-success-demo-versioned-spaced-without-error",
+        "schedule-success-demo-versioned-compact-with-error",
+        "schedule-success-demo-versioned-compact-without-error",
+        "schedule-success-demo-unversioned-spaced-with-error",
+        "schedule-success-demo-unversioned-spaced-without-error",
+        "schedule-success-demo-unversioned-compact-with-error",
+        "schedule-success-demo-unversioned-compact-without-error",
+        "schedule-success-llm-versioned-spaced-with-error",
+        "schedule-success-llm-versioned-spaced-without-error",
+        "schedule-success-llm-versioned-compact-with-error",
+        "schedule-success-llm-versioned-compact-without-error",
+        "schedule-success-llm-unversioned-spaced-with-error",
+        "schedule-success-llm-unversioned-spaced-without-error",
+        "schedule-success-llm-unversioned-compact-with-error",
+        "schedule-success-llm-unversioned-compact-without-error",
+        "schedule-failed-demo-versioned-spaced-with-error",
+        "schedule-failed-demo-versioned-spaced-without-error",
+        "schedule-failed-demo-versioned-compact-with-error",
+        "schedule-failed-demo-versioned-compact-without-error",
+        "schedule-failed-demo-unversioned-spaced-with-error",
+        "schedule-failed-demo-unversioned-spaced-without-error",
+        "schedule-failed-demo-unversioned-compact-with-error",
+        "schedule-failed-demo-unversioned-compact-without-error",
+        "schedule-failed-llm-versioned-spaced-with-error",
+        "schedule-failed-llm-versioned-spaced-without-error",
+        "schedule-failed-llm-versioned-compact-with-error",
+        "schedule-failed-llm-versioned-compact-without-error",
+        "schedule-failed-llm-unversioned-spaced-with-error",
+        "schedule-failed-llm-unversioned-spaced-without-error",
+        "schedule-failed-llm-unversioned-compact-with-error",
+        "schedule-failed-llm-unversioned-compact-without-error",
+      ])
+    .optional(),
+  excludeCompleteCategory: z
+    .enum([
+        "direct-success-demo-versioned-spaced-with-error",
+        "direct-success-demo-versioned-spaced-without-error",
+        "direct-success-demo-versioned-compact-with-error",
+        "direct-success-demo-versioned-compact-without-error",
+        "direct-success-demo-unversioned-spaced-with-error",
+        "direct-success-demo-unversioned-spaced-without-error",
+        "direct-success-demo-unversioned-compact-with-error",
+        "direct-success-demo-unversioned-compact-without-error",
+        "direct-success-llm-versioned-spaced-with-error",
+        "direct-success-llm-versioned-spaced-without-error",
+        "direct-success-llm-versioned-compact-with-error",
+        "direct-success-llm-versioned-compact-without-error",
+        "direct-success-llm-unversioned-spaced-with-error",
+        "direct-success-llm-unversioned-spaced-without-error",
+        "direct-success-llm-unversioned-compact-with-error",
+        "direct-success-llm-unversioned-compact-without-error",
+        "direct-failed-demo-versioned-spaced-with-error",
+        "direct-failed-demo-versioned-spaced-without-error",
+        "direct-failed-demo-versioned-compact-with-error",
+        "direct-failed-demo-versioned-compact-without-error",
+        "direct-failed-demo-unversioned-spaced-with-error",
+        "direct-failed-demo-unversioned-spaced-without-error",
+        "direct-failed-demo-unversioned-compact-with-error",
+        "direct-failed-demo-unversioned-compact-without-error",
+        "direct-failed-llm-versioned-spaced-with-error",
+        "direct-failed-llm-versioned-spaced-without-error",
+        "direct-failed-llm-versioned-compact-with-error",
+        "direct-failed-llm-versioned-compact-without-error",
+        "direct-failed-llm-unversioned-spaced-with-error",
+        "direct-failed-llm-unversioned-spaced-without-error",
+        "direct-failed-llm-unversioned-compact-with-error",
+        "direct-failed-llm-unversioned-compact-without-error",
+        "webhook-success-demo-versioned-spaced-with-error",
+        "webhook-success-demo-versioned-spaced-without-error",
+        "webhook-success-demo-versioned-compact-with-error",
+        "webhook-success-demo-versioned-compact-without-error",
+        "webhook-success-demo-unversioned-spaced-with-error",
+        "webhook-success-demo-unversioned-spaced-without-error",
+        "webhook-success-demo-unversioned-compact-with-error",
+        "webhook-success-demo-unversioned-compact-without-error",
+        "webhook-success-llm-versioned-spaced-with-error",
+        "webhook-success-llm-versioned-spaced-without-error",
+        "webhook-success-llm-versioned-compact-with-error",
+        "webhook-success-llm-versioned-compact-without-error",
+        "webhook-success-llm-unversioned-spaced-with-error",
+        "webhook-success-llm-unversioned-spaced-without-error",
+        "webhook-success-llm-unversioned-compact-with-error",
+        "webhook-success-llm-unversioned-compact-without-error",
+        "webhook-failed-demo-versioned-spaced-with-error",
+        "webhook-failed-demo-versioned-spaced-without-error",
+        "webhook-failed-demo-versioned-compact-with-error",
+        "webhook-failed-demo-versioned-compact-without-error",
+        "webhook-failed-demo-unversioned-spaced-with-error",
+        "webhook-failed-demo-unversioned-spaced-without-error",
+        "webhook-failed-demo-unversioned-compact-with-error",
+        "webhook-failed-demo-unversioned-compact-without-error",
+        "webhook-failed-llm-versioned-spaced-with-error",
+        "webhook-failed-llm-versioned-spaced-without-error",
+        "webhook-failed-llm-versioned-compact-with-error",
+        "webhook-failed-llm-versioned-compact-without-error",
+        "webhook-failed-llm-unversioned-spaced-with-error",
+        "webhook-failed-llm-unversioned-spaced-without-error",
+        "webhook-failed-llm-unversioned-compact-with-error",
+        "webhook-failed-llm-unversioned-compact-without-error",
+        "schedule-success-demo-versioned-spaced-with-error",
+        "schedule-success-demo-versioned-spaced-without-error",
+        "schedule-success-demo-versioned-compact-with-error",
+        "schedule-success-demo-versioned-compact-without-error",
+        "schedule-success-demo-unversioned-spaced-with-error",
+        "schedule-success-demo-unversioned-spaced-without-error",
+        "schedule-success-demo-unversioned-compact-with-error",
+        "schedule-success-demo-unversioned-compact-without-error",
+        "schedule-success-llm-versioned-spaced-with-error",
+        "schedule-success-llm-versioned-spaced-without-error",
+        "schedule-success-llm-versioned-compact-with-error",
+        "schedule-success-llm-versioned-compact-without-error",
+        "schedule-success-llm-unversioned-spaced-with-error",
+        "schedule-success-llm-unversioned-spaced-without-error",
+        "schedule-success-llm-unversioned-compact-with-error",
+        "schedule-success-llm-unversioned-compact-without-error",
+        "schedule-failed-demo-versioned-spaced-with-error",
+        "schedule-failed-demo-versioned-spaced-without-error",
+        "schedule-failed-demo-versioned-compact-with-error",
+        "schedule-failed-demo-versioned-compact-without-error",
+        "schedule-failed-demo-unversioned-spaced-with-error",
+        "schedule-failed-demo-unversioned-spaced-without-error",
+        "schedule-failed-demo-unversioned-compact-with-error",
+        "schedule-failed-demo-unversioned-compact-without-error",
+        "schedule-failed-llm-versioned-spaced-with-error",
+        "schedule-failed-llm-versioned-spaced-without-error",
+        "schedule-failed-llm-versioned-compact-with-error",
+        "schedule-failed-llm-versioned-compact-without-error",
+        "schedule-failed-llm-unversioned-spaced-with-error",
+        "schedule-failed-llm-unversioned-spaced-without-error",
+        "schedule-failed-llm-unversioned-compact-with-error",
+        "schedule-failed-llm-unversioned-compact-without-error",
+      ])
+    .optional(),
+  createdSecond: z.coerce.number().int().min(0).max(59).optional(),
+  excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+  minMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+  maxMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+  minActorNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+  maxActorNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+  minMessageWords: z.coerce.number().int().min(0).max(100000).optional(),
+  maxMessageWords: z.coerce.number().int().min(0).max(100000).optional(),
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError: booleanQuery.optional(),
   hasRecipeVersion: booleanQuery.optional(),
@@ -484,6 +694,16 @@ const runFilterShape = {
       "created-minute-desc",
       "length-spread-asc",
       "length-spread-desc",
+      "complete-category",
+      "complete-category-desc",
+      "created-second-asc",
+      "created-second-desc",
+      "median-length-asc",
+      "median-length-desc",
+      "actor-name-words-asc",
+      "actor-name-words-desc",
+      "message-words-asc",
+      "message-words-desc",
     ])
     .optional(),
   from: isoDateTime.optional(),
@@ -564,6 +784,14 @@ const totalLongestLengthRange = (query: {
   maxShortestLength?: number;
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  minActorNameWords?: number;
+  maxActorNameWords?: number;
+  minMessageWords?: number;
+  maxMessageWords?: number;
+  minMessageLength?: number;
+  maxMessageLength?: number;
 }) => {
   const mins = [
     query.minIdLength,
@@ -672,7 +900,49 @@ const totalLongestLengthRange = (query: {
       query.minLongestLength === undefined ||
       query.maxTotalLength === undefined ||
       query.maxLengthSpread * 2 + query.maxTotalLength >=
-        query.minLongestLength * 3)
+        query.minLongestLength * 3) &&
+    // 🔤 中央値項目と個別・合計・最長・最短の文字数範囲の矛盾。
+    (query.minMedianLength === undefined ||
+      query.maxMedianLength === undefined ||
+      query.minMedianLength <= query.maxMedianLength) &&
+    (query.minMedianLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minMedianLength <= query.maxLongestLength) &&
+    (query.maxMedianLength === undefined ||
+      query.minShortestLength === undefined ||
+      query.maxMedianLength >= query.minShortestLength) &&
+    (query.minMedianLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minMedianLength * 2 <= query.maxTotalLength) &&
+    (query.maxMedianLength === undefined ||
+      query.minTotalLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minTotalLength <=
+        query.maxMedianLength * 2 + query.maxLongestLength) &&
+    (query.maxMedianLength === undefined ||
+      mins.filter(
+        (value) => value !== undefined && value > query.maxMedianLength!,
+      ).length < 2) &&
+    (query.minMedianLength === undefined ||
+      maxes.filter(
+        (value) => value !== undefined && value < query.minMedianLength!,
+      ).length < 2) &&
+    // 🔤 単語数と文字数範囲の矛盾（単語は最低 1 文字＋区切り）。
+    (query.minActorNameWords === undefined ||
+      query.maxActorNameWords === undefined ||
+      query.minActorNameWords <= query.maxActorNameWords) &&
+    (query.minMessageWords === undefined ||
+      query.maxMessageWords === undefined ||
+      query.minMessageWords <= query.maxMessageWords) &&
+    (query.minActorNameWords === undefined ||
+      query.minActorNameWords < 1 ||
+      query.maxActorNameLength === undefined ||
+      query.maxActorNameLength >= 2 * query.minActorNameWords - 1) &&
+    (query.minMessageWords === undefined ||
+      query.minMessageWords < 1 ||
+      query.maxMessageLength === undefined ||
+      query.maxMessageLength >= 2 * query.minMessageWords - 1) &&
+    !(query.maxMessageWords === 0 && (query.minMessageLength ?? 0) > 0)
   );
 };
 // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
@@ -717,6 +987,12 @@ const runFilterConsistent = (query: {
   excludeFullCategory?: string;
   createdMinute?: number;
   excludeCreatedMinute?: number;
+  completeCategory?: string;
+  excludeCompleteCategory?: string;
+  createdSecond?: number;
+  excludeCreatedSecond?: number;
+  minActorNameWords?: number;
+  maxActorNameWords?: number;
   maxActorNameLength?: number;
   minShortestLength?: number;
   minActorNameLength?: number;
@@ -931,6 +1207,113 @@ const runFilterConsistent = (query: {
             query.excludeFullCategory
         );
       })() &&
+      (!query.completeCategory ||
+        query.completeCategory !== query.excludeCompleteCategory) &&
+      (query.createdSecond === undefined ||
+        query.createdSecond !== query.excludeCreatedSecond) &&
+      // 📊 完全区分は全区分・拡張区分・詳細区分・起動経路・成否・
+      // モード・実行区分・複合区分・レシピ版記録の有無・レシピ版・
+      // 実行者名の空白・単語数・エラー文の記録の有無と矛盾しないこと。
+      (!query.completeCategory ||
+        (() => {
+          const withError = query.completeCategory.endsWith("-with-error");
+          const full = query.completeCategory.replace(
+            /-(?:with-error|without-error)$/,
+            "",
+          );
+          const spaced = full.endsWith("-spaced");
+          const extended = full.replace(/-(?:spaced|compact)$/, "");
+          const versioned = extended.endsWith("-versioned");
+          const detail = extended.replace(/-(?:un)?versioned$/, "");
+          const [source, status, mode] = detail.split("-");
+          return (
+            (!query.fullCategory || query.fullCategory === full) &&
+            query.excludeFullCategory !== full &&
+            (!query.extendedCategory ||
+              query.extendedCategory === extended) &&
+            query.excludeExtendedCategory !== extended &&
+            (!query.detailCategory || query.detailCategory === detail) &&
+            query.excludeDetailCategory !== detail &&
+            (!query.source || query.source === source) &&
+            (!query.status || query.status === status) &&
+            (!query.mode || query.mode === mode) &&
+            query.excludeSource !== source &&
+            query.excludeStatus !== status &&
+            query.excludeMode !== mode &&
+            (!query.originKind ||
+              query.originKind === `${source}-${status}`) &&
+            (!query.resultKind ||
+              query.resultKind === `${status}-${mode}`) &&
+            query.excludeOriginKind !== `${source}-${status}` &&
+            query.excludeResultKind !== `${status}-${mode}` &&
+            (query.hasRecipeVersion === undefined ||
+              query.hasRecipeVersion === versioned) &&
+            (versioned || query.recipeVersion === undefined) &&
+            !(
+              spaced &&
+              (query.actorKind === "anonymous" ||
+                query.actorKind === "unknown" ||
+                query.maxActorNameLength === 0)
+            ) &&
+            !(!spaced && (query.minActorNameWords ?? 0) >= 2) &&
+            (query.hasError === undefined || query.hasError === withError) &&
+            (withError || !query.errorCode) &&
+            !(withError && query.maxErrorLength === 0) &&
+            !(!withError && (query.minErrorLength ?? 0) > 0)
+          );
+        })()) &&
+      // 📊 他の条件で完全区分が固定され、除外と一致する場合は拒否する。
+      (() => {
+        if (!query.excludeCompleteCategory) return true;
+        const withError =
+          query.hasError ??
+          (query.errorCode || (query.minErrorLength ?? 0) > 0
+            ? true
+            : query.maxErrorLength === 0
+              ? false
+              : undefined);
+        const spaced =
+          query.actorKind === "anonymous" ||
+          query.actorKind === "unknown" ||
+          query.maxActorNameLength === 0
+            ? false
+            : (query.minActorNameWords ?? 0) >= 2
+              ? true
+              : undefined;
+        const versioned =
+          query.hasRecipeVersion ??
+          (query.recipeVersion !== undefined ? true : undefined);
+        const full =
+          query.fullCategory ??
+          (() => {
+            const extended =
+              query.extendedCategory ??
+              (() => {
+                const detail =
+                  query.detailCategory ??
+                  (query.source && query.status && query.mode
+                    ? `${query.source}-${query.status}-${query.mode}`
+                    : undefined);
+                return detail && versioned !== undefined
+                  ? `${detail}-${versioned ? "versioned" : "unversioned"}`
+                  : undefined;
+              })();
+            return extended && spaced !== undefined
+              ? `${extended}-${spaced ? "spaced" : "compact"}`
+              : undefined;
+          })();
+        return (
+          full === undefined ||
+          withError === undefined ||
+          `${full}-${withError ? "with-error" : "without-error"}` !==
+            query.excludeCompleteCategory
+        );
+      })() &&
+      // 👤 名前の記録が無い実行者種別では実行者名の単語数は 0。
+      !(
+        (query.minActorNameWords ?? 0) > 0 &&
+        (query.actorKind === "anonymous" || query.actorKind === "unknown")
+      ) &&
       // 🗓️ 指定月に存在しない実行日は拒否する
       // （年が不明な 2 月はうるう年を許容）。
       (() => {
