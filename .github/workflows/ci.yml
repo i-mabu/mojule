@@ -45,6 +45,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # 🔍 ロックファイルの実依存を監査し、高深刻度以上の既知脆弱性で失敗させる
+      - name: Audit dependencies
+        run: pnpm audit --audit-level high
+
       # 🌐 E2E 用に Chrome を用意する（無い環境ではランナーがスキップする）。
       - name: Setup Chrome
         id: setup-chrome

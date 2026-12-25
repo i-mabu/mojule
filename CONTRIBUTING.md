@@ -57,6 +57,21 @@ pnpm verify     # type check + tests + build + e2e (the CI gate)
   `data/` are read by existing deployments; change them only with a
   migration note in `CHANGELOG.md`.
 
+## Dependencies
+
+- `pnpm-lock.yaml` is the lockfile of record. CI installs with
+  `pnpm install --frozen-lockfile` and audits the locked tree with
+  `pnpm audit --audit-level high`.
+- Dependabot proposes weekly updates: minor/patch updates are grouped
+  into one PR per ecosystem, major updates arrive as separate PRs and
+  are reviewed one by one.
+- To update manually, run `pnpm update` (or `pnpm add <pkg>@<version>`
+  for a major bump), commit `package.json` and `pnpm-lock.yaml`
+  together, and run `pnpm verify`.
+- To roll back a dependency update, revert the update commit (both
+  `package.json` and `pnpm-lock.yaml`) and reinstall with
+  `pnpm install --frozen-lockfile`.
+
 ## Comments and documentation
 
 - Source comments are written in Japanese, with a banner header per file

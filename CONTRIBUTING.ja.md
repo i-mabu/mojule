@@ -60,6 +60,19 @@ pnpm verify     # 型チェック + テスト + ビルド + E2E（CI ゲート�
   デプロイが読みます。変更する場合は `CHANGELOG.md` に移行メモを
   添えます。
 
+## 依存関係
+
+- ロックの正本は `pnpm-lock.yaml`。CI は
+  `pnpm install --frozen-lockfile` でロックどおりに入れ、
+  `pnpm audit --audit-level high` でロック済み依存を監査します。
+- Dependabot は週次で更新を提案します。minor/patch は生態系ごとに
+  1 PR へまとめ、major は個別 PR で1件ずつ確認します。
+- 手動更新は `pnpm update`（major は `pnpm add <pkg>@<version>`）で
+  行い、`package.json` と `pnpm-lock.yaml` を同じコミットに入れて
+  `pnpm verify` を通します。
+- 戻す場合は更新コミット（`package.json` と `pnpm-lock.yaml` の
+  両方）を revert し、`pnpm install --frozen-lockfile` で入れ直します。
+
 ## コメントと文書
 
 - ソースコメントは日本語で書き、ファイルごとにバナー見出しと、
