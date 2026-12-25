@@ -205,6 +205,7 @@ try {
       "test/api-key-list-search6.mjs",
       "test/api-key-list-search7.mjs",
       "test/api-key-list-search8.mjs",
+      "test/api-key-list-search9.mjs",
       "test/invitation-list-search.mjs",
       "test/invitation-list-search2.mjs",
       "test/invitation-list-search3.mjs",

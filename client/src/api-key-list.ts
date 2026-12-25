@@ -108,6 +108,22 @@ export interface ApiKeyListFilters {
   maxMedianLength: string;
   minNameWords: string;
   maxNameWords: string;
+  // 🧩 完全区分（全区分×接頭辞の数字の有無）と除外完全区分。
+  completeCategory: string;
+  excludeCompleteCategory: string;
+  // 🗓️ 発行ミリ秒（UTC）とその除外（空欄は指定なし）。
+  createdMillisecond: string;
+  excludeCreatedMillisecond: string;
+  // 🔤 接頭辞の末尾区画の文字数とその除外（空欄は指定なし）。
+  prefixSuffixLength: string;
+  excludePrefixSuffixLength: string;
+  // 🔤 接頭辞の区分数、名前と接頭辞の単語数、名前の最長単語の文字数の範囲。
+  minPrefixSegments: string;
+  maxPrefixSegments: string;
+  minCombinedWords: string;
+  maxCombinedWords: string;
+  minNameLongestWordLength: string;
+  maxNameLongestWordLength: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -190,6 +206,18 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   maxMedianLength: "",
   minNameWords: "",
   maxNameWords: "",
+  completeCategory: "",
+  excludeCompleteCategory: "",
+  createdMillisecond: "",
+  excludeCreatedMillisecond: "",
+  prefixSuffixLength: "",
+  excludePrefixSuffixLength: "",
+  minPrefixSegments: "",
+  maxPrefixSegments: "",
+  minCombinedWords: "",
+  maxCombinedWords: "",
+  minNameLongestWordLength: "",
+  maxNameLongestWordLength: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -276,6 +304,15 @@ export function activeApiKeyListFilterCount(
     filters.excludeCreatedSecond,
     filters.minMedianLength || filters.maxMedianLength,
     filters.minNameWords || filters.maxNameWords,
+    filters.completeCategory,
+    filters.excludeCompleteCategory,
+    filters.createdMillisecond,
+    filters.excludeCreatedMillisecond,
+    filters.prefixSuffixLength,
+    filters.excludePrefixSuffixLength,
+    filters.minPrefixSegments || filters.maxPrefixSegments,
+    filters.minCombinedWords || filters.maxCombinedWords,
+    filters.minNameLongestWordLength || filters.maxNameLongestWordLength,
   ].filter(Boolean).length;
 }
 
@@ -318,6 +355,12 @@ export function apiKeyListFilterError(
   | "createdSecond"
   | "medianLength"
   | "nameWords"
+  | "completeCategory"
+  | "millisecond"
+  | "prefixSuffixLength"
+  | "prefixSegments"
+  | "combinedWords"
+  | "nameLongestWord"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -912,6 +955,154 @@ export function apiKeyListFilterError(
       Number(filters.minNameLength) >= 1)
   )
     return "nameWords";
+  // 🧩 完全区分と全区分・拡張区分・詳細区分・状態・権限区分・
+  // レート制限・複合区分・制限区分・状態区分・利用有無・名前の空白・
+  // 接頭辞の数字の矛盾。
+  if (filters.completeCategory) {
+    const digit = filters.completeCategory.endsWith("-prefix-digit");
+    const full = filters.completeCategory.replace(/-prefix-(digit|nodigit)$/, "");
+    const spaced = full.endsWith("-spaced");
+    const extended = full.replace(/-(spaced|compact)$/, "");
+    const [status, access, limit, usage] = extended.split("-");
+    const detail = extended.split("-").slice(0, 3).join("-");
+    if (
+      filters.completeCategory === filters.excludeCompleteCategory ||
+      (filters.fullCategory && filters.fullCategory !== full) ||
+      filters.excludeFullCategory === full ||
+      (filters.extendedCategory && filters.extendedCategory !== extended) ||
+      filters.excludeExtendedCategory === extended ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (filters.status && filters.status !== status) ||
+      (filters.access && filters.access !== access) ||
+      filters.excludeAccess === access ||
+      (filters.rateLimit && filters.rateLimit !== limit) ||
+      (filters.lifecycle && filters.lifecycle !== `${status}-${usage}`) ||
+      filters.excludeLifecycle === `${status}-${usage}` ||
+      (filters.category && filters.category !== `${status}-${limit}`) ||
+      filters.excludeCategory === `${status}-${limit}` ||
+      (filters.stateCategory && filters.stateCategory !== `${access}-${usage}`) ||
+      filters.excludeStateCategory === `${access}-${usage}` ||
+      (filters.usage && filters.usage !== usage) ||
+      (limit === "unlimited" &&
+        (filters.minRateLimit || filters.maxRateLimit)) ||
+      (spaced && filters.maxNameWords && Number(filters.maxNameWords) < 2) ||
+      (!spaced && filters.minNameWords && Number(filters.minNameWords) >= 2) ||
+      (spaced && filters.maxNameLength && Number(filters.maxNameLength) < 2) ||
+      (digit && filters.maxPrefixLength === "0")
+    )
+      return "completeCategory";
+  }
+  // 🧩 他の条件で除外完全区分に固定される場合も矛盾とする。
+  if (filters.excludeCompleteCategory) {
+    const digit = filters.excludeCompleteCategory.endsWith("-prefix-digit");
+    const excludedFull = filters.excludeCompleteCategory.replace(
+      /-prefix-(digit|nodigit)$/,
+      "",
+    );
+    const usage =
+      filters.usage ||
+      filters.lifecycle.split("-")[1] ||
+      filters.stateCategory.split("-")[1] ||
+      "";
+    const status =
+      filters.status ||
+      filters.lifecycle.split("-")[0] ||
+      filters.category.split("-")[0] ||
+      "";
+    const access = filters.access || filters.stateCategory.split("-")[0] || "";
+    const limit = filters.rateLimit || filters.category.split("-")[1] || "";
+    const determinedExtended =
+      filters.extendedCategory ||
+      (filters.detailCategory && usage
+        ? `${filters.detailCategory}-${usage}`
+        : status && access && limit && usage
+          ? `${status}-${access}-${limit}-${usage}`
+          : "");
+    const determinedSpaced =
+      filters.minNameWords && Number(filters.minNameWords) >= 2
+        ? true
+        : filters.maxNameWords && Number(filters.maxNameWords) <= 1
+          ? false
+          : undefined;
+    const determinedFull =
+      filters.fullCategory ||
+      (determinedExtended && determinedSpaced !== undefined
+        ? `${determinedExtended}-${determinedSpaced ? "spaced" : "compact"}`
+        : "");
+    const determinedDigit =
+      filters.maxPrefixLength === "0" ? false : undefined;
+    if (determinedFull === excludedFull && determinedDigit === digit)
+      return "completeCategory";
+  }
+  if (
+    filters.createdMillisecond &&
+    filters.createdMillisecond === filters.excludeCreatedMillisecond
+  )
+    return "millisecond";
+  // 🔤 接頭辞の末尾区画の文字数と接頭辞文字数の矛盾。
+  if (
+    (filters.prefixSuffixLength &&
+      filters.prefixSuffixLength === filters.excludePrefixSuffixLength) ||
+    (filters.prefixSuffixLength &&
+      filters.maxPrefixLength &&
+      Number(filters.prefixSuffixLength) > Number(filters.maxPrefixLength)) ||
+    (filters.prefixSuffixLength &&
+      Number(filters.prefixSuffixLength) >= 1 &&
+      filters.maxPrefixLength === "0")
+  )
+    return "prefixSuffixLength";
+  // 🔤 接頭辞の区分数と接頭辞文字数の矛盾。
+  if (
+    rangeError(filters.minPrefixSegments, filters.maxPrefixSegments) ||
+    (filters.minPrefixSegments &&
+      Number(filters.minPrefixSegments) >= 1 &&
+      filters.maxPrefixLength &&
+      Number(filters.maxPrefixLength) <
+        2 * Number(filters.minPrefixSegments) - 1) ||
+    (filters.maxPrefixSegments === "0" &&
+      filters.minPrefixLength &&
+      Number(filters.minPrefixLength) >= 1)
+  )
+    return "prefixSegments";
+  // 🔤 名前と接頭辞の単語数と名前の単語数・接頭辞の区分数の矛盾。
+  if (
+    rangeError(filters.minCombinedWords, filters.maxCombinedWords) ||
+    (filters.minCombinedWords &&
+      filters.maxNameWords &&
+      filters.maxPrefixSegments &&
+      Number(filters.minCombinedWords) >
+        Number(filters.maxNameWords) + Number(filters.maxPrefixSegments)) ||
+    (filters.maxCombinedWords &&
+      filters.minNameWords &&
+      filters.minPrefixSegments &&
+      Number(filters.maxCombinedWords) <
+        Number(filters.minNameWords) + Number(filters.minPrefixSegments))
+  )
+    return "combinedWords";
+  // 🔤 名前の最長単語と名前文字数・名前の単語数の矛盾。
+  if (
+    rangeError(
+      filters.minNameLongestWordLength,
+      filters.maxNameLongestWordLength,
+    ) ||
+    (filters.minNameLongestWordLength &&
+      filters.maxNameLength &&
+      Number(filters.minNameLongestWordLength) >
+        Number(filters.maxNameLength)) ||
+    (filters.minNameLongestWordLength &&
+      Number(filters.minNameLongestWordLength) >= 1 &&
+      filters.maxNameWords === "0") ||
+    (filters.maxNameLongestWordLength &&
+      filters.maxNameWords &&
+      Number(filters.maxNameWords) >= 1 &&
+      filters.minNameLength &&
+      Number(filters.minNameLength) >
+        Number(filters.maxNameWords) *
+          Number(filters.maxNameLongestWordLength) +
+          (Number(filters.maxNameWords) - 1))
+  )
+    return "nameLongestWord";
   if (
     scopeRangeError(filters.minScopeLength, filters.maxScopeLength) ||
     (filters.maxScopes &&
@@ -1072,6 +1263,30 @@ export function apiKeyListParams(
     params.set("maxMedianLength", filters.maxMedianLength);
   if (filters.minNameWords) params.set("minNameWords", filters.minNameWords);
   if (filters.maxNameWords) params.set("maxNameWords", filters.maxNameWords);
+  if (filters.completeCategory)
+    params.set("completeCategory", filters.completeCategory);
+  if (filters.excludeCompleteCategory)
+    params.set("excludeCompleteCategory", filters.excludeCompleteCategory);
+  if (filters.createdMillisecond)
+    params.set("createdMillisecond", filters.createdMillisecond);
+  if (filters.excludeCreatedMillisecond)
+    params.set("excludeCreatedMillisecond", filters.excludeCreatedMillisecond);
+  if (filters.prefixSuffixLength)
+    params.set("prefixSuffixLength", filters.prefixSuffixLength);
+  if (filters.excludePrefixSuffixLength)
+    params.set("excludePrefixSuffixLength", filters.excludePrefixSuffixLength);
+  if (filters.minPrefixSegments)
+    params.set("minPrefixSegments", filters.minPrefixSegments);
+  if (filters.maxPrefixSegments)
+    params.set("maxPrefixSegments", filters.maxPrefixSegments);
+  if (filters.minCombinedWords)
+    params.set("minCombinedWords", filters.minCombinedWords);
+  if (filters.maxCombinedWords)
+    params.set("maxCombinedWords", filters.maxCombinedWords);
+  if (filters.minNameLongestWordLength)
+    params.set("minNameLongestWordLength", filters.minNameLongestWordLength);
+  if (filters.maxNameLongestWordLength)
+    params.set("maxNameLongestWordLength", filters.maxNameLongestWordLength);
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

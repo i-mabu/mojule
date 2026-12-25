@@ -126,6 +126,16 @@ export const API_KEY_FULL_CATEGORIES: ApiKeyFullCategory[] =
     `${extended}-compact` as ApiKeyFullCategory,
   ]);
 
+// 🧩 完全区分。全区分と接頭辞の数字の有無の組み合わせ（128区分）。
+export type ApiKeyCompleteCategory =
+  `${ApiKeyFullCategory}-prefix-${"digit" | "nodigit"}`;
+
+export const API_KEY_COMPLETE_CATEGORIES: ApiKeyCompleteCategory[] =
+  API_KEY_FULL_CATEGORIES.flatMap((full) => [
+    `${full}-prefix-digit` as ApiKeyCompleteCategory,
+    `${full}-prefix-nodigit` as ApiKeyCompleteCategory,
+  ]);
+
 export const API_KEY_STATE_CATEGORIES: ApiKeyStateCategory[] = [
   "admin-used",
   "admin-unused",
@@ -240,6 +250,22 @@ export interface ApiKeyListQuery {
   // 🔤 名前の単語数（空白区切り）の範囲。
   minNameWords?: number;
   maxNameWords?: number;
+  // 🧩 完全区分（全区分×接頭辞の数字の有無）と除外完全区分。
+  completeCategory?: ApiKeyCompleteCategory;
+  excludeCompleteCategory?: ApiKeyCompleteCategory;
+  // 🗓️ 発行ミリ秒（UTC、0〜999）とその除外。読めない日時は対象外。
+  createdMillisecond?: number;
+  excludeCreatedMillisecond?: number;
+  // 🔤 接頭辞の末尾区画の文字数とその除外。
+  prefixSuffixLength?: number;
+  excludePrefixSuffixLength?: number;
+  // 🔤 接頭辞の区分数、名前と接頭辞の単語数、名前の最長単語の文字数の範囲。
+  minPrefixSegments?: number;
+  maxPrefixSegments?: number;
+  minCombinedWords?: number;
+  maxCombinedWords?: number;
+  minNameLongestWordLength?: number;
+  maxNameLongestWordLength?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -307,7 +333,19 @@ export interface ApiKeyListQuery {
     | "median-length-asc"
     | "median-length-desc"
     | "name-words-asc"
-    | "name-words-desc";
+    | "name-words-desc"
+    | "complete-category"
+    | "complete-category-desc"
+    | "created-millisecond-asc"
+    | "created-millisecond-desc"
+    | "prefix-suffix-length-asc"
+    | "prefix-suffix-length-desc"
+    | "prefix-segments-asc"
+    | "prefix-segments-desc"
+    | "combined-words-asc"
+    | "combined-words-desc"
+    | "name-longest-word-asc"
+    | "name-longest-word-desc";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
@@ -450,6 +488,41 @@ function medianLength(key: ApiKeyListItem): number {
 function nameWords(key: ApiKeyListItem): number {
   const trimmed = key.name.trim();
   return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+// 🧩 完全区分。全区分の順に接頭辞の数字ありを先に置く。
+function completeCategoryOf(key: ApiKeyListItem): ApiKeyCompleteCategory {
+  return `${fullCategoryOf(key)}-prefix-${/\d/.test(key.prefix) ? "digit" : "nodigit"}` as ApiKeyCompleteCategory;
+}
+
+// 🗓️ 発行ミリ秒（UTC、0〜999）。読めない日時は undefined にする。
+function createdMillisecond(key: ApiKeyListItem): number | undefined {
+  const date = new Date(key.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMilliseconds();
+}
+
+// 🔤 接頭辞の区画。アンダースコア・ドット・ハイフン・プラスで区切る。
+function prefixSegments(key: ApiKeyListItem): string[] {
+  return key.prefix.split(/[_.\-+]+/).filter(Boolean);
+}
+
+// 🔤 接頭辞の末尾区画の文字数。区画が無いときは 0 とする。
+function prefixSuffixLength(key: ApiKeyListItem): number {
+  const segments = prefixSegments(key);
+  return segments.length ? [...segments[segments.length - 1]].length : 0;
+}
+
+// 🔤 名前の単語数と接頭辞の区分数の合計。
+function combinedWords(key: ApiKeyListItem): number {
+  return nameWords(key) + prefixSegments(key).length;
+}
+
+// 🔤 名前の最長単語の文字数。空の名前は 0 とする。
+function nameLongestWordLength(key: ApiKeyListItem): number {
+  const trimmed = key.name.trim();
+  return trimmed
+    ? Math.max(...trimmed.split(/\s+/).map((word) => [...word].length))
+    : 0;
 }
 
 // 🔤 スコープ名の合計文字数。スコープなしは 0 文字。
@@ -787,6 +860,66 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
     if (query.minNameWords !== undefined && nameWords(key) < query.minNameWords)
       return false;
     if (query.maxNameWords !== undefined && nameWords(key) > query.maxNameWords)
+      return false;
+    if (
+      query.completeCategory &&
+      completeCategoryOf(key) !== query.completeCategory
+    )
+      return false;
+    if (
+      query.excludeCompleteCategory &&
+      completeCategoryOf(key) === query.excludeCompleteCategory
+    )
+      return false;
+    if (
+      query.createdMillisecond !== undefined &&
+      createdMillisecond(key) !== query.createdMillisecond
+    )
+      return false;
+    if (
+      query.excludeCreatedMillisecond !== undefined &&
+      createdMillisecond(key) === query.excludeCreatedMillisecond
+    )
+      return false;
+    if (
+      query.prefixSuffixLength !== undefined &&
+      prefixSuffixLength(key) !== query.prefixSuffixLength
+    )
+      return false;
+    if (
+      query.excludePrefixSuffixLength !== undefined &&
+      prefixSuffixLength(key) === query.excludePrefixSuffixLength
+    )
+      return false;
+    if (
+      query.minPrefixSegments !== undefined &&
+      prefixSegments(key).length < query.minPrefixSegments
+    )
+      return false;
+    if (
+      query.maxPrefixSegments !== undefined &&
+      prefixSegments(key).length > query.maxPrefixSegments
+    )
+      return false;
+    if (
+      query.minCombinedWords !== undefined &&
+      combinedWords(key) < query.minCombinedWords
+    )
+      return false;
+    if (
+      query.maxCombinedWords !== undefined &&
+      combinedWords(key) > query.maxCombinedWords
+    )
+      return false;
+    if (
+      query.minNameLongestWordLength !== undefined &&
+      nameLongestWordLength(key) < query.minNameLongestWordLength
+    )
+      return false;
+    if (
+      query.maxNameLongestWordLength !== undefined &&
+      nameLongestWordLength(key) > query.maxNameLongestWordLength
+    )
       return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
@@ -1130,6 +1263,68 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         return nameWords(left) - nameWords(right) || byCreated(left, right);
       case "name-words-desc":
         return nameWords(right) - nameWords(left) || byCreated(left, right);
+      case "complete-category":
+        // 🧩 全区分の順に接頭辞の数字ありを先に置く。
+        return (
+          API_KEY_COMPLETE_CATEGORIES.indexOf(completeCategoryOf(left)) -
+            API_KEY_COMPLETE_CATEGORIES.indexOf(completeCategoryOf(right)) ||
+          byCreated(left, right)
+        );
+      case "complete-category-desc":
+        return (
+          API_KEY_COMPLETE_CATEGORIES.indexOf(completeCategoryOf(right)) -
+            API_KEY_COMPLETE_CATEGORIES.indexOf(completeCategoryOf(left)) ||
+          byCreated(left, right)
+        );
+      case "created-millisecond-asc":
+      case "created-millisecond-desc": {
+        // 🗓️ 日時が読めないキーは向きによらず後ろへ置く。
+        const leftMillisecond = createdMillisecond(left);
+        const rightMillisecond = createdMillisecond(right);
+        if (leftMillisecond === undefined && rightMillisecond === undefined)
+          return byCreated(left, right);
+        if (leftMillisecond === undefined) return 1;
+        if (rightMillisecond === undefined) return -1;
+        return (
+          (query.sort === "created-millisecond-asc"
+            ? leftMillisecond - rightMillisecond
+            : rightMillisecond - leftMillisecond) || byCreated(left, right)
+        );
+      }
+      case "prefix-suffix-length-asc":
+        return (
+          prefixSuffixLength(left) - prefixSuffixLength(right) ||
+          byCreated(left, right)
+        );
+      case "prefix-suffix-length-desc":
+        return (
+          prefixSuffixLength(right) - prefixSuffixLength(left) ||
+          byCreated(left, right)
+        );
+      case "prefix-segments-asc":
+        return (
+          prefixSegments(left).length - prefixSegments(right).length ||
+          byCreated(left, right)
+        );
+      case "prefix-segments-desc":
+        return (
+          prefixSegments(right).length - prefixSegments(left).length ||
+          byCreated(left, right)
+        );
+      case "combined-words-asc":
+        return combinedWords(left) - combinedWords(right) || byCreated(left, right);
+      case "combined-words-desc":
+        return combinedWords(right) - combinedWords(left) || byCreated(left, right);
+      case "name-longest-word-asc":
+        return (
+          nameLongestWordLength(left) - nameLongestWordLength(right) ||
+          byCreated(left, right)
+        );
+      case "name-longest-word-desc":
+        return (
+          nameLongestWordLength(right) - nameLongestWordLength(left) ||
+          byCreated(left, right)
+        );
       default:
         return byCreated(left, right);
     }
@@ -1279,6 +1474,32 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       .map((second) => ({
         second,
         count: keys.filter((key) => createdSecond(key) === second).length,
+      })),
+    completeCategories: API_KEY_COMPLETE_CATEGORIES.map((category) => ({
+      category,
+      count: keys.filter((key) => completeCategoryOf(key) === category).length,
+    })),
+    createdMilliseconds: [
+      ...new Set(
+        keys
+          .map(createdMillisecond)
+          .filter((millisecond) => millisecond !== undefined),
+      ),
+    ]
+      .sort((left, right) => left - right)
+      .map((millisecond) => ({
+        millisecond,
+        count: keys.filter(
+          (key) => createdMillisecond(key) === millisecond,
+        ).length,
+      })),
+    prefixSuffixLengths: [
+      ...new Set(keys.map(prefixSuffixLength)),
+    ]
+      .sort((left, right) => left - right)
+      .map((length) => ({
+        prefixSuffixLength: length,
+        count: keys.filter((key) => prefixSuffixLength(key) === length).length,
       })),
   };
 }

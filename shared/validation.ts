@@ -13749,6 +13749,304 @@ export const apiKeyListQuerySchema = z
     // 🔤 名前の単語数（空白区切り）の範囲。
     minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
     maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 完全区分（全区分×接頭辞の数字の有無）と除外完全区分。
+    completeCategory: z
+      .enum([
+        "active-admin-limited-used-spaced-prefix-digit",
+        "active-admin-limited-used-spaced-prefix-nodigit",
+        "active-admin-limited-used-compact-prefix-digit",
+        "active-admin-limited-used-compact-prefix-nodigit",
+        "active-admin-limited-unused-spaced-prefix-digit",
+        "active-admin-limited-unused-spaced-prefix-nodigit",
+        "active-admin-limited-unused-compact-prefix-digit",
+        "active-admin-limited-unused-compact-prefix-nodigit",
+        "active-admin-unlimited-used-spaced-prefix-digit",
+        "active-admin-unlimited-used-spaced-prefix-nodigit",
+        "active-admin-unlimited-used-compact-prefix-digit",
+        "active-admin-unlimited-used-compact-prefix-nodigit",
+        "active-admin-unlimited-unused-spaced-prefix-digit",
+        "active-admin-unlimited-unused-spaced-prefix-nodigit",
+        "active-admin-unlimited-unused-compact-prefix-digit",
+        "active-admin-unlimited-unused-compact-prefix-nodigit",
+        "active-write-limited-used-spaced-prefix-digit",
+        "active-write-limited-used-spaced-prefix-nodigit",
+        "active-write-limited-used-compact-prefix-digit",
+        "active-write-limited-used-compact-prefix-nodigit",
+        "active-write-limited-unused-spaced-prefix-digit",
+        "active-write-limited-unused-spaced-prefix-nodigit",
+        "active-write-limited-unused-compact-prefix-digit",
+        "active-write-limited-unused-compact-prefix-nodigit",
+        "active-write-unlimited-used-spaced-prefix-digit",
+        "active-write-unlimited-used-spaced-prefix-nodigit",
+        "active-write-unlimited-used-compact-prefix-digit",
+        "active-write-unlimited-used-compact-prefix-nodigit",
+        "active-write-unlimited-unused-spaced-prefix-digit",
+        "active-write-unlimited-unused-spaced-prefix-nodigit",
+        "active-write-unlimited-unused-compact-prefix-digit",
+        "active-write-unlimited-unused-compact-prefix-nodigit",
+        "active-run-limited-used-spaced-prefix-digit",
+        "active-run-limited-used-spaced-prefix-nodigit",
+        "active-run-limited-used-compact-prefix-digit",
+        "active-run-limited-used-compact-prefix-nodigit",
+        "active-run-limited-unused-spaced-prefix-digit",
+        "active-run-limited-unused-spaced-prefix-nodigit",
+        "active-run-limited-unused-compact-prefix-digit",
+        "active-run-limited-unused-compact-prefix-nodigit",
+        "active-run-unlimited-used-spaced-prefix-digit",
+        "active-run-unlimited-used-spaced-prefix-nodigit",
+        "active-run-unlimited-used-compact-prefix-digit",
+        "active-run-unlimited-used-compact-prefix-nodigit",
+        "active-run-unlimited-unused-spaced-prefix-digit",
+        "active-run-unlimited-unused-spaced-prefix-nodigit",
+        "active-run-unlimited-unused-compact-prefix-digit",
+        "active-run-unlimited-unused-compact-prefix-nodigit",
+        "active-read-limited-used-spaced-prefix-digit",
+        "active-read-limited-used-spaced-prefix-nodigit",
+        "active-read-limited-used-compact-prefix-digit",
+        "active-read-limited-used-compact-prefix-nodigit",
+        "active-read-limited-unused-spaced-prefix-digit",
+        "active-read-limited-unused-spaced-prefix-nodigit",
+        "active-read-limited-unused-compact-prefix-digit",
+        "active-read-limited-unused-compact-prefix-nodigit",
+        "active-read-unlimited-used-spaced-prefix-digit",
+        "active-read-unlimited-used-spaced-prefix-nodigit",
+        "active-read-unlimited-used-compact-prefix-digit",
+        "active-read-unlimited-used-compact-prefix-nodigit",
+        "active-read-unlimited-unused-spaced-prefix-digit",
+        "active-read-unlimited-unused-spaced-prefix-nodigit",
+        "active-read-unlimited-unused-compact-prefix-digit",
+        "active-read-unlimited-unused-compact-prefix-nodigit",
+        "revoked-admin-limited-used-spaced-prefix-digit",
+        "revoked-admin-limited-used-spaced-prefix-nodigit",
+        "revoked-admin-limited-used-compact-prefix-digit",
+        "revoked-admin-limited-used-compact-prefix-nodigit",
+        "revoked-admin-limited-unused-spaced-prefix-digit",
+        "revoked-admin-limited-unused-spaced-prefix-nodigit",
+        "revoked-admin-limited-unused-compact-prefix-digit",
+        "revoked-admin-limited-unused-compact-prefix-nodigit",
+        "revoked-admin-unlimited-used-spaced-prefix-digit",
+        "revoked-admin-unlimited-used-spaced-prefix-nodigit",
+        "revoked-admin-unlimited-used-compact-prefix-digit",
+        "revoked-admin-unlimited-used-compact-prefix-nodigit",
+        "revoked-admin-unlimited-unused-spaced-prefix-digit",
+        "revoked-admin-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-admin-unlimited-unused-compact-prefix-digit",
+        "revoked-admin-unlimited-unused-compact-prefix-nodigit",
+        "revoked-write-limited-used-spaced-prefix-digit",
+        "revoked-write-limited-used-spaced-prefix-nodigit",
+        "revoked-write-limited-used-compact-prefix-digit",
+        "revoked-write-limited-used-compact-prefix-nodigit",
+        "revoked-write-limited-unused-spaced-prefix-digit",
+        "revoked-write-limited-unused-spaced-prefix-nodigit",
+        "revoked-write-limited-unused-compact-prefix-digit",
+        "revoked-write-limited-unused-compact-prefix-nodigit",
+        "revoked-write-unlimited-used-spaced-prefix-digit",
+        "revoked-write-unlimited-used-spaced-prefix-nodigit",
+        "revoked-write-unlimited-used-compact-prefix-digit",
+        "revoked-write-unlimited-used-compact-prefix-nodigit",
+        "revoked-write-unlimited-unused-spaced-prefix-digit",
+        "revoked-write-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-write-unlimited-unused-compact-prefix-digit",
+        "revoked-write-unlimited-unused-compact-prefix-nodigit",
+        "revoked-run-limited-used-spaced-prefix-digit",
+        "revoked-run-limited-used-spaced-prefix-nodigit",
+        "revoked-run-limited-used-compact-prefix-digit",
+        "revoked-run-limited-used-compact-prefix-nodigit",
+        "revoked-run-limited-unused-spaced-prefix-digit",
+        "revoked-run-limited-unused-spaced-prefix-nodigit",
+        "revoked-run-limited-unused-compact-prefix-digit",
+        "revoked-run-limited-unused-compact-prefix-nodigit",
+        "revoked-run-unlimited-used-spaced-prefix-digit",
+        "revoked-run-unlimited-used-spaced-prefix-nodigit",
+        "revoked-run-unlimited-used-compact-prefix-digit",
+        "revoked-run-unlimited-used-compact-prefix-nodigit",
+        "revoked-run-unlimited-unused-spaced-prefix-digit",
+        "revoked-run-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-run-unlimited-unused-compact-prefix-digit",
+        "revoked-run-unlimited-unused-compact-prefix-nodigit",
+        "revoked-read-limited-used-spaced-prefix-digit",
+        "revoked-read-limited-used-spaced-prefix-nodigit",
+        "revoked-read-limited-used-compact-prefix-digit",
+        "revoked-read-limited-used-compact-prefix-nodigit",
+        "revoked-read-limited-unused-spaced-prefix-digit",
+        "revoked-read-limited-unused-spaced-prefix-nodigit",
+        "revoked-read-limited-unused-compact-prefix-digit",
+        "revoked-read-limited-unused-compact-prefix-nodigit",
+        "revoked-read-unlimited-used-spaced-prefix-digit",
+        "revoked-read-unlimited-used-spaced-prefix-nodigit",
+        "revoked-read-unlimited-used-compact-prefix-digit",
+        "revoked-read-unlimited-used-compact-prefix-nodigit",
+        "revoked-read-unlimited-unused-spaced-prefix-digit",
+        "revoked-read-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-read-unlimited-unused-compact-prefix-digit",
+        "revoked-read-unlimited-unused-compact-prefix-nodigit",
+      ])
+      .optional(),
+    excludeCompleteCategory: z
+      .enum([
+        "active-admin-limited-used-spaced-prefix-digit",
+        "active-admin-limited-used-spaced-prefix-nodigit",
+        "active-admin-limited-used-compact-prefix-digit",
+        "active-admin-limited-used-compact-prefix-nodigit",
+        "active-admin-limited-unused-spaced-prefix-digit",
+        "active-admin-limited-unused-spaced-prefix-nodigit",
+        "active-admin-limited-unused-compact-prefix-digit",
+        "active-admin-limited-unused-compact-prefix-nodigit",
+        "active-admin-unlimited-used-spaced-prefix-digit",
+        "active-admin-unlimited-used-spaced-prefix-nodigit",
+        "active-admin-unlimited-used-compact-prefix-digit",
+        "active-admin-unlimited-used-compact-prefix-nodigit",
+        "active-admin-unlimited-unused-spaced-prefix-digit",
+        "active-admin-unlimited-unused-spaced-prefix-nodigit",
+        "active-admin-unlimited-unused-compact-prefix-digit",
+        "active-admin-unlimited-unused-compact-prefix-nodigit",
+        "active-write-limited-used-spaced-prefix-digit",
+        "active-write-limited-used-spaced-prefix-nodigit",
+        "active-write-limited-used-compact-prefix-digit",
+        "active-write-limited-used-compact-prefix-nodigit",
+        "active-write-limited-unused-spaced-prefix-digit",
+        "active-write-limited-unused-spaced-prefix-nodigit",
+        "active-write-limited-unused-compact-prefix-digit",
+        "active-write-limited-unused-compact-prefix-nodigit",
+        "active-write-unlimited-used-spaced-prefix-digit",
+        "active-write-unlimited-used-spaced-prefix-nodigit",
+        "active-write-unlimited-used-compact-prefix-digit",
+        "active-write-unlimited-used-compact-prefix-nodigit",
+        "active-write-unlimited-unused-spaced-prefix-digit",
+        "active-write-unlimited-unused-spaced-prefix-nodigit",
+        "active-write-unlimited-unused-compact-prefix-digit",
+        "active-write-unlimited-unused-compact-prefix-nodigit",
+        "active-run-limited-used-spaced-prefix-digit",
+        "active-run-limited-used-spaced-prefix-nodigit",
+        "active-run-limited-used-compact-prefix-digit",
+        "active-run-limited-used-compact-prefix-nodigit",
+        "active-run-limited-unused-spaced-prefix-digit",
+        "active-run-limited-unused-spaced-prefix-nodigit",
+        "active-run-limited-unused-compact-prefix-digit",
+        "active-run-limited-unused-compact-prefix-nodigit",
+        "active-run-unlimited-used-spaced-prefix-digit",
+        "active-run-unlimited-used-spaced-prefix-nodigit",
+        "active-run-unlimited-used-compact-prefix-digit",
+        "active-run-unlimited-used-compact-prefix-nodigit",
+        "active-run-unlimited-unused-spaced-prefix-digit",
+        "active-run-unlimited-unused-spaced-prefix-nodigit",
+        "active-run-unlimited-unused-compact-prefix-digit",
+        "active-run-unlimited-unused-compact-prefix-nodigit",
+        "active-read-limited-used-spaced-prefix-digit",
+        "active-read-limited-used-spaced-prefix-nodigit",
+        "active-read-limited-used-compact-prefix-digit",
+        "active-read-limited-used-compact-prefix-nodigit",
+        "active-read-limited-unused-spaced-prefix-digit",
+        "active-read-limited-unused-spaced-prefix-nodigit",
+        "active-read-limited-unused-compact-prefix-digit",
+        "active-read-limited-unused-compact-prefix-nodigit",
+        "active-read-unlimited-used-spaced-prefix-digit",
+        "active-read-unlimited-used-spaced-prefix-nodigit",
+        "active-read-unlimited-used-compact-prefix-digit",
+        "active-read-unlimited-used-compact-prefix-nodigit",
+        "active-read-unlimited-unused-spaced-prefix-digit",
+        "active-read-unlimited-unused-spaced-prefix-nodigit",
+        "active-read-unlimited-unused-compact-prefix-digit",
+        "active-read-unlimited-unused-compact-prefix-nodigit",
+        "revoked-admin-limited-used-spaced-prefix-digit",
+        "revoked-admin-limited-used-spaced-prefix-nodigit",
+        "revoked-admin-limited-used-compact-prefix-digit",
+        "revoked-admin-limited-used-compact-prefix-nodigit",
+        "revoked-admin-limited-unused-spaced-prefix-digit",
+        "revoked-admin-limited-unused-spaced-prefix-nodigit",
+        "revoked-admin-limited-unused-compact-prefix-digit",
+        "revoked-admin-limited-unused-compact-prefix-nodigit",
+        "revoked-admin-unlimited-used-spaced-prefix-digit",
+        "revoked-admin-unlimited-used-spaced-prefix-nodigit",
+        "revoked-admin-unlimited-used-compact-prefix-digit",
+        "revoked-admin-unlimited-used-compact-prefix-nodigit",
+        "revoked-admin-unlimited-unused-spaced-prefix-digit",
+        "revoked-admin-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-admin-unlimited-unused-compact-prefix-digit",
+        "revoked-admin-unlimited-unused-compact-prefix-nodigit",
+        "revoked-write-limited-used-spaced-prefix-digit",
+        "revoked-write-limited-used-spaced-prefix-nodigit",
+        "revoked-write-limited-used-compact-prefix-digit",
+        "revoked-write-limited-used-compact-prefix-nodigit",
+        "revoked-write-limited-unused-spaced-prefix-digit",
+        "revoked-write-limited-unused-spaced-prefix-nodigit",
+        "revoked-write-limited-unused-compact-prefix-digit",
+        "revoked-write-limited-unused-compact-prefix-nodigit",
+        "revoked-write-unlimited-used-spaced-prefix-digit",
+        "revoked-write-unlimited-used-spaced-prefix-nodigit",
+        "revoked-write-unlimited-used-compact-prefix-digit",
+        "revoked-write-unlimited-used-compact-prefix-nodigit",
+        "revoked-write-unlimited-unused-spaced-prefix-digit",
+        "revoked-write-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-write-unlimited-unused-compact-prefix-digit",
+        "revoked-write-unlimited-unused-compact-prefix-nodigit",
+        "revoked-run-limited-used-spaced-prefix-digit",
+        "revoked-run-limited-used-spaced-prefix-nodigit",
+        "revoked-run-limited-used-compact-prefix-digit",
+        "revoked-run-limited-used-compact-prefix-nodigit",
+        "revoked-run-limited-unused-spaced-prefix-digit",
+        "revoked-run-limited-unused-spaced-prefix-nodigit",
+        "revoked-run-limited-unused-compact-prefix-digit",
+        "revoked-run-limited-unused-compact-prefix-nodigit",
+        "revoked-run-unlimited-used-spaced-prefix-digit",
+        "revoked-run-unlimited-used-spaced-prefix-nodigit",
+        "revoked-run-unlimited-used-compact-prefix-digit",
+        "revoked-run-unlimited-used-compact-prefix-nodigit",
+        "revoked-run-unlimited-unused-spaced-prefix-digit",
+        "revoked-run-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-run-unlimited-unused-compact-prefix-digit",
+        "revoked-run-unlimited-unused-compact-prefix-nodigit",
+        "revoked-read-limited-used-spaced-prefix-digit",
+        "revoked-read-limited-used-spaced-prefix-nodigit",
+        "revoked-read-limited-used-compact-prefix-digit",
+        "revoked-read-limited-used-compact-prefix-nodigit",
+        "revoked-read-limited-unused-spaced-prefix-digit",
+        "revoked-read-limited-unused-spaced-prefix-nodigit",
+        "revoked-read-limited-unused-compact-prefix-digit",
+        "revoked-read-limited-unused-compact-prefix-nodigit",
+        "revoked-read-unlimited-used-spaced-prefix-digit",
+        "revoked-read-unlimited-used-spaced-prefix-nodigit",
+        "revoked-read-unlimited-used-compact-prefix-digit",
+        "revoked-read-unlimited-used-compact-prefix-nodigit",
+        "revoked-read-unlimited-unused-spaced-prefix-digit",
+        "revoked-read-unlimited-unused-spaced-prefix-nodigit",
+        "revoked-read-unlimited-unused-compact-prefix-digit",
+        "revoked-read-unlimited-unused-compact-prefix-nodigit",
+      ])
+      .optional(),
+    // 🗓️ 発行ミリ秒（UTC、0〜999）とその除外。
+    createdMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    excludeCreatedMillisecond: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(999)
+      .optional(),
+    // 🔤 接頭辞の末尾区画の文字数とその除外。
+    prefixSuffixLength: z.coerce.number().int().min(0).max(1000).optional(),
+    excludePrefixSuffixLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(1000)
+      .optional(),
+    // 🔤 接頭辞の区分数、名前と接頭辞の単語数、名前の最長単語の文字数の範囲。
+    minPrefixSegments: z.coerce.number().int().min(0).max(1000).optional(),
+    maxPrefixSegments: z.coerce.number().int().min(0).max(1000).optional(),
+    minCombinedWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxCombinedWords: z.coerce.number().int().min(0).max(1000).optional(),
+    minNameLongestWordLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(1000)
+      .optional(),
+    maxNameLongestWordLength: z.coerce
+      .number()
+      .int()
+      .min(0)
+      .max(1000)
+      .optional(),
     sort: z
       .enum([
         "created-asc",
@@ -13818,6 +14116,18 @@ export const apiKeyListQuerySchema = z
         "median-length-desc",
         "name-words-asc",
         "name-words-desc",
+        "complete-category",
+        "complete-category-desc",
+        "created-millisecond-asc",
+        "created-millisecond-desc",
+        "prefix-suffix-length-asc",
+        "prefix-suffix-length-desc",
+        "prefix-segments-asc",
+        "prefix-segments-desc",
+        "combined-words-asc",
+        "combined-words-desc",
+        "name-longest-word-asc",
+        "name-longest-word-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -14510,6 +14820,196 @@ export const apiKeyListQuerySchema = z
         query.minNameLength >= 1
       ),
     { message: "name words conflicts with name length" },
+  )
+  // 🧩 完全区分と全区分・拡張区分・詳細区分・状態・権限区分・
+  // レート制限・複合区分・制限区分・状態区分・利用有無・名前の空白・
+  // 接頭辞の数字の矛盾。
+  .refine(
+    (query) => {
+      if (!query.completeCategory) return true;
+      const digit = query.completeCategory.endsWith("-prefix-digit");
+      const full = query.completeCategory.replace(
+        /-prefix-(digit|nodigit)$/,
+        "",
+      );
+      const spaced = full.endsWith("-spaced");
+      const extended = full.replace(/-(spaced|compact)$/, "");
+      const [status, access, limit, usage] = extended.split("-");
+      const detail = extended.split("-").slice(0, 3).join("-");
+      return (
+        query.completeCategory !== query.excludeCompleteCategory &&
+        (!query.fullCategory || query.fullCategory === full) &&
+        query.excludeFullCategory !== full &&
+        (!query.extendedCategory || query.extendedCategory === extended) &&
+        query.excludeExtendedCategory !== extended &&
+        (!query.detailCategory || query.detailCategory === detail) &&
+        query.excludeDetailCategory !== detail &&
+        (!query.status || query.status === status) &&
+        (!query.access || query.access === access) &&
+        query.excludeAccess !== access &&
+        (!query.rateLimit || query.rateLimit === limit) &&
+        (!query.lifecycle || query.lifecycle === `${status}-${usage}`) &&
+        query.excludeLifecycle !== `${status}-${usage}` &&
+        (!query.category || query.category === `${status}-${limit}`) &&
+        query.excludeCategory !== `${status}-${limit}` &&
+        (!query.stateCategory ||
+          query.stateCategory === `${access}-${usage}`) &&
+        query.excludeStateCategory !== `${access}-${usage}` &&
+        (query.hasLastUsed === undefined ||
+          usage === (query.hasLastUsed ? "used" : "unused")) &&
+        (limit !== "unlimited" ||
+          (query.minRateLimit === undefined &&
+            query.maxRateLimit === undefined)) &&
+        !(spaced && query.maxNameWords !== undefined && query.maxNameWords < 2) &&
+        !(!spaced && query.minNameWords !== undefined && query.minNameWords >= 2) &&
+        !(spaced && query.maxNameLength !== undefined && query.maxNameLength < 2) &&
+        !(digit && query.maxPrefixLength === 0)
+      );
+    },
+    { message: "completeCategory conflicts with full category or prefix digit" },
+  )
+  // 🧩 他の条件で除外完全区分に固定される場合も矛盾とする。
+  .refine(
+    (query) => {
+      if (!query.excludeCompleteCategory) return true;
+      const digit = query.excludeCompleteCategory.endsWith("-prefix-digit");
+      const excludedFull = query.excludeCompleteCategory.replace(
+        /-prefix-(digit|nodigit)$/,
+        "",
+      );
+      const usage =
+        query.hasLastUsed === undefined
+          ? query.lifecycle?.split("-")[1] || query.stateCategory?.split("-")[1]
+          : query.hasLastUsed
+            ? "used"
+            : "unused";
+      const status =
+        query.status || query.lifecycle?.split("-")[0] || query.category?.split("-")[0];
+      const access = query.access || query.stateCategory?.split("-")[0];
+      const limit = query.rateLimit || query.category?.split("-")[1];
+      const determinedExtended =
+        query.extendedCategory ||
+        (query.detailCategory && usage
+          ? `${query.detailCategory}-${usage}`
+          : status && access && limit && usage
+            ? `${status}-${access}-${limit}-${usage}`
+            : "");
+      const determinedSpaced =
+        query.minNameWords !== undefined && query.minNameWords >= 2
+          ? true
+          : query.maxNameWords !== undefined && query.maxNameWords <= 1
+            ? false
+            : undefined;
+      const determinedFull =
+        query.fullCategory ||
+        (determinedExtended && determinedSpaced !== undefined
+          ? `${determinedExtended}-${determinedSpaced ? "spaced" : "compact"}`
+          : "");
+      const determinedDigit =
+        query.maxPrefixLength === 0 ? false : undefined;
+      return !(
+        determinedFull === excludedFull && determinedDigit === digit
+      );
+    },
+    { message: "excludeCompleteCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      query.createdMillisecond === undefined ||
+      query.createdMillisecond !== query.excludeCreatedMillisecond,
+    {
+      message:
+        "createdMillisecond and excludeCreatedMillisecond must differ",
+    },
+  )
+  // 🔤 接頭辞の末尾区画の文字数と接頭辞文字数の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.prefixSuffixLength !== undefined &&
+        query.prefixSuffixLength === query.excludePrefixSuffixLength
+      ) &&
+      !(
+        query.prefixSuffixLength !== undefined &&
+        query.maxPrefixLength !== undefined &&
+        query.prefixSuffixLength > query.maxPrefixLength
+      ) &&
+      !(
+        query.prefixSuffixLength !== undefined &&
+        query.prefixSuffixLength >= 1 &&
+        query.maxPrefixLength === 0
+      ),
+    { message: "prefix suffix length conflicts with prefix length" },
+  )
+  .refine(
+    (query) =>
+      (query.minPrefixSegments === undefined ||
+        query.maxPrefixSegments === undefined ||
+        query.minPrefixSegments <= query.maxPrefixSegments) &&
+      (query.minCombinedWords === undefined ||
+        query.maxCombinedWords === undefined ||
+        query.minCombinedWords <= query.maxCombinedWords) &&
+      (query.minNameLongestWordLength === undefined ||
+        query.maxNameLongestWordLength === undefined ||
+        query.minNameLongestWordLength <= query.maxNameLongestWordLength),
+    { message: "segment/word range must not be reversed" },
+  )
+  // 🔤 接頭辞の区分数と接頭辞文字数の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minPrefixSegments !== undefined &&
+        query.minPrefixSegments >= 1 &&
+        query.maxPrefixLength !== undefined &&
+        query.maxPrefixLength < 2 * query.minPrefixSegments - 1
+      ) &&
+      !(
+        query.maxPrefixSegments === 0 &&
+        query.minPrefixLength !== undefined &&
+        query.minPrefixLength >= 1
+      ),
+    { message: "prefix segments conflict with prefix length" },
+  )
+  // 🔤 名前と接頭辞の単語数と名前の単語数・接頭辞の区分数の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minCombinedWords !== undefined &&
+        query.maxNameWords !== undefined &&
+        query.maxPrefixSegments !== undefined &&
+        query.minCombinedWords > query.maxNameWords + query.maxPrefixSegments
+      ) &&
+      !(
+        query.maxCombinedWords !== undefined &&
+        query.minNameWords !== undefined &&
+        query.minPrefixSegments !== undefined &&
+        query.maxCombinedWords < query.minNameWords + query.minPrefixSegments
+      ),
+    { message: "combined words conflict with name words or prefix segments" },
+  )
+  // 🔤 名前の最長単語と名前文字数・名前の単語数の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minNameLongestWordLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.minNameLongestWordLength > query.maxNameLength
+      ) &&
+      !(
+        query.minNameLongestWordLength !== undefined &&
+        query.minNameLongestWordLength >= 1 &&
+        query.maxNameWords === 0
+      ) &&
+      !(
+        query.maxNameLongestWordLength !== undefined &&
+        query.maxNameWords !== undefined &&
+        query.maxNameWords >= 1 &&
+        query.minNameLength !== undefined &&
+        query.minNameLength >
+          query.maxNameWords * query.maxNameLongestWordLength +
+            (query.maxNameWords - 1)
+      ),
+    { message: "name longest word conflicts with name length or words" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

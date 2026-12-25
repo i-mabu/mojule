@@ -975,7 +975,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.51.0",
+    version: "2.52.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -4929,6 +4929,72 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "completeCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["active-admin-limited-used-spaced-prefix-digit","active-admin-limited-used-spaced-prefix-nodigit","active-admin-limited-used-compact-prefix-digit","active-admin-limited-used-compact-prefix-nodigit","active-admin-limited-unused-spaced-prefix-digit","active-admin-limited-unused-spaced-prefix-nodigit","active-admin-limited-unused-compact-prefix-digit","active-admin-limited-unused-compact-prefix-nodigit","active-admin-unlimited-used-spaced-prefix-digit","active-admin-unlimited-used-spaced-prefix-nodigit","active-admin-unlimited-used-compact-prefix-digit","active-admin-unlimited-used-compact-prefix-nodigit","active-admin-unlimited-unused-spaced-prefix-digit","active-admin-unlimited-unused-spaced-prefix-nodigit","active-admin-unlimited-unused-compact-prefix-digit","active-admin-unlimited-unused-compact-prefix-nodigit","active-write-limited-used-spaced-prefix-digit","active-write-limited-used-spaced-prefix-nodigit","active-write-limited-used-compact-prefix-digit","active-write-limited-used-compact-prefix-nodigit","active-write-limited-unused-spaced-prefix-digit","active-write-limited-unused-spaced-prefix-nodigit","active-write-limited-unused-compact-prefix-digit","active-write-limited-unused-compact-prefix-nodigit","active-write-unlimited-used-spaced-prefix-digit","active-write-unlimited-used-spaced-prefix-nodigit","active-write-unlimited-used-compact-prefix-digit","active-write-unlimited-used-compact-prefix-nodigit","active-write-unlimited-unused-spaced-prefix-digit","active-write-unlimited-unused-spaced-prefix-nodigit","active-write-unlimited-unused-compact-prefix-digit","active-write-unlimited-unused-compact-prefix-nodigit","active-run-limited-used-spaced-prefix-digit","active-run-limited-used-spaced-prefix-nodigit","active-run-limited-used-compact-prefix-digit","active-run-limited-used-compact-prefix-nodigit","active-run-limited-unused-spaced-prefix-digit","active-run-limited-unused-spaced-prefix-nodigit","active-run-limited-unused-compact-prefix-digit","active-run-limited-unused-compact-prefix-nodigit","active-run-unlimited-used-spaced-prefix-digit","active-run-unlimited-used-spaced-prefix-nodigit","active-run-unlimited-used-compact-prefix-digit","active-run-unlimited-used-compact-prefix-nodigit","active-run-unlimited-unused-spaced-prefix-digit","active-run-unlimited-unused-spaced-prefix-nodigit","active-run-unlimited-unused-compact-prefix-digit","active-run-unlimited-unused-compact-prefix-nodigit","active-read-limited-used-spaced-prefix-digit","active-read-limited-used-spaced-prefix-nodigit","active-read-limited-used-compact-prefix-digit","active-read-limited-used-compact-prefix-nodigit","active-read-limited-unused-spaced-prefix-digit","active-read-limited-unused-spaced-prefix-nodigit","active-read-limited-unused-compact-prefix-digit","active-read-limited-unused-compact-prefix-nodigit","active-read-unlimited-used-spaced-prefix-digit","active-read-unlimited-used-spaced-prefix-nodigit","active-read-unlimited-used-compact-prefix-digit","active-read-unlimited-used-compact-prefix-nodigit","active-read-unlimited-unused-spaced-prefix-digit","active-read-unlimited-unused-spaced-prefix-nodigit","active-read-unlimited-unused-compact-prefix-digit","active-read-unlimited-unused-compact-prefix-nodigit","revoked-admin-limited-used-spaced-prefix-digit","revoked-admin-limited-used-spaced-prefix-nodigit","revoked-admin-limited-used-compact-prefix-digit","revoked-admin-limited-used-compact-prefix-nodigit","revoked-admin-limited-unused-spaced-prefix-digit","revoked-admin-limited-unused-spaced-prefix-nodigit","revoked-admin-limited-unused-compact-prefix-digit","revoked-admin-limited-unused-compact-prefix-nodigit","revoked-admin-unlimited-used-spaced-prefix-digit","revoked-admin-unlimited-used-spaced-prefix-nodigit","revoked-admin-unlimited-used-compact-prefix-digit","revoked-admin-unlimited-used-compact-prefix-nodigit","revoked-admin-unlimited-unused-spaced-prefix-digit","revoked-admin-unlimited-unused-spaced-prefix-nodigit","revoked-admin-unlimited-unused-compact-prefix-digit","revoked-admin-unlimited-unused-compact-prefix-nodigit","revoked-write-limited-used-spaced-prefix-digit","revoked-write-limited-used-spaced-prefix-nodigit","revoked-write-limited-used-compact-prefix-digit","revoked-write-limited-used-compact-prefix-nodigit","revoked-write-limited-unused-spaced-prefix-digit","revoked-write-limited-unused-spaced-prefix-nodigit","revoked-write-limited-unused-compact-prefix-digit","revoked-write-limited-unused-compact-prefix-nodigit","revoked-write-unlimited-used-spaced-prefix-digit","revoked-write-unlimited-used-spaced-prefix-nodigit","revoked-write-unlimited-used-compact-prefix-digit","revoked-write-unlimited-used-compact-prefix-nodigit","revoked-write-unlimited-unused-spaced-prefix-digit","revoked-write-unlimited-unused-spaced-prefix-nodigit","revoked-write-unlimited-unused-compact-prefix-digit","revoked-write-unlimited-unused-compact-prefix-nodigit","revoked-run-limited-used-spaced-prefix-digit","revoked-run-limited-used-spaced-prefix-nodigit","revoked-run-limited-used-compact-prefix-digit","revoked-run-limited-used-compact-prefix-nodigit","revoked-run-limited-unused-spaced-prefix-digit","revoked-run-limited-unused-spaced-prefix-nodigit","revoked-run-limited-unused-compact-prefix-digit","revoked-run-limited-unused-compact-prefix-nodigit","revoked-run-unlimited-used-spaced-prefix-digit","revoked-run-unlimited-used-spaced-prefix-nodigit","revoked-run-unlimited-used-compact-prefix-digit","revoked-run-unlimited-used-compact-prefix-nodigit","revoked-run-unlimited-unused-spaced-prefix-digit","revoked-run-unlimited-unused-spaced-prefix-nodigit","revoked-run-unlimited-unused-compact-prefix-digit","revoked-run-unlimited-unused-compact-prefix-nodigit","revoked-read-limited-used-spaced-prefix-digit","revoked-read-limited-used-spaced-prefix-nodigit","revoked-read-limited-used-compact-prefix-digit","revoked-read-limited-used-compact-prefix-nodigit","revoked-read-limited-unused-spaced-prefix-digit","revoked-read-limited-unused-spaced-prefix-nodigit","revoked-read-limited-unused-compact-prefix-digit","revoked-read-limited-unused-compact-prefix-nodigit","revoked-read-unlimited-used-spaced-prefix-digit","revoked-read-unlimited-used-spaced-prefix-nodigit","revoked-read-unlimited-used-compact-prefix-digit","revoked-read-unlimited-used-compact-prefix-nodigit","revoked-read-unlimited-unused-spaced-prefix-digit","revoked-read-unlimited-unused-spaced-prefix-nodigit","revoked-read-unlimited-unused-compact-prefix-digit","revoked-read-unlimited-unused-compact-prefix-nodigit"],
+            },
+          },
+          {
+            name: "excludeCompleteCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["active-admin-limited-used-spaced-prefix-digit","active-admin-limited-used-spaced-prefix-nodigit","active-admin-limited-used-compact-prefix-digit","active-admin-limited-used-compact-prefix-nodigit","active-admin-limited-unused-spaced-prefix-digit","active-admin-limited-unused-spaced-prefix-nodigit","active-admin-limited-unused-compact-prefix-digit","active-admin-limited-unused-compact-prefix-nodigit","active-admin-unlimited-used-spaced-prefix-digit","active-admin-unlimited-used-spaced-prefix-nodigit","active-admin-unlimited-used-compact-prefix-digit","active-admin-unlimited-used-compact-prefix-nodigit","active-admin-unlimited-unused-spaced-prefix-digit","active-admin-unlimited-unused-spaced-prefix-nodigit","active-admin-unlimited-unused-compact-prefix-digit","active-admin-unlimited-unused-compact-prefix-nodigit","active-write-limited-used-spaced-prefix-digit","active-write-limited-used-spaced-prefix-nodigit","active-write-limited-used-compact-prefix-digit","active-write-limited-used-compact-prefix-nodigit","active-write-limited-unused-spaced-prefix-digit","active-write-limited-unused-spaced-prefix-nodigit","active-write-limited-unused-compact-prefix-digit","active-write-limited-unused-compact-prefix-nodigit","active-write-unlimited-used-spaced-prefix-digit","active-write-unlimited-used-spaced-prefix-nodigit","active-write-unlimited-used-compact-prefix-digit","active-write-unlimited-used-compact-prefix-nodigit","active-write-unlimited-unused-spaced-prefix-digit","active-write-unlimited-unused-spaced-prefix-nodigit","active-write-unlimited-unused-compact-prefix-digit","active-write-unlimited-unused-compact-prefix-nodigit","active-run-limited-used-spaced-prefix-digit","active-run-limited-used-spaced-prefix-nodigit","active-run-limited-used-compact-prefix-digit","active-run-limited-used-compact-prefix-nodigit","active-run-limited-unused-spaced-prefix-digit","active-run-limited-unused-spaced-prefix-nodigit","active-run-limited-unused-compact-prefix-digit","active-run-limited-unused-compact-prefix-nodigit","active-run-unlimited-used-spaced-prefix-digit","active-run-unlimited-used-spaced-prefix-nodigit","active-run-unlimited-used-compact-prefix-digit","active-run-unlimited-used-compact-prefix-nodigit","active-run-unlimited-unused-spaced-prefix-digit","active-run-unlimited-unused-spaced-prefix-nodigit","active-run-unlimited-unused-compact-prefix-digit","active-run-unlimited-unused-compact-prefix-nodigit","active-read-limited-used-spaced-prefix-digit","active-read-limited-used-spaced-prefix-nodigit","active-read-limited-used-compact-prefix-digit","active-read-limited-used-compact-prefix-nodigit","active-read-limited-unused-spaced-prefix-digit","active-read-limited-unused-spaced-prefix-nodigit","active-read-limited-unused-compact-prefix-digit","active-read-limited-unused-compact-prefix-nodigit","active-read-unlimited-used-spaced-prefix-digit","active-read-unlimited-used-spaced-prefix-nodigit","active-read-unlimited-used-compact-prefix-digit","active-read-unlimited-used-compact-prefix-nodigit","active-read-unlimited-unused-spaced-prefix-digit","active-read-unlimited-unused-spaced-prefix-nodigit","active-read-unlimited-unused-compact-prefix-digit","active-read-unlimited-unused-compact-prefix-nodigit","revoked-admin-limited-used-spaced-prefix-digit","revoked-admin-limited-used-spaced-prefix-nodigit","revoked-admin-limited-used-compact-prefix-digit","revoked-admin-limited-used-compact-prefix-nodigit","revoked-admin-limited-unused-spaced-prefix-digit","revoked-admin-limited-unused-spaced-prefix-nodigit","revoked-admin-limited-unused-compact-prefix-digit","revoked-admin-limited-unused-compact-prefix-nodigit","revoked-admin-unlimited-used-spaced-prefix-digit","revoked-admin-unlimited-used-spaced-prefix-nodigit","revoked-admin-unlimited-used-compact-prefix-digit","revoked-admin-unlimited-used-compact-prefix-nodigit","revoked-admin-unlimited-unused-spaced-prefix-digit","revoked-admin-unlimited-unused-spaced-prefix-nodigit","revoked-admin-unlimited-unused-compact-prefix-digit","revoked-admin-unlimited-unused-compact-prefix-nodigit","revoked-write-limited-used-spaced-prefix-digit","revoked-write-limited-used-spaced-prefix-nodigit","revoked-write-limited-used-compact-prefix-digit","revoked-write-limited-used-compact-prefix-nodigit","revoked-write-limited-unused-spaced-prefix-digit","revoked-write-limited-unused-spaced-prefix-nodigit","revoked-write-limited-unused-compact-prefix-digit","revoked-write-limited-unused-compact-prefix-nodigit","revoked-write-unlimited-used-spaced-prefix-digit","revoked-write-unlimited-used-spaced-prefix-nodigit","revoked-write-unlimited-used-compact-prefix-digit","revoked-write-unlimited-used-compact-prefix-nodigit","revoked-write-unlimited-unused-spaced-prefix-digit","revoked-write-unlimited-unused-spaced-prefix-nodigit","revoked-write-unlimited-unused-compact-prefix-digit","revoked-write-unlimited-unused-compact-prefix-nodigit","revoked-run-limited-used-spaced-prefix-digit","revoked-run-limited-used-spaced-prefix-nodigit","revoked-run-limited-used-compact-prefix-digit","revoked-run-limited-used-compact-prefix-nodigit","revoked-run-limited-unused-spaced-prefix-digit","revoked-run-limited-unused-spaced-prefix-nodigit","revoked-run-limited-unused-compact-prefix-digit","revoked-run-limited-unused-compact-prefix-nodigit","revoked-run-unlimited-used-spaced-prefix-digit","revoked-run-unlimited-used-spaced-prefix-nodigit","revoked-run-unlimited-used-compact-prefix-digit","revoked-run-unlimited-used-compact-prefix-nodigit","revoked-run-unlimited-unused-spaced-prefix-digit","revoked-run-unlimited-unused-spaced-prefix-nodigit","revoked-run-unlimited-unused-compact-prefix-digit","revoked-run-unlimited-unused-compact-prefix-nodigit","revoked-read-limited-used-spaced-prefix-digit","revoked-read-limited-used-spaced-prefix-nodigit","revoked-read-limited-used-compact-prefix-digit","revoked-read-limited-used-compact-prefix-nodigit","revoked-read-limited-unused-spaced-prefix-digit","revoked-read-limited-unused-spaced-prefix-nodigit","revoked-read-limited-unused-compact-prefix-digit","revoked-read-limited-unused-compact-prefix-nodigit","revoked-read-unlimited-used-spaced-prefix-digit","revoked-read-unlimited-used-spaced-prefix-nodigit","revoked-read-unlimited-used-compact-prefix-digit","revoked-read-unlimited-used-compact-prefix-nodigit","revoked-read-unlimited-unused-spaced-prefix-digit","revoked-read-unlimited-unused-spaced-prefix-nodigit","revoked-read-unlimited-unused-compact-prefix-digit","revoked-read-unlimited-unused-compact-prefix-nodigit"],
+            },
+          },
+          {
+            name: "createdMillisecond",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 999 },
+          },
+          {
+            name: "excludeCreatedMillisecond",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 999 },
+          },
+          {
+            name: "prefixSuffixLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "excludePrefixSuffixLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minPrefixSegments",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxPrefixSegments",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minCombinedWords",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxCombinedWords",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minNameLongestWordLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxNameLongestWordLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -5001,6 +5067,18 @@ export const openapiDocument = {
                 "median-length-desc",
                 "name-words-asc",
                 "name-words-desc",
+                "complete-category",
+                "complete-category-desc",
+                "created-millisecond-asc",
+                "created-millisecond-desc",
+                "prefix-suffix-length-asc",
+                "prefix-suffix-length-desc",
+                "prefix-segments-asc",
+                "prefix-segments-desc",
+                "combined-words-asc",
+                "combined-words-desc",
+                "name-longest-word-asc",
+                "name-longest-word-desc",
               ],
             },
           },
@@ -5028,7 +5106,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, created year and excluded created year (UTC), scope-count range, name-length range, revoked period, lifecycle (status combined with usage) and excluded lifecycle, access level (strongest granted scope) and excluded access level, last-used year and excluded last-used year, revoked year and excluded revoked year (UTC), category (status combined with rate-limit presence) and excluded category, created month and excluded created month, last-used month and excluded last-used month, revoked month and excluded revoked month (UTC, YYYY-MM), prefix-length and ID-length ranges, state category (access level combined with usage) and excluded state category, created weekday and excluded created weekday, created day and excluded created day (UTC), combined name-and-prefix length, longest-field (name, prefix, or ID) length, total scope-name length, detail category (status combined with access level and rate-limit presence) and excluded detail category, created hour and excluded created hour (UTC), combined name, prefix, and ID length and shortest-field length ranges, extended category (detail category combined with usage) and excluded extended category, created minute and excluded created minute (UTC), longest-to-shortest field length spread range, full category (extended category combined with name spacing) and excluded full category, created second and excluded created second (UTC), median-field (name, prefix, or ID) length range, and name word count range, and created period and sorted (default is created ascending; relevance, rate-limit, scope-count, prefix, name-length, revoked/active-first, ID, revoked-date, lifecycle, access-level, category, created-month, prefix-length, ID-length, state-category, created-weekday, created-day, combined-length, longest-field-length, total-scope-name-length, detail-category, created-hour, combined-length-including-ID, shortest-field-length, extended-category, created-minute, length-spread, full-category, created-second, median-field-length, and name-word-count orders are also available, with unlimited, unused, and unrevoked keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, per-usage, per-created-year, per-lifecycle, per-access-level, per-last-used-year, per-revoked-year, per-category, per-created-month, per-last-used-month, per-revoked-month, per-state-category, per-created-weekday, per-created-day, per-detail-category, per-created-hour, per-extended-category, per-created-minute, per-full-category, and per-created-second counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
+              "API key metadata including scopes and rateLimitPerMinute (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword (multiple terms, quoted phrases, and -term exclusion, with a selectable match target), scope, excluded scope, status, rate-limit presence and value range, usage presence, last-used period, created year and excluded created year (UTC), scope-count range, name-length range, revoked period, lifecycle (status combined with usage) and excluded lifecycle, access level (strongest granted scope) and excluded access level, last-used year and excluded last-used year, revoked year and excluded revoked year (UTC), category (status combined with rate-limit presence) and excluded category, created month and excluded created month, last-used month and excluded last-used month, revoked month and excluded revoked month (UTC, YYYY-MM), prefix-length and ID-length ranges, state category (access level combined with usage) and excluded state category, created weekday and excluded created weekday, created day and excluded created day (UTC), combined name-and-prefix length, longest-field (name, prefix, or ID) length, total scope-name length, detail category (status combined with access level and rate-limit presence) and excluded detail category, created hour and excluded created hour (UTC), combined name, prefix, and ID length and shortest-field length ranges, extended category (detail category combined with usage) and excluded extended category, created minute and excluded created minute (UTC), longest-to-shortest field length spread range, full category (extended category combined with name spacing) and excluded full category, created second and excluded created second (UTC), median-field (name, prefix, or ID) length range, name word count range, complete category (full category combined with prefix digit presence) and excluded complete category, created millisecond and excluded created millisecond (UTC), prefix suffix length and excluded prefix suffix length, prefix segment count range, combined name-and-prefix word count range, and longest name word length range, and created period and sorted (default is created ascending; relevance, rate-limit, scope-count, prefix, name-length, revoked/active-first, ID, revoked-date, lifecycle, access-level, category, created-month, prefix-length, ID-length, state-category, created-weekday, created-day, combined-length, longest-field-length, total-scope-name-length, detail-category, created-hour, combined-length-including-ID, shortest-field-length, extended-category, created-minute, length-spread, full-category, created-second, median-field-length, name-word-count, complete-category, created-millisecond, prefix-suffix-length, prefix-segment-count, combined-word-count, and longest-name-word-length orders are also available, with unlimited, unused, and unrevoked keys last in their orders), with total, totalAll, and per-scope, per-status, per-rate-limit, per-usage, per-created-year, per-lifecycle, per-access-level, per-last-used-year, per-revoked-year, per-category, per-created-month, per-last-used-month, per-revoked-month, per-state-category, per-created-weekday, per-created-day, per-detail-category, per-created-hour, per-extended-category, per-created-minute, per-full-category, per-created-second, per-complete-category, per-created-millisecond, and per-prefix-suffix-length counts computed before filtering. Keys issued before scopes existed report all scopes, and keys without a rate limit report rateLimitPerMinute as null. Secret key values are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -5059,6 +5137,9 @@ export const openapiDocument = {
                     "createdMinutes",
                     "fullCategories",
                     "createdSeconds",
+                    "completeCategories",
+                    "createdMilliseconds",
+                    "prefixSuffixLengths",
                   ],
                   properties: {
                     keys: {
@@ -5347,6 +5428,46 @@ export const openapiDocument = {
                         required: ["second", "count"],
                         properties: {
                           second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    completeCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: { type: "string" },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdMilliseconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["millisecond", "count"],
+                        properties: {
+                          millisecond: {
+                            type: "integer",
+                            minimum: 0,
+                            maximum: 999,
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    prefixSuffixLengths: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["prefixSuffixLength", "count"],
+                        properties: {
+                          prefixSuffixLength: {
+                            type: "integer",
+                            minimum: 0,
+                          },
                           count: { type: "integer", minimum: 0 },
                         },
                       },

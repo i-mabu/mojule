@@ -189,7 +189,10 @@ included in neither git nor the Docker image.
   word-count filters with pre-filter counts, usage statistics, and
   member list with complete-category, joined-millisecond,
   top-level-domain length, local-part segment, email word-count, and
-  longest name word filters with pre-filter counts are owner-only)
+  longest name word filters with pre-filter counts, and API key list
+  with complete-category, created-millisecond, prefix suffix length,
+  prefix segment, combined word-count, and longest name word filters
+  with pre-filter counts are owner-only)
 
 Errors are unified as `{ error: { code, message }, requestId }`.
 

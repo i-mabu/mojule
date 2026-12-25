@@ -1626,6 +1626,12 @@ export default function App() {
   const [apiKeyCreatedSecondCounts, setApiKeyCreatedSecondCounts] = useState<
     Array<{ second: number; count: number }>
   >([]);
+  const [apiKeyCompleteCategoryCounts, setApiKeyCompleteCategoryCounts] =
+    useState<Array<{ category: string; count: number }>>([]);
+  const [apiKeyCreatedMillisecondCounts, setApiKeyCreatedMillisecondCounts] =
+    useState<Array<{ millisecond: number; count: number }>>([]);
+  const [apiKeyPrefixSuffixLengthCounts, setApiKeyPrefixSuffixLengthCounts] =
+    useState<Array<{ prefixSuffixLength: number; count: number }>>([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -3437,6 +3443,9 @@ export default function App() {
       setApiKeyCreatedMinuteCounts(data.createdMinutes || []);
       setApiKeyFullCategoryCounts(data.fullCategories || []);
       setApiKeyCreatedSecondCounts(data.createdSeconds || []);
+      setApiKeyCompleteCategoryCounts(data.completeCategories || []);
+      setApiKeyCreatedMillisecondCounts(data.createdMilliseconds || []);
+      setApiKeyPrefixSuffixLengthCounts(data.prefixSuffixLengths || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -3530,6 +3539,15 @@ export default function App() {
       );
       setApiKeyCreatedSecondCounts(
         data.createdSeconds || apiKeyCreatedSecondCounts,
+      );
+      setApiKeyCompleteCategoryCounts(
+        data.completeCategories || apiKeyCompleteCategoryCounts,
+      );
+      setApiKeyCreatedMillisecondCounts(
+        data.createdMilliseconds || apiKeyCreatedMillisecondCounts,
+      );
+      setApiKeyPrefixSuffixLengthCounts(
+        data.prefixSuffixLengths || apiKeyPrefixSuffixLengthCounts,
       );
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
@@ -19414,6 +19432,18 @@ export default function App() {
             <option value="median-length-desc">{t("中央値項目の長い順")}</option>
             <option value="name-words-asc">{t("名前の単語数の少ない順")}</option>
             <option value="name-words-desc">{t("名前の単語数の多い順")}</option>
+            <option value="complete-category">{t("完全区分順")}</option>
+            <option value="complete-category-desc">{t("完全区分逆順")}</option>
+            <option value="created-millisecond-asc">{t("発行ミリ秒の早い順")}</option>
+            <option value="created-millisecond-desc">{t("発行ミリ秒の遅い順")}</option>
+            <option value="prefix-suffix-length-asc">{t("接頭辞の末尾区画の短い順")}</option>
+            <option value="prefix-suffix-length-desc">{t("接頭辞の末尾区画の長い順")}</option>
+            <option value="prefix-segments-asc">{t("接頭辞の区分数の少ない順")}</option>
+            <option value="prefix-segments-desc">{t("接頭辞の区分数の多い順")}</option>
+            <option value="combined-words-asc">{t("名前と接頭辞の単語数の少ない順")}</option>
+            <option value="combined-words-desc">{t("名前と接頭辞の単語数の多い順")}</option>
+            <option value="name-longest-word-asc">{t("名前の最長単語の短い順")}</option>
+            <option value="name-longest-word-desc">{t("名前の最長単語の長い順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -20501,6 +20531,162 @@ export default function App() {
               updateApiKeyFilters({ maxNameWords: event.target.value })
             }
           />
+          <select
+            aria-label={t("APIキーの完全区分で絞り込み")}
+            value={apiKeyFilters.completeCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ completeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("完全区分すべて")}</option>
+            {apiKeyCompleteCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの除外完全区分で絞り込み")}
+            value={apiKeyFilters.excludeCompleteCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCompleteCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外完全区分なし")}</option>
+            {apiKeyCompleteCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの発行ミリ秒で絞り込み")}
+            value={apiKeyFilters.createdMillisecond}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdMillisecond: event.target.value })
+            }
+          >
+            <option value="">{t("発行ミリ秒すべて")}</option>
+            {apiKeyCreatedMillisecondCounts.map((entry) => (
+              <option key={entry.millisecond} value={String(entry.millisecond)}>
+                {entry.millisecond}{t("ミリ秒")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの除外発行ミリ秒で絞り込み")}
+            value={apiKeyFilters.excludeCreatedMillisecond}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedMillisecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行ミリ秒なし")}</option>
+            {apiKeyCreatedMillisecondCounts.map((entry) => (
+              <option key={entry.millisecond} value={String(entry.millisecond)}>
+                {entry.millisecond}{t("ミリ秒")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの接頭辞の末尾区画の文字数で絞り込み")}
+            value={apiKeyFilters.prefixSuffixLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ prefixSuffixLength: event.target.value })
+            }
+          >
+            <option value="">{t("接頭辞の末尾区画の文字数すべて")}</option>
+            {apiKeyPrefixSuffixLengthCounts.map((entry) => (
+              <option
+                key={entry.prefixSuffixLength}
+                value={String(entry.prefixSuffixLength)}
+              >
+                {entry.prefixSuffixLength}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの除外接頭辞の末尾区画の文字数で絞り込み")}
+            value={apiKeyFilters.excludePrefixSuffixLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludePrefixSuffixLength: event.target.value })
+            }
+          >
+            <option value="">{t("除外接頭辞の末尾区画の文字数なし")}</option>
+            {apiKeyPrefixSuffixLengthCounts.map((entry) => (
+              <option
+                key={entry.prefixSuffixLength}
+                value={String(entry.prefixSuffixLength)}
+              >
+                {entry.prefixSuffixLength}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("APIキーの接頭辞の区分数の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("接頭辞の区分数の最小値")}
+            value={apiKeyFilters.minPrefixSegments}
+            onChange={(event) =>
+              updateApiKeyFilters({ minPrefixSegments: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの接頭辞の区分数の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("接頭辞の区分数の最大値")}
+            value={apiKeyFilters.maxPrefixSegments}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxPrefixSegments: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前と接頭辞の単語数の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前と接頭辞の単語数の最小値")}
+            value={apiKeyFilters.minCombinedWords}
+            onChange={(event) =>
+              updateApiKeyFilters({ minCombinedWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前と接頭辞の単語数の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前と接頭辞の単語数の最大値")}
+            value={apiKeyFilters.maxCombinedWords}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxCombinedWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前の最長単語の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最長単語の最小文字数")}
+            value={apiKeyFilters.minNameLongestWordLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minNameLongestWordLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前の最長単語の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最長単語の最大文字数")}
+            value={apiKeyFilters.maxNameLongestWordLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxNameLongestWordLength: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -20606,6 +20792,18 @@ export default function App() {
 ? t("中央値項目の文字数の範囲を確認してください。")
 : apiKeyListFilterError(apiKeyFilters) === "nameWords"
 ? t("名前の単語数の範囲を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "completeCategory"
+? t("完全区分と全区分・接頭辞の数字・除外完全区分を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "millisecond"
+? t("発行ミリ秒と除外発行ミリ秒を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "prefixSuffixLength"
+? t("接頭辞の末尾区画の文字数を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "prefixSegments"
+? t("接頭辞の区分数の範囲を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "combinedWords"
+? t("名前と接頭辞の単語数の範囲を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "nameLongestWord"
+? t("名前の最長単語の文字数の範囲を確認してください。")
 : apiKeyListFilterError(apiKeyFilters) === "scopeLength"
                                                       ? t("スコープ名合計の文字数の範囲を確認してください。")
                                                       : t("開始日は終了日以前にしてください。")}
