@@ -186,8 +186,10 @@ included in neither git nor the Docker image.
 - `/api/auth/*` / `/api/workspace/*` — authentication and workspace
   management (backup/restore, audit log with complete-category,
   entry-millisecond, median-field length, and operator-name/detail
-  word-count filters with pre-filter counts, usage statistics and
-  member list are owner-only)
+  word-count filters with pre-filter counts, usage statistics, and
+  member list with complete-category, joined-millisecond,
+  top-level-domain length, local-part segment, email word-count, and
+  longest name word filters with pre-filter counts are owner-only)
 
 Errors are unified as `{ error: { code, message }, requestId }`.
 

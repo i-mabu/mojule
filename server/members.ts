@@ -117,6 +117,23 @@ export interface MemberListQuery {
   // 🔤 名前の単語数（空白区切り）の範囲。
   minNameWords?: number;
   maxNameWords?: number;
+  // 🧩 完全区分（全区分×ドメインの数字の有無）と除外。
+  // domain-digit はドメインに数字を含む、domain-nodigit は含まない。
+  completeCategory?: string;
+  excludeCompleteCategory?: string;
+  // 🗓️ 参加ミリ秒（UTC、0〜999）と除外。
+  joinedMillisecond?: number;
+  excludeJoinedMillisecond?: number;
+  // 📧 トップレベルドメインの文字数の完全一致と除外。
+  tldLength?: number;
+  excludeTldLength?: number;
+  // 🔤 @より前の区分数、メールの単語数、名前の最長単語の文字数の範囲。
+  minLocalSegments?: number;
+  maxLocalSegments?: number;
+  minEmailWords?: number;
+  maxEmailWords?: number;
+  minNameLongestWordLength?: number;
+  maxNameLongestWordLength?: number;
   sort?:
     | "joined-asc"
     | "joined-desc"
@@ -182,7 +199,19 @@ export interface MemberListQuery {
     | "median-length-asc"
     | "median-length-desc"
     | "name-words-asc"
-    | "name-words-desc";
+    | "name-words-desc"
+    | "complete-category"
+    | "complete-category-desc"
+    | "joined-millisecond-asc"
+    | "joined-millisecond-desc"
+    | "tld-length-asc"
+    | "tld-length-desc"
+    | "local-segments-asc"
+    | "local-segments-desc"
+    | "email-words-asc"
+    | "email-words-desc"
+    | "name-longest-word-asc"
+    | "name-longest-word-desc";
   joinedFrom?: string;
   joinedTo?: string;
   limit?: number;
@@ -318,6 +347,43 @@ function nameWords(member: User): number {
   return member.name.split(/\s+/).filter(Boolean).length;
 }
 
+// 🗓️ 参加ミリ秒（UTC、0〜999）。読めない日時は undefined にする。
+function joinedMillisecond(member: User): number | undefined {
+  const date = new Date(member.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMilliseconds();
+}
+
+// 📧 トップレベルドメインの文字数。ドメインが無ければ 0 とする。
+function tldLength(member: User): number {
+  const domain = emailDomain(member);
+  return domain ? [...domain.split(".").at(-1)!].length : 0;
+}
+
+// 🔤 @より前の区分数。ドット・アンダースコア・ハイフン・プラスで区切る。
+function localSegments(member: User): number {
+  const at = member.email.lastIndexOf("@");
+  const local = at < 0 ? member.email : member.email.slice(0, at);
+  return local.split(/[._+\-]+/).filter(Boolean).length;
+}
+
+// 🔤 メールの単語数。英数字以外の区切りで分けた部分を数える。
+function emailWords(member: User): number {
+  return member.email.split(/[^\p{L}\p{N}]+/u).filter(Boolean).length;
+}
+
+// 🔤 名前の最長単語の文字数。単語が無ければ 0 とする。
+function nameLongestWordLength(member: User): number {
+  return Math.max(
+    0,
+    ...member.name.split(/\s+/).filter(Boolean).map((word) => [...word].length),
+  );
+}
+
+// 📧 ドメインに数字を含むかどうか。
+function domainDigit(member: User): boolean {
+  return /\d/.test(emailDomain(member));
+}
+
 // 📧 @ より前にドットを含むかどうか。
 function localDotted(member: User): boolean {
   const at = member.email.lastIndexOf("@");
@@ -366,6 +432,12 @@ const extendedCategoryOrder = detailCategoryOrder.flatMap((detail) => [
 const fullCategoryOrder = extendedCategoryOrder.flatMap((extended) => [
   `${extended}-dotted`,
   `${extended}-plain`,
+]);
+
+// 🧩 完全区分の並び。全区分の順に、ドメインに数字ありを先に置く。
+const completeCategoryOrder = fullCategoryOrder.flatMap((full) => [
+  `${full}-domain-digit`,
+  `${full}-domain-nodigit`,
 ]);
 
 // 🧩 複合区分の並び。管理側・共有を先に置く。
@@ -417,6 +489,8 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     `${detailCategory(member)}-${/\s/.test(member.name) ? "spaced" : "compact"}`;
   const fullCategory = (member: User) =>
     `${extendedCategory(member)}-${localDotted(member) ? "dotted" : "plain"}`;
+  const completeCategory = (member: User) =>
+    `${fullCategory(member)}-${domainDigit(member) ? "domain-digit" : "domain-nodigit"}`;
   const excludeDomain = query.excludeDomain?.trim().toLowerCase();
   const filtered = members.filter((member) => {
     if (query.role && member.role !== query.role) return false;
@@ -669,6 +743,63 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     if (
       query.maxNameWords !== undefined &&
       nameWords(member) > query.maxNameWords
+    )
+      return false;
+    if (
+      query.completeCategory &&
+      completeCategory(member) !== query.completeCategory
+    )
+      return false;
+    if (
+      query.excludeCompleteCategory &&
+      completeCategory(member) === query.excludeCompleteCategory
+    )
+      return false;
+    if (
+      query.joinedMillisecond !== undefined &&
+      joinedMillisecond(member) !== query.joinedMillisecond
+    )
+      return false;
+    if (
+      query.excludeJoinedMillisecond !== undefined &&
+      joinedMillisecond(member) === query.excludeJoinedMillisecond
+    )
+      return false;
+    if (query.tldLength !== undefined && tldLength(member) !== query.tldLength)
+      return false;
+    if (
+      query.excludeTldLength !== undefined &&
+      tldLength(member) === query.excludeTldLength
+    )
+      return false;
+    if (
+      query.minLocalSegments !== undefined &&
+      localSegments(member) < query.minLocalSegments
+    )
+      return false;
+    if (
+      query.maxLocalSegments !== undefined &&
+      localSegments(member) > query.maxLocalSegments
+    )
+      return false;
+    if (
+      query.minEmailWords !== undefined &&
+      emailWords(member) < query.minEmailWords
+    )
+      return false;
+    if (
+      query.maxEmailWords !== undefined &&
+      emailWords(member) > query.maxEmailWords
+    )
+      return false;
+    if (
+      query.minNameLongestWordLength !== undefined &&
+      nameLongestWordLength(member) < query.minNameLongestWordLength
+    )
+      return false;
+    if (
+      query.maxNameLongestWordLength !== undefined &&
+      nameLongestWordLength(member) > query.maxNameLongestWordLength
     )
       return false;
     if (query.joinedFrom && member.createdAt < query.joinedFrom) return false;
@@ -957,6 +1088,53 @@ export function searchMembers(members: User[], query: MemberListQuery) {
         return nameWords(left) - nameWords(right) || byJoined(left, right);
       case "name-words-desc":
         return nameWords(right) - nameWords(left) || byJoined(left, right);
+      case "complete-category":
+        return (
+          completeCategoryOrder.indexOf(completeCategory(left)) -
+            completeCategoryOrder.indexOf(completeCategory(right)) ||
+          byJoined(left, right)
+        );
+      case "complete-category-desc":
+        return (
+          completeCategoryOrder.indexOf(completeCategory(right)) -
+            completeCategoryOrder.indexOf(completeCategory(left)) ||
+          byJoined(left, right)
+        );
+      // 🗓️ 読めない日時は向きによらず後ろへ置く。
+      case "joined-millisecond-asc":
+        return (
+          (joinedMillisecond(left) ?? 1000) -
+            (joinedMillisecond(right) ?? 1000) ||
+          byJoined(left, right)
+        );
+      case "joined-millisecond-desc":
+        return (
+          (joinedMillisecond(right) ?? -1) -
+            (joinedMillisecond(left) ?? -1) ||
+          byJoined(left, right)
+        );
+      case "tld-length-asc":
+        return tldLength(left) - tldLength(right) || byJoined(left, right);
+      case "tld-length-desc":
+        return tldLength(right) - tldLength(left) || byJoined(left, right);
+      case "local-segments-asc":
+        return localSegments(left) - localSegments(right) || byJoined(left, right);
+      case "local-segments-desc":
+        return localSegments(right) - localSegments(left) || byJoined(left, right);
+      case "email-words-asc":
+        return emailWords(left) - emailWords(right) || byJoined(left, right);
+      case "email-words-desc":
+        return emailWords(right) - emailWords(left) || byJoined(left, right);
+      case "name-longest-word-asc":
+        return (
+          nameLongestWordLength(left) - nameLongestWordLength(right) ||
+          byJoined(left, right)
+        );
+      case "name-longest-word-desc":
+        return (
+          nameLongestWordLength(right) - nameLongestWordLength(left) ||
+          byJoined(left, right)
+        );
       default:
         return byJoined(left, right);
     }
@@ -975,6 +1153,8 @@ export function searchMembers(members: User[], query: MemberListQuery) {
   const hourCounts = new Map<number, number>();
   const minuteCounts = new Map<number, number>();
   const secondCounts = new Map<number, number>();
+  const millisecondCounts = new Map<number, number>();
+  const tldLengthCounts = new Map<number, number>();
   for (const member of members) {
     const value = emailDomain(member);
     if (value) domainCounts.set(value, (domainCounts.get(value) || 0) + 1);
@@ -999,6 +1179,14 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     const second = joinedSecond(member);
     if (second !== undefined)
       secondCounts.set(second, (secondCounts.get(second) || 0) + 1);
+    const millisecond = joinedMillisecond(member);
+    if (millisecond !== undefined)
+      millisecondCounts.set(
+        millisecond,
+        (millisecondCounts.get(millisecond) || 0) + 1,
+      );
+    const tld = tldLength(member);
+    tldLengthCounts.set(tld, (tldLengthCounts.get(tld) || 0) + 1);
   }
   return {
     members: page,
@@ -1063,5 +1251,16 @@ export function searchMembers(members: User[], query: MemberListQuery) {
     seconds: [...secondCounts.entries()]
       .map(([second, count]) => ({ second, count }))
       .sort((left, right) => left.second - right.second),
+    completeCategories: completeCategoryOrder.map((value) => ({
+      completeCategory: value,
+      count: members.filter((member) => completeCategory(member) === value)
+        .length,
+    })),
+    milliseconds: [...millisecondCounts.entries()]
+      .map(([millisecond, count]) => ({ millisecond, count }))
+      .sort((left, right) => left.millisecond - right.millisecond),
+    tldLengths: [...tldLengthCounts.entries()]
+      .map(([tldLength, count]) => ({ tldLength, count }))
+      .sort((left, right) => left.tldLength - right.tldLength),
   };
 }

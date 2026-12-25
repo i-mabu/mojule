@@ -1725,6 +1725,14 @@ export default function App() {
   const [memberSecondCounts, setMemberSecondCounts] = useState<
     Array<{ second: number; count: number }>
   >([]);
+  const [memberCompleteCategoryCounts, setMemberCompleteCategoryCounts] =
+    useState<Array<{ completeCategory: string; count: number }>>([]);
+  const [memberMillisecondCounts, setMemberMillisecondCounts] = useState<
+    Array<{ millisecond: number; count: number }>
+  >([]);
+  const [memberTldLengthCounts, setMemberTldLengthCounts] = useState<
+    Array<{ tldLength: number; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -3916,6 +3924,9 @@ export default function App() {
       setMemberMinuteCounts(data.minutes || []);
       setMemberFullCategoryCounts(data.fullCategories || []);
       setMemberSecondCounts(data.seconds || []);
+      setMemberCompleteCategoryCounts(data.completeCategories || []);
+      setMemberMillisecondCounts(data.milliseconds || []);
+      setMemberTldLengthCounts(data.tldLengths || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -3986,6 +3997,13 @@ export default function App() {
         data.fullCategories || memberFullCategoryCounts,
       );
       setMemberSecondCounts(data.seconds || memberSecondCounts);
+      setMemberCompleteCategoryCounts(
+        data.completeCategories || memberCompleteCategoryCounts,
+      );
+      setMemberMillisecondCounts(
+        data.milliseconds || memberMillisecondCounts,
+      );
+      setMemberTldLengthCounts(data.tldLengths || memberTldLengthCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -20844,7 +20862,7 @@ export default function App() {
           <b>{memberTotalAll} members</b>
         </div>
         <p className="empty-state">
-          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・状態区分・除外状態区分・参加曜日・除外参加曜日・参加日・除外参加日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・参加時・除外参加時・名前とメールとIDの合計・最短項目・参加期間で絞り込めます。")}
+          {t("ワークスペースのメンバーをキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・メールドメイン・除外ドメイン・参加年・除外参加年・名前の文字数・参加月・除外参加月・メールと@より前の文字数・権限区分・除外権限区分・複合区分・除外複合区分・参加年月・除外参加年月・IDとドメインの文字数・状態区分・除外状態区分・参加曜日・除外参加曜日・参加日・除外参加日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・参加時・除外参加時・名前とメールとIDの合計・最短項目・拡張区分・除外拡張区分・参加分・除外参加分・文字数差・全区分・除外全区分・参加秒・除外参加秒・中央値項目・名前の単語数・完全区分・除外完全区分・参加ミリ秒・除外参加ミリ秒・トップレベルドメインの文字数・除外・@より前の区分数・メールの単語数・名前の最長単語の文字数・参加期間で絞り込めます。")}
         </p>
         <div className="history-tools">
           <input
@@ -21657,6 +21675,156 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("メンバーの完全区分で絞り込み")}
+            value={memberFilters.completeCategory}
+            onChange={(event) =>
+              updateMemberFilters({ completeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("完全区分すべて")}</option>
+            {memberCompleteCategoryCounts.map((entry) => (
+              <option key={entry.completeCategory} value={entry.completeCategory}>
+                {entry.completeCategory}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メンバーの除外完全区分で絞り込み")}
+            value={memberFilters.excludeCompleteCategory}
+            onChange={(event) =>
+              updateMemberFilters({ excludeCompleteCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外完全区分なし")}</option>
+            {memberCompleteCategoryCounts.map((entry) => (
+              <option key={entry.completeCategory} value={entry.completeCategory}>
+                {entry.completeCategory}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("参加ミリ秒で絞り込み")}
+            value={memberFilters.joinedMillisecond}
+            onChange={(event) =>
+              updateMemberFilters({ joinedMillisecond: event.target.value })
+            }
+          >
+            <option value="">{t("参加ミリ秒すべて")}</option>
+            {memberMillisecondCounts.map((entry) => (
+              <option key={entry.millisecond} value={String(entry.millisecond)}>
+                {entry.millisecond}{t("ミリ秒")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外参加ミリ秒で絞り込み")}
+            value={memberFilters.excludeJoinedMillisecond}
+            onChange={(event) =>
+              updateMemberFilters({ excludeJoinedMillisecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外参加ミリ秒なし")}</option>
+            {memberMillisecondCounts.map((entry) => (
+              <option key={entry.millisecond} value={String(entry.millisecond)}>
+                {entry.millisecond}{t("ミリ秒")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メンバーのトップレベルドメインの文字数で絞り込み")}
+            value={memberFilters.tldLength}
+            onChange={(event) =>
+              updateMemberFilters({ tldLength: event.target.value })
+            }
+          >
+            <option value="">{t("トップレベルドメインの文字数すべて")}</option>
+            {memberTldLengthCounts.map((entry) => (
+              <option key={entry.tldLength} value={String(entry.tldLength)}>
+                {entry.tldLength}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メンバーの除外トップレベルドメインの文字数で絞り込み")}
+            value={memberFilters.excludeTldLength}
+            onChange={(event) =>
+              updateMemberFilters({ excludeTldLength: event.target.value })
+            }
+          >
+            <option value="">{t("除外トップレベルドメインの文字数なし")}</option>
+            {memberTldLengthCounts.map((entry) => (
+              <option key={entry.tldLength} value={String(entry.tldLength)}>
+                {entry.tldLength}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("メンバーの@より前の区分数の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の区分数の最小値")}
+            value={memberFilters.minLocalSegments}
+            onChange={(event) =>
+              updateMemberFilters({ minLocalSegments: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの@より前の区分数の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の区分数の最大値")}
+            value={memberFilters.maxLocalSegments}
+            onChange={(event) =>
+              updateMemberFilters({ maxLocalSegments: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのメールの単語数の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("メールの単語数の最小値")}
+            value={memberFilters.minEmailWords}
+            onChange={(event) =>
+              updateMemberFilters({ minEmailWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーのメールの単語数の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("メールの単語数の最大値")}
+            value={memberFilters.maxEmailWords}
+            onChange={(event) =>
+              updateMemberFilters({ maxEmailWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの名前の最長単語の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最長単語の最小文字数")}
+            value={memberFilters.minNameLongestWordLength}
+            onChange={(event) =>
+              updateMemberFilters({ minNameLongestWordLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの名前の最長単語の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最長単語の最大文字数")}
+            value={memberFilters.maxNameLongestWordLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxNameLongestWordLength: event.target.value })
+            }
+          />
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -21732,6 +21900,18 @@ export default function App() {
             <option value="median-length-desc">{t("中央値項目の長い順")}</option>
             <option value="name-words-asc">{t("名前の単語数の少ない順")}</option>
             <option value="name-words-desc">{t("名前の単語数の多い順")}</option>
+            <option value="complete-category">{t("完全区分順")}</option>
+            <option value="complete-category-desc">{t("完全区分逆順")}</option>
+            <option value="joined-millisecond-asc">{t("参加ミリ秒の早い順")}</option>
+            <option value="joined-millisecond-desc">{t("参加ミリ秒の遅い順")}</option>
+            <option value="tld-length-asc">{t("トップレベルドメインの短い順")}</option>
+            <option value="tld-length-desc">{t("トップレベルドメインの長い順")}</option>
+            <option value="local-segments-asc">{t("@より前の区分数の少ない順")}</option>
+            <option value="local-segments-desc">{t("@より前の区分数の多い順")}</option>
+            <option value="email-words-asc">{t("メールの単語数の少ない順")}</option>
+            <option value="email-words-desc">{t("メールの単語数の多い順")}</option>
+            <option value="name-longest-word-asc">{t("名前の最長単語の短い順")}</option>
+            <option value="name-longest-word-desc">{t("名前の最長単語の長い順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -21888,7 +22068,19 @@ export default function App() {
                                                                         ) ===
                                                                         "nameWords"
                                                                       ? t("名前の単語数の範囲は矛盾しない組み合わせにしてください。")
-                                                                      : t("開始日は終了日以前にしてください。")}
+                                                                      : memberListFilterError(memberFilters) === "completeCategory"
+                                                                        ? t("完全区分・除外完全区分・全区分・ドメインの数字は矛盾しない組み合わせにしてください。")
+                                                                      : memberListFilterError(memberFilters) === "millisecond"
+                                                                        ? t("参加ミリ秒と除外参加ミリ秒は違うものにしてください。")
+                                                                      : memberListFilterError(memberFilters) === "tldLength"
+                                                                        ? t("トップレベルドメインの文字数は矛盾しない組み合わせにしてください。")
+                                                                      : memberListFilterError(memberFilters) === "localSegments"
+                                                                        ? t("@より前の区分数の範囲は矛盾しない組み合わせにしてください。")
+                                                                      : memberListFilterError(memberFilters) === "emailWords"
+                                                                        ? t("メールの単語数の範囲は矛盾しない組み合わせにしてください。")
+                                                                      : memberListFilterError(memberFilters) === "nameLongestWord"
+                                                                        ? t("名前の最長単語の文字数の範囲は矛盾しない組み合わせにしてください。")
+                                                                        : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (

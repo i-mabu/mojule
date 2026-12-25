@@ -10641,6 +10641,220 @@ export const memberListQuerySchema = z
     // 🔤 名前の単語数（空白区切り）の範囲。
     minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
     maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 完全区分（全区分×ドメインの数字の有無）と除外。
+    completeCategory: z
+      .enum([
+        "owner-shared-multi-spaced-dotted-domain-digit",
+        "owner-shared-multi-spaced-dotted-domain-nodigit",
+        "owner-shared-multi-spaced-plain-domain-digit",
+        "owner-shared-multi-spaced-plain-domain-nodigit",
+        "owner-shared-multi-compact-dotted-domain-digit",
+        "owner-shared-multi-compact-dotted-domain-nodigit",
+        "owner-shared-multi-compact-plain-domain-digit",
+        "owner-shared-multi-compact-plain-domain-nodigit",
+        "owner-shared-single-spaced-dotted-domain-digit",
+        "owner-shared-single-spaced-dotted-domain-nodigit",
+        "owner-shared-single-spaced-plain-domain-digit",
+        "owner-shared-single-spaced-plain-domain-nodigit",
+        "owner-shared-single-compact-dotted-domain-digit",
+        "owner-shared-single-compact-dotted-domain-nodigit",
+        "owner-shared-single-compact-plain-domain-digit",
+        "owner-shared-single-compact-plain-domain-nodigit",
+        "owner-unique-multi-spaced-dotted-domain-digit",
+        "owner-unique-multi-spaced-dotted-domain-nodigit",
+        "owner-unique-multi-spaced-plain-domain-digit",
+        "owner-unique-multi-spaced-plain-domain-nodigit",
+        "owner-unique-multi-compact-dotted-domain-digit",
+        "owner-unique-multi-compact-dotted-domain-nodigit",
+        "owner-unique-multi-compact-plain-domain-digit",
+        "owner-unique-multi-compact-plain-domain-nodigit",
+        "owner-unique-single-spaced-dotted-domain-digit",
+        "owner-unique-single-spaced-dotted-domain-nodigit",
+        "owner-unique-single-spaced-plain-domain-digit",
+        "owner-unique-single-spaced-plain-domain-nodigit",
+        "owner-unique-single-compact-dotted-domain-digit",
+        "owner-unique-single-compact-dotted-domain-nodigit",
+        "owner-unique-single-compact-plain-domain-digit",
+        "owner-unique-single-compact-plain-domain-nodigit",
+        "editor-shared-multi-spaced-dotted-domain-digit",
+        "editor-shared-multi-spaced-dotted-domain-nodigit",
+        "editor-shared-multi-spaced-plain-domain-digit",
+        "editor-shared-multi-spaced-plain-domain-nodigit",
+        "editor-shared-multi-compact-dotted-domain-digit",
+        "editor-shared-multi-compact-dotted-domain-nodigit",
+        "editor-shared-multi-compact-plain-domain-digit",
+        "editor-shared-multi-compact-plain-domain-nodigit",
+        "editor-shared-single-spaced-dotted-domain-digit",
+        "editor-shared-single-spaced-dotted-domain-nodigit",
+        "editor-shared-single-spaced-plain-domain-digit",
+        "editor-shared-single-spaced-plain-domain-nodigit",
+        "editor-shared-single-compact-dotted-domain-digit",
+        "editor-shared-single-compact-dotted-domain-nodigit",
+        "editor-shared-single-compact-plain-domain-digit",
+        "editor-shared-single-compact-plain-domain-nodigit",
+        "editor-unique-multi-spaced-dotted-domain-digit",
+        "editor-unique-multi-spaced-dotted-domain-nodigit",
+        "editor-unique-multi-spaced-plain-domain-digit",
+        "editor-unique-multi-spaced-plain-domain-nodigit",
+        "editor-unique-multi-compact-dotted-domain-digit",
+        "editor-unique-multi-compact-dotted-domain-nodigit",
+        "editor-unique-multi-compact-plain-domain-digit",
+        "editor-unique-multi-compact-plain-domain-nodigit",
+        "editor-unique-single-spaced-dotted-domain-digit",
+        "editor-unique-single-spaced-dotted-domain-nodigit",
+        "editor-unique-single-spaced-plain-domain-digit",
+        "editor-unique-single-spaced-plain-domain-nodigit",
+        "editor-unique-single-compact-dotted-domain-digit",
+        "editor-unique-single-compact-dotted-domain-nodigit",
+        "editor-unique-single-compact-plain-domain-digit",
+        "editor-unique-single-compact-plain-domain-nodigit",
+        "viewer-shared-multi-spaced-dotted-domain-digit",
+        "viewer-shared-multi-spaced-dotted-domain-nodigit",
+        "viewer-shared-multi-spaced-plain-domain-digit",
+        "viewer-shared-multi-spaced-plain-domain-nodigit",
+        "viewer-shared-multi-compact-dotted-domain-digit",
+        "viewer-shared-multi-compact-dotted-domain-nodigit",
+        "viewer-shared-multi-compact-plain-domain-digit",
+        "viewer-shared-multi-compact-plain-domain-nodigit",
+        "viewer-shared-single-spaced-dotted-domain-digit",
+        "viewer-shared-single-spaced-dotted-domain-nodigit",
+        "viewer-shared-single-spaced-plain-domain-digit",
+        "viewer-shared-single-spaced-plain-domain-nodigit",
+        "viewer-shared-single-compact-dotted-domain-digit",
+        "viewer-shared-single-compact-dotted-domain-nodigit",
+        "viewer-shared-single-compact-plain-domain-digit",
+        "viewer-shared-single-compact-plain-domain-nodigit",
+        "viewer-unique-multi-spaced-dotted-domain-digit",
+        "viewer-unique-multi-spaced-dotted-domain-nodigit",
+        "viewer-unique-multi-spaced-plain-domain-digit",
+        "viewer-unique-multi-spaced-plain-domain-nodigit",
+        "viewer-unique-multi-compact-dotted-domain-digit",
+        "viewer-unique-multi-compact-dotted-domain-nodigit",
+        "viewer-unique-multi-compact-plain-domain-digit",
+        "viewer-unique-multi-compact-plain-domain-nodigit",
+        "viewer-unique-single-spaced-dotted-domain-digit",
+        "viewer-unique-single-spaced-dotted-domain-nodigit",
+        "viewer-unique-single-spaced-plain-domain-digit",
+        "viewer-unique-single-spaced-plain-domain-nodigit",
+        "viewer-unique-single-compact-dotted-domain-digit",
+        "viewer-unique-single-compact-dotted-domain-nodigit",
+        "viewer-unique-single-compact-plain-domain-digit",
+        "viewer-unique-single-compact-plain-domain-nodigit",
+      ])
+      .optional(),
+    excludeCompleteCategory: z
+      .enum([
+        "owner-shared-multi-spaced-dotted-domain-digit",
+        "owner-shared-multi-spaced-dotted-domain-nodigit",
+        "owner-shared-multi-spaced-plain-domain-digit",
+        "owner-shared-multi-spaced-plain-domain-nodigit",
+        "owner-shared-multi-compact-dotted-domain-digit",
+        "owner-shared-multi-compact-dotted-domain-nodigit",
+        "owner-shared-multi-compact-plain-domain-digit",
+        "owner-shared-multi-compact-plain-domain-nodigit",
+        "owner-shared-single-spaced-dotted-domain-digit",
+        "owner-shared-single-spaced-dotted-domain-nodigit",
+        "owner-shared-single-spaced-plain-domain-digit",
+        "owner-shared-single-spaced-plain-domain-nodigit",
+        "owner-shared-single-compact-dotted-domain-digit",
+        "owner-shared-single-compact-dotted-domain-nodigit",
+        "owner-shared-single-compact-plain-domain-digit",
+        "owner-shared-single-compact-plain-domain-nodigit",
+        "owner-unique-multi-spaced-dotted-domain-digit",
+        "owner-unique-multi-spaced-dotted-domain-nodigit",
+        "owner-unique-multi-spaced-plain-domain-digit",
+        "owner-unique-multi-spaced-plain-domain-nodigit",
+        "owner-unique-multi-compact-dotted-domain-digit",
+        "owner-unique-multi-compact-dotted-domain-nodigit",
+        "owner-unique-multi-compact-plain-domain-digit",
+        "owner-unique-multi-compact-plain-domain-nodigit",
+        "owner-unique-single-spaced-dotted-domain-digit",
+        "owner-unique-single-spaced-dotted-domain-nodigit",
+        "owner-unique-single-spaced-plain-domain-digit",
+        "owner-unique-single-spaced-plain-domain-nodigit",
+        "owner-unique-single-compact-dotted-domain-digit",
+        "owner-unique-single-compact-dotted-domain-nodigit",
+        "owner-unique-single-compact-plain-domain-digit",
+        "owner-unique-single-compact-plain-domain-nodigit",
+        "editor-shared-multi-spaced-dotted-domain-digit",
+        "editor-shared-multi-spaced-dotted-domain-nodigit",
+        "editor-shared-multi-spaced-plain-domain-digit",
+        "editor-shared-multi-spaced-plain-domain-nodigit",
+        "editor-shared-multi-compact-dotted-domain-digit",
+        "editor-shared-multi-compact-dotted-domain-nodigit",
+        "editor-shared-multi-compact-plain-domain-digit",
+        "editor-shared-multi-compact-plain-domain-nodigit",
+        "editor-shared-single-spaced-dotted-domain-digit",
+        "editor-shared-single-spaced-dotted-domain-nodigit",
+        "editor-shared-single-spaced-plain-domain-digit",
+        "editor-shared-single-spaced-plain-domain-nodigit",
+        "editor-shared-single-compact-dotted-domain-digit",
+        "editor-shared-single-compact-dotted-domain-nodigit",
+        "editor-shared-single-compact-plain-domain-digit",
+        "editor-shared-single-compact-plain-domain-nodigit",
+        "editor-unique-multi-spaced-dotted-domain-digit",
+        "editor-unique-multi-spaced-dotted-domain-nodigit",
+        "editor-unique-multi-spaced-plain-domain-digit",
+        "editor-unique-multi-spaced-plain-domain-nodigit",
+        "editor-unique-multi-compact-dotted-domain-digit",
+        "editor-unique-multi-compact-dotted-domain-nodigit",
+        "editor-unique-multi-compact-plain-domain-digit",
+        "editor-unique-multi-compact-plain-domain-nodigit",
+        "editor-unique-single-spaced-dotted-domain-digit",
+        "editor-unique-single-spaced-dotted-domain-nodigit",
+        "editor-unique-single-spaced-plain-domain-digit",
+        "editor-unique-single-spaced-plain-domain-nodigit",
+        "editor-unique-single-compact-dotted-domain-digit",
+        "editor-unique-single-compact-dotted-domain-nodigit",
+        "editor-unique-single-compact-plain-domain-digit",
+        "editor-unique-single-compact-plain-domain-nodigit",
+        "viewer-shared-multi-spaced-dotted-domain-digit",
+        "viewer-shared-multi-spaced-dotted-domain-nodigit",
+        "viewer-shared-multi-spaced-plain-domain-digit",
+        "viewer-shared-multi-spaced-plain-domain-nodigit",
+        "viewer-shared-multi-compact-dotted-domain-digit",
+        "viewer-shared-multi-compact-dotted-domain-nodigit",
+        "viewer-shared-multi-compact-plain-domain-digit",
+        "viewer-shared-multi-compact-plain-domain-nodigit",
+        "viewer-shared-single-spaced-dotted-domain-digit",
+        "viewer-shared-single-spaced-dotted-domain-nodigit",
+        "viewer-shared-single-spaced-plain-domain-digit",
+        "viewer-shared-single-spaced-plain-domain-nodigit",
+        "viewer-shared-single-compact-dotted-domain-digit",
+        "viewer-shared-single-compact-dotted-domain-nodigit",
+        "viewer-shared-single-compact-plain-domain-digit",
+        "viewer-shared-single-compact-plain-domain-nodigit",
+        "viewer-unique-multi-spaced-dotted-domain-digit",
+        "viewer-unique-multi-spaced-dotted-domain-nodigit",
+        "viewer-unique-multi-spaced-plain-domain-digit",
+        "viewer-unique-multi-spaced-plain-domain-nodigit",
+        "viewer-unique-multi-compact-dotted-domain-digit",
+        "viewer-unique-multi-compact-dotted-domain-nodigit",
+        "viewer-unique-multi-compact-plain-domain-digit",
+        "viewer-unique-multi-compact-plain-domain-nodigit",
+        "viewer-unique-single-spaced-dotted-domain-digit",
+        "viewer-unique-single-spaced-dotted-domain-nodigit",
+        "viewer-unique-single-spaced-plain-domain-digit",
+        "viewer-unique-single-spaced-plain-domain-nodigit",
+        "viewer-unique-single-compact-dotted-domain-digit",
+        "viewer-unique-single-compact-dotted-domain-nodigit",
+        "viewer-unique-single-compact-plain-domain-digit",
+        "viewer-unique-single-compact-plain-domain-nodigit",
+      ])
+      .optional(),
+    // 🗓️ 参加ミリ秒（UTC、0〜999）と除外。
+    joinedMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    excludeJoinedMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    // 📧 トップレベルドメインの文字数の完全一致と除外。
+    tldLength: z.coerce.number().int().min(0).max(253).optional(),
+    excludeTldLength: z.coerce.number().int().min(0).max(253).optional(),
+    // 🔤 @より前の区分数、メールの単語数、名前の最長単語の文字数の範囲。
+    minLocalSegments: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLocalSegments: z.coerce.number().int().min(0).max(1000).optional(),
+    minEmailWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxEmailWords: z.coerce.number().int().min(0).max(1000).optional(),
+    minNameLongestWordLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLongestWordLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -10708,6 +10922,18 @@ export const memberListQuerySchema = z
         "median-length-desc",
         "name-words-asc",
         "name-words-desc",
+        "complete-category",
+        "complete-category-desc",
+        "joined-millisecond-asc",
+        "joined-millisecond-desc",
+        "tld-length-asc",
+        "tld-length-desc",
+        "local-segments-asc",
+        "local-segments-desc",
+        "email-words-asc",
+        "email-words-desc",
+        "name-longest-word-asc",
+        "name-longest-word-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -11379,6 +11605,239 @@ export const memberListQuerySchema = z
         query.extendedCategory?.endsWith("-compact")
       ),
     { message: "name words conflict with name length or extended category" },
+  )
+  // 🧩 完全区分と全区分・拡張区分・詳細区分・ロール・ドメイン形状・名前形状・@より前の形状・ドメインの数字の矛盾。
+  .refine(
+    (query) => {
+      const determinedShape = query.domain
+        ? query.domain.split(".").length >= 3
+          ? "multi"
+          : "single"
+        : query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : "";
+      const determinedDigit = query.domain
+        ? /\d/.test(query.domain)
+          ? "domain-digit"
+          : "domain-nodigit"
+        : query.maxDomainLength === 0
+          ? "domain-nodigit"
+          : "";
+      if (query.completeCategory) {
+        const digit = query.completeCategory.endsWith("-domain-digit")
+          ? "domain-digit"
+          : "domain-nodigit";
+        const full = query.completeCategory.replace(
+          /-domain-(digit|nodigit)$/,
+          "",
+        );
+        const dotted = full.endsWith("-dotted");
+        const extended = full.replace(/-(dotted|plain)$/, "");
+        const parts = extended.split("-");
+        const nameShape = parts[3];
+        const detail = parts.slice(0, 3).join("-");
+        const [role, shared, shape] = parts;
+        const privilege = role === "viewer" ? "viewer" : "manager";
+        if (
+          query.completeCategory === query.excludeCompleteCategory ||
+          (query.fullCategory && query.fullCategory !== full) ||
+          query.excludeFullCategory === full ||
+          (query.extendedCategory && query.extendedCategory !== extended) ||
+          query.excludeExtendedCategory === extended ||
+          (query.detailCategory && query.detailCategory !== detail) ||
+          query.excludeDetailCategory === detail ||
+          (query.role && query.role !== role) ||
+          query.excludeRole === role ||
+          (query.privilege && query.privilege !== privilege) ||
+          query.excludePrivilege === privilege ||
+          (query.lifecycle && query.lifecycle !== `${privilege}-${shared}`) ||
+          query.excludeLifecycle === `${privilege}-${shared}` ||
+          (query.category && query.category !== `${role}-${shared}`) ||
+          query.excludeCategory === `${role}-${shared}` ||
+          (determinedShape && determinedShape !== shape) ||
+          (determinedDigit && determinedDigit !== digit) ||
+          (shape === "multi" &&
+            query.maxDomainLength !== undefined &&
+            query.maxDomainLength < 5) ||
+          (shared === "shared" && query.maxDomainLength === 0) ||
+          (digit === "domain-digit" && query.maxDomainLength === 0) ||
+          (nameShape === "spaced" &&
+            query.maxNameLength !== undefined &&
+            query.maxNameLength < 2) ||
+          (nameShape === "spaced" && query.maxNameWords === 0) ||
+          (nameShape === "compact" &&
+            query.minNameWords !== undefined &&
+            query.minNameWords >= 2) ||
+          (dotted &&
+            query.maxLocalLength !== undefined &&
+            query.maxLocalLength < 3)
+        )
+          return false;
+      }
+      // 🧩 全区分とドメインの数字で除外完全区分に固定される場合も矛盾とする。
+      if (query.excludeCompleteCategory && determinedDigit) {
+        const excludedFull = query.excludeCompleteCategory.replace(
+          /-domain-(digit|nodigit)$/,
+          "",
+        );
+        const determinedDetail =
+          query.detailCategory ||
+          (determinedShape &&
+          (query.category ||
+            (query.role && query.lifecycle
+              ? `${query.role}-${query.lifecycle.split("-")[1]}`
+              : ""))
+            ? `${query.category || `${query.role}-${query.lifecycle!.split("-")[1]}`}-${determinedShape}`
+            : "");
+        const determinedExtended =
+          query.extendedCategory ||
+          (determinedDetail &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength <= 1
+            ? `${determinedDetail}-compact`
+            : "");
+        const determinedFull =
+          query.fullCategory ||
+          (determinedExtended &&
+          query.maxLocalLength !== undefined &&
+          query.maxLocalLength <= 2
+            ? `${determinedExtended}-plain`
+            : "");
+        if (
+          determinedFull === excludedFull &&
+          query.excludeCompleteCategory.endsWith(`-${determinedDigit}`)
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "completeCategory conflicts with full category or domain digit" },
+  )
+  .refine(
+    (query) =>
+      query.joinedMillisecond === undefined ||
+      query.joinedMillisecond !== query.excludeJoinedMillisecond,
+    { message: "joinedMillisecond and excludeJoinedMillisecond must differ" },
+  )
+  // 📧 トップレベルドメインの文字数とドメイン・ドメイン文字数・ラベル数の矛盾。
+  .refine(
+    (query) => {
+      if (
+        query.tldLength !== undefined &&
+        query.tldLength === query.excludeTldLength
+      )
+        return false;
+      if (query.domain) {
+        const tld = [...query.domain.split(".").at(-1)!].length;
+        if (query.tldLength !== undefined && query.tldLength !== tld)
+          return false;
+        if (query.excludeTldLength !== undefined && query.excludeTldLength === tld)
+          return false;
+      }
+      if (
+        query.tldLength !== undefined &&
+        query.maxDomainLength !== undefined &&
+        query.tldLength > query.maxDomainLength
+      )
+        return false;
+      if (
+        query.tldLength === 0 &&
+        query.minDomainLabels !== undefined &&
+        query.minDomainLabels >= 1
+      )
+        return false;
+      if (
+        query.tldLength !== undefined &&
+        query.tldLength >= 1 &&
+        query.maxDomainLabels === 0
+      )
+        return false;
+      return true;
+    },
+    { message: "tld length conflicts with domain" },
+  )
+  .refine(
+    (query) =>
+      query.minLocalSegments === undefined ||
+      query.maxLocalSegments === undefined ||
+      query.minLocalSegments <= query.maxLocalSegments,
+    { message: "minLocalSegments must not exceed maxLocalSegments" },
+  )
+  // 🔤 @より前の区分数と@より前の文字数の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minLocalSegments !== undefined &&
+        query.minLocalSegments >= 1 &&
+        query.maxLocalLength !== undefined &&
+        query.maxLocalLength < 2 * query.minLocalSegments - 1
+      ) &&
+      !(
+        query.maxLocalSegments === 0 &&
+        query.minLocalLength !== undefined &&
+        query.minLocalLength >= 1
+      ),
+    { message: "local segments conflict with local length" },
+  )
+  .refine(
+    (query) =>
+      query.minEmailWords === undefined ||
+      query.maxEmailWords === undefined ||
+      query.minEmailWords <= query.maxEmailWords,
+    { message: "minEmailWords must not exceed maxEmailWords" },
+  )
+  // 🔤 メールの単語数とメール文字数・区分数・ラベル数の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minEmailWords !== undefined &&
+        query.minEmailWords >= 1 &&
+        query.maxEmailLength !== undefined &&
+        query.maxEmailLength < 2 * query.minEmailWords - 1
+      ) &&
+      !(
+        query.maxEmailWords !== undefined &&
+        query.minLocalSegments !== undefined &&
+        query.minDomainLabels !== undefined &&
+        query.maxEmailWords < query.minLocalSegments + query.minDomainLabels
+      ),
+    { message: "email words conflict with email length" },
+  )
+  .refine(
+    (query) =>
+      query.minNameLongestWordLength === undefined ||
+      query.maxNameLongestWordLength === undefined ||
+      query.minNameLongestWordLength <= query.maxNameLongestWordLength,
+    {
+      message:
+        "minNameLongestWordLength must not exceed maxNameLongestWordLength",
+    },
+  )
+  // 🔤 名前の最長単語と名前文字数・名前の単語数の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minNameLongestWordLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.minNameLongestWordLength > query.maxNameLength
+      ) &&
+      !(
+        query.minNameLongestWordLength !== undefined &&
+        query.minNameLongestWordLength >= 1 &&
+        query.maxNameWords === 0
+      ) &&
+      !(
+        query.maxNameLongestWordLength !== undefined &&
+        query.maxNameWords !== undefined &&
+        query.maxNameWords >= 1 &&
+        query.minNameLength !== undefined &&
+        query.minNameLength >
+          query.maxNameWords * query.maxNameLongestWordLength +
+            (query.maxNameWords - 1)
+      ),
+    { message: "name longest word conflicts with name length or words" },
   );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。
