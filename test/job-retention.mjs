@@ -172,6 +172,37 @@ describe("ジョブの保持・整理とキャンセル履歴", () => {
     }
   });
 
+  it("同じ時刻に終了したジョブは投入の新しい順に残る", async () => {
+    // 🕒 保存ファイルは終了の新しい順で、時刻は全件同刻にする。
+    // 同刻の並びが投入順で決まらないと、古いジョブが上限内に残る。
+    const finishedAt = new Date().toISOString();
+    const app = await startApp(
+      3254,
+      { MOJULE_JOB_RETENTION_MAX: "3", MOJULE_JOB_RETENTION_DAYS: "0" },
+      [5, 4, 3, 2, 1].map((index) =>
+        seedJob(
+          `same-time-job-${index}`,
+          "completed",
+          finishedAt,
+          `ジョブ保持テスト ${index}`,
+        ),
+      ),
+    );
+    try {
+      const list = await waitForJobs(
+        app.base,
+        (current) =>
+          current.total === 3 && current.retention.totalPruned === 2,
+      );
+      assert.deepEqual(
+        list.jobs.map((job) => job.message),
+        ["ジョブ保持テスト 5", "ジョブ保持テスト 4", "ジョブ保持テスト 3"],
+      );
+    } finally {
+      stopApp(app.child);
+    }
+  });
+
   it("キャンセル・失敗は再起動後も確認でき、期間切れは起動時に整理される", async () => {
     const now = Date.now();
     const recent = new Date(now - 60 * 60 * 1000).toISOString();

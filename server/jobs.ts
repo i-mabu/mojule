@@ -109,6 +109,10 @@ const metaStore = createJsonStore<JobRetentionMeta>(
 let retentionMeta: JobRetentionMeta = { totalPruned: 0, lastPrune: null };
 
 const store = new Map<string, JobRecord>();
+// 🔢 同じミリ秒に投入・終了したジョブ同士でも新しい順が決まるよう、
+// 投入順の連番を内部だけで持つ（応答・保存データには出さない）。
+const sequence = new Map<string, number>();
+let nextSequence = 0;
 const controllers = new Map<string, AbortController>();
 const listeners = new Map<string, Set<Listener>>();
 const pending: Array<{ job: JobRecord; runner: Runner }> = [];
@@ -125,6 +129,15 @@ function isFinished(job: JobRecord) {
 function finishedTime(job: JobRecord) {
   return job.finishedAt || job.createdAt;
 }
+// 🕒 終了の新しい順。時刻はミリ秒までしか無く同刻があり得るため、
+// 同刻は投入時刻、最後は投入順の連番で決め、整理で古い方を残さない。
+function compareFinishedDesc(a: JobRecord, b: JobRecord) {
+  return (
+    finishedTime(b).localeCompare(finishedTime(a)) ||
+    b.createdAt.localeCompare(a.createdAt) ||
+    (sequence.get(b.id) || 0) - (sequence.get(a.id) || 0)
+  );
+}
 function emit(job: JobRecord) {
   listeners.get(job.id)?.forEach((listener) => listener(job));
 }
@@ -140,7 +153,7 @@ function update(job: JobRecord, patch: Partial<JobRecord>) {
 function prune() {
   const finished = [...store.values()]
     .filter(isFinished)
-    .sort((a, b) => finishedTime(b).localeCompare(finishedTime(a)));
+    .sort(compareFinishedDesc);
   let removedByAge = 0;
   let kept = finished;
   if (jobRetention.retentionDays > 0) {
@@ -162,6 +175,7 @@ function prune() {
   for (const job of finished)
     if (!keptIds.has(job.id)) {
       store.delete(job.id);
+      sequence.delete(job.id);
       listeners.delete(job.id);
     }
   return { removedByAge, removedByCount, kept: kept.length };
@@ -173,7 +187,7 @@ function persist(removedByAge = 0, removedByCount = 0, kept = 0) {
   const removed = removedByAge + removedByCount;
   const finished = [...store.values()]
     .filter(isFinished)
-    .sort((a, b) => finishedTime(b).localeCompare(finishedTime(a)));
+    .sort(compareFinishedDesc);
   void historyStore
     .serialized(async () => {
       await historyStore.write(finished);
@@ -322,15 +336,20 @@ export const jobs = {
       totalPruned: meta.totalPruned || 0,
       lastPrune: meta.lastPrune ?? null,
     };
-    for (const record of Array.isArray(records) ? records : []) {
-      if (
-        !record ||
-        typeof record.id !== "string" ||
-        !record.recipe ||
-        !isFinished(record) ||
-        store.has(record.id)
-      )
-        continue;
+    // 💾 保存ファイルは終了の新しい順。古い順に取り込んで連番を振り、
+    // 同刻でもファイル上の新しい方が新しい扱いになるようにする。
+    const loaded = (Array.isArray(records) ? records : []).filter(
+      (record, index, all) =>
+        record &&
+        typeof record.id === "string" &&
+        record.recipe &&
+        isFinished(record) &&
+        // 🧹 同じIDが重なっていたら新しい方（先に現れる方）を残す。
+        all.findIndex((other) => other?.id === record.id) === index,
+    );
+    for (const record of [...loaded].reverse()) {
+      if (store.has(record.id)) continue;
+      sequence.set(record.id, ++nextSequence);
       store.set(record.id, record);
     }
     pruneAndPersist();
@@ -345,6 +364,7 @@ export const jobs = {
       createdAt: new Date().toISOString(),
       progress: { percent: 0, stage: "queued", message: "実行待ちです" },
     };
+    sequence.set(job.id, ++nextSequence);
     store.set(job.id, job);
     pending.push({ job, runner });
     pruneAndPersist();
@@ -405,7 +425,8 @@ export const jobs = {
   // 🔎 絞り込み・集計・並び替えは job-list.ts に集約する。
   // 条件なしは従来どおり投入の新しい順で全件を返す。
   list(query: JobListQuery = {}) {
-    return searchJobs([...store.values()].map(snapshot), query);
+    // 🔢 投入の新しい順を入力順にし、同刻の並び替えでも安定させる。
+    return searchJobs([...store.values()].reverse().map(snapshot), query);
   },
   // 🧹 現在の保持ポリシーと、整理の累計・最後の整理の記録。
   retention() {
