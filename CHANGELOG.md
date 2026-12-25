@@ -1,8 +1,9 @@
 # CHANGELOG
 
-## [Unreleased]
+## v2.50.0（2026-12-25）
 
-- 依存関係の安定化（#167）。CI にロック済み依存の監査（`pnpm audit --audit-level high`）を追加し、Dependabot の minor/patch グループ化を GitHub Actions 側にも広げた（major は個別 PR のまま）。更新・戻し手順を CONTRIBUTING（英日）に明記。ロック内容とバージョン表記は不変
+- モジュールの検索をさらに使いやすくした（#166）。MODULE REGISTRY と MARKETPLACE の両方で従来の条件に加え、完全区分（全区分×説明の空白の有無、64区分、件数つき）・除外完全区分（件数つき）・カテゴリの文字数／除外カテゴリの文字数（件数つき）・版の文字数／除外版の文字数（件数つき）・名前・説明・ID の中央値項目の文字数範囲・名前の単語数の範囲・説明の単語数の範囲で絞り込み、並び順に完全区分順・完全区分逆順、カテゴリの短い・長い順、版の短い・長い順、中央値項目の短い・長い順、名前の単語数の少ない・多い順、説明の単語数の少ない・多い順を追加した。完全区分は全区分の順に説明に空白あり（description-spaced）を空白なし（description-compact）より先に並べ、文字数はコードポイント数で数え、中央値項目は名前・説明・ID の真ん中の文字数（説明なしは 0 文字）、単語数は空白区切りで数える（空白だけは 0、説明なしは 0）。モジュールに作成・更新日時の記録が無いため、秒の代わりにカテゴリ・版の文字数を使う。条件変更の自動反映、条件数つきクリア、表示件数／該当総数／全件数は従来どおりで、逆転した範囲と、完全区分／カテゴリ・版の文字数とその除外の重なり、完全区分と全区分・拡張区分・詳細区分・説明の有無・名前／説明の空白・単語数、除外完全区分が他の条件で固定される場合、カテゴリ・版の文字数とカテゴリ・版の完全一致・除外、中央値項目と個別・合計・最長・最短・文字数差の文字数範囲、名前・説明の単語数と文字数の矛盾は送信前に画面で知らせる。条件変換は `client/src/module-list.ts`、絞り込み・集計・並び替えの正本は `server/modules.ts` と `server/marketplace.ts` に置き、文言は英語表示にも追随する。API は `GET /api/modules` と `GET /api/marketplace` へ任意クエリ（`completeCategory` / `excludeCompleteCategory` / `categoryLength` / `excludeCategoryLength` / `versionLength` / `excludeVersionLength` / `minMedianLength` / `maxMedianLength` / `minNameWords` / `maxNameWords` / `minDescriptionWords` / `maxDescriptionWords` と `sort` の追加値）を追加し、応答 `counts` へ `completeCategories` / `categoryLengths` / `versionLengths` 集計（既存項目は維持）を追加するだけの互換拡張で、既定の並び（レジストリ順／カタログ順）と認可は変えていない。集計と全件数は絞り込み前の全件から数え、不正な条件・矛盾・未知パラメータは 400 で返す。集計には秘密値や説明などの値そのものは含まれず、保存データは変えていない。条件変換・画面接続と API の絞り込み・並び順・集計は `test/module-list-search9.mjs`、実際の操作部品は E2E で固定する。
+- 依存関係の安定化（#167）。CI にロック済み依存の監査（`pnpm audit --audit-level high`）を追加し、Dependabot の minor/patch グループ化を GitHub Actions 側にも広げた（major は個別 PR のまま）。更新・戻し手順を CONTRIBUTING（英日）に明記した。ロック内容は不変。
 
 ## v2.49.0（2026-12-25）
 

@@ -488,6 +488,8 @@ export type MarketplaceFullCategory =
   | "external-unavailable-untagged-linked-compact"
   | "external-unavailable-untagged-unlinked-spaced"
   | "external-unavailable-untagged-unlinked-compact";
+export type MarketplaceCompleteCategory =
+  `${MarketplaceFullCategory}-description-${"spaced" | "compact"}`;
 export type MarketplaceListQuery = {
   q?: string;
   category?: MarketplaceModule["category"];
@@ -588,6 +590,22 @@ export type MarketplaceListQuery = {
   // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 🧩 完全区分（全区分×説明の空白の有無）と除外。
+  completeCategory?: MarketplaceCompleteCategory;
+  excludeCompleteCategory?: MarketplaceCompleteCategory;
+  // 🔢 カテゴリ・版の文字数と除外（日時記録が無い代替）。
+  categoryLength?: number;
+  excludeCategoryLength?: number;
+  versionLength?: number;
+  excludeVersionLength?: number;
+  // 🔤 名前・説明・ID の中央値項目の文字数範囲。
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  // 🔤 名前・説明の単語数の範囲。
+  minNameWords?: number;
+  maxNameWords?: number;
+  minDescriptionWords?: number;
+  maxDescriptionWords?: number;
   sort?:
     | "catalog"
     | "relevance"
@@ -664,7 +682,19 @@ export type MarketplaceListQuery = {
     | "id-last-segment-length-asc"
     | "id-last-segment-length-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "complete-category"
+    | "complete-category-desc"
+    | "category-length-asc"
+    | "category-length-desc"
+    | "version-length-asc"
+    | "version-length-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "name-words-asc"
+    | "name-words-desc"
+    | "description-words-asc"
+    | "description-words-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。
@@ -840,6 +870,28 @@ export async function searchMarketplace(
     );
   const lengthSpread = (item: MarketplaceModule) =>
     longestLength(item) - shortestLength(item);
+  // 🧩 完全区分は全区分の順に説明の空白ありを空白なしより先に並べる。
+  const completeCategoryValues = fullCategoryValues.flatMap((full) => [
+    `${full}-description-spaced`,
+    `${full}-description-compact`,
+  ]) as readonly MarketplaceCompleteCategory[];
+  const completeOf = (item: MarketplaceModule): MarketplaceCompleteCategory =>
+    `${fullOf(item)}-description-${/\s/.test(item.description) ? "spaced" : "compact"}` as MarketplaceCompleteCategory;
+  const completeRank = (item: MarketplaceModule) =>
+    completeCategoryValues.indexOf(completeOf(item));
+  const categoryLength = (item: MarketplaceModule) => textLength(item.category);
+  const versionLength = (item: MarketplaceModule) => textLength(item.version);
+  // 🔤 中央値項目は名前・説明・ID の真ん中の文字数、単語数は空白区切り。
+  const medianLength = (item: MarketplaceModule) =>
+    [
+      textLength(item.name),
+      textLength(item.description),
+      textLength(item.id),
+    ].sort((a, b) => a - b)[1];
+  const wordCount = (value: string) =>
+    value.trim() === "" ? 0 : value.trim().split(/\s+/).length;
+  const nameWords = (item: MarketplaceModule) => wordCount(item.name);
+  const descriptionWords = (item: MarketplaceModule) => wordCount(item.description);
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
     if (query.excludeCategory && item.category === query.excludeCategory)
@@ -1110,6 +1162,57 @@ export async function searchMarketplace(
       lengthSpread(item) > query.maxLengthSpread
     )
       return false;
+    if (query.completeCategory && completeOf(item) !== query.completeCategory)
+      return false;
+    if (
+      query.excludeCompleteCategory &&
+      completeOf(item) === query.excludeCompleteCategory
+    )
+      return false;
+    if (
+      query.categoryLength !== undefined &&
+      categoryLength(item) !== query.categoryLength
+    )
+      return false;
+    if (
+      query.excludeCategoryLength !== undefined &&
+      categoryLength(item) === query.excludeCategoryLength
+    )
+      return false;
+    if (
+      query.versionLength !== undefined &&
+      versionLength(item) !== query.versionLength
+    )
+      return false;
+    if (
+      query.excludeVersionLength !== undefined &&
+      versionLength(item) === query.excludeVersionLength
+    )
+      return false;
+    if (
+      query.minMedianLength !== undefined &&
+      medianLength(item) < query.minMedianLength
+    )
+      return false;
+    if (
+      query.maxMedianLength !== undefined &&
+      medianLength(item) > query.maxMedianLength
+    )
+      return false;
+    if (query.minNameWords !== undefined && nameWords(item) < query.minNameWords)
+      return false;
+    if (query.maxNameWords !== undefined && nameWords(item) > query.maxNameWords)
+      return false;
+    if (
+      query.minDescriptionWords !== undefined &&
+      descriptionWords(item) < query.minDescriptionWords
+    )
+      return false;
+    if (
+      query.maxDescriptionWords !== undefined &&
+      descriptionWords(item) > query.maxDescriptionWords
+    )
+      return false;
     const owned = new Set(item.tags.map((tag) => tag.toLowerCase()));
     if (!wantedTags.every((tag) => owned.has(tag))) return false;
     if (excludedTags.some((tag) => owned.has(tag))) return false;
@@ -1284,7 +1387,17 @@ export async function searchMarketplace(
     query.sort === "id-last-segment-length-asc" ||
     query.sort === "id-last-segment-length-desc" ||
     query.sort === "length-spread-asc" ||
-    query.sort === "length-spread-desc"
+    query.sort === "length-spread-desc" ||
+    query.sort === "category-length-asc" ||
+    query.sort === "category-length-desc" ||
+    query.sort === "version-length-asc" ||
+    query.sort === "version-length-desc" ||
+    query.sort === "median-length-asc" ||
+    query.sort === "median-length-desc" ||
+    query.sort === "name-words-asc" ||
+    query.sort === "name-words-desc" ||
+    query.sort === "description-words-asc" ||
+    query.sort === "description-words-desc"
   ) {
     const direction = query.sort.endsWith("-asc") ? 1 : -1;
     const measure = (item: MarketplaceModule) =>
@@ -1322,6 +1435,16 @@ export async function searchMarketplace(
                                 ? idLastSegmentLength(item)
                                 : query.sort?.startsWith("length-spread")
                                   ? lengthSpread(item)
+                            : query.sort?.startsWith("category-length")
+                              ? categoryLength(item)
+                            : query.sort?.startsWith("version-length")
+                              ? versionLength(item)
+                            : query.sort?.startsWith("median-length")
+                              ? medianLength(item)
+                            : query.sort?.startsWith("name-words")
+                              ? nameWords(item)
+                            : query.sort?.startsWith("description-words")
+                              ? descriptionWords(item)
                             : longestPortDescriptionLength(item);
     modules.sort(
       (a, b) => direction * (measure(a) - measure(b)) || tie(a, b),
@@ -1359,6 +1482,18 @@ export async function searchMarketplace(
     modules.sort(
       (a, b) =>
         direction * (fullRank(a) - fullRank(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  if (
+    query.sort === "complete-category" ||
+    query.sort === "complete-category-desc"
+  ) {
+    const direction = query.sort === "complete-category" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (completeRank(a) - completeRank(b)) ||
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
@@ -1499,6 +1634,22 @@ export async function searchMarketplace(
             ).length,
           })),
       },
+      completeCategories: completeCategoryValues.map((value) => ({
+        value,
+        count: all.filter((item) => completeOf(item) === value).length,
+      })),
+      categoryLengths: [...new Set(all.map(categoryLength))]
+        .sort((a, b) => a - b)
+        .map((length) => ({
+          length,
+          count: all.filter((item) => categoryLength(item) === length).length,
+        })),
+      versionLengths: [...new Set(all.map(versionLength))]
+        .sort((a, b) => a - b)
+        .map((length) => ({
+          length,
+          count: all.filter((item) => versionLength(item) === length).length,
+        })),
       shapes: {
         multiMulti: all.filter((item) => shapeOf(item) === "multi-multi").length,
         multiSingle: all.filter((item) => shapeOf(item) === "multi-single").length,

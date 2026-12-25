@@ -975,7 +975,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.49.0",
+    version: "2.50.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1415,6 +1415,78 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
           {
+            name: "completeCategory",
+            in: "query",
+            description: "Complete category: full category × description whitespace presence",
+            schema: { type: "string", enum: ["required-json-text-described-spaced-description-spaced", "required-json-text-described-spaced-description-compact", "required-json-text-described-compact-description-spaced", "required-json-text-described-compact-description-compact", "required-json-text-plain-spaced-description-spaced", "required-json-text-plain-spaced-description-compact", "required-json-text-plain-compact-description-spaced", "required-json-text-plain-compact-description-compact", "required-json-notext-described-spaced-description-spaced", "required-json-notext-described-spaced-description-compact", "required-json-notext-described-compact-description-spaced", "required-json-notext-described-compact-description-compact", "required-json-notext-plain-spaced-description-spaced", "required-json-notext-plain-spaced-description-compact", "required-json-notext-plain-compact-description-spaced", "required-json-notext-plain-compact-description-compact", "required-nojson-text-described-spaced-description-spaced", "required-nojson-text-described-spaced-description-compact", "required-nojson-text-described-compact-description-spaced", "required-nojson-text-described-compact-description-compact", "required-nojson-text-plain-spaced-description-spaced", "required-nojson-text-plain-spaced-description-compact", "required-nojson-text-plain-compact-description-spaced", "required-nojson-text-plain-compact-description-compact", "required-nojson-notext-described-spaced-description-spaced", "required-nojson-notext-described-spaced-description-compact", "required-nojson-notext-described-compact-description-spaced", "required-nojson-notext-described-compact-description-compact", "required-nojson-notext-plain-spaced-description-spaced", "required-nojson-notext-plain-spaced-description-compact", "required-nojson-notext-plain-compact-description-spaced", "required-nojson-notext-plain-compact-description-compact", "optional-json-text-described-spaced-description-spaced", "optional-json-text-described-spaced-description-compact", "optional-json-text-described-compact-description-spaced", "optional-json-text-described-compact-description-compact", "optional-json-text-plain-spaced-description-spaced", "optional-json-text-plain-spaced-description-compact", "optional-json-text-plain-compact-description-spaced", "optional-json-text-plain-compact-description-compact", "optional-json-notext-described-spaced-description-spaced", "optional-json-notext-described-spaced-description-compact", "optional-json-notext-described-compact-description-spaced", "optional-json-notext-described-compact-description-compact", "optional-json-notext-plain-spaced-description-spaced", "optional-json-notext-plain-spaced-description-compact", "optional-json-notext-plain-compact-description-spaced", "optional-json-notext-plain-compact-description-compact", "optional-nojson-text-described-spaced-description-spaced", "optional-nojson-text-described-spaced-description-compact", "optional-nojson-text-described-compact-description-spaced", "optional-nojson-text-described-compact-description-compact", "optional-nojson-text-plain-spaced-description-spaced", "optional-nojson-text-plain-spaced-description-compact", "optional-nojson-text-plain-compact-description-spaced", "optional-nojson-text-plain-compact-description-compact", "optional-nojson-notext-described-spaced-description-spaced", "optional-nojson-notext-described-spaced-description-compact", "optional-nojson-notext-described-compact-description-spaced", "optional-nojson-notext-described-compact-description-compact", "optional-nojson-notext-plain-spaced-description-spaced", "optional-nojson-notext-plain-spaced-description-compact", "optional-nojson-notext-plain-compact-description-spaced", "optional-nojson-notext-plain-compact-description-compact"] },
+          },
+          {
+            name: "excludeCompleteCategory",
+            in: "query",
+            description: "Exclude this complete category",
+            schema: { type: "string", enum: ["required-json-text-described-spaced-description-spaced", "required-json-text-described-spaced-description-compact", "required-json-text-described-compact-description-spaced", "required-json-text-described-compact-description-compact", "required-json-text-plain-spaced-description-spaced", "required-json-text-plain-spaced-description-compact", "required-json-text-plain-compact-description-spaced", "required-json-text-plain-compact-description-compact", "required-json-notext-described-spaced-description-spaced", "required-json-notext-described-spaced-description-compact", "required-json-notext-described-compact-description-spaced", "required-json-notext-described-compact-description-compact", "required-json-notext-plain-spaced-description-spaced", "required-json-notext-plain-spaced-description-compact", "required-json-notext-plain-compact-description-spaced", "required-json-notext-plain-compact-description-compact", "required-nojson-text-described-spaced-description-spaced", "required-nojson-text-described-spaced-description-compact", "required-nojson-text-described-compact-description-spaced", "required-nojson-text-described-compact-description-compact", "required-nojson-text-plain-spaced-description-spaced", "required-nojson-text-plain-spaced-description-compact", "required-nojson-text-plain-compact-description-spaced", "required-nojson-text-plain-compact-description-compact", "required-nojson-notext-described-spaced-description-spaced", "required-nojson-notext-described-spaced-description-compact", "required-nojson-notext-described-compact-description-spaced", "required-nojson-notext-described-compact-description-compact", "required-nojson-notext-plain-spaced-description-spaced", "required-nojson-notext-plain-spaced-description-compact", "required-nojson-notext-plain-compact-description-spaced", "required-nojson-notext-plain-compact-description-compact", "optional-json-text-described-spaced-description-spaced", "optional-json-text-described-spaced-description-compact", "optional-json-text-described-compact-description-spaced", "optional-json-text-described-compact-description-compact", "optional-json-text-plain-spaced-description-spaced", "optional-json-text-plain-spaced-description-compact", "optional-json-text-plain-compact-description-spaced", "optional-json-text-plain-compact-description-compact", "optional-json-notext-described-spaced-description-spaced", "optional-json-notext-described-spaced-description-compact", "optional-json-notext-described-compact-description-spaced", "optional-json-notext-described-compact-description-compact", "optional-json-notext-plain-spaced-description-spaced", "optional-json-notext-plain-spaced-description-compact", "optional-json-notext-plain-compact-description-spaced", "optional-json-notext-plain-compact-description-compact", "optional-nojson-text-described-spaced-description-spaced", "optional-nojson-text-described-spaced-description-compact", "optional-nojson-text-described-compact-description-spaced", "optional-nojson-text-described-compact-description-compact", "optional-nojson-text-plain-spaced-description-spaced", "optional-nojson-text-plain-spaced-description-compact", "optional-nojson-text-plain-compact-description-spaced", "optional-nojson-text-plain-compact-description-compact", "optional-nojson-notext-described-spaced-description-spaced", "optional-nojson-notext-described-spaced-description-compact", "optional-nojson-notext-described-compact-description-spaced", "optional-nojson-notext-described-compact-description-compact", "optional-nojson-notext-plain-spaced-description-spaced", "optional-nojson-notext-plain-spaced-description-compact", "optional-nojson-notext-plain-compact-description-spaced", "optional-nojson-notext-plain-compact-description-compact"] },
+          },
+          {
+            name: "categoryLength",
+            in: "query",
+            description: "Category length in code points",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "excludeCategoryLength",
+            in: "query",
+            description: "Exclude this category length",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "versionLength",
+            in: "query",
+            description: "Version length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "excludeVersionLength",
+            in: "query",
+            description: "Exclude this version length",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minMedianLength",
+            in: "query",
+            description: "Minimum median name/description/ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxMedianLength",
+            in: "query",
+            description: "Maximum median name/description/ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minNameWords",
+            in: "query",
+            description: "Minimum name word count (whitespace-separated)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxNameWords",
+            in: "query",
+            description: "Maximum name word count (whitespace-separated)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minDescriptionWords",
+            in: "query",
+            description: "Minimum description word count (whitespace-separated, empty is 0)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxDescriptionWords",
+            in: "query",
+            description: "Maximum description word count (whitespace-separated, empty is 0)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -1484,6 +1556,18 @@ export const openapiDocument = {
                 "id-last-segment-length-desc",
                 "length-spread-asc",
                 "length-spread-desc",
+                "complete-category",
+                "complete-category-desc",
+                "category-length-asc",
+                "category-length-desc",
+                "version-length-asc",
+                "version-length-desc",
+                "median-length-asc",
+                "median-length-desc",
+                "name-words-asc",
+                "name-words-desc",
+                "description-words-asc",
+                "description-words-desc",
               ],
             },
           },
@@ -1491,7 +1575,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, excluded port type, required-input presence, version, excluded version, input/output port types and their exclusions, composite profile and its exclusion, input/output shape and its exclusion, detail category (required-input × JSON port × text port presence) and its exclusion, extended category (detail × description presence) and its exclusion, full category (extended × name whitespace presence) and its exclusion, ID segment count and its exclusion, first/last ID segment lengths and their exclusions, and total/input/output/required-input/optional-input/text/JSON port-count and name/description/ID/longest-port-name/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field/length-spread length ranges, and sorted; default is registry order) with total, totalAll, per-category/version counts and option counts (profiles, shapes, detailCategories, extendedCategories, idSegments, fullCategories, idSegmentLengths, portTypes, requiredInput, inputPortTypes, outputPortTypes) computed before filtering, and the default recipe",
+              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, excluded port type, required-input presence, version, excluded version, input/output port types and their exclusions, composite profile and its exclusion, input/output shape and its exclusion, detail category (required-input × JSON port × text port presence) and its exclusion, extended category (detail × description presence) and its exclusion, full category (extended × name whitespace presence) and its exclusion, ID segment count and its exclusion, first/last ID segment lengths and their exclusions, complete category (full category × description whitespace presence) and its exclusion, category and version lengths and their exclusions, and total/input/output/required-input/optional-input/text/JSON port-count and name/description/ID/longest-port-name/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field/length-spread/median-field length and name/description word-count ranges, and sorted; default is registry order) with total, totalAll, per-category/version counts and option counts (profiles, shapes, detailCategories, extendedCategories, idSegments, fullCategories, idSegmentLengths, completeCategories, categoryLengths, versionLengths, portTypes, requiredInput, inputPortTypes, outputPortTypes) computed before filtering, and the default recipe",
           },
           "400": { description: "Invalid filter query" },
         },
@@ -1971,6 +2055,78 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
           {
+            name: "completeCategory",
+            in: "query",
+            description: "Complete category: full category × description whitespace presence",
+            schema: { type: "string", enum: ["bundled-available-tagged-linked-spaced-description-spaced", "bundled-available-tagged-linked-spaced-description-compact", "bundled-available-tagged-linked-compact-description-spaced", "bundled-available-tagged-linked-compact-description-compact", "bundled-available-tagged-unlinked-spaced-description-spaced", "bundled-available-tagged-unlinked-spaced-description-compact", "bundled-available-tagged-unlinked-compact-description-spaced", "bundled-available-tagged-unlinked-compact-description-compact", "bundled-available-untagged-linked-spaced-description-spaced", "bundled-available-untagged-linked-spaced-description-compact", "bundled-available-untagged-linked-compact-description-spaced", "bundled-available-untagged-linked-compact-description-compact", "bundled-available-untagged-unlinked-spaced-description-spaced", "bundled-available-untagged-unlinked-spaced-description-compact", "bundled-available-untagged-unlinked-compact-description-spaced", "bundled-available-untagged-unlinked-compact-description-compact", "bundled-unavailable-tagged-linked-spaced-description-spaced", "bundled-unavailable-tagged-linked-spaced-description-compact", "bundled-unavailable-tagged-linked-compact-description-spaced", "bundled-unavailable-tagged-linked-compact-description-compact", "bundled-unavailable-tagged-unlinked-spaced-description-spaced", "bundled-unavailable-tagged-unlinked-spaced-description-compact", "bundled-unavailable-tagged-unlinked-compact-description-spaced", "bundled-unavailable-tagged-unlinked-compact-description-compact", "bundled-unavailable-untagged-linked-spaced-description-spaced", "bundled-unavailable-untagged-linked-spaced-description-compact", "bundled-unavailable-untagged-linked-compact-description-spaced", "bundled-unavailable-untagged-linked-compact-description-compact", "bundled-unavailable-untagged-unlinked-spaced-description-spaced", "bundled-unavailable-untagged-unlinked-spaced-description-compact", "bundled-unavailable-untagged-unlinked-compact-description-spaced", "bundled-unavailable-untagged-unlinked-compact-description-compact", "external-available-tagged-linked-spaced-description-spaced", "external-available-tagged-linked-spaced-description-compact", "external-available-tagged-linked-compact-description-spaced", "external-available-tagged-linked-compact-description-compact", "external-available-tagged-unlinked-spaced-description-spaced", "external-available-tagged-unlinked-spaced-description-compact", "external-available-tagged-unlinked-compact-description-spaced", "external-available-tagged-unlinked-compact-description-compact", "external-available-untagged-linked-spaced-description-spaced", "external-available-untagged-linked-spaced-description-compact", "external-available-untagged-linked-compact-description-spaced", "external-available-untagged-linked-compact-description-compact", "external-available-untagged-unlinked-spaced-description-spaced", "external-available-untagged-unlinked-spaced-description-compact", "external-available-untagged-unlinked-compact-description-spaced", "external-available-untagged-unlinked-compact-description-compact", "external-unavailable-tagged-linked-spaced-description-spaced", "external-unavailable-tagged-linked-spaced-description-compact", "external-unavailable-tagged-linked-compact-description-spaced", "external-unavailable-tagged-linked-compact-description-compact", "external-unavailable-tagged-unlinked-spaced-description-spaced", "external-unavailable-tagged-unlinked-spaced-description-compact", "external-unavailable-tagged-unlinked-compact-description-spaced", "external-unavailable-tagged-unlinked-compact-description-compact", "external-unavailable-untagged-linked-spaced-description-spaced", "external-unavailable-untagged-linked-spaced-description-compact", "external-unavailable-untagged-linked-compact-description-spaced", "external-unavailable-untagged-linked-compact-description-compact", "external-unavailable-untagged-unlinked-spaced-description-spaced", "external-unavailable-untagged-unlinked-spaced-description-compact", "external-unavailable-untagged-unlinked-compact-description-spaced", "external-unavailable-untagged-unlinked-compact-description-compact"] },
+          },
+          {
+            name: "excludeCompleteCategory",
+            in: "query",
+            description: "Exclude this complete category",
+            schema: { type: "string", enum: ["bundled-available-tagged-linked-spaced-description-spaced", "bundled-available-tagged-linked-spaced-description-compact", "bundled-available-tagged-linked-compact-description-spaced", "bundled-available-tagged-linked-compact-description-compact", "bundled-available-tagged-unlinked-spaced-description-spaced", "bundled-available-tagged-unlinked-spaced-description-compact", "bundled-available-tagged-unlinked-compact-description-spaced", "bundled-available-tagged-unlinked-compact-description-compact", "bundled-available-untagged-linked-spaced-description-spaced", "bundled-available-untagged-linked-spaced-description-compact", "bundled-available-untagged-linked-compact-description-spaced", "bundled-available-untagged-linked-compact-description-compact", "bundled-available-untagged-unlinked-spaced-description-spaced", "bundled-available-untagged-unlinked-spaced-description-compact", "bundled-available-untagged-unlinked-compact-description-spaced", "bundled-available-untagged-unlinked-compact-description-compact", "bundled-unavailable-tagged-linked-spaced-description-spaced", "bundled-unavailable-tagged-linked-spaced-description-compact", "bundled-unavailable-tagged-linked-compact-description-spaced", "bundled-unavailable-tagged-linked-compact-description-compact", "bundled-unavailable-tagged-unlinked-spaced-description-spaced", "bundled-unavailable-tagged-unlinked-spaced-description-compact", "bundled-unavailable-tagged-unlinked-compact-description-spaced", "bundled-unavailable-tagged-unlinked-compact-description-compact", "bundled-unavailable-untagged-linked-spaced-description-spaced", "bundled-unavailable-untagged-linked-spaced-description-compact", "bundled-unavailable-untagged-linked-compact-description-spaced", "bundled-unavailable-untagged-linked-compact-description-compact", "bundled-unavailable-untagged-unlinked-spaced-description-spaced", "bundled-unavailable-untagged-unlinked-spaced-description-compact", "bundled-unavailable-untagged-unlinked-compact-description-spaced", "bundled-unavailable-untagged-unlinked-compact-description-compact", "external-available-tagged-linked-spaced-description-spaced", "external-available-tagged-linked-spaced-description-compact", "external-available-tagged-linked-compact-description-spaced", "external-available-tagged-linked-compact-description-compact", "external-available-tagged-unlinked-spaced-description-spaced", "external-available-tagged-unlinked-spaced-description-compact", "external-available-tagged-unlinked-compact-description-spaced", "external-available-tagged-unlinked-compact-description-compact", "external-available-untagged-linked-spaced-description-spaced", "external-available-untagged-linked-spaced-description-compact", "external-available-untagged-linked-compact-description-spaced", "external-available-untagged-linked-compact-description-compact", "external-available-untagged-unlinked-spaced-description-spaced", "external-available-untagged-unlinked-spaced-description-compact", "external-available-untagged-unlinked-compact-description-spaced", "external-available-untagged-unlinked-compact-description-compact", "external-unavailable-tagged-linked-spaced-description-spaced", "external-unavailable-tagged-linked-spaced-description-compact", "external-unavailable-tagged-linked-compact-description-spaced", "external-unavailable-tagged-linked-compact-description-compact", "external-unavailable-tagged-unlinked-spaced-description-spaced", "external-unavailable-tagged-unlinked-spaced-description-compact", "external-unavailable-tagged-unlinked-compact-description-spaced", "external-unavailable-tagged-unlinked-compact-description-compact", "external-unavailable-untagged-linked-spaced-description-spaced", "external-unavailable-untagged-linked-spaced-description-compact", "external-unavailable-untagged-linked-compact-description-spaced", "external-unavailable-untagged-linked-compact-description-compact", "external-unavailable-untagged-unlinked-spaced-description-spaced", "external-unavailable-untagged-unlinked-spaced-description-compact", "external-unavailable-untagged-unlinked-compact-description-spaced", "external-unavailable-untagged-unlinked-compact-description-compact"] },
+          },
+          {
+            name: "categoryLength",
+            in: "query",
+            description: "Category length in code points",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "excludeCategoryLength",
+            in: "query",
+            description: "Exclude this category length",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "versionLength",
+            in: "query",
+            description: "Version length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "excludeVersionLength",
+            in: "query",
+            description: "Exclude this version length",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minMedianLength",
+            in: "query",
+            description: "Minimum median name/description/ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxMedianLength",
+            in: "query",
+            description: "Maximum median name/description/ID length in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minNameWords",
+            in: "query",
+            description: "Minimum name word count (whitespace-separated)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxNameWords",
+            in: "query",
+            description: "Maximum name word count (whitespace-separated)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "minDescriptionWords",
+            in: "query",
+            description: "Minimum description word count (whitespace-separated, empty is 0)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxDescriptionWords",
+            in: "query",
+            description: "Maximum description word count (whitespace-separated, empty is 0)",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -2052,6 +2208,18 @@ export const openapiDocument = {
                 "id-last-segment-length-desc",
                 "length-spread-asc",
                 "length-spread-desc",
+                "complete-category",
+                "complete-category-desc",
+                "category-length-asc",
+                "category-length-desc",
+                "version-length-asc",
+                "version-length-desc",
+                "median-length-asc",
+                "median-length-desc",
+                "name-words-asc",
+                "name-words-desc",
+                "description-words-asc",
+                "description-words-desc",
               ],
             },
           },
@@ -2059,7 +2227,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, excluded author, license, excluded license, tag presence, version, excluded version, excluded source, linked-module and required-input presence, composite profile and its exclusion, input/output shape and its exclusion, detail category (source × availability × tag presence) and its exclusion, extended category (detail × linked-module presence) and its exclusion, full category (extended × name whitespace presence) and its exclusion, ID segment count and its exclusion, first/last ID segment lengths and their exclusions, and tag/port/input/output/required-input/optional-input/text/JSON port count and name/description/ID/author/longest-tag/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field/length-spread length ranges and sorted (default is catalog order), with total, totalAll, per-category/tag/author/license/version counts and option counts (source, available, tags, linked, requiredInput, profiles, shapes, detailCategories, extendedCategories, idSegments, fullCategories, idSegmentLengths) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
+              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, excluded author, license, excluded license, tag presence, version, excluded version, excluded source, linked-module and required-input presence, composite profile and its exclusion, input/output shape and its exclusion, detail category (source × availability × tag presence) and its exclusion, extended category (detail × linked-module presence) and its exclusion, full category (extended × name whitespace presence) and its exclusion, ID segment count and its exclusion, first/last ID segment lengths and their exclusions, complete category (full category × description whitespace presence) and its exclusion, category and version lengths and their exclusions, and tag/port/input/output/required-input/optional-input/text/JSON port count and name/description/ID/author/longest-tag/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field/length-spread/median-field length and name/description word-count ranges and sorted (default is catalog order), with total, totalAll, per-category/tag/author/license/version counts and option counts (source, available, tags, linked, requiredInput, profiles, shapes, detailCategories, extendedCategories, idSegments, fullCategories, idSegmentLengths, completeCategories, categoryLengths, versionLengths) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/MarketplaceResponse" },

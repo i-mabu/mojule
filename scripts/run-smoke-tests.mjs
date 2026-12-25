@@ -187,6 +187,7 @@ try {
       "test/module-list-search6.mjs",
       "test/module-list-search7.mjs",
       "test/module-list-search8.mjs",
+      "test/module-list-search9.mjs",
       "test/member-list-search.mjs",
       "test/member-list-search2.mjs",
       "test/member-list-search3.mjs",

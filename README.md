@@ -21,7 +21,10 @@ reference for exact API shapes.
 
 - **Module registry**: nine modules across input, knowledge,
   reasoning, transformation, control and output, connected through
-  validated input/output ports.
+  validated input/output ports. The registry list supports rich
+  filtering and sorting, including complete category (full category
+  by description whitespace), category/version length, median field
+  length, and name/description word counts.
 - **Marketplace**: the bundled catalog, plus an external catalog
   (`schemaVersion: 1` JSON) only when `MOJULE_MARKETPLACE_CATALOG_URL`
   and an allowed domain (`MOJULE_FETCH_ALLOWED_HOSTS`) are explicitly
@@ -30,7 +33,11 @@ reference for exact API shapes.
   never fetched or executed — only entries mapped to existing modules
   can be added to recipes, the rest are metadata-only. On fetch
   failure the bundled catalog is used alone. The list supports rich
-  keyword/category/tag/author/license/version filtering and sorting.
+  keyword/category/tag/author/license/version filtering and sorting,
+  including complete category (full category by description
+  whitespace), category/version length, median field length, and
+  name/description word counts. Counts are computed before filtering
+  and never include secret or description values.
 - **External data fetching**: off by default; only domains explicitly
   allowed in `MOJULE_FETCH_ALLOWED_HOSTS` can be fetched, with SSRF
   protections (see [SECURITY.md](SECURITY.md)).

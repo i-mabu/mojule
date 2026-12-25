@@ -8554,6 +8554,8 @@ function moduleExtendedConflicts(query: {
   minDescriptionLength?: number;
   maxDescriptionLength?: number;
   minShortestLength?: number;
+  minDescriptionWords?: number;
+  maxDescriptionWords?: number;
   [key: string]: unknown;
 }): boolean {
   const excluded = query.excludeExtendedCategory;
@@ -8575,10 +8577,13 @@ function moduleExtendedConflicts(query: {
     (query.detailCategory !== undefined && query.detailCategory !== detail) ||
     query.excludeDetailCategory === detail ||
     moduleDetailConflicts({ ...query, detailCategory: detail }) ||
-    (described && query.maxDescriptionLength === 0) ||
+    (described &&
+      (query.maxDescriptionLength === 0 ||
+        query.maxDescriptionWords === 0)) ||
     (!described &&
       ((query.minDescriptionLength || 0) > 0 ||
-        (query.minShortestLength || 0) > 0))
+        (query.minShortestLength || 0) > 0 ||
+        (query.minDescriptionWords || 0) > 0))
   );
 }
 function marketplaceExtendedConflicts(query: {
@@ -8733,6 +8738,7 @@ function moduleFullConflicts(query: {
   excludeFullCategory?: string;
   extendedCategory?: string;
   maxNameLength?: number;
+  minNameWords?: number;
   [key: string]: unknown;
 }): boolean {
   const excluded = query.excludeFullCategory;
@@ -8752,7 +8758,8 @@ function moduleFullConflicts(query: {
     (query.extendedCategory !== undefined &&
       query.extendedCategory !== extended) ||
     moduleExtendedConflicts({ ...query, extendedCategory: extended }) ||
-    (spaced && query.maxNameLength === 0)
+    (spaced && query.maxNameLength === 0) ||
+    (!spaced && (query.minNameWords || 0) >= 2)
   );
 }
 function marketplaceFullConflicts(query: {
@@ -8760,6 +8767,7 @@ function marketplaceFullConflicts(query: {
   excludeFullCategory?: string;
   extendedCategory?: string;
   maxNameLength?: number;
+  minNameWords?: number;
   [key: string]: unknown;
 }): boolean {
   const excluded = query.excludeFullCategory;
@@ -8779,7 +8787,206 @@ function marketplaceFullConflicts(query: {
     (query.extendedCategory !== undefined &&
       query.extendedCategory !== extended) ||
     marketplaceExtendedConflicts({ ...query, extendedCategory: extended }) ||
-    (spaced && query.maxNameLength === 0)
+    (spaced && query.maxNameLength === 0) ||
+    (!spaced && (query.minNameWords || 0) >= 2)
+  );
+}
+
+// 🔤 中央値項目と個別・合計・最長・最短・文字数差の矛盾を判定する。
+function medianLengthConflicts(query: {
+  minNameLength?: number;
+  maxNameLength?: number;
+  minDescriptionLength?: number;
+  maxDescriptionLength?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
+  maxLengthSpread?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+}): boolean {
+  const mins = [query.minNameLength, query.minDescriptionLength, query.minIdLength];
+  const maxes = [query.maxNameLength, query.maxDescriptionLength, query.maxIdLength];
+  return (
+    (query.minMedianLength !== undefined &&
+      query.maxMedianLength !== undefined &&
+      query.minMedianLength > query.maxMedianLength) ||
+    (query.minMedianLength !== undefined &&
+      query.maxLongestLength !== undefined &&
+      query.minMedianLength > query.maxLongestLength) ||
+    (query.maxMedianLength !== undefined &&
+      query.minShortestLength !== undefined &&
+      query.maxMedianLength < query.minShortestLength) ||
+    (query.minMedianLength !== undefined &&
+      query.maxTotalLength !== undefined &&
+      query.minMedianLength * 2 > query.maxTotalLength) ||
+    (query.maxMedianLength !== undefined &&
+      query.minTotalLength !== undefined &&
+      query.maxLongestLength !== undefined &&
+      query.minTotalLength >
+        query.maxMedianLength * 2 + query.maxLongestLength) ||
+    (query.minMedianLength !== undefined &&
+      maxes.filter(
+        (value) => value !== undefined && value < query.minMedianLength!,
+      ).length >= 2) ||
+    (query.maxMedianLength !== undefined &&
+      mins.filter(
+        (value) => value !== undefined && value > query.maxMedianLength!,
+      ).length >= 2) ||
+    (query.maxLengthSpread !== undefined &&
+      query.minMedianLength !== undefined &&
+      query.maxShortestLength !== undefined &&
+      query.maxLengthSpread <
+        query.minMedianLength - query.maxShortestLength) ||
+    (query.maxMedianLength !== undefined &&
+      query.maxLengthSpread !== undefined &&
+      query.minLongestLength !== undefined &&
+      query.maxMedianLength + query.maxLengthSpread <
+        query.minLongestLength)
+  );
+}
+// 🔤 名前・説明の単語数と文字数の矛盾を判定する。
+function wordCountConflicts(query: {
+  minDescriptionLength?: number;
+  maxNameLength?: number;
+  maxDescriptionLength?: number;
+  minNameWords?: number;
+  maxNameWords?: number;
+  minDescriptionWords?: number;
+  maxDescriptionWords?: number;
+}): boolean {
+  return (
+    (query.minNameWords !== undefined &&
+      query.maxNameWords !== undefined &&
+      query.minNameWords > query.maxNameWords) ||
+    (query.minDescriptionWords !== undefined &&
+      query.maxDescriptionWords !== undefined &&
+      query.minDescriptionWords > query.maxDescriptionWords) ||
+    query.maxNameWords === 0 ||
+    ((query.minNameWords || 0) > 0 &&
+      query.maxNameLength !== undefined &&
+      query.maxNameLength < 2 * (query.minNameWords || 0) - 1) ||
+    ((query.minDescriptionWords || 0) > 0 &&
+      query.maxDescriptionLength !== undefined &&
+      query.maxDescriptionLength <
+        2 * (query.minDescriptionWords || 0) - 1) ||
+    (query.maxDescriptionWords === 0 &&
+      (query.minDescriptionLength || 0) > 0)
+  );
+}
+// 🔢 カテゴリ・版の文字数と完全一致・除外の矛盾を判定する。
+function categoryVersionLengthConflicts(query: {
+  category?: string;
+  excludeCategory?: string;
+  version?: string;
+  excludeVersion?: string;
+  categoryLength?: number;
+  excludeCategoryLength?: number;
+  versionLength?: number;
+  excludeVersionLength?: number;
+}): boolean {
+  const length = (value: string) => [...value].length;
+  return (
+    (query.categoryLength !== undefined &&
+      query.categoryLength === query.excludeCategoryLength) ||
+    (query.versionLength !== undefined &&
+      query.versionLength === query.excludeVersionLength) ||
+    (query.category !== undefined &&
+      query.categoryLength !== undefined &&
+      length(query.category) !== query.categoryLength) ||
+    (query.category !== undefined &&
+      query.excludeCategoryLength !== undefined &&
+      length(query.category) === query.excludeCategoryLength) ||
+    (query.excludeCategory !== undefined &&
+      query.categoryLength !== undefined &&
+      length(query.excludeCategory) === query.categoryLength &&
+      // 💡 同じ文字数の別カテゴリが残る場合は矛盾ではない。
+      ["input", "knowledge", "reasoning", "transform", "control", "output"].filter(
+        (category) => length(category) === query.categoryLength,
+      ).length === 1) ||
+    (query.version !== undefined &&
+      query.versionLength !== undefined &&
+      length(query.version) !== query.versionLength) ||
+    (query.version !== undefined &&
+      query.excludeVersionLength !== undefined &&
+      length(query.version) === query.excludeVersionLength)
+  );
+}
+// 🧩 完全区分（全区分×説明の空白の有無）と既存条件の矛盾を判定する。
+function moduleCompleteConflicts(query: {
+  completeCategory?: string;
+  excludeCompleteCategory?: string;
+  fullCategory?: string;
+  excludeFullCategory?: string;
+  maxDescriptionLength?: number;
+  minDescriptionWords?: number;
+  [key: string]: unknown;
+}): boolean {
+  const excluded = query.excludeCompleteCategory;
+  const excludedFull = excluded?.replace(/-description-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    query.fullCategory === excludedFull &&
+    excluded.endsWith("-description-compact") &&
+    (excludedFull?.includes("-plain-") || query.maxDescriptionLength === 0)
+  )
+    return true;
+  if (!query.completeCategory) return false;
+  const full = query.completeCategory.replace(
+    /-description-(spaced|compact)$/,
+    "",
+  );
+  const descriptionSpaced = query.completeCategory.endsWith(
+    "-description-spaced",
+  );
+  return (
+    query.completeCategory === query.excludeCompleteCategory ||
+    (query.fullCategory !== undefined && query.fullCategory !== full) ||
+    query.excludeFullCategory === full ||
+    moduleFullConflicts({ ...query, fullCategory: full }) ||
+    (descriptionSpaced &&
+      (full.includes("-plain-") || query.maxDescriptionLength === 0)) ||
+    (!descriptionSpaced && (query.minDescriptionWords || 0) >= 2)
+  );
+}
+function marketplaceCompleteConflicts(query: {
+  completeCategory?: string;
+  excludeCompleteCategory?: string;
+  fullCategory?: string;
+  excludeFullCategory?: string;
+  maxDescriptionLength?: number;
+  minDescriptionWords?: number;
+  [key: string]: unknown;
+}): boolean {
+  const excluded = query.excludeCompleteCategory;
+  const excludedFull = excluded?.replace(/-description-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    query.fullCategory === excludedFull &&
+    excluded.endsWith("-description-compact") &&
+    query.maxDescriptionLength === 0
+  )
+    return true;
+  if (!query.completeCategory) return false;
+  const full = query.completeCategory.replace(
+    /-description-(spaced|compact)$/,
+    "",
+  );
+  const descriptionSpaced = query.completeCategory.endsWith(
+    "-description-spaced",
+  );
+  return (
+    query.completeCategory === query.excludeCompleteCategory ||
+    (query.fullCategory !== undefined && query.fullCategory !== full) ||
+    query.excludeFullCategory === full ||
+    marketplaceFullConflicts({ ...query, fullCategory: full }) ||
+    (descriptionSpaced && query.maxDescriptionLength === 0) ||
+    (!descriptionSpaced && (query.minDescriptionWords || 0) >= 2)
   );
 }
 
@@ -9074,6 +9281,157 @@ export const moduleListQuerySchema = z
     // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🧩 完全区分（全区分×説明の空白の有無）とその除外。
+    completeCategory: z
+        .enum([
+          "required-json-text-described-spaced-description-spaced",
+          "required-json-text-described-spaced-description-compact",
+          "required-json-text-described-compact-description-spaced",
+          "required-json-text-described-compact-description-compact",
+          "required-json-text-plain-spaced-description-spaced",
+          "required-json-text-plain-spaced-description-compact",
+          "required-json-text-plain-compact-description-spaced",
+          "required-json-text-plain-compact-description-compact",
+          "required-json-notext-described-spaced-description-spaced",
+          "required-json-notext-described-spaced-description-compact",
+          "required-json-notext-described-compact-description-spaced",
+          "required-json-notext-described-compact-description-compact",
+          "required-json-notext-plain-spaced-description-spaced",
+          "required-json-notext-plain-spaced-description-compact",
+          "required-json-notext-plain-compact-description-spaced",
+          "required-json-notext-plain-compact-description-compact",
+          "required-nojson-text-described-spaced-description-spaced",
+          "required-nojson-text-described-spaced-description-compact",
+          "required-nojson-text-described-compact-description-spaced",
+          "required-nojson-text-described-compact-description-compact",
+          "required-nojson-text-plain-spaced-description-spaced",
+          "required-nojson-text-plain-spaced-description-compact",
+          "required-nojson-text-plain-compact-description-spaced",
+          "required-nojson-text-plain-compact-description-compact",
+          "required-nojson-notext-described-spaced-description-spaced",
+          "required-nojson-notext-described-spaced-description-compact",
+          "required-nojson-notext-described-compact-description-spaced",
+          "required-nojson-notext-described-compact-description-compact",
+          "required-nojson-notext-plain-spaced-description-spaced",
+          "required-nojson-notext-plain-spaced-description-compact",
+          "required-nojson-notext-plain-compact-description-spaced",
+          "required-nojson-notext-plain-compact-description-compact",
+          "optional-json-text-described-spaced-description-spaced",
+          "optional-json-text-described-spaced-description-compact",
+          "optional-json-text-described-compact-description-spaced",
+          "optional-json-text-described-compact-description-compact",
+          "optional-json-text-plain-spaced-description-spaced",
+          "optional-json-text-plain-spaced-description-compact",
+          "optional-json-text-plain-compact-description-spaced",
+          "optional-json-text-plain-compact-description-compact",
+          "optional-json-notext-described-spaced-description-spaced",
+          "optional-json-notext-described-spaced-description-compact",
+          "optional-json-notext-described-compact-description-spaced",
+          "optional-json-notext-described-compact-description-compact",
+          "optional-json-notext-plain-spaced-description-spaced",
+          "optional-json-notext-plain-spaced-description-compact",
+          "optional-json-notext-plain-compact-description-spaced",
+          "optional-json-notext-plain-compact-description-compact",
+          "optional-nojson-text-described-spaced-description-spaced",
+          "optional-nojson-text-described-spaced-description-compact",
+          "optional-nojson-text-described-compact-description-spaced",
+          "optional-nojson-text-described-compact-description-compact",
+          "optional-nojson-text-plain-spaced-description-spaced",
+          "optional-nojson-text-plain-spaced-description-compact",
+          "optional-nojson-text-plain-compact-description-spaced",
+          "optional-nojson-text-plain-compact-description-compact",
+          "optional-nojson-notext-described-spaced-description-spaced",
+          "optional-nojson-notext-described-spaced-description-compact",
+          "optional-nojson-notext-described-compact-description-spaced",
+          "optional-nojson-notext-described-compact-description-compact",
+          "optional-nojson-notext-plain-spaced-description-spaced",
+          "optional-nojson-notext-plain-spaced-description-compact",
+          "optional-nojson-notext-plain-compact-description-spaced",
+          "optional-nojson-notext-plain-compact-description-compact",
+        ])
+        .optional(),
+    // 🚫 除外完全区分。
+    excludeCompleteCategory: z
+        .enum([
+          "required-json-text-described-spaced-description-spaced",
+          "required-json-text-described-spaced-description-compact",
+          "required-json-text-described-compact-description-spaced",
+          "required-json-text-described-compact-description-compact",
+          "required-json-text-plain-spaced-description-spaced",
+          "required-json-text-plain-spaced-description-compact",
+          "required-json-text-plain-compact-description-spaced",
+          "required-json-text-plain-compact-description-compact",
+          "required-json-notext-described-spaced-description-spaced",
+          "required-json-notext-described-spaced-description-compact",
+          "required-json-notext-described-compact-description-spaced",
+          "required-json-notext-described-compact-description-compact",
+          "required-json-notext-plain-spaced-description-spaced",
+          "required-json-notext-plain-spaced-description-compact",
+          "required-json-notext-plain-compact-description-spaced",
+          "required-json-notext-plain-compact-description-compact",
+          "required-nojson-text-described-spaced-description-spaced",
+          "required-nojson-text-described-spaced-description-compact",
+          "required-nojson-text-described-compact-description-spaced",
+          "required-nojson-text-described-compact-description-compact",
+          "required-nojson-text-plain-spaced-description-spaced",
+          "required-nojson-text-plain-spaced-description-compact",
+          "required-nojson-text-plain-compact-description-spaced",
+          "required-nojson-text-plain-compact-description-compact",
+          "required-nojson-notext-described-spaced-description-spaced",
+          "required-nojson-notext-described-spaced-description-compact",
+          "required-nojson-notext-described-compact-description-spaced",
+          "required-nojson-notext-described-compact-description-compact",
+          "required-nojson-notext-plain-spaced-description-spaced",
+          "required-nojson-notext-plain-spaced-description-compact",
+          "required-nojson-notext-plain-compact-description-spaced",
+          "required-nojson-notext-plain-compact-description-compact",
+          "optional-json-text-described-spaced-description-spaced",
+          "optional-json-text-described-spaced-description-compact",
+          "optional-json-text-described-compact-description-spaced",
+          "optional-json-text-described-compact-description-compact",
+          "optional-json-text-plain-spaced-description-spaced",
+          "optional-json-text-plain-spaced-description-compact",
+          "optional-json-text-plain-compact-description-spaced",
+          "optional-json-text-plain-compact-description-compact",
+          "optional-json-notext-described-spaced-description-spaced",
+          "optional-json-notext-described-spaced-description-compact",
+          "optional-json-notext-described-compact-description-spaced",
+          "optional-json-notext-described-compact-description-compact",
+          "optional-json-notext-plain-spaced-description-spaced",
+          "optional-json-notext-plain-spaced-description-compact",
+          "optional-json-notext-plain-compact-description-spaced",
+          "optional-json-notext-plain-compact-description-compact",
+          "optional-nojson-text-described-spaced-description-spaced",
+          "optional-nojson-text-described-spaced-description-compact",
+          "optional-nojson-text-described-compact-description-spaced",
+          "optional-nojson-text-described-compact-description-compact",
+          "optional-nojson-text-plain-spaced-description-spaced",
+          "optional-nojson-text-plain-spaced-description-compact",
+          "optional-nojson-text-plain-compact-description-spaced",
+          "optional-nojson-text-plain-compact-description-compact",
+          "optional-nojson-notext-described-spaced-description-spaced",
+          "optional-nojson-notext-described-spaced-description-compact",
+          "optional-nojson-notext-described-compact-description-spaced",
+          "optional-nojson-notext-described-compact-description-compact",
+          "optional-nojson-notext-plain-spaced-description-spaced",
+          "optional-nojson-notext-plain-spaced-description-compact",
+          "optional-nojson-notext-plain-compact-description-spaced",
+          "optional-nojson-notext-plain-compact-description-compact",
+        ])
+        .optional(),
+    // 🔢 カテゴリ・版の文字数とその除外（日時記録が無い代替）。
+    categoryLength: z.coerce.number().int().min(1).max(10000).optional(),
+    excludeCategoryLength: z.coerce.number().int().min(1).max(10000).optional(),
+    versionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    excludeVersionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🔤 名前・説明・ID の中央値項目の文字数範囲。
+    minMedianLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🔤 名前・説明の単語数の範囲。
+    minNameWords: z.coerce.number().int().min(0).max(10000).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(10000).optional(),
+    minDescriptionWords: z.coerce.number().int().min(0).max(10000).optional(),
+    maxDescriptionWords: z.coerce.number().int().min(0).max(10000).optional(),
     // ↕️ 並び順。省略時はレジストリ登録順。
     sort: z
       .enum([
@@ -9141,6 +9499,18 @@ export const moduleListQuerySchema = z
         "id-last-segment-length-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "complete-category",
+        "complete-category-desc",
+        "category-length-asc",
+        "category-length-desc",
+        "version-length-asc",
+        "version-length-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
+        "description-words-asc",
+        "description-words-desc",
       ])
       .optional(),
   })
@@ -9229,6 +9599,10 @@ export const moduleListQuerySchema = z
         moduleDetailConflicts(query) ||
         moduleExtendedConflicts(query) ||
         moduleFullConflicts(query) ||
+        moduleCompleteConflicts(query) ||
+        categoryVersionLengthConflicts(query) ||
+        medianLengthConflicts(query) ||
+        wordCountConflicts(query) ||
         idSegmentsConflicts(query) ||
         idSegmentLengthConflicts(query) ||
         shortestLengthConflicts(query) ||
@@ -9558,6 +9932,157 @@ export const marketplaceListQuerySchema = z
     // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🧩 完全区分（全区分×説明の空白の有無）とその除外。
+    completeCategory: z
+        .enum([
+          "bundled-available-tagged-linked-spaced-description-spaced",
+          "bundled-available-tagged-linked-spaced-description-compact",
+          "bundled-available-tagged-linked-compact-description-spaced",
+          "bundled-available-tagged-linked-compact-description-compact",
+          "bundled-available-tagged-unlinked-spaced-description-spaced",
+          "bundled-available-tagged-unlinked-spaced-description-compact",
+          "bundled-available-tagged-unlinked-compact-description-spaced",
+          "bundled-available-tagged-unlinked-compact-description-compact",
+          "bundled-available-untagged-linked-spaced-description-spaced",
+          "bundled-available-untagged-linked-spaced-description-compact",
+          "bundled-available-untagged-linked-compact-description-spaced",
+          "bundled-available-untagged-linked-compact-description-compact",
+          "bundled-available-untagged-unlinked-spaced-description-spaced",
+          "bundled-available-untagged-unlinked-spaced-description-compact",
+          "bundled-available-untagged-unlinked-compact-description-spaced",
+          "bundled-available-untagged-unlinked-compact-description-compact",
+          "bundled-unavailable-tagged-linked-spaced-description-spaced",
+          "bundled-unavailable-tagged-linked-spaced-description-compact",
+          "bundled-unavailable-tagged-linked-compact-description-spaced",
+          "bundled-unavailable-tagged-linked-compact-description-compact",
+          "bundled-unavailable-tagged-unlinked-spaced-description-spaced",
+          "bundled-unavailable-tagged-unlinked-spaced-description-compact",
+          "bundled-unavailable-tagged-unlinked-compact-description-spaced",
+          "bundled-unavailable-tagged-unlinked-compact-description-compact",
+          "bundled-unavailable-untagged-linked-spaced-description-spaced",
+          "bundled-unavailable-untagged-linked-spaced-description-compact",
+          "bundled-unavailable-untagged-linked-compact-description-spaced",
+          "bundled-unavailable-untagged-linked-compact-description-compact",
+          "bundled-unavailable-untagged-unlinked-spaced-description-spaced",
+          "bundled-unavailable-untagged-unlinked-spaced-description-compact",
+          "bundled-unavailable-untagged-unlinked-compact-description-spaced",
+          "bundled-unavailable-untagged-unlinked-compact-description-compact",
+          "external-available-tagged-linked-spaced-description-spaced",
+          "external-available-tagged-linked-spaced-description-compact",
+          "external-available-tagged-linked-compact-description-spaced",
+          "external-available-tagged-linked-compact-description-compact",
+          "external-available-tagged-unlinked-spaced-description-spaced",
+          "external-available-tagged-unlinked-spaced-description-compact",
+          "external-available-tagged-unlinked-compact-description-spaced",
+          "external-available-tagged-unlinked-compact-description-compact",
+          "external-available-untagged-linked-spaced-description-spaced",
+          "external-available-untagged-linked-spaced-description-compact",
+          "external-available-untagged-linked-compact-description-spaced",
+          "external-available-untagged-linked-compact-description-compact",
+          "external-available-untagged-unlinked-spaced-description-spaced",
+          "external-available-untagged-unlinked-spaced-description-compact",
+          "external-available-untagged-unlinked-compact-description-spaced",
+          "external-available-untagged-unlinked-compact-description-compact",
+          "external-unavailable-tagged-linked-spaced-description-spaced",
+          "external-unavailable-tagged-linked-spaced-description-compact",
+          "external-unavailable-tagged-linked-compact-description-spaced",
+          "external-unavailable-tagged-linked-compact-description-compact",
+          "external-unavailable-tagged-unlinked-spaced-description-spaced",
+          "external-unavailable-tagged-unlinked-spaced-description-compact",
+          "external-unavailable-tagged-unlinked-compact-description-spaced",
+          "external-unavailable-tagged-unlinked-compact-description-compact",
+          "external-unavailable-untagged-linked-spaced-description-spaced",
+          "external-unavailable-untagged-linked-spaced-description-compact",
+          "external-unavailable-untagged-linked-compact-description-spaced",
+          "external-unavailable-untagged-linked-compact-description-compact",
+          "external-unavailable-untagged-unlinked-spaced-description-spaced",
+          "external-unavailable-untagged-unlinked-spaced-description-compact",
+          "external-unavailable-untagged-unlinked-compact-description-spaced",
+          "external-unavailable-untagged-unlinked-compact-description-compact",
+        ])
+        .optional(),
+    // 🚫 除外完全区分。
+    excludeCompleteCategory: z
+        .enum([
+          "bundled-available-tagged-linked-spaced-description-spaced",
+          "bundled-available-tagged-linked-spaced-description-compact",
+          "bundled-available-tagged-linked-compact-description-spaced",
+          "bundled-available-tagged-linked-compact-description-compact",
+          "bundled-available-tagged-unlinked-spaced-description-spaced",
+          "bundled-available-tagged-unlinked-spaced-description-compact",
+          "bundled-available-tagged-unlinked-compact-description-spaced",
+          "bundled-available-tagged-unlinked-compact-description-compact",
+          "bundled-available-untagged-linked-spaced-description-spaced",
+          "bundled-available-untagged-linked-spaced-description-compact",
+          "bundled-available-untagged-linked-compact-description-spaced",
+          "bundled-available-untagged-linked-compact-description-compact",
+          "bundled-available-untagged-unlinked-spaced-description-spaced",
+          "bundled-available-untagged-unlinked-spaced-description-compact",
+          "bundled-available-untagged-unlinked-compact-description-spaced",
+          "bundled-available-untagged-unlinked-compact-description-compact",
+          "bundled-unavailable-tagged-linked-spaced-description-spaced",
+          "bundled-unavailable-tagged-linked-spaced-description-compact",
+          "bundled-unavailable-tagged-linked-compact-description-spaced",
+          "bundled-unavailable-tagged-linked-compact-description-compact",
+          "bundled-unavailable-tagged-unlinked-spaced-description-spaced",
+          "bundled-unavailable-tagged-unlinked-spaced-description-compact",
+          "bundled-unavailable-tagged-unlinked-compact-description-spaced",
+          "bundled-unavailable-tagged-unlinked-compact-description-compact",
+          "bundled-unavailable-untagged-linked-spaced-description-spaced",
+          "bundled-unavailable-untagged-linked-spaced-description-compact",
+          "bundled-unavailable-untagged-linked-compact-description-spaced",
+          "bundled-unavailable-untagged-linked-compact-description-compact",
+          "bundled-unavailable-untagged-unlinked-spaced-description-spaced",
+          "bundled-unavailable-untagged-unlinked-spaced-description-compact",
+          "bundled-unavailable-untagged-unlinked-compact-description-spaced",
+          "bundled-unavailable-untagged-unlinked-compact-description-compact",
+          "external-available-tagged-linked-spaced-description-spaced",
+          "external-available-tagged-linked-spaced-description-compact",
+          "external-available-tagged-linked-compact-description-spaced",
+          "external-available-tagged-linked-compact-description-compact",
+          "external-available-tagged-unlinked-spaced-description-spaced",
+          "external-available-tagged-unlinked-spaced-description-compact",
+          "external-available-tagged-unlinked-compact-description-spaced",
+          "external-available-tagged-unlinked-compact-description-compact",
+          "external-available-untagged-linked-spaced-description-spaced",
+          "external-available-untagged-linked-spaced-description-compact",
+          "external-available-untagged-linked-compact-description-spaced",
+          "external-available-untagged-linked-compact-description-compact",
+          "external-available-untagged-unlinked-spaced-description-spaced",
+          "external-available-untagged-unlinked-spaced-description-compact",
+          "external-available-untagged-unlinked-compact-description-spaced",
+          "external-available-untagged-unlinked-compact-description-compact",
+          "external-unavailable-tagged-linked-spaced-description-spaced",
+          "external-unavailable-tagged-linked-spaced-description-compact",
+          "external-unavailable-tagged-linked-compact-description-spaced",
+          "external-unavailable-tagged-linked-compact-description-compact",
+          "external-unavailable-tagged-unlinked-spaced-description-spaced",
+          "external-unavailable-tagged-unlinked-spaced-description-compact",
+          "external-unavailable-tagged-unlinked-compact-description-spaced",
+          "external-unavailable-tagged-unlinked-compact-description-compact",
+          "external-unavailable-untagged-linked-spaced-description-spaced",
+          "external-unavailable-untagged-linked-spaced-description-compact",
+          "external-unavailable-untagged-linked-compact-description-spaced",
+          "external-unavailable-untagged-linked-compact-description-compact",
+          "external-unavailable-untagged-unlinked-spaced-description-spaced",
+          "external-unavailable-untagged-unlinked-spaced-description-compact",
+          "external-unavailable-untagged-unlinked-compact-description-spaced",
+          "external-unavailable-untagged-unlinked-compact-description-compact",
+        ])
+        .optional(),
+    // 🔢 カテゴリ・版の文字数とその除外（日時記録が無い代替）。
+    categoryLength: z.coerce.number().int().min(1).max(10000).optional(),
+    excludeCategoryLength: z.coerce.number().int().min(1).max(10000).optional(),
+    versionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    excludeVersionLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🔤 名前・説明・ID の中央値項目の文字数範囲。
+    minMedianLength: z.coerce.number().int().min(0).max(10000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🔤 名前・説明の単語数の範囲。
+    minNameWords: z.coerce.number().int().min(0).max(10000).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(10000).optional(),
+    minDescriptionWords: z.coerce.number().int().min(0).max(10000).optional(),
+    maxDescriptionWords: z.coerce.number().int().min(0).max(10000).optional(),
     sort: z
       .enum([
         "catalog",
@@ -9636,6 +10161,18 @@ export const marketplaceListQuerySchema = z
         "id-last-segment-length-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "complete-category",
+        "complete-category-desc",
+        "category-length-asc",
+        "category-length-desc",
+        "version-length-asc",
+        "version-length-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
+        "description-words-asc",
+        "description-words-desc",
       ])
       .optional(),
   })
@@ -9740,6 +10277,10 @@ export const marketplaceListQuerySchema = z
         marketplaceDetailConflicts(query) ||
         marketplaceExtendedConflicts(query) ||
         marketplaceFullConflicts(query) ||
+        marketplaceCompleteConflicts(query) ||
+        categoryVersionLengthConflicts(query) ||
+        medianLengthConflicts(query) ||
+        wordCountConflicts(query) ||
         idSegmentsConflicts(query) ||
         idSegmentLengthConflicts(query) ||
         shortestLengthConflicts(query) ||

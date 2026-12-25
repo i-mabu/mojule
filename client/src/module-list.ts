@@ -83,6 +83,19 @@ export interface ModuleListFilters {
   excludeIdLastSegmentLength: string;
   minLengthSpread: string;
   maxLengthSpread: string;
+  // 🧩 完全区分と除外、カテゴリ・版の文字数と除外、中央値項目と単語数の範囲。
+  completeCategory: string;
+  excludeCompleteCategory: string;
+  categoryLength: string;
+  excludeCategoryLength: string;
+  versionLength: string;
+  excludeVersionLength: string;
+  minMedianLength: string;
+  maxMedianLength: string;
+  minNameWords: string;
+  maxNameWords: string;
+  minDescriptionWords: string;
+  maxDescriptionWords: string;
   sort: string;
   // 📌 レシピ編集中のモジュールだけに絞る（画面側だけで判定する）。
   inRecipeOnly: boolean;
@@ -174,6 +187,19 @@ export interface MarketplaceListFilters {
   excludeIdLastSegmentLength: string;
   minLengthSpread: string;
   maxLengthSpread: string;
+  // 🧩 完全区分と除外、カテゴリ・版の文字数と除外、中央値項目と単語数の範囲。
+  completeCategory: string;
+  excludeCompleteCategory: string;
+  categoryLength: string;
+  excludeCategoryLength: string;
+  versionLength: string;
+  excludeVersionLength: string;
+  minMedianLength: string;
+  maxMedianLength: string;
+  minNameWords: string;
+  maxNameWords: string;
+  minDescriptionWords: string;
+  maxDescriptionWords: string;
   sort: string;
 }
 
@@ -244,6 +270,18 @@ export const emptyModuleListFilters: ModuleListFilters = {
   excludeIdLastSegmentLength: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  completeCategory: "",
+  excludeCompleteCategory: "",
+  categoryLength: "",
+  excludeCategoryLength: "",
+  versionLength: "",
+  excludeVersionLength: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minNameWords: "",
+  maxNameWords: "",
+  minDescriptionWords: "",
+  maxDescriptionWords: "",
   sort: "registry",
   inRecipeOnly: false,
 };
@@ -323,6 +361,18 @@ export const emptyMarketplaceListFilters: MarketplaceListFilters = {
   excludeIdLastSegmentLength: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  completeCategory: "",
+  excludeCompleteCategory: "",
+  categoryLength: "",
+  excludeCategoryLength: "",
+  versionLength: "",
+  excludeVersionLength: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minNameWords: "",
+  maxNameWords: "",
+  minDescriptionWords: "",
+  maxDescriptionWords: "",
   sort: "catalog",
 };
 
@@ -396,6 +446,18 @@ export function activeModuleListFilterCount(
     filters.excludeIdLastSegmentLength,
     filters.minLengthSpread,
     filters.maxLengthSpread,
+    filters.completeCategory,
+    filters.excludeCompleteCategory,
+    filters.categoryLength,
+    filters.excludeCategoryLength,
+    filters.versionLength,
+    filters.excludeVersionLength,
+    filters.minMedianLength,
+    filters.maxMedianLength,
+    filters.minNameWords,
+    filters.maxNameWords,
+    filters.minDescriptionWords,
+    filters.maxDescriptionWords,
     filters.inRecipeOnly ? "in-recipe" : "",
     filters.sort === "registry" ? "" : filters.sort,
   ].filter(Boolean).length;
@@ -479,6 +541,18 @@ export function activeMarketplaceListFilterCount(
     filters.excludeIdLastSegmentLength,
     filters.minLengthSpread,
     filters.maxLengthSpread,
+    filters.completeCategory,
+    filters.excludeCompleteCategory,
+    filters.categoryLength,
+    filters.excludeCategoryLength,
+    filters.versionLength,
+    filters.excludeVersionLength,
+    filters.minMedianLength,
+    filters.maxMedianLength,
+    filters.minNameWords,
+    filters.maxNameWords,
+    filters.minDescriptionWords,
+    filters.maxDescriptionWords,
     filters.sort === "catalog" ? "" : filters.sort,
   ].filter(Boolean).length;
 }
@@ -742,10 +816,13 @@ function moduleExtendedFilterConflicts(filters: ModuleListFilters): boolean {
     (filters.detailCategory !== "" && filters.detailCategory !== detail) ||
     filters.excludeDetailCategory === detail ||
     moduleDetailFilterConflicts({ ...filters, detailCategory: detail }) ||
-    (described && filters.maxDescriptionLength === "0") ||
+    (described &&
+      (filters.maxDescriptionLength === "0" ||
+        filters.maxDescriptionWords === "0")) ||
     (!described &&
       (Number(filters.minDescriptionLength || 0) > 0 ||
-        Number(filters.minShortestLength || 0) > 0))
+        Number(filters.minShortestLength || 0) > 0 ||
+        Number(filters.minDescriptionWords || 0) > 0))
   );
 }
 // 🧩 マーケットプレイスの拡張区分と詳細区分・対応付けの有無の矛盾。
@@ -914,7 +991,8 @@ function moduleFullFilterConflicts(filters: ModuleListFilters): boolean {
       ...filters,
       extendedCategory: extended,
     }) ||
-    (spaced && filters.maxNameLength === "0")
+    (spaced && filters.maxNameLength === "0") ||
+    (!spaced && Number(filters.minNameWords || 0) >= 2)
   );
 }
 function marketplaceFullFilterConflicts(
@@ -940,7 +1018,191 @@ function marketplaceFullFilterConflicts(
       ...filters,
       extendedCategory: extended,
     }) ||
-    (spaced && filters.maxNameLength === "0")
+    (spaced && filters.maxNameLength === "0") ||
+    (!spaced && Number(filters.minNameWords || 0) >= 2)
+  );
+}
+
+// 🔤 中央値項目と個別・合計・最長・最短・文字数差の矛盾を判定する。
+function medianLengthFilterConflicts(filters: {
+  minNameLength: string;
+  maxNameLength: string;
+  minDescriptionLength: string;
+  maxDescriptionLength: string;
+  minIdLength: string;
+  maxIdLength: string;
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minShortestLength: string;
+  maxShortestLength: string;
+  minLengthSpread: string;
+  maxLengthSpread: string;
+  minMedianLength: string;
+  maxMedianLength: string;
+}): boolean {
+  const num = (value: string) => (value === "" ? undefined : Number(value));
+  const mins = [num(filters.minNameLength), num(filters.minDescriptionLength), num(filters.minIdLength)];
+  const maxes = [num(filters.maxNameLength), num(filters.maxDescriptionLength), num(filters.maxIdLength)];
+  const minMedian = num(filters.minMedianLength);
+  const maxMedian = num(filters.maxMedianLength);
+  return (
+    rangeReversed(filters.minMedianLength, filters.maxMedianLength) ||
+    (minMedian !== undefined &&
+      filters.maxLongestLength !== "" &&
+      minMedian > Number(filters.maxLongestLength)) ||
+    (maxMedian !== undefined &&
+      filters.minShortestLength !== "" &&
+      maxMedian < Number(filters.minShortestLength)) ||
+    (minMedian !== undefined &&
+      filters.maxTotalLength !== "" &&
+      minMedian * 2 > Number(filters.maxTotalLength)) ||
+    (maxMedian !== undefined &&
+      filters.minTotalLength !== "" &&
+      filters.maxLongestLength !== "" &&
+      Number(filters.minTotalLength) >
+        maxMedian * 2 + Number(filters.maxLongestLength)) ||
+    (minMedian !== undefined &&
+      maxes.filter((value) => value !== undefined && value < minMedian)
+        .length >= 2) ||
+    (maxMedian !== undefined &&
+      mins.filter((value) => value !== undefined && value > maxMedian)
+        .length >= 2) ||
+    (filters.maxLengthSpread !== "" &&
+      minMedian !== undefined &&
+      filters.maxShortestLength !== "" &&
+      Number(filters.maxLengthSpread) <
+        minMedian - Number(filters.maxShortestLength)) ||
+    (maxMedian !== undefined &&
+      filters.maxLengthSpread !== "" &&
+      filters.minLongestLength !== "" &&
+      maxMedian + Number(filters.maxLengthSpread) <
+        Number(filters.minLongestLength))
+  );
+}
+// 🔤 名前・説明の単語数と文字数の矛盾を判定する。
+function wordCountFilterConflicts(filters: {
+  minNameLength: string;
+  maxNameLength: string;
+  minDescriptionLength: string;
+  maxDescriptionLength: string;
+  minNameWords: string;
+  maxNameWords: string;
+  minDescriptionWords: string;
+  maxDescriptionWords: string;
+}): boolean {
+  return (
+    rangeReversed(filters.minNameWords, filters.maxNameWords) ||
+    rangeReversed(filters.minDescriptionWords, filters.maxDescriptionWords) ||
+    filters.maxNameWords === "0" ||
+    (Number(filters.minNameWords || 0) > 0 &&
+      filters.maxNameLength !== "" &&
+      Number(filters.maxNameLength) <
+        2 * Number(filters.minNameWords) - 1) ||
+    (Number(filters.minDescriptionWords || 0) > 0 &&
+      filters.maxDescriptionLength !== "" &&
+      Number(filters.maxDescriptionLength) <
+        2 * Number(filters.minDescriptionWords) - 1) ||
+    (filters.maxDescriptionWords === "0" &&
+      Number(filters.minDescriptionLength || 0) > 0)
+  );
+}
+// 🔢 カテゴリ・版の文字数と完全一致・除外の矛盾を判定する。
+function categoryVersionLengthFilterConflicts(filters: {
+  category: string;
+  excludeCategory: string;
+  version: string;
+  excludeVersion: string;
+  categoryLength: string;
+  excludeCategoryLength: string;
+  versionLength: string;
+  excludeVersionLength: string;
+}): boolean {
+  const length = (value: string) => [...value].length;
+  return (
+    (filters.categoryLength !== "" &&
+      filters.categoryLength === filters.excludeCategoryLength) ||
+    (filters.versionLength !== "" &&
+      filters.versionLength === filters.excludeVersionLength) ||
+    (Boolean(filters.category) &&
+      filters.categoryLength !== "" &&
+      length(filters.category) !== Number(filters.categoryLength)) ||
+    (Boolean(filters.category) &&
+      filters.excludeCategoryLength !== "" &&
+      length(filters.category) === Number(filters.excludeCategoryLength)) ||
+    (Boolean(filters.excludeCategory) &&
+      filters.categoryLength !== "" &&
+      length(filters.excludeCategory) === Number(filters.categoryLength) &&
+      // 💡 同じ文字数の別カテゴリが残る場合は矛盾ではない。
+      ["input", "knowledge", "reasoning", "transform", "control", "output"].filter(
+        (category) => length(category) === Number(filters.categoryLength),
+      ).length === 1) ||
+    (Boolean(filters.version) &&
+      filters.versionLength !== "" &&
+      length(filters.version) !== Number(filters.versionLength)) ||
+    (Boolean(filters.version) &&
+      filters.excludeVersionLength !== "" &&
+      length(filters.version) === Number(filters.excludeVersionLength))
+  );
+}
+// 🧩 完全区分（全区分×説明の空白の有無）と既存条件の矛盾を判定する。
+function moduleCompleteFilterConflicts(filters: ModuleListFilters): boolean {
+  const excluded = filters.excludeCompleteCategory;
+  const excludedFull = excluded.replace(/-description-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    filters.fullCategory === excludedFull &&
+    excluded.endsWith("-description-compact") &&
+    (excludedFull.includes("-plain-") ||
+      filters.maxDescriptionLength === "0")
+  )
+    return true;
+  if (!filters.completeCategory) return false;
+  const full = filters.completeCategory.replace(
+    /-description-(spaced|compact)$/,
+    "",
+  );
+  const descriptionSpaced = filters.completeCategory.endsWith(
+    "-description-spaced",
+  );
+  return (
+    filters.completeCategory === filters.excludeCompleteCategory ||
+    (filters.fullCategory !== "" && filters.fullCategory !== full) ||
+    filters.excludeFullCategory === full ||
+    moduleFullFilterConflicts({ ...filters, fullCategory: full }) ||
+    (descriptionSpaced &&
+      (full.includes("-plain-") || filters.maxDescriptionLength === "0")) ||
+    (!descriptionSpaced && Number(filters.minDescriptionWords || 0) >= 2)
+  );
+}
+function marketplaceCompleteFilterConflicts(
+  filters: MarketplaceListFilters,
+): boolean {
+  const excluded = filters.excludeCompleteCategory;
+  const excludedFull = excluded.replace(/-description-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    filters.fullCategory === excludedFull &&
+    excluded.endsWith("-description-compact") &&
+    filters.maxDescriptionLength === "0"
+  )
+    return true;
+  if (!filters.completeCategory) return false;
+  const full = filters.completeCategory.replace(
+    /-description-(spaced|compact)$/,
+    "",
+  );
+  const descriptionSpaced = filters.completeCategory.endsWith(
+    "-description-spaced",
+  );
+  return (
+    filters.completeCategory === filters.excludeCompleteCategory ||
+    (filters.fullCategory !== "" && filters.fullCategory !== full) ||
+    filters.excludeFullCategory === full ||
+    marketplaceFullFilterConflicts({ ...filters, fullCategory: full }) ||
+    (descriptionSpaced && filters.maxDescriptionLength === "0") ||
+    (!descriptionSpaced && Number(filters.minDescriptionWords || 0) >= 2)
   );
 }
 
@@ -1018,6 +1280,10 @@ export function moduleListFilterError(
     moduleDetailFilterConflicts(filters) ||
     moduleExtendedFilterConflicts(filters) ||
     moduleFullFilterConflicts(filters) ||
+    moduleCompleteFilterConflicts(filters) ||
+    categoryVersionLengthFilterConflicts(filters) ||
+    medianLengthFilterConflicts(filters) ||
+    wordCountFilterConflicts(filters) ||
     idSegmentsFilterConflicts(filters) ||
     idSegmentLengthFilterConflicts(filters) ||
     shortestLengthFilterConflicts(filters) ||
@@ -1136,6 +1402,10 @@ export function marketplaceListFilterError(
     marketplaceDetailFilterConflicts(filters) ||
     marketplaceExtendedFilterConflicts(filters) ||
     marketplaceFullFilterConflicts(filters) ||
+    marketplaceCompleteFilterConflicts(filters) ||
+    categoryVersionLengthFilterConflicts(filters) ||
+    medianLengthFilterConflicts(filters) ||
+    wordCountFilterConflicts(filters) ||
     idSegmentsFilterConflicts(filters) ||
     idSegmentLengthFilterConflicts(filters) ||
     shortestLengthFilterConflicts(filters) ||
@@ -1310,6 +1580,30 @@ export function moduleListParams(
     params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread !== "")
     params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.completeCategory)
+    params.set("completeCategory", filters.completeCategory);
+  if (filters.excludeCompleteCategory)
+    params.set("excludeCompleteCategory", filters.excludeCompleteCategory);
+  if (filters.categoryLength)
+    params.set("categoryLength", filters.categoryLength);
+  if (filters.excludeCategoryLength)
+    params.set("excludeCategoryLength", filters.excludeCategoryLength);
+  if (filters.versionLength)
+    params.set("versionLength", filters.versionLength);
+  if (filters.excludeVersionLength)
+    params.set("excludeVersionLength", filters.excludeVersionLength);
+  if (filters.minMedianLength !== "")
+    params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength !== "")
+    params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minNameWords !== "")
+    params.set("minNameWords", filters.minNameWords);
+  if (filters.maxNameWords !== "")
+    params.set("maxNameWords", filters.maxNameWords);
+  if (filters.minDescriptionWords !== "")
+    params.set("minDescriptionWords", filters.minDescriptionWords);
+  if (filters.maxDescriptionWords !== "")
+    params.set("maxDescriptionWords", filters.maxDescriptionWords);
   if (filters.sort !== "registry") params.set("sort", filters.sort);
   return params;
 }
@@ -1463,6 +1757,30 @@ export function marketplaceListParams(
     params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread !== "")
     params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.completeCategory)
+    params.set("completeCategory", filters.completeCategory);
+  if (filters.excludeCompleteCategory)
+    params.set("excludeCompleteCategory", filters.excludeCompleteCategory);
+  if (filters.categoryLength)
+    params.set("categoryLength", filters.categoryLength);
+  if (filters.excludeCategoryLength)
+    params.set("excludeCategoryLength", filters.excludeCategoryLength);
+  if (filters.versionLength)
+    params.set("versionLength", filters.versionLength);
+  if (filters.excludeVersionLength)
+    params.set("excludeVersionLength", filters.excludeVersionLength);
+  if (filters.minMedianLength !== "")
+    params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength !== "")
+    params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minNameWords !== "")
+    params.set("minNameWords", filters.minNameWords);
+  if (filters.maxNameWords !== "")
+    params.set("maxNameWords", filters.maxNameWords);
+  if (filters.minDescriptionWords !== "")
+    params.set("minDescriptionWords", filters.minDescriptionWords);
+  if (filters.maxDescriptionWords !== "")
+    params.set("maxDescriptionWords", filters.maxDescriptionWords);
   if (filters.sort !== "catalog") params.set("sort", filters.sort);
   return params;
 }
