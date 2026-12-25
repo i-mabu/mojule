@@ -143,6 +143,23 @@ export interface JobListQuery {
   // 🔤 入力・レシピ名・ID・レシピ ID の最長と最短の文字数差の範囲。
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 🧩 全区分（拡張区分×レシピ名の空白の有無）と除外全区分。
+  // recipe-spaced はレシピ名に空白を含む、recipe-compact は含まない。
+  fullCategory?: JobFullCategory;
+  excludeFullCategory?: JobFullCategory;
+  // 🕒 投入・開始・終了秒（UTC、0〜59）とその除外。記録なしは対象外。
+  createdSecond?: number;
+  excludeCreatedSecond?: number;
+  startedSecond?: number;
+  excludeStartedSecond?: number;
+  finishedSecond?: number;
+  excludeFinishedSecond?: number;
+  // 🔤 中央値項目（入力・レシピ名・IDの真ん中）の文字数範囲。
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  // 🔤 入力の単語数（空白区切り）の範囲。
+  minMessageWords?: number;
+  maxMessageWords?: number;
   sort?:
     | "created-desc"
     | "created-asc"
@@ -228,7 +245,19 @@ export interface JobListQuery {
     | "finished-minute-asc"
     | "finished-minute-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "created-second-asc"
+    | "created-second-desc"
+    | "started-second-asc"
+    | "started-second-desc"
+    | "finished-second-asc"
+    | "finished-second-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "message-words-asc"
+    | "message-words-desc";
   createdFrom?: string;
   createdTo?: string;
   startedFrom?: string;
@@ -414,6 +443,22 @@ function extendedCategoryOf(job: JobListItem): JobExtendedCategory {
   }` as JobExtendedCategory;
 }
 
+// 🧩 全区分（拡張区分×レシピ名の空白の有無）。
+// 拡張区分の順にレシピ名の空白あり（recipe-spaced）を
+// 空白なし（recipe-compact）より先に置く。
+export type JobFullCategory = "active-no-error-no-cancel-actor-spaced-recipe-spaced" | "active-no-error-no-cancel-actor-spaced-recipe-compact" | "active-no-error-no-cancel-actor-compact-recipe-spaced" | "active-no-error-no-cancel-actor-compact-recipe-compact" | "active-no-error-no-cancel-no-actor-spaced-recipe-spaced" | "active-no-error-no-cancel-no-actor-spaced-recipe-compact" | "active-no-error-no-cancel-no-actor-compact-recipe-spaced" | "active-no-error-no-cancel-no-actor-compact-recipe-compact" | "active-no-error-cancel-requested-actor-spaced-recipe-spaced" | "active-no-error-cancel-requested-actor-spaced-recipe-compact" | "active-no-error-cancel-requested-actor-compact-recipe-spaced" | "active-no-error-cancel-requested-actor-compact-recipe-compact" | "active-no-error-cancel-requested-no-actor-spaced-recipe-spaced" | "active-no-error-cancel-requested-no-actor-spaced-recipe-compact" | "active-no-error-cancel-requested-no-actor-compact-recipe-spaced" | "active-no-error-cancel-requested-no-actor-compact-recipe-compact" | "active-error-no-cancel-actor-spaced-recipe-spaced" | "active-error-no-cancel-actor-spaced-recipe-compact" | "active-error-no-cancel-actor-compact-recipe-spaced" | "active-error-no-cancel-actor-compact-recipe-compact" | "active-error-no-cancel-no-actor-spaced-recipe-spaced" | "active-error-no-cancel-no-actor-spaced-recipe-compact" | "active-error-no-cancel-no-actor-compact-recipe-spaced" | "active-error-no-cancel-no-actor-compact-recipe-compact" | "active-error-cancel-requested-actor-spaced-recipe-spaced" | "active-error-cancel-requested-actor-spaced-recipe-compact" | "active-error-cancel-requested-actor-compact-recipe-spaced" | "active-error-cancel-requested-actor-compact-recipe-compact" | "active-error-cancel-requested-no-actor-spaced-recipe-spaced" | "active-error-cancel-requested-no-actor-spaced-recipe-compact" | "active-error-cancel-requested-no-actor-compact-recipe-spaced" | "active-error-cancel-requested-no-actor-compact-recipe-compact" | "finished-no-error-no-cancel-actor-spaced-recipe-spaced" | "finished-no-error-no-cancel-actor-spaced-recipe-compact" | "finished-no-error-no-cancel-actor-compact-recipe-spaced" | "finished-no-error-no-cancel-actor-compact-recipe-compact" | "finished-no-error-no-cancel-no-actor-spaced-recipe-spaced" | "finished-no-error-no-cancel-no-actor-spaced-recipe-compact" | "finished-no-error-no-cancel-no-actor-compact-recipe-spaced" | "finished-no-error-no-cancel-no-actor-compact-recipe-compact" | "finished-no-error-cancel-requested-actor-spaced-recipe-spaced" | "finished-no-error-cancel-requested-actor-spaced-recipe-compact" | "finished-no-error-cancel-requested-actor-compact-recipe-spaced" | "finished-no-error-cancel-requested-actor-compact-recipe-compact" | "finished-no-error-cancel-requested-no-actor-spaced-recipe-spaced" | "finished-no-error-cancel-requested-no-actor-spaced-recipe-compact" | "finished-no-error-cancel-requested-no-actor-compact-recipe-spaced" | "finished-no-error-cancel-requested-no-actor-compact-recipe-compact" | "finished-error-no-cancel-actor-spaced-recipe-spaced" | "finished-error-no-cancel-actor-spaced-recipe-compact" | "finished-error-no-cancel-actor-compact-recipe-spaced" | "finished-error-no-cancel-actor-compact-recipe-compact" | "finished-error-no-cancel-no-actor-spaced-recipe-spaced" | "finished-error-no-cancel-no-actor-spaced-recipe-compact" | "finished-error-no-cancel-no-actor-compact-recipe-spaced" | "finished-error-no-cancel-no-actor-compact-recipe-compact" | "finished-error-cancel-requested-actor-spaced-recipe-spaced" | "finished-error-cancel-requested-actor-spaced-recipe-compact" | "finished-error-cancel-requested-actor-compact-recipe-spaced" | "finished-error-cancel-requested-actor-compact-recipe-compact" | "finished-error-cancel-requested-no-actor-spaced-recipe-spaced" | "finished-error-cancel-requested-no-actor-spaced-recipe-compact" | "finished-error-cancel-requested-no-actor-compact-recipe-spaced" | "finished-error-cancel-requested-no-actor-compact-recipe-compact";
+
+const fullCategoryOrder: Record<JobFullCategory, number> =
+  Object.fromEntries(
+    ["active-no-error-no-cancel-actor-spaced-recipe-spaced", "active-no-error-no-cancel-actor-spaced-recipe-compact", "active-no-error-no-cancel-actor-compact-recipe-spaced", "active-no-error-no-cancel-actor-compact-recipe-compact", "active-no-error-no-cancel-no-actor-spaced-recipe-spaced", "active-no-error-no-cancel-no-actor-spaced-recipe-compact", "active-no-error-no-cancel-no-actor-compact-recipe-spaced", "active-no-error-no-cancel-no-actor-compact-recipe-compact", "active-no-error-cancel-requested-actor-spaced-recipe-spaced", "active-no-error-cancel-requested-actor-spaced-recipe-compact", "active-no-error-cancel-requested-actor-compact-recipe-spaced", "active-no-error-cancel-requested-actor-compact-recipe-compact", "active-no-error-cancel-requested-no-actor-spaced-recipe-spaced", "active-no-error-cancel-requested-no-actor-spaced-recipe-compact", "active-no-error-cancel-requested-no-actor-compact-recipe-spaced", "active-no-error-cancel-requested-no-actor-compact-recipe-compact", "active-error-no-cancel-actor-spaced-recipe-spaced", "active-error-no-cancel-actor-spaced-recipe-compact", "active-error-no-cancel-actor-compact-recipe-spaced", "active-error-no-cancel-actor-compact-recipe-compact", "active-error-no-cancel-no-actor-spaced-recipe-spaced", "active-error-no-cancel-no-actor-spaced-recipe-compact", "active-error-no-cancel-no-actor-compact-recipe-spaced", "active-error-no-cancel-no-actor-compact-recipe-compact", "active-error-cancel-requested-actor-spaced-recipe-spaced", "active-error-cancel-requested-actor-spaced-recipe-compact", "active-error-cancel-requested-actor-compact-recipe-spaced", "active-error-cancel-requested-actor-compact-recipe-compact", "active-error-cancel-requested-no-actor-spaced-recipe-spaced", "active-error-cancel-requested-no-actor-spaced-recipe-compact", "active-error-cancel-requested-no-actor-compact-recipe-spaced", "active-error-cancel-requested-no-actor-compact-recipe-compact", "finished-no-error-no-cancel-actor-spaced-recipe-spaced", "finished-no-error-no-cancel-actor-spaced-recipe-compact", "finished-no-error-no-cancel-actor-compact-recipe-spaced", "finished-no-error-no-cancel-actor-compact-recipe-compact", "finished-no-error-no-cancel-no-actor-spaced-recipe-spaced", "finished-no-error-no-cancel-no-actor-spaced-recipe-compact", "finished-no-error-no-cancel-no-actor-compact-recipe-spaced", "finished-no-error-no-cancel-no-actor-compact-recipe-compact", "finished-no-error-cancel-requested-actor-spaced-recipe-spaced", "finished-no-error-cancel-requested-actor-spaced-recipe-compact", "finished-no-error-cancel-requested-actor-compact-recipe-spaced", "finished-no-error-cancel-requested-actor-compact-recipe-compact", "finished-no-error-cancel-requested-no-actor-spaced-recipe-spaced", "finished-no-error-cancel-requested-no-actor-spaced-recipe-compact", "finished-no-error-cancel-requested-no-actor-compact-recipe-spaced", "finished-no-error-cancel-requested-no-actor-compact-recipe-compact", "finished-error-no-cancel-actor-spaced-recipe-spaced", "finished-error-no-cancel-actor-spaced-recipe-compact", "finished-error-no-cancel-actor-compact-recipe-spaced", "finished-error-no-cancel-actor-compact-recipe-compact", "finished-error-no-cancel-no-actor-spaced-recipe-spaced", "finished-error-no-cancel-no-actor-spaced-recipe-compact", "finished-error-no-cancel-no-actor-compact-recipe-spaced", "finished-error-no-cancel-no-actor-compact-recipe-compact", "finished-error-cancel-requested-actor-spaced-recipe-spaced", "finished-error-cancel-requested-actor-spaced-recipe-compact", "finished-error-cancel-requested-actor-compact-recipe-spaced", "finished-error-cancel-requested-actor-compact-recipe-compact", "finished-error-cancel-requested-no-actor-spaced-recipe-spaced", "finished-error-cancel-requested-no-actor-spaced-recipe-compact", "finished-error-cancel-requested-no-actor-compact-recipe-spaced", "finished-error-cancel-requested-no-actor-compact-recipe-compact"].map((category, index) => [category, index]),
+  ) as Record<JobFullCategory, number>;
+
+function fullCategoryOf(job: JobListItem): JobFullCategory {
+  return `${extendedCategoryOf(job)}-recipe-${
+    /\s/.test(job.recipeName) ? "spaced" : "compact"
+  }` as JobFullCategory;
+}
+
 // 🗓️ 曜日（UTC、0=日曜）と日（UTC、1〜31）。
 // 記録なし・読めなければ undefined。
 function utcWeekday(value?: string): number | undefined {
@@ -427,6 +472,13 @@ function utcMinute(value?: string): number | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date.getUTCMinutes();
+}
+
+// 🕒 秒（UTC、0〜59）。記録なし・読めなければ undefined。
+function utcSecond(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCSeconds();
 }
 
 // 🕒 時（UTC、0〜23）。記録なし・読めなければ undefined。
@@ -482,6 +534,21 @@ function shortestLength(job: JobListItem): number {
 function lengthSpread(job: JobListItem): number {
   const lengths = combinedLengths(job);
   return Math.max(...lengths) - Math.min(...lengths);
+}
+
+// 🔤 入力・レシピ名・IDのうち中央値項目の文字数。
+function medianLength(job: JobListItem): number {
+  return [
+    textLength(job.message),
+    textLength(job.recipeName),
+    textLength(job.id),
+  ].sort((left, right) => left - right)[1];
+}
+
+// 🔤 入力の単語数（空白区切り。空白だけ・空文字は 0）。
+function messageWords(job: JobListItem): number {
+  const message = job.message.trim();
+  return message ? message.split(/\s+/).length : 0;
 }
 
 // 🗓️ 年月（UTC、YYYY-MM）。記録なし・読めなければ undefined。
@@ -885,6 +952,43 @@ export function searchJobs<T extends JobListItem>(
       lengthSpread(job) > query.maxLengthSpread
     )
       return false;
+    if (query.fullCategory && fullCategoryOf(job) !== query.fullCategory)
+      return false;
+    if (
+      query.excludeFullCategory &&
+      fullCategoryOf(job) === query.excludeFullCategory
+    )
+      return false;
+    // 🕒 記録なし・読めない日時は秒条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [job.createdAt, query.createdSecond, query.excludeCreatedSecond],
+      [job.startedAt, query.startedSecond, query.excludeStartedSecond],
+      [job.finishedAt, query.finishedSecond, query.excludeFinishedSecond],
+    ] as const) {
+      if (wanted !== undefined && utcSecond(value) !== wanted) return false;
+      if (excluded !== undefined && utcSecond(value) === excluded)
+        return false;
+    }
+    if (
+      query.minMedianLength !== undefined &&
+      medianLength(job) < query.minMedianLength
+    )
+      return false;
+    if (
+      query.maxMedianLength !== undefined &&
+      medianLength(job) > query.maxMedianLength
+    )
+      return false;
+    if (
+      query.minMessageWords !== undefined &&
+      messageWords(job) < query.minMessageWords
+    )
+      return false;
+    if (
+      query.maxMessageWords !== undefined &&
+      messageWords(job) > query.maxMessageWords
+    )
+      return false;
     if (query.createdFrom && job.createdAt < query.createdFrom) return false;
     if (query.createdTo && job.createdAt > query.createdTo) return false;
     if (
@@ -1277,6 +1381,66 @@ export function searchJobs<T extends JobListItem>(
           lengthSpread(right) - lengthSpread(left) ||
           right.createdAt.localeCompare(left.createdAt)
         );
+      case "full-category":
+        return (
+          fullCategoryOrder[fullCategoryOf(left)] -
+            fullCategoryOrder[fullCategoryOf(right)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "full-category-desc":
+        return (
+          fullCategoryOrder[fullCategoryOf(right)] -
+            fullCategoryOrder[fullCategoryOf(left)] ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "created-second-asc":
+      case "created-second-desc":
+      case "started-second-asc":
+      case "started-second-desc":
+      case "finished-second-asc":
+      case "finished-second-desc": {
+        // 🕒 記録なしは向きによらず後ろへ置く。
+        const pick = (job: JobListItem) =>
+          utcSecond(
+            query.sort?.startsWith("created")
+              ? job.createdAt
+              : query.sort?.startsWith("started")
+                ? job.startedAt
+                : job.finishedAt,
+          );
+        const leftSecond = pick(left);
+        const rightSecond = pick(right);
+        if (leftSecond === undefined && rightSecond === undefined)
+          return right.createdAt.localeCompare(left.createdAt);
+        if (leftSecond === undefined) return 1;
+        if (rightSecond === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftSecond - rightSecond
+            : rightSecond - leftSecond) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      }
+      case "median-length-asc":
+        return (
+          medianLength(left) - medianLength(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "median-length-desc":
+        return (
+          medianLength(right) - medianLength(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "message-words-asc":
+        return (
+          messageWords(left) - messageWords(right) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
+      case "message-words-desc":
+        return (
+          messageWords(right) - messageWords(left) ||
+          right.createdAt.localeCompare(left.createdAt)
+        );
       default:
         return right.createdAt.localeCompare(left.createdAt);
     }
@@ -1314,6 +1478,17 @@ export function searchJobs<T extends JobListItem>(
     return [...counts.entries()]
       .sort(([left], [right]) => left - right)
       .map(([minute, count]) => ({ minute, count }));
+  };
+  const secondCounts = (values: Array<string | undefined>) => {
+    const counts = new Map<number, number>();
+    for (const value of values) {
+      const second = utcSecond(value);
+      if (second !== undefined)
+        counts.set(second, (counts.get(second) || 0) + 1);
+    }
+    return [...counts.entries()]
+      .sort(([left], [right]) => left - right)
+      .map(([second, count]) => ({ second, count }));
   };
   const hourCounts = (values: Array<string | undefined>) => {
     const counts = new Map<number, number>();
@@ -1501,5 +1676,14 @@ export function searchJobs<T extends JobListItem>(
     createdMinutes: minuteCounts(jobs.map((job) => job.createdAt)),
     startedMinutes: minuteCounts(jobs.map((job) => job.startedAt)),
     finishedMinutes: minuteCounts(jobs.map((job) => job.finishedAt)),
+    // 🧩 全区分（拡張区分×レシピ名の空白の有無）の集計。
+    fullCategories: (["active-no-error-no-cancel-actor-spaced-recipe-spaced", "active-no-error-no-cancel-actor-spaced-recipe-compact", "active-no-error-no-cancel-actor-compact-recipe-spaced", "active-no-error-no-cancel-actor-compact-recipe-compact", "active-no-error-no-cancel-no-actor-spaced-recipe-spaced", "active-no-error-no-cancel-no-actor-spaced-recipe-compact", "active-no-error-no-cancel-no-actor-compact-recipe-spaced", "active-no-error-no-cancel-no-actor-compact-recipe-compact", "active-no-error-cancel-requested-actor-spaced-recipe-spaced", "active-no-error-cancel-requested-actor-spaced-recipe-compact", "active-no-error-cancel-requested-actor-compact-recipe-spaced", "active-no-error-cancel-requested-actor-compact-recipe-compact", "active-no-error-cancel-requested-no-actor-spaced-recipe-spaced", "active-no-error-cancel-requested-no-actor-spaced-recipe-compact", "active-no-error-cancel-requested-no-actor-compact-recipe-spaced", "active-no-error-cancel-requested-no-actor-compact-recipe-compact", "active-error-no-cancel-actor-spaced-recipe-spaced", "active-error-no-cancel-actor-spaced-recipe-compact", "active-error-no-cancel-actor-compact-recipe-spaced", "active-error-no-cancel-actor-compact-recipe-compact", "active-error-no-cancel-no-actor-spaced-recipe-spaced", "active-error-no-cancel-no-actor-spaced-recipe-compact", "active-error-no-cancel-no-actor-compact-recipe-spaced", "active-error-no-cancel-no-actor-compact-recipe-compact", "active-error-cancel-requested-actor-spaced-recipe-spaced", "active-error-cancel-requested-actor-spaced-recipe-compact", "active-error-cancel-requested-actor-compact-recipe-spaced", "active-error-cancel-requested-actor-compact-recipe-compact", "active-error-cancel-requested-no-actor-spaced-recipe-spaced", "active-error-cancel-requested-no-actor-spaced-recipe-compact", "active-error-cancel-requested-no-actor-compact-recipe-spaced", "active-error-cancel-requested-no-actor-compact-recipe-compact", "finished-no-error-no-cancel-actor-spaced-recipe-spaced", "finished-no-error-no-cancel-actor-spaced-recipe-compact", "finished-no-error-no-cancel-actor-compact-recipe-spaced", "finished-no-error-no-cancel-actor-compact-recipe-compact", "finished-no-error-no-cancel-no-actor-spaced-recipe-spaced", "finished-no-error-no-cancel-no-actor-spaced-recipe-compact", "finished-no-error-no-cancel-no-actor-compact-recipe-spaced", "finished-no-error-no-cancel-no-actor-compact-recipe-compact", "finished-no-error-cancel-requested-actor-spaced-recipe-spaced", "finished-no-error-cancel-requested-actor-spaced-recipe-compact", "finished-no-error-cancel-requested-actor-compact-recipe-spaced", "finished-no-error-cancel-requested-actor-compact-recipe-compact", "finished-no-error-cancel-requested-no-actor-spaced-recipe-spaced", "finished-no-error-cancel-requested-no-actor-spaced-recipe-compact", "finished-no-error-cancel-requested-no-actor-compact-recipe-spaced", "finished-no-error-cancel-requested-no-actor-compact-recipe-compact", "finished-error-no-cancel-actor-spaced-recipe-spaced", "finished-error-no-cancel-actor-spaced-recipe-compact", "finished-error-no-cancel-actor-compact-recipe-spaced", "finished-error-no-cancel-actor-compact-recipe-compact", "finished-error-no-cancel-no-actor-spaced-recipe-spaced", "finished-error-no-cancel-no-actor-spaced-recipe-compact", "finished-error-no-cancel-no-actor-compact-recipe-spaced", "finished-error-no-cancel-no-actor-compact-recipe-compact", "finished-error-cancel-requested-actor-spaced-recipe-spaced", "finished-error-cancel-requested-actor-spaced-recipe-compact", "finished-error-cancel-requested-actor-compact-recipe-spaced", "finished-error-cancel-requested-actor-compact-recipe-compact", "finished-error-cancel-requested-no-actor-spaced-recipe-spaced", "finished-error-cancel-requested-no-actor-spaced-recipe-compact", "finished-error-cancel-requested-no-actor-compact-recipe-spaced", "finished-error-cancel-requested-no-actor-compact-recipe-compact"] as const).map((category) => ({
+      category,
+      count: jobs.filter((job) => fullCategoryOf(job) === category).length,
+    })),
+    // 🕒 投入・開始・終了秒（UTC）の集計。
+    createdSeconds: secondCounts(jobs.map((job) => job.createdAt)),
+    startedSeconds: secondCounts(jobs.map((job) => job.startedAt)),
+    finishedSeconds: secondCounts(jobs.map((job) => job.finishedAt)),
   };
 }

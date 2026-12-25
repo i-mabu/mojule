@@ -1208,6 +1208,18 @@ export default function App() {
   const [jobFinishedMinuteCounts, setJobFinishedMinuteCounts] = useState<
     Array<{ minute: number; count: number }>
   >([]);
+  const [jobFullCategoryCounts, setJobFullCategoryCounts] = useState<
+    Array<{ category: string; count: number }>
+  >([]);
+  const [jobCreatedSecondCounts, setJobCreatedSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
+  const [jobStartedSecondCounts, setJobStartedSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
+  const [jobFinishedSecondCounts, setJobFinishedSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
   const [jobVisible, setJobVisible] = useState(jobListPageSize);
   const [jobLoadingMore, setJobLoadingMore] = useState(false);
   const [jobListStatus, setJobListStatus] = useState("");
@@ -4219,6 +4231,10 @@ export default function App() {
       setJobCreatedMinuteCounts(data.createdMinutes || []);
       setJobStartedMinuteCounts(data.startedMinutes || []);
       setJobFinishedMinuteCounts(data.finishedMinutes || []);
+      setJobFullCategoryCounts(data.fullCategories || []);
+      setJobCreatedSecondCounts(data.createdSeconds || []);
+      setJobStartedSecondCounts(data.startedSeconds || []);
+      setJobFinishedSecondCounts(data.finishedSeconds || []);
       setJobRetention(data.retention || null);
       setJobVisible(jobListPageSize);
       if (!jobsLoaded) jobSkipNextAutoRef.current = true;
@@ -4316,6 +4332,18 @@ export default function App() {
       );
       setJobFinishedMinuteCounts(
         data.finishedMinutes || jobFinishedMinuteCounts,
+      );
+      setJobFullCategoryCounts(
+        data.fullCategories || jobFullCategoryCounts,
+      );
+      setJobCreatedSecondCounts(
+        data.createdSeconds || jobCreatedSecondCounts,
+      );
+      setJobStartedSecondCounts(
+        data.startedSeconds || jobStartedSecondCounts,
+      );
+      setJobFinishedSecondCounts(
+        data.finishedSeconds || jobFinishedSecondCounts,
       );
       setJobRetention(data.retention || jobRetention);
       setJobVisible(nextVisible);
@@ -9460,6 +9488,302 @@ export default function App() {
               updateJobFilters({ maxLengthSpread: event.target.value })
             }
           />
+          <select
+            aria-label={t("ジョブの全区分で絞り込み")}
+            value={jobFilters.fullCategory}
+            onChange={(event) =>
+              updateJobFilters({ fullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("全区分すべて")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-no-cancel-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-no-error-no-cancel-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-no-cancel-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-no-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-no-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-no-cancel-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-no-cancel-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-no-cancel-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-no-cancel-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-no-cancel-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-no-cancel-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-no-cancel-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-no-cancel-no-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-cancel-requested-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-cancel-requested-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-cancel-requested-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-cancel-requested-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-cancel-requested-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-cancel-requested-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-cancel-requested-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-cancel-requested-no-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-no-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-no-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-no-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-no-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-no-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-no-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-no-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-no-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-no-cancel-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-no-cancel-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-no-cancel-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-no-cancel-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-no-cancel-no-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-no-cancel-no-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-no-cancel-no-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-no-cancel-no-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-no-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-no-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-no-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-no-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+              ] as const
+            ).map(([fullCategory, label]) => {
+              const count = jobFullCategoryCounts.find(
+                (entry) => entry.category === fullCategory,
+              )?.count;
+              return (
+                <option key={fullCategory} value={fullCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの除外全区分で絞り込み")}
+            value={jobFilters.excludeFullCategory}
+            onChange={(event) =>
+              updateJobFilters({ excludeFullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外全区分なし")}</option>
+            {(
+              [
+                ["active-no-error-no-cancel-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-no-cancel-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-no-error-no-cancel-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-no-cancel-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-no-cancel-no-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-no-error-cancel-requested-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-no-error-cancel-requested-no-actor-compact-recipe-compact", t("実行中・待機中／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-no-cancel-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-no-cancel-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-no-cancel-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-no-cancel-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-no-cancel-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-no-cancel-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-no-cancel-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-no-cancel-no-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-cancel-requested-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-cancel-requested-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-cancel-requested-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-cancel-requested-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["active-error-cancel-requested-no-actor-spaced-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["active-error-cancel-requested-no-actor-spaced-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["active-error-cancel-requested-no-actor-compact-recipe-spaced", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["active-error-cancel-requested-no-actor-compact-recipe-compact", t("実行中・待機中／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-no-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-no-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-no-cancel-no-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-no-cancel-no-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-no-actor-spaced-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-no-actor-spaced-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-no-error-cancel-requested-no-actor-compact-recipe-spaced", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-no-error-cancel-requested-no-actor-compact-recipe-compact", t("終了済み／エラーなし／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-no-cancel-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-no-cancel-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-no-cancel-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-no-cancel-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-no-cancel-no-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-no-cancel-no-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-no-cancel-no-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-no-cancel-no-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求なし／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録あり／入力の空白なし／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-no-actor-spaced-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-no-actor-spaced-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白あり／レシピ名の空白なし")],
+                ["finished-error-cancel-requested-no-actor-compact-recipe-spaced", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白あり")],
+                ["finished-error-cancel-requested-no-actor-compact-recipe-compact", t("終了済み／エラーあり／キャンセル要求あり／実行者記録なし／入力の空白なし／レシピ名の空白なし")],
+              ] as const
+            ).map(([fullCategory, label]) => {
+              const count = jobFullCategoryCounts.find(
+                (entry) => entry.category === fullCategory,
+              )?.count;
+              return (
+                <option key={fullCategory} value={fullCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("ジョブの投入秒で絞り込み")}
+            value={jobFilters.createdSecond}
+            onChange={(event) =>
+              updateJobFilters({ createdSecond: event.target.value })
+            }
+          >
+            <option value="">{t("投入秒すべて")}</option>
+            {jobCreatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外投入秒で絞り込み")}
+            value={jobFilters.excludeCreatedSecond}
+            onChange={(event) =>
+              updateJobFilters({ excludeCreatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外投入秒なし")}</option>
+            {jobCreatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの開始秒で絞り込み")}
+            value={jobFilters.startedSecond}
+            onChange={(event) =>
+              updateJobFilters({ startedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("開始秒すべて")}</option>
+            {jobStartedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外開始秒で絞り込み")}
+            value={jobFilters.excludeStartedSecond}
+            onChange={(event) =>
+              updateJobFilters({ excludeStartedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外開始秒なし")}</option>
+            {jobStartedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの終了秒で絞り込み")}
+            value={jobFilters.finishedSecond}
+            onChange={(event) =>
+              updateJobFilters({ finishedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("終了秒すべて")}</option>
+            {jobFinishedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("ジョブの除外終了秒で絞り込み")}
+            value={jobFilters.excludeFinishedSecond}
+            onChange={(event) =>
+              updateJobFilters({ excludeFinishedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外終了秒なし")}</option>
+            {jobFinishedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("ジョブの中央値項目の最小文字数")}
+            type="number"
+            min="0"
+            placeholder={t("中央値項目文字数 ≥")}
+            value={jobFilters.minMedianLength}
+            onChange={(event) =>
+              updateJobFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの中央値項目の最大文字数")}
+            type="number"
+            min="0"
+            placeholder={t("中央値項目文字数 ≤")}
+            value={jobFilters.maxMedianLength}
+            onChange={(event) =>
+              updateJobFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの入力の単語数の最小値")}
+            type="number"
+            min="0"
+            placeholder={t("入力の単語数 ≥")}
+            value={jobFilters.minMessageWords}
+            onChange={(event) =>
+              updateJobFilters({ minMessageWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("ジョブの入力の単語数の最大値")}
+            type="number"
+            min="0"
+            placeholder={t("入力の単語数 ≤")}
+            value={jobFilters.maxMessageWords}
+            onChange={(event) =>
+              updateJobFilters({ maxMessageWords: event.target.value })
+            }
+          />
           <input
             aria-label={t("ジョブの最小所要時間（秒）")}
             type="number"
@@ -9586,6 +9910,18 @@ export default function App() {
             <option value="finished-minute-desc">{t("終了分の遅い順")}</option>
             <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
             <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
+            <option value="full-category">{t("全区分順")}</option>
+            <option value="full-category-desc">{t("全区分逆順")}</option>
+            <option value="created-second-asc">{t("投入秒の早い順")}</option>
+            <option value="created-second-desc">{t("投入秒の遅い順")}</option>
+            <option value="started-second-asc">{t("開始秒の早い順")}</option>
+            <option value="started-second-desc">{t("開始秒の遅い順")}</option>
+            <option value="finished-second-asc">{t("終了秒の早い順")}</option>
+            <option value="finished-second-desc">{t("終了秒の遅い順")}</option>
+            <option value="median-length-asc">{t("中央値項目の短い順")}</option>
+            <option value="median-length-desc">{t("中央値項目の長い順")}</option>
+            <option value="message-words-asc">{t("入力の単語数の少ない順")}</option>
+            <option value="message-words-desc">{t("入力の単語数の多い順")}</option>
           </select>
           <select
             aria-label={t("ジョブの投入期間プリセット")}
@@ -9716,6 +10052,33 @@ export default function App() {
                                                     jobFilters,
                                                   ) === "length-spread"
                                                 ? t("文字数差の範囲と個別の文字数範囲を確認してください。")
+                                                : jobListFilterError(
+                                                      jobFilters,
+                                                    ) === "full-category"
+                                                  ? t("全区分と他の条件が矛盾しています。")
+                                                  : jobListFilterError(
+                                                        jobFilters,
+                                                      ) === "created-second"
+                                                    ? t("投入秒と除外投入秒は違うものにしてください。")
+                                                    : jobListFilterError(
+                                                          jobFilters,
+                                                        ) === "started-second"
+                                                      ? t("開始秒と除外開始秒・開始記録の条件を確認してください。")
+                                                      : jobListFilterError(
+                                                            jobFilters,
+                                                          ) ===
+                                                          "finished-second"
+                                                        ? t("終了秒と除外終了秒・終了記録の条件を確認してください。")
+                                                        : jobListFilterError(
+                                                              jobFilters,
+                                                            ) ===
+                                                            "median-length"
+                                                          ? t("中央値項目の文字数の範囲と個別の文字数範囲を確認してください。")
+                                                          : jobListFilterError(
+                                                                jobFilters,
+                                                              ) ===
+                                                              "message-words"
+                                                            ? t("入力の単語数の範囲と入力文字数・入力の空白の条件を確認してください。")
                                 : t("開始日は終了日以前にしてください。")}
           </p>
         )}

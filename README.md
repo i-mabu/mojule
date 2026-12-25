@@ -39,8 +39,8 @@ reference for exact API shapes.
   history with restore, undo/redo and draft autosave.
 - **Execution**: synchronous runs, asynchronous jobs with SSE
   progress, per-recipe and server-default timeouts, a concurrency
-  limit with a wait queue, job/run retention policies, and run
-  history search with JSON/CSV export.
+  limit with a wait queue, job/run retention policies, a searchable
+  job history list, and run history search with JSON/CSV export.
 - **LLM connection**: off by default (demo mode). With
   `MOJULE_LLM_ENABLED=true` and an API key it connects to an
   OpenAI-compatible endpoint, with optional fallback models and a

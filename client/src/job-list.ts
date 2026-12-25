@@ -115,6 +115,22 @@ export interface JobListFilters {
   // 🔤 入力・レシピ名・ID・レシピ ID の最長と最短の文字数差の範囲。
   minLengthSpread: string;
   maxLengthSpread: string;
+  // 🧩 全区分（拡張区分×レシピ名の空白の有無）と除外全区分。
+  fullCategory: string;
+  excludeFullCategory: string;
+  // 🕒 投入・開始・終了秒（UTC、0〜59）とその除外。
+  createdSecond: string;
+  excludeCreatedSecond: string;
+  startedSecond: string;
+  excludeStartedSecond: string;
+  finishedSecond: string;
+  excludeFinishedSecond: string;
+  // 🔤 中央値項目（入力・レシピ名・IDの真ん中）の文字数範囲。
+  minMedianLength: string;
+  maxMedianLength: string;
+  // 🔤 入力の単語数（空白区切り）の範囲。
+  minMessageWords: string;
+  maxMessageWords: string;
   // ⏱️ 所要時間の範囲（秒）。空欄は制限なし。
   minDurationSeconds: string;
   maxDurationSeconds: string;
@@ -218,6 +234,18 @@ export const emptyJobListFilters: JobListFilters = {
   excludeFinishedMinute: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  createdSecond: "",
+  excludeCreatedSecond: "",
+  startedSecond: "",
+  excludeStartedSecond: "",
+  finishedSecond: "",
+  excludeFinishedSecond: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minMessageWords: "",
+  maxMessageWords: "",
   minDurationSeconds: "",
   maxDurationSeconds: "",
   sort: "created-desc",
@@ -323,6 +351,16 @@ export function activeJobListFilterCount(filters: JobListFilters): number {
     filters.finishedMinute,
     filters.excludeFinishedMinute,
     filters.minLengthSpread || filters.maxLengthSpread,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.createdSecond,
+    filters.excludeCreatedSecond,
+    filters.startedSecond,
+    filters.excludeStartedSecond,
+    filters.finishedSecond,
+    filters.excludeFinishedSecond,
+    filters.minMedianLength || filters.maxMedianLength,
+    filters.minMessageWords || filters.maxMessageWords,
     filters.minDurationSeconds || filters.maxDurationSeconds,
     filters.sort === "created-desc" ? "" : filters.sort,
     filters.from || filters.to,
@@ -354,6 +392,12 @@ export function jobListFilterError(
   | "started-minute"
   | "finished-minute"
   | "length-spread"
+  | "full-category"
+  | "created-second"
+  | "started-second"
+  | "finished-second"
+  | "median-length"
+  | "message-words"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -673,6 +717,168 @@ export function jobListFilterError(
       ))
   )
     return "length-spread";
+  // 🧩 全区分と拡張区分・詳細区分・実行中／終了済み・状態・エラーの有無・
+  // キャンセル要求・複合区分・状態区分・実行者・エラー種別・
+  // 入力／レシピ名の空白・入力の単語数の矛盾。
+  if (filters.fullCategory) {
+    const recipeSpaced = filters.fullCategory.endsWith("-recipe-spaced");
+    const extendedValue = filters.fullCategory.replace(
+      /-recipe-(spaced|compact)$/,
+      "",
+    );
+    const spaced = extendedValue.endsWith("-spaced");
+    const detailValue = extendedValue.replace(/-(spaced|compact)$/, "");
+    const parsed = parseDetail(detailValue);
+    if (
+      !parsed ||
+      filters.fullCategory === filters.excludeFullCategory ||
+      (filters.extendedCategory &&
+        filters.extendedCategory !== extendedValue) ||
+      filters.excludeExtendedCategory === extendedValue ||
+      (filters.detailCategory && filters.detailCategory !== detailValue) ||
+      filters.excludeDetailCategory === detailValue ||
+      (filters.lifecycle &&
+        filters.lifecycle !== (parsed.active ? "active" : "finished")) ||
+      (filters.errorPresence &&
+        (filters.errorPresence === "with") !== parsed.withError) ||
+      (filters.cancelRequest &&
+        (filters.cancelRequest === "requested") !== parsed.cancel) ||
+      (parsed.active &&
+        ["completed", "failed", "cancelled"].includes(filters.status)) ||
+      (!parsed.active && ["queued", "running"].includes(filters.status)) ||
+      (!parsed.withError && filters.errorCode) ||
+      (filters.category && filters.category !== parsed.category) ||
+      filters.excludeCategory === parsed.category ||
+      (filters.stateCategory && filters.stateCategory !== parsed.state) ||
+      filters.excludeStateCategory === parsed.state ||
+      (!parsed.actor &&
+        ((filters.actorKind && filters.actorKind !== "unknown") ||
+          filters.actorRole)) ||
+      (spaced &&
+        filters.maxMessageLength &&
+        Number(filters.maxMessageLength) < 2) ||
+      (spaced && filters.maxMessageWords === "0") ||
+      (!spaced &&
+        filters.minMessageWords &&
+        Number(filters.minMessageWords) >= 2) ||
+      (recipeSpaced &&
+        filters.maxRecipeNameLength &&
+        Number(filters.maxRecipeNameLength) < 2)
+    )
+      return "full-category";
+  }
+  // 🧩 拡張区分とレシピ名形状で除外全区分に固定される場合も矛盾とする。
+  if (filters.excludeFullCategory) {
+    const excludedExtended = filters.excludeFullCategory.replace(
+      /-recipe-(spaced|compact)$/,
+      "",
+    );
+    const actorPart =
+      (filters.actorKind && filters.actorKind !== "unknown") ||
+      filters.actorRole
+        ? "actor"
+        : "";
+    const determinedDetail =
+      filters.detailCategory ||
+      (filters.stateCategory && actorPart
+        ? `${filters.stateCategory}-${actorPart}`
+        : filters.category && filters.cancelRequest && actorPart
+          ? `${filters.category}-${filters.cancelRequest === "requested" ? "cancel-requested" : "no-cancel"}-${actorPart}`
+          : filters.lifecycle &&
+              filters.errorPresence &&
+              filters.cancelRequest &&
+              actorPart
+            ? `${filters.lifecycle}-${filters.errorPresence === "with" ? "error" : "no-error"}-${filters.cancelRequest === "requested" ? "cancel-requested" : "no-cancel"}-${actorPart}`
+            : "");
+    const determinedExtended =
+      filters.extendedCategory ||
+      (determinedDetail &&
+      filters.maxMessageLength &&
+      Number(filters.maxMessageLength) <= 1
+        ? `${determinedDetail}-compact`
+        : "");
+    if (
+      determinedExtended === excludedExtended &&
+      filters.excludeFullCategory.endsWith("-recipe-compact") &&
+      filters.maxRecipeNameLength &&
+      Number(filters.maxRecipeNameLength) <= 1
+    )
+      return "full-category";
+  }
+  if (
+    filters.createdSecond &&
+    filters.createdSecond === filters.excludeCreatedSecond
+  )
+    return "created-second";
+  if (
+    (filters.startedSecond &&
+      filters.startedSecond === filters.excludeStartedSecond) ||
+    (filters.startedPresence === "without" &&
+      (filters.startedSecond || filters.excludeStartedSecond))
+  )
+    return "started-second";
+  if (
+    (filters.finishedSecond &&
+      filters.finishedSecond === filters.excludeFinishedSecond) ||
+    (filters.finishedPresence === "without" &&
+      (filters.finishedSecond || filters.excludeFinishedSecond))
+  )
+    return "finished-second";
+  // 🔤 中央値項目と個別・合計（ID含む）・最短・文字数差の範囲の矛盾。
+  const medianMins = [
+    filters.minMessageLength,
+    filters.minRecipeNameLength,
+    filters.minIdLength,
+  ].filter(Boolean);
+  const medianMaxes = [
+    filters.maxMessageLength,
+    filters.maxRecipeNameLength,
+    filters.maxIdLength,
+  ].filter(Boolean);
+  if (
+    (filters.minMedianLength &&
+      filters.maxMedianLength &&
+      Number(filters.minMedianLength) > Number(filters.maxMedianLength)) ||
+    (filters.minMedianLength &&
+      medianMaxes.length === 3 &&
+      Number(filters.minMedianLength) >
+        [...medianMaxes].map(Number).sort((a, b) => a - b)[1]) ||
+    (filters.maxMedianLength &&
+      medianMins.length === 3 &&
+      Number(filters.maxMedianLength) <
+        [...medianMins].map(Number).sort((a, b) => a - b)[1]) ||
+    (filters.minMedianLength &&
+      filters.maxCombinedLength &&
+      Number(filters.minMedianLength) > Number(filters.maxCombinedLength)) ||
+    (filters.maxMedianLength &&
+      filters.minShortestLength &&
+      Number(filters.maxMedianLength) < Number(filters.minShortestLength)) ||
+    (filters.minMedianLength &&
+      filters.maxShortestLength &&
+      filters.maxLengthSpread &&
+      Number(filters.minMedianLength) - Number(filters.maxShortestLength) >
+        Number(filters.maxLengthSpread))
+  )
+    return "median-length";
+  // 🔤 入力の単語数と入力文字数・入力の空白の矛盾。
+  if (
+    (filters.minMessageWords &&
+      filters.maxMessageWords &&
+      Number(filters.minMessageWords) > Number(filters.maxMessageWords)) ||
+    (filters.minMessageWords &&
+      Number(filters.minMessageWords) >= 1 &&
+      filters.maxMessageLength &&
+      Number(filters.maxMessageLength) <
+        2 * Number(filters.minMessageWords) - 1) ||
+    (filters.minMessageWords &&
+      Number(filters.minMessageWords) >= 2 &&
+      (filters.extendedCategory.endsWith("-compact") ||
+        filters.fullCategory.includes("-compact-recipe-"))) ||
+    (filters.maxMessageWords === "0" &&
+      (filters.extendedCategory.endsWith("-spaced") ||
+        filters.fullCategory.includes("-spaced-recipe-")))
+  )
+    return "message-words";
   // 🗓️ 指定年月に存在しない日は矛盾として知らせる（2月はうるう年を許容）。
   const dayExists = (month: string, day: string) => {
     if (!month || !day) return true;
@@ -966,6 +1172,18 @@ export function jobListParams(
   if (filters.excludeFinishedMinute) params.set("excludeFinishedMinute", filters.excludeFinishedMinute);
   if (filters.minLengthSpread) params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread) params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.fullCategory) params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory) params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.createdSecond) params.set("createdSecond", filters.createdSecond);
+  if (filters.excludeCreatedSecond) params.set("excludeCreatedSecond", filters.excludeCreatedSecond);
+  if (filters.startedSecond) params.set("startedSecond", filters.startedSecond);
+  if (filters.excludeStartedSecond) params.set("excludeStartedSecond", filters.excludeStartedSecond);
+  if (filters.finishedSecond) params.set("finishedSecond", filters.finishedSecond);
+  if (filters.excludeFinishedSecond) params.set("excludeFinishedSecond", filters.excludeFinishedSecond);
+  if (filters.minMedianLength) params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength) params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minMessageWords) params.set("minMessageWords", filters.minMessageWords);
+  if (filters.maxMessageWords) params.set("maxMessageWords", filters.maxMessageWords);
   // ⏱️ 画面は秒、API はミリ秒で受ける。
   if (filters.minDurationSeconds)
     params.set(

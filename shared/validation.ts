@@ -1363,6 +1363,156 @@ export const jobListQuerySchema = z
     // 🔤 入力・レシピ名・ID・レシピ ID の最長と最短の文字数差の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(100000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(100000).optional(),
+    // 🧩 全区分（拡張区分×レシピ名の空白の有無）と除外全区分。
+    fullCategory: z
+      .enum([
+        "active-no-error-no-cancel-actor-spaced-recipe-spaced",
+        "active-no-error-no-cancel-actor-spaced-recipe-compact",
+        "active-no-error-no-cancel-actor-compact-recipe-spaced",
+        "active-no-error-no-cancel-actor-compact-recipe-compact",
+        "active-no-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "active-no-error-no-cancel-no-actor-spaced-recipe-compact",
+        "active-no-error-no-cancel-no-actor-compact-recipe-spaced",
+        "active-no-error-no-cancel-no-actor-compact-recipe-compact",
+        "active-no-error-cancel-requested-actor-spaced-recipe-spaced",
+        "active-no-error-cancel-requested-actor-spaced-recipe-compact",
+        "active-no-error-cancel-requested-actor-compact-recipe-spaced",
+        "active-no-error-cancel-requested-actor-compact-recipe-compact",
+        "active-no-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "active-no-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "active-no-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "active-no-error-cancel-requested-no-actor-compact-recipe-compact",
+        "active-error-no-cancel-actor-spaced-recipe-spaced",
+        "active-error-no-cancel-actor-spaced-recipe-compact",
+        "active-error-no-cancel-actor-compact-recipe-spaced",
+        "active-error-no-cancel-actor-compact-recipe-compact",
+        "active-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "active-error-no-cancel-no-actor-spaced-recipe-compact",
+        "active-error-no-cancel-no-actor-compact-recipe-spaced",
+        "active-error-no-cancel-no-actor-compact-recipe-compact",
+        "active-error-cancel-requested-actor-spaced-recipe-spaced",
+        "active-error-cancel-requested-actor-spaced-recipe-compact",
+        "active-error-cancel-requested-actor-compact-recipe-spaced",
+        "active-error-cancel-requested-actor-compact-recipe-compact",
+        "active-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "active-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "active-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "active-error-cancel-requested-no-actor-compact-recipe-compact",
+        "finished-no-error-no-cancel-actor-spaced-recipe-spaced",
+        "finished-no-error-no-cancel-actor-spaced-recipe-compact",
+        "finished-no-error-no-cancel-actor-compact-recipe-spaced",
+        "finished-no-error-no-cancel-actor-compact-recipe-compact",
+        "finished-no-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "finished-no-error-no-cancel-no-actor-spaced-recipe-compact",
+        "finished-no-error-no-cancel-no-actor-compact-recipe-spaced",
+        "finished-no-error-no-cancel-no-actor-compact-recipe-compact",
+        "finished-no-error-cancel-requested-actor-spaced-recipe-spaced",
+        "finished-no-error-cancel-requested-actor-spaced-recipe-compact",
+        "finished-no-error-cancel-requested-actor-compact-recipe-spaced",
+        "finished-no-error-cancel-requested-actor-compact-recipe-compact",
+        "finished-no-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "finished-no-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "finished-no-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "finished-no-error-cancel-requested-no-actor-compact-recipe-compact",
+        "finished-error-no-cancel-actor-spaced-recipe-spaced",
+        "finished-error-no-cancel-actor-spaced-recipe-compact",
+        "finished-error-no-cancel-actor-compact-recipe-spaced",
+        "finished-error-no-cancel-actor-compact-recipe-compact",
+        "finished-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "finished-error-no-cancel-no-actor-spaced-recipe-compact",
+        "finished-error-no-cancel-no-actor-compact-recipe-spaced",
+        "finished-error-no-cancel-no-actor-compact-recipe-compact",
+        "finished-error-cancel-requested-actor-spaced-recipe-spaced",
+        "finished-error-cancel-requested-actor-spaced-recipe-compact",
+        "finished-error-cancel-requested-actor-compact-recipe-spaced",
+        "finished-error-cancel-requested-actor-compact-recipe-compact",
+        "finished-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "finished-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "finished-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "finished-error-cancel-requested-no-actor-compact-recipe-compact",
+      ])
+      .optional(),
+    excludeFullCategory: z
+      .enum([
+        "active-no-error-no-cancel-actor-spaced-recipe-spaced",
+        "active-no-error-no-cancel-actor-spaced-recipe-compact",
+        "active-no-error-no-cancel-actor-compact-recipe-spaced",
+        "active-no-error-no-cancel-actor-compact-recipe-compact",
+        "active-no-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "active-no-error-no-cancel-no-actor-spaced-recipe-compact",
+        "active-no-error-no-cancel-no-actor-compact-recipe-spaced",
+        "active-no-error-no-cancel-no-actor-compact-recipe-compact",
+        "active-no-error-cancel-requested-actor-spaced-recipe-spaced",
+        "active-no-error-cancel-requested-actor-spaced-recipe-compact",
+        "active-no-error-cancel-requested-actor-compact-recipe-spaced",
+        "active-no-error-cancel-requested-actor-compact-recipe-compact",
+        "active-no-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "active-no-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "active-no-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "active-no-error-cancel-requested-no-actor-compact-recipe-compact",
+        "active-error-no-cancel-actor-spaced-recipe-spaced",
+        "active-error-no-cancel-actor-spaced-recipe-compact",
+        "active-error-no-cancel-actor-compact-recipe-spaced",
+        "active-error-no-cancel-actor-compact-recipe-compact",
+        "active-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "active-error-no-cancel-no-actor-spaced-recipe-compact",
+        "active-error-no-cancel-no-actor-compact-recipe-spaced",
+        "active-error-no-cancel-no-actor-compact-recipe-compact",
+        "active-error-cancel-requested-actor-spaced-recipe-spaced",
+        "active-error-cancel-requested-actor-spaced-recipe-compact",
+        "active-error-cancel-requested-actor-compact-recipe-spaced",
+        "active-error-cancel-requested-actor-compact-recipe-compact",
+        "active-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "active-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "active-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "active-error-cancel-requested-no-actor-compact-recipe-compact",
+        "finished-no-error-no-cancel-actor-spaced-recipe-spaced",
+        "finished-no-error-no-cancel-actor-spaced-recipe-compact",
+        "finished-no-error-no-cancel-actor-compact-recipe-spaced",
+        "finished-no-error-no-cancel-actor-compact-recipe-compact",
+        "finished-no-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "finished-no-error-no-cancel-no-actor-spaced-recipe-compact",
+        "finished-no-error-no-cancel-no-actor-compact-recipe-spaced",
+        "finished-no-error-no-cancel-no-actor-compact-recipe-compact",
+        "finished-no-error-cancel-requested-actor-spaced-recipe-spaced",
+        "finished-no-error-cancel-requested-actor-spaced-recipe-compact",
+        "finished-no-error-cancel-requested-actor-compact-recipe-spaced",
+        "finished-no-error-cancel-requested-actor-compact-recipe-compact",
+        "finished-no-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "finished-no-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "finished-no-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "finished-no-error-cancel-requested-no-actor-compact-recipe-compact",
+        "finished-error-no-cancel-actor-spaced-recipe-spaced",
+        "finished-error-no-cancel-actor-spaced-recipe-compact",
+        "finished-error-no-cancel-actor-compact-recipe-spaced",
+        "finished-error-no-cancel-actor-compact-recipe-compact",
+        "finished-error-no-cancel-no-actor-spaced-recipe-spaced",
+        "finished-error-no-cancel-no-actor-spaced-recipe-compact",
+        "finished-error-no-cancel-no-actor-compact-recipe-spaced",
+        "finished-error-no-cancel-no-actor-compact-recipe-compact",
+        "finished-error-cancel-requested-actor-spaced-recipe-spaced",
+        "finished-error-cancel-requested-actor-spaced-recipe-compact",
+        "finished-error-cancel-requested-actor-compact-recipe-spaced",
+        "finished-error-cancel-requested-actor-compact-recipe-compact",
+        "finished-error-cancel-requested-no-actor-spaced-recipe-spaced",
+        "finished-error-cancel-requested-no-actor-spaced-recipe-compact",
+        "finished-error-cancel-requested-no-actor-compact-recipe-spaced",
+        "finished-error-cancel-requested-no-actor-compact-recipe-compact",
+      ])
+      .optional(),
+    // 🕒 投入・開始・終了秒（UTC、0〜59）とその除外。
+    createdSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    startedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeStartedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    finishedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeFinishedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 中央値項目（入力・レシピ名・IDの真ん中）の文字数範囲。
+    minMedianLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(100000).optional(),
+    // 🔤 入力の単語数（空白区切り）の範囲。
+    minMessageWords: z.coerce.number().int().min(0).max(100000).optional(),
+    maxMessageWords: z.coerce.number().int().min(0).max(100000).optional(),
     // ⏱️ 所要時間の範囲（ミリ秒）。
     minDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
     maxDurationMs: z.coerce.number().int().min(0).max(86400000).optional(),
@@ -1453,6 +1603,18 @@ export const jobListQuerySchema = z
         "finished-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "full-category",
+        "full-category-desc",
+        "created-second-asc",
+        "created-second-desc",
+        "started-second-asc",
+        "started-second-desc",
+        "finished-second-asc",
+        "finished-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "message-words-asc",
+        "message-words-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -2141,6 +2303,204 @@ export const jobListQuerySchema = z
       );
     },
     { message: "length spread conflicts with field lengths" },
+  )
+  // 🧩 全区分と拡張区分・詳細区分・実行中／終了済み・状態・エラーの有無・
+  // キャンセル要求・複合区分・状態区分・実行者・エラー種別・
+  // 入力／レシピ名の空白・入力の単語数の矛盾を拒否する。
+  .refine(
+    (query) => {
+      if (query.fullCategory) {
+        const recipeSpaced = query.fullCategory.endsWith("-recipe-spaced");
+        const extendedValue = query.fullCategory.replace(
+          /-recipe-(spaced|compact)$/,
+          "",
+        );
+        const spaced = extendedValue.endsWith("-spaced");
+        const detailValue = extendedValue.replace(/-(spaced|compact)$/, "");
+        const active = detailValue.startsWith("active");
+        const withError =
+          detailValue.includes("-error-") && !detailValue.includes("no-error");
+        const cancel = detailValue.includes("cancel-requested");
+        const actor =
+          detailValue.endsWith("-actor") && !detailValue.endsWith("no-actor");
+        const state = detailValue.replace(/-(no-)?actor$/, "");
+        const category = state.replace(/-(no-cancel|cancel-requested)$/, "");
+        const statusActive =
+          query.status === "queued" || query.status === "running";
+        const statusFinished =
+          query.status === "completed" ||
+          query.status === "failed" ||
+          query.status === "cancelled";
+        if (
+          query.fullCategory === query.excludeFullCategory ||
+          (query.extendedCategory &&
+            query.extendedCategory !== extendedValue) ||
+          query.excludeExtendedCategory === extendedValue ||
+          (query.detailCategory && query.detailCategory !== detailValue) ||
+          query.excludeDetailCategory === detailValue ||
+          (query.lifecycle &&
+            query.lifecycle !== (active ? "active" : "finished")) ||
+          (active && statusFinished) ||
+          (!active && statusActive) ||
+          (query.hasError !== undefined && query.hasError !== withError) ||
+          (!withError && query.errorCode) ||
+          (query.cancelRequested !== undefined &&
+            query.cancelRequested !== cancel) ||
+          (query.category && query.category !== category) ||
+          query.excludeCategory === category ||
+          (query.stateCategory && query.stateCategory !== state) ||
+          query.excludeStateCategory === state ||
+          (!actor &&
+            ((query.actorKind && query.actorKind !== "unknown") ||
+              query.actorRole)) ||
+          (spaced &&
+            query.maxMessageLength !== undefined &&
+            query.maxMessageLength < 2) ||
+          (spaced && query.maxMessageWords === 0) ||
+          (!spaced &&
+            query.minMessageWords !== undefined &&
+            query.minMessageWords >= 2) ||
+          (recipeSpaced &&
+            query.maxRecipeNameLength !== undefined &&
+            query.maxRecipeNameLength < 2)
+        )
+          return false;
+      }
+      // 🧩 拡張区分とレシピ名形状で除外全区分に固定される場合も矛盾とする。
+      if (query.excludeFullCategory) {
+        const excludedExtended = query.excludeFullCategory.replace(
+          /-recipe-(spaced|compact)$/,
+          "",
+        );
+        const actorPart =
+          (query.actorKind && query.actorKind !== "unknown") ||
+          query.actorRole
+            ? "actor"
+            : undefined;
+        const determinedDetail =
+          query.detailCategory ||
+          (query.stateCategory && actorPart
+            ? `${query.stateCategory}-${actorPart}`
+            : query.category &&
+                query.cancelRequested !== undefined &&
+                actorPart
+              ? `${query.category}-${query.cancelRequested ? "cancel-requested" : "no-cancel"}-${actorPart}`
+              : query.lifecycle &&
+                  query.hasError !== undefined &&
+                  query.cancelRequested !== undefined &&
+                  actorPart
+                ? `${query.lifecycle}-${query.hasError ? "error" : "no-error"}-${query.cancelRequested ? "cancel-requested" : "no-cancel"}-${actorPart}`
+                : "");
+        const determinedExtended =
+          query.extendedCategory ||
+          (determinedDetail &&
+          query.maxMessageLength !== undefined &&
+          query.maxMessageLength <= 1
+            ? `${determinedDetail}-compact`
+            : "");
+        if (
+          determinedExtended === excludedExtended &&
+          query.excludeFullCategory.endsWith("-recipe-compact") &&
+          query.maxRecipeNameLength !== undefined &&
+          query.maxRecipeNameLength <= 1
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "full category conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      (query.createdSecond === undefined ||
+        query.createdSecond !== query.excludeCreatedSecond) &&
+      (query.startedSecond === undefined ||
+        query.startedSecond !== query.excludeStartedSecond) &&
+      (query.finishedSecond === undefined ||
+        query.finishedSecond !== query.excludeFinishedSecond),
+    { message: "second and excluded second must differ" },
+  )
+  .refine(
+    (query) =>
+      // 🏃 開始・終了記録なしと開始・終了秒は矛盾として拒否する。
+      (query.hasStarted !== false ||
+        (query.startedSecond === undefined &&
+          query.excludeStartedSecond === undefined)) &&
+      (query.hasFinished !== false ||
+        (query.finishedSecond === undefined &&
+          query.excludeFinishedSecond === undefined)),
+    { message: "second filters require recorded jobs" },
+  )
+  .refine(
+    (query) =>
+      query.minMedianLength === undefined ||
+      query.maxMedianLength === undefined ||
+      query.minMedianLength <= query.maxMedianLength,
+    { message: "minMedianLength must not exceed maxMedianLength" },
+  )
+  // 🔤 中央値項目と個別・合計（ID含む）・最短・文字数差の範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [
+        query.minMessageLength,
+        query.minRecipeNameLength,
+        query.minIdLength,
+      ].filter((value) => value !== undefined) as number[];
+      const maxes = [
+        query.maxMessageLength,
+        query.maxRecipeNameLength,
+        query.maxIdLength,
+      ].filter((value) => value !== undefined) as number[];
+      return (
+        (query.minMedianLength === undefined ||
+          maxes.length < 3 ||
+          query.minMedianLength <= [...maxes].sort((a, b) => a - b)[1]) &&
+        (query.maxMedianLength === undefined ||
+          mins.length < 3 ||
+          query.maxMedianLength >= [...mins].sort((a, b) => a - b)[1]) &&
+        (query.minMedianLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minMedianLength <= query.maxCombinedLength) &&
+        (query.maxMedianLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.maxMedianLength >= query.minShortestLength) &&
+        (query.minMedianLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minMedianLength - query.maxShortestLength <=
+            query.maxLengthSpread)
+      );
+    },
+    { message: "median length conflicts with field lengths" },
+  )
+  .refine(
+    (query) =>
+      query.minMessageWords === undefined ||
+      query.maxMessageWords === undefined ||
+      query.minMessageWords <= query.maxMessageWords,
+    { message: "minMessageWords must not exceed maxMessageWords" },
+  )
+  // 🔤 入力の単語数と入力文字数・入力の空白の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minMessageWords !== undefined &&
+        query.minMessageWords >= 1 &&
+        query.maxMessageLength !== undefined &&
+        query.maxMessageLength < 2 * query.minMessageWords - 1
+      ) &&
+      !(
+        query.minMessageWords !== undefined &&
+        query.minMessageWords >= 2 &&
+        (query.extendedCategory?.endsWith("-compact") ||
+          query.fullCategory?.includes("-compact-recipe-"))
+      ) &&
+      !(
+        query.maxMessageWords === 0 &&
+        (query.extendedCategory?.endsWith("-spaced") ||
+          query.fullCategory?.includes("-spaced-recipe-"))
+      ),
+    { message: "message words conflict with message length or spacing" },
   );
 
 
