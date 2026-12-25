@@ -1653,6 +1653,8 @@ export default function App() {
     minutes: Array<{ minute: number; count: number }>;
     fullCategories: Array<{ value: string; count: number }>;
     seconds: Array<{ second: number; count: number }>;
+    completeCategories: Array<{ value: string; count: number }>;
+    milliseconds: Array<{ millisecond: number; count: number }>;
   } | null>(null);
   const [auditVisible, setAuditVisible] = useState(auditLogPageSize);
   const [auditLoadingMore, setAuditLoadingMore] = useState(false);
@@ -24907,6 +24909,228 @@ export default function App() {
               updateAuditFilters({ maxLengthSpread: event.target.value })
             }
           />
+          <select
+            aria-label={t("監査ログの完全区分")}
+            value={auditFilters.completeCategory}
+            onChange={(event) =>
+              updateAuditFilters({ completeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("完全区分すべて")}</option>
+            {(
+              [
+                ["workspace", t("ワークスペースの記録")],
+                ["local", t("ローカル操作の記録")],
+              ] as const
+            ).flatMap(([scope, scopeLabel]) =>
+              (
+                [
+                  ["owner", "owner"],
+                  ["editor", "editor"],
+                  ["viewer", "viewer"],
+                  ["local", t("ローカル操作")],
+                ] as const
+              ).flatMap(([role, roleLabel]) =>
+                (
+                  [
+                    ["complete", t("対象と補足あり")],
+                    ["target-only", t("対象のみ")],
+                    ["detail-only", t("補足のみ")],
+                    ["bare", t("対象と補足なし")],
+                  ] as const
+                ).flatMap(([kind, kindLabel]) =>
+                  (
+                    [
+                      ["spaced", t("操作者名に空白あり")],
+                      ["compact", t("操作者名に空白なし")],
+                    ] as const
+                  ).flatMap(([spacing, spacingLabel]) =>
+                    (
+                      [
+                        ["detail-spaced", t("補足に空白あり")],
+                        ["detail-compact", t("補足に空白なし")],
+                      ] as const
+                    ).map(([detailSpacing, detailSpacingLabel]) => {
+                      const value = `${scope}-${role}-${kind}-${spacing}-${detailSpacing}`;
+                      const label = `${scopeLabel}・${roleLabel}・${kindLabel}・${spacingLabel}・${detailSpacingLabel}`;
+                      const count = auditCounts?.completeCategories.find((entry) => entry.value === value)?.count;
+                      return (
+                        <option key={value} value={value}>
+                          {count === undefined ? label : `${label} (${count})`}
+                        </option>
+                      );
+                    }),
+                  ),
+                ),
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("監査ログの除外完全区分")}
+            value={auditFilters.excludeCompleteCategory}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCompleteCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外完全区分なし")}</option>
+            {(
+              [
+                ["workspace", t("ワークスペースの記録")],
+                ["local", t("ローカル操作の記録")],
+              ] as const
+            ).flatMap(([scope, scopeLabel]) =>
+              (
+                [
+                  ["owner", "owner"],
+                  ["editor", "editor"],
+                  ["viewer", "viewer"],
+                  ["local", t("ローカル操作")],
+                ] as const
+              ).flatMap(([role, roleLabel]) =>
+                (
+                  [
+                    ["complete", t("対象と補足あり")],
+                    ["target-only", t("対象のみ")],
+                    ["detail-only", t("補足のみ")],
+                    ["bare", t("対象と補足なし")],
+                  ] as const
+                ).flatMap(([kind, kindLabel]) =>
+                  (
+                    [
+                      ["spaced", t("操作者名に空白あり")],
+                      ["compact", t("操作者名に空白なし")],
+                    ] as const
+                  ).flatMap(([spacing, spacingLabel]) =>
+                    (
+                      [
+                        ["detail-spaced", t("補足に空白あり")],
+                        ["detail-compact", t("補足に空白なし")],
+                      ] as const
+                    ).map(([detailSpacing, detailSpacingLabel]) => {
+                      const value = `${scope}-${role}-${kind}-${spacing}-${detailSpacing}`;
+                      const label = `${scopeLabel}・${roleLabel}・${kindLabel}・${spacingLabel}・${detailSpacingLabel}`;
+                      const count = auditCounts?.completeCategories.find((entry) => entry.value === value)?.count;
+                      return (
+                        <option key={value} value={value}>
+                          {count === undefined ? label : `${label} (${count})`}
+                        </option>
+                      );
+                    }),
+                  ),
+                ),
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("監査ログの記録ミリ秒")}
+            value={auditFilters.createdMillisecond}
+            onChange={(event) =>
+              updateAuditFilters({ createdMillisecond: event.target.value })
+            }
+          >
+            <option value="">{t("記録ミリ秒すべて")}</option>
+            {auditFilters.createdMillisecond &&
+              !(auditCounts?.milliseconds || []).some(
+                (entry) => String(entry.millisecond) === auditFilters.createdMillisecond,
+              ) && (
+                <option value={auditFilters.createdMillisecond}>
+                  {t("{millisecond}ミリ秒", { millisecond: auditFilters.createdMillisecond })}
+                </option>
+              )}
+            {(auditCounts?.milliseconds || []).map((entry) => (
+              <option key={entry.millisecond} value={entry.millisecond}>
+                {t("{millisecond}ミリ秒", { millisecond: entry.millisecond })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("監査ログの除外記録ミリ秒")}
+            value={auditFilters.excludeCreatedMillisecond}
+            onChange={(event) =>
+              updateAuditFilters({ excludeCreatedMillisecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外記録ミリ秒なし")}</option>
+            {auditFilters.excludeCreatedMillisecond &&
+              !(auditCounts?.milliseconds || []).some(
+                (entry) => String(entry.millisecond) === auditFilters.excludeCreatedMillisecond,
+              ) && (
+                <option value={auditFilters.excludeCreatedMillisecond}>
+                  {t("{millisecond}ミリ秒", { millisecond: auditFilters.excludeCreatedMillisecond })}
+                </option>
+              )}
+            {(auditCounts?.milliseconds || []).map((entry) => (
+              <option key={entry.millisecond} value={entry.millisecond}>
+                {t("{millisecond}ミリ秒", { millisecond: entry.millisecond })} ({entry.count})
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("監査ログの中央値項目文字数下限")}
+            placeholder={t("中央値項目 ≥ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minMedianLength}
+            onChange={(event) =>
+              updateAuditFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの中央値項目文字数上限")}
+            placeholder={t("中央値項目 ≤ 文字")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxMedianLength}
+            onChange={(event) =>
+              updateAuditFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの操作者名の単語数下限")}
+            placeholder={t("操作者名の単語数 ≥")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minActorNameWords}
+            onChange={(event) =>
+              updateAuditFilters({ minActorNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの操作者名の単語数上限")}
+            placeholder={t("操作者名の単語数 ≤")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxActorNameWords}
+            onChange={(event) =>
+              updateAuditFilters({ maxActorNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの補足の単語数下限")}
+            placeholder={t("補足の単語数 ≥")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.minDetailWords}
+            onChange={(event) =>
+              updateAuditFilters({ minDetailWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("監査ログの補足の単語数上限")}
+            placeholder={t("補足の単語数 ≤")}
+            type="number"
+            min="0"
+            step="1"
+            value={auditFilters.maxDetailWords}
+            onChange={(event) =>
+              updateAuditFilters({ maxDetailWords: event.target.value })
+            }
+          />
           <input
             type="search"
             autoComplete="off"
@@ -25088,10 +25312,18 @@ export default function App() {
             <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
             <option value="full-category">{t("全区分順")}</option>
             <option value="full-category-desc">{t("全区分逆順")}</option>
-            <option value="created-second-asc">{t("記録秒の早い順")}</option>
-            <option value="created-second-desc">{t("記録秒の遅い順")}</option>
             <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
             <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
+            <option value="complete-category">{t("完全区分順")}</option>
+            <option value="complete-category-desc">{t("完全区分逆順")}</option>
+            <option value="created-millisecond-asc">{t("記録ミリ秒の早い順")}</option>
+            <option value="created-millisecond-desc">{t("記録ミリ秒の遅い順")}</option>
+            <option value="median-length-asc">{t("中央値項目の短い順")}</option>
+            <option value="median-length-desc">{t("中央値項目の長い順")}</option>
+            <option value="actor-name-words-asc">{t("操作者名の単語数の少ない順")}</option>
+            <option value="actor-name-words-desc">{t("操作者名の単語数の多い順")}</option>
+            <option value="detail-words-asc">{t("補足の単語数の少ない順")}</option>
+            <option value="detail-words-desc">{t("補足の単語数の多い順")}</option>
           </select>
           <select
             aria-label={t("監査ログの期間プリセット")}

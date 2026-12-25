@@ -169,6 +169,7 @@ try {
       "test/audit-log-search6.mjs",
       "test/audit-log-search7.mjs",
       "test/audit-log-search8.mjs",
+      "test/audit-log-search9.mjs",
       "test/recipe-list-search.mjs",
       "test/recipe-list-search2.mjs",
       "test/recipe-list-search3.mjs",

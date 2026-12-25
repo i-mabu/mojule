@@ -174,8 +174,10 @@ included in neither git nor the Docker image.
   trigger token (Bearer or `x-mojule-trigger-token` header)
 - `/api/recipes/:id/schedules` — scheduled execution (owner only)
 - `/api/auth/*` / `/api/workspace/*` — authentication and workspace
-  management (backup/restore, audit log, usage statistics and member
-  list are owner-only)
+  management (backup/restore, audit log with complete-category,
+  entry-millisecond, median-field length, and operator-name/detail
+  word-count filters with pre-filter counts, usage statistics and
+  member list are owner-only)
 
 Errors are unified as `{ error: { code, message }, requestId }`.
 

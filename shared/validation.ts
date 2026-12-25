@@ -13455,6 +13455,137 @@ const auditFullCategorySchema = z.enum([
   "local-local-bare-spaced",
   "local-local-bare-compact"
 ]);
+// 📋 完全区分（全区分×補足の空白の有無の組み合わせ、補足なしは空白なし）。
+const auditCompleteCategorySchema = z.enum([
+  "workspace-owner-complete-spaced-detail-spaced",
+  "workspace-owner-complete-spaced-detail-compact",
+  "workspace-owner-complete-compact-detail-spaced",
+  "workspace-owner-complete-compact-detail-compact",
+  "workspace-owner-target-only-spaced-detail-spaced",
+  "workspace-owner-target-only-spaced-detail-compact",
+  "workspace-owner-target-only-compact-detail-spaced",
+  "workspace-owner-target-only-compact-detail-compact",
+  "workspace-owner-detail-only-spaced-detail-spaced",
+  "workspace-owner-detail-only-spaced-detail-compact",
+  "workspace-owner-detail-only-compact-detail-spaced",
+  "workspace-owner-detail-only-compact-detail-compact",
+  "workspace-owner-bare-spaced-detail-spaced",
+  "workspace-owner-bare-spaced-detail-compact",
+  "workspace-owner-bare-compact-detail-spaced",
+  "workspace-owner-bare-compact-detail-compact",
+  "workspace-editor-complete-spaced-detail-spaced",
+  "workspace-editor-complete-spaced-detail-compact",
+  "workspace-editor-complete-compact-detail-spaced",
+  "workspace-editor-complete-compact-detail-compact",
+  "workspace-editor-target-only-spaced-detail-spaced",
+  "workspace-editor-target-only-spaced-detail-compact",
+  "workspace-editor-target-only-compact-detail-spaced",
+  "workspace-editor-target-only-compact-detail-compact",
+  "workspace-editor-detail-only-spaced-detail-spaced",
+  "workspace-editor-detail-only-spaced-detail-compact",
+  "workspace-editor-detail-only-compact-detail-spaced",
+  "workspace-editor-detail-only-compact-detail-compact",
+  "workspace-editor-bare-spaced-detail-spaced",
+  "workspace-editor-bare-spaced-detail-compact",
+  "workspace-editor-bare-compact-detail-spaced",
+  "workspace-editor-bare-compact-detail-compact",
+  "workspace-viewer-complete-spaced-detail-spaced",
+  "workspace-viewer-complete-spaced-detail-compact",
+  "workspace-viewer-complete-compact-detail-spaced",
+  "workspace-viewer-complete-compact-detail-compact",
+  "workspace-viewer-target-only-spaced-detail-spaced",
+  "workspace-viewer-target-only-spaced-detail-compact",
+  "workspace-viewer-target-only-compact-detail-spaced",
+  "workspace-viewer-target-only-compact-detail-compact",
+  "workspace-viewer-detail-only-spaced-detail-spaced",
+  "workspace-viewer-detail-only-spaced-detail-compact",
+  "workspace-viewer-detail-only-compact-detail-spaced",
+  "workspace-viewer-detail-only-compact-detail-compact",
+  "workspace-viewer-bare-spaced-detail-spaced",
+  "workspace-viewer-bare-spaced-detail-compact",
+  "workspace-viewer-bare-compact-detail-spaced",
+  "workspace-viewer-bare-compact-detail-compact",
+  "workspace-local-complete-spaced-detail-spaced",
+  "workspace-local-complete-spaced-detail-compact",
+  "workspace-local-complete-compact-detail-spaced",
+  "workspace-local-complete-compact-detail-compact",
+  "workspace-local-target-only-spaced-detail-spaced",
+  "workspace-local-target-only-spaced-detail-compact",
+  "workspace-local-target-only-compact-detail-spaced",
+  "workspace-local-target-only-compact-detail-compact",
+  "workspace-local-detail-only-spaced-detail-spaced",
+  "workspace-local-detail-only-spaced-detail-compact",
+  "workspace-local-detail-only-compact-detail-spaced",
+  "workspace-local-detail-only-compact-detail-compact",
+  "workspace-local-bare-spaced-detail-spaced",
+  "workspace-local-bare-spaced-detail-compact",
+  "workspace-local-bare-compact-detail-spaced",
+  "workspace-local-bare-compact-detail-compact",
+  "local-owner-complete-spaced-detail-spaced",
+  "local-owner-complete-spaced-detail-compact",
+  "local-owner-complete-compact-detail-spaced",
+  "local-owner-complete-compact-detail-compact",
+  "local-owner-target-only-spaced-detail-spaced",
+  "local-owner-target-only-spaced-detail-compact",
+  "local-owner-target-only-compact-detail-spaced",
+  "local-owner-target-only-compact-detail-compact",
+  "local-owner-detail-only-spaced-detail-spaced",
+  "local-owner-detail-only-spaced-detail-compact",
+  "local-owner-detail-only-compact-detail-spaced",
+  "local-owner-detail-only-compact-detail-compact",
+  "local-owner-bare-spaced-detail-spaced",
+  "local-owner-bare-spaced-detail-compact",
+  "local-owner-bare-compact-detail-spaced",
+  "local-owner-bare-compact-detail-compact",
+  "local-editor-complete-spaced-detail-spaced",
+  "local-editor-complete-spaced-detail-compact",
+  "local-editor-complete-compact-detail-spaced",
+  "local-editor-complete-compact-detail-compact",
+  "local-editor-target-only-spaced-detail-spaced",
+  "local-editor-target-only-spaced-detail-compact",
+  "local-editor-target-only-compact-detail-spaced",
+  "local-editor-target-only-compact-detail-compact",
+  "local-editor-detail-only-spaced-detail-spaced",
+  "local-editor-detail-only-spaced-detail-compact",
+  "local-editor-detail-only-compact-detail-spaced",
+  "local-editor-detail-only-compact-detail-compact",
+  "local-editor-bare-spaced-detail-spaced",
+  "local-editor-bare-spaced-detail-compact",
+  "local-editor-bare-compact-detail-spaced",
+  "local-editor-bare-compact-detail-compact",
+  "local-viewer-complete-spaced-detail-spaced",
+  "local-viewer-complete-spaced-detail-compact",
+  "local-viewer-complete-compact-detail-spaced",
+  "local-viewer-complete-compact-detail-compact",
+  "local-viewer-target-only-spaced-detail-spaced",
+  "local-viewer-target-only-spaced-detail-compact",
+  "local-viewer-target-only-compact-detail-spaced",
+  "local-viewer-target-only-compact-detail-compact",
+  "local-viewer-detail-only-spaced-detail-spaced",
+  "local-viewer-detail-only-spaced-detail-compact",
+  "local-viewer-detail-only-compact-detail-spaced",
+  "local-viewer-detail-only-compact-detail-compact",
+  "local-viewer-bare-spaced-detail-spaced",
+  "local-viewer-bare-spaced-detail-compact",
+  "local-viewer-bare-compact-detail-spaced",
+  "local-viewer-bare-compact-detail-compact",
+  "local-local-complete-spaced-detail-spaced",
+  "local-local-complete-spaced-detail-compact",
+  "local-local-complete-compact-detail-spaced",
+  "local-local-complete-compact-detail-compact",
+  "local-local-target-only-spaced-detail-spaced",
+  "local-local-target-only-spaced-detail-compact",
+  "local-local-target-only-compact-detail-spaced",
+  "local-local-target-only-compact-detail-compact",
+  "local-local-detail-only-spaced-detail-spaced",
+  "local-local-detail-only-spaced-detail-compact",
+  "local-local-detail-only-compact-detail-spaced",
+  "local-local-detail-only-compact-detail-compact",
+  "local-local-bare-spaced-detail-spaced",
+  "local-local-bare-spaced-detail-compact",
+  "local-local-bare-compact-detail-spaced",
+  "local-local-bare-compact-detail-compact",
+]);
 // 📋 操作者区分（ロール×対象・補足のそろい具合）と他の条件が矛盾しないかを見る。
 function auditCategoryAgrees(
   category: string | undefined,
@@ -13766,7 +13897,19 @@ function auditTotalLongestAgrees(query: {
   maxShortestLength?: number;
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  minActorNameWords?: number;
+  maxActorNameWords?: number;
+  minDetailWords?: number;
+  maxDetailWords?: number;
+  minActorNameLength?: number;
+  maxActorNameLength?: number;
+  minDetailLength?: number;
+  maxDetailLength?: number;
   hasActor?: string;
+  hasDetail?: string;
+  detail?: string;
   actorRole?: string;
   action?: string;
   actorId?: string;
@@ -13886,7 +14029,62 @@ function auditTotalLongestAgrees(query: {
       query.minLongestLength === undefined ||
       query.maxTotalLength === undefined ||
       query.maxLengthSpread * 2 + query.maxTotalLength >=
-        query.minLongestLength * 3)
+        query.minLongestLength * 3) &&
+    // 🔢 中央値項目（真ん中の文字数）と個別・合計・最長・最短・文字数差の矛盾。
+    (query.minMedianLength === undefined ||
+      query.maxMedianLength === undefined ||
+      query.minMedianLength <= query.maxMedianLength) &&
+    (query.minMedianLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minMedianLength <= query.maxLongestLength) &&
+    (query.maxMedianLength === undefined ||
+      query.minShortestLength === undefined ||
+      query.maxMedianLength >= query.minShortestLength) &&
+    (query.minMedianLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minMedianLength * 2 <= query.maxTotalLength) &&
+    (query.maxMedianLength === undefined ||
+      query.minTotalLength === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minTotalLength <=
+        query.maxMedianLength * 2 + query.maxLongestLength) &&
+    (query.minMedianLength === undefined ||
+      maxes.filter(
+        (value) => value !== undefined && value < query.minMedianLength!,
+      ).length < 2) &&
+    (query.maxMedianLength === undefined ||
+      mins.filter(
+        (value) => value !== undefined && value > query.maxMedianLength!,
+      ).length < 2) &&
+    (query.maxLengthSpread === undefined ||
+      query.minMedianLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.maxLengthSpread >=
+        query.minMedianLength - query.maxShortestLength) &&
+    (query.maxMedianLength === undefined ||
+      query.maxLengthSpread === undefined ||
+      query.minLongestLength === undefined ||
+      query.maxMedianLength + query.maxLengthSpread >=
+        query.minLongestLength) &&
+    // 🔤 操作者名・補足の単語数と文字数・有無の矛盾。
+    (query.minActorNameWords === undefined ||
+      query.maxActorNameWords === undefined ||
+      query.minActorNameWords <= query.maxActorNameWords) &&
+    (query.minDetailWords === undefined ||
+      query.maxDetailWords === undefined ||
+      query.minDetailWords <= query.maxDetailWords) &&
+    ((query.minActorNameWords ?? 0) === 0 ||
+      (query.hasActor !== "no" &&
+        query.actorRole !== "local" &&
+        (query.maxActorNameLength === undefined ||
+          query.maxActorNameLength >= 2 * query.minActorNameWords! - 1))) &&
+    !(query.maxActorNameWords === 0 && (query.minActorNameLength ?? 0) > 0) &&
+    ((query.minDetailWords ?? 0) === 0 ||
+      (query.hasDetail !== "no" &&
+        (query.maxDetailLength === undefined ||
+          query.maxDetailLength >= 2 * query.minDetailWords! - 1))) &&
+    !(query.maxDetailWords === 0 && (query.minDetailLength ?? 0) > 0) &&
+    !(query.maxDetailWords === 0 && query.detail)
   );
 }
 // 📋 全区分と他の条件が矛盾しないかを見る。
@@ -13896,6 +14094,8 @@ function auditFullCategoryAgrees(
     extendedCategory?: string;
     excludeExtendedCategory?: string;
     maxActorNameLength?: number;
+    minActorNameWords?: number;
+    maxActorNameWords?: number;
   },
 ): boolean {
   if (!fullCategory) return true;
@@ -13910,9 +14110,12 @@ function auditFullCategoryAgrees(
     spaced &&
     (auditExtendedParts(extended).role === "local" ||
       query.hasActor === "no" ||
-      query.maxActorNameLength === 0)
+      query.maxActorNameLength === 0 ||
+      (query.maxActorNameWords !== undefined &&
+        query.maxActorNameWords <= 1))
   )
     return false;
+  if (!spaced && (query.minActorNameWords ?? 0) >= 2) return false;
   return true;
 }
 // 📋 除外全区分が他の条件で固定されてしまうかを見る。
@@ -13952,6 +14155,69 @@ function auditExcludeFullFixed(query: {
     ...query,
     excludeExtendedCategory: extended,
   });
+}
+// 📋 完全区分と他の条件が矛盾しないかを見る。
+function auditCompleteCategoryAgrees(
+  completeCategory: string | undefined,
+  query: Parameters<typeof auditFullCategoryAgrees>[1] & {
+    fullCategory?: string;
+    excludeFullCategory?: string;
+    minDetailWords?: number;
+    maxDetailWords?: number;
+  },
+): boolean {
+  if (!completeCategory) return true;
+  const detailSpaced = completeCategory.endsWith("-detail-spaced");
+  const full = completeCategory.replace(/-detail-(spaced|compact)$/, "");
+  if (query.fullCategory && query.fullCategory !== full) return false;
+  if (query.excludeFullCategory === full) return false;
+  if (!auditFullCategoryAgrees(full, query)) return false;
+  const extended = full.replace(/-(spaced|compact)$/, "");
+  // 📝 補足が無い区分は補足の空白なしに固定される。
+  if (
+    detailSpaced &&
+    (!auditExtendedParts(extended).hasDetail ||
+      query.hasDetail === "no" ||
+      query.maxDetailLength === 0 ||
+      (query.maxDetailWords !== undefined && query.maxDetailWords <= 1))
+  )
+    return false;
+  if (!detailSpaced && (query.minDetailWords ?? 0) >= 2) return false;
+  return true;
+}
+// 📋 除外完全区分が他の条件で固定されてしまうかを見る。
+function auditExcludeCompleteFixed(query: {
+  scope?: string;
+  actorRole?: string;
+  recordKind?: string;
+  category?: string;
+  detailCategory?: string;
+  extendedCategory?: string;
+  fullCategory?: string;
+  hasTarget?: string;
+  hasDetail?: string;
+  target?: string;
+  detail?: string;
+  minTargetLength?: number;
+  maxTargetLength?: number;
+  minDetailLength?: number;
+  maxDetailLength?: number;
+  hasActor?: string;
+  maxActorNameLength?: number;
+  excludeCompleteCategory?: string;
+}): boolean {
+  if (!query.excludeCompleteCategory) return false;
+  if (query.excludeCompleteCategory.endsWith("-detail-spaced")) return false;
+  const full = query.excludeCompleteCategory.replace(/-detail-compact$/, "");
+  const extended = full.replace(/-(spaced|compact)$/, "");
+  // 📝 補足の空白なしが固定されるのは補足なしと分かる場合だけ。
+  const detailCompactFixed =
+    !auditExtendedParts(extended).hasDetail ||
+    query.hasDetail === "no" ||
+    query.maxDetailLength === 0;
+  if (!detailCompactFixed) return false;
+  if (query.fullCategory) return query.fullCategory === full;
+  return auditExcludeFullFixed({ ...query, excludeFullCategory: full });
 }
 export const auditQuerySchema = z
   .object({
@@ -14030,6 +14296,18 @@ export const auditQuerySchema = z
     excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
     minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    // 📋 完全区分（全区分×補足の空白の有無）と記録ミリ秒（UTC）、
+    // 中央値項目の文字数と操作者名・補足の単語数の範囲。
+    completeCategory: auditCompleteCategorySchema.optional(),
+    excludeCompleteCategory: auditCompleteCategorySchema.optional(),
+    createdMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    excludeCreatedMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    minMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minActorNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxActorNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    minDetailWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxDetailWords: z.coerce.number().int().min(0).max(1000).optional(),
     target: z.string().trim().min(1).max(200).optional(),
     excludeTarget: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
@@ -14101,6 +14379,16 @@ export const auditQuerySchema = z
         "created-second-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "complete-category",
+        "complete-category-desc",
+        "created-millisecond-asc",
+        "created-millisecond-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "actor-name-words-asc",
+        "actor-name-words-desc",
+        "detail-words-asc",
+        "detail-words-desc",
       ])
       .optional(),
     action: auditActionSchema.optional(),
@@ -14237,6 +14525,16 @@ export const auditQuerySchema = z
         query.createdSecond !== query.excludeCreatedSecond) &&
       auditFullCategoryAgrees(query.fullCategory, query) &&
       !auditExcludeFullFixed(query) &&
+      // 📋 完全区分／記録ミリ秒とその除外の重なり、完全区分と全区分・
+      // 補足の有無・補足の空白・単語数、除外完全区分が他の条件で
+      // 固定される場合、中央値項目と個別・合計・最長・最短・文字数差、
+      // 操作者名・補足の単語数と文字数の矛盾も 400 にする。
+      (!query.completeCategory ||
+        query.completeCategory !== query.excludeCompleteCategory) &&
+      (query.createdMillisecond === undefined ||
+        query.createdMillisecond !== query.excludeCreatedMillisecond) &&
+      auditCompleteCategoryAgrees(query.completeCategory, query) &&
+      !auditExcludeCompleteFixed(query) &&
       auditTotalLongestAgrees(query),
     { message: "conflicting audit log filters" },
   );

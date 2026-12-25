@@ -70,6 +70,18 @@ export interface AuditLogFilters {
   excludeCreatedSecond: string;
   minLengthSpread: string;
   maxLengthSpread: string;
+  // 📋 完全区分（全区分×補足の空白の有無）と記録ミリ秒（UTC）、
+  // 中央値項目の文字数と操作者名・補足の単語数の範囲。
+  completeCategory: string;
+  excludeCompleteCategory: string;
+  createdMillisecond: string;
+  excludeCreatedMillisecond: string;
+  minMedianLength: string;
+  maxMedianLength: string;
+  minActorNameWords: string;
+  maxActorNameWords: string;
+  minDetailWords: string;
+  maxDetailWords: string;
   target: string;
   excludeTarget: string;
   detail: string;
@@ -176,6 +188,16 @@ export const emptyAuditLogFilters: AuditLogFilters = {
   excludeCreatedSecond: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  completeCategory: "",
+  excludeCompleteCategory: "",
+  createdMillisecond: "",
+  excludeCreatedMillisecond: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minActorNameWords: "",
+  maxActorNameWords: "",
+  minDetailWords: "",
+  maxDetailWords: "",
   target: "",
   excludeTarget: "",
   detail: "",
@@ -260,6 +282,13 @@ export function activeAuditLogFilterCount(filters: AuditLogFilters): number {
     filters.createdSecond,
     filters.excludeCreatedSecond,
     filters.minLengthSpread || filters.maxLengthSpread,
+    filters.completeCategory,
+    filters.excludeCompleteCategory,
+    filters.createdMillisecond,
+    filters.excludeCreatedMillisecond,
+    filters.minMedianLength || filters.maxMedianLength,
+    filters.minActorNameWords || filters.maxActorNameWords,
+    filters.minDetailWords || filters.maxDetailWords,
     filters.target.trim(),
     filters.excludeTarget.trim(),
     filters.detail.trim(),
@@ -494,12 +523,16 @@ function auditFullCategoryConflict(filters: AuditLogFilters): boolean {
   )
     return true;
   // 👤 操作者なし（local）は空白なしに固定される。
-  return Boolean(
+  if (
     spaced &&
-      (auditExtendedParts(extended).role === "local" ||
-        filters.hasActor === "no" ||
-        filters.maxActorNameLength === "0"),
-  );
+    (auditExtendedParts(extended).role === "local" ||
+      filters.hasActor === "no" ||
+      filters.maxActorNameLength === "0" ||
+      (filters.maxActorNameWords !== "" &&
+        Number(filters.maxActorNameWords) <= 1))
+  )
+    return true;
+  return !spaced && Number(filters.minActorNameWords) >= 2;
 }
 // 📋 除外全区分が他の条件で固定されてしまうかを見る。
 function auditExcludeFullFixed(filters: AuditLogFilters): boolean {
@@ -518,6 +551,42 @@ function auditExcludeFullFixed(filters: AuditLogFilters): boolean {
     ...filters,
     excludeExtendedCategory: extended,
   });
+}
+// 📋 完全区分と他の条件の矛盾を見る。
+function auditCompleteCategoryConflict(filters: AuditLogFilters): boolean {
+  if (!filters.completeCategory) return false;
+  const detailSpaced = filters.completeCategory.endsWith("-detail-spaced");
+  const full = filters.completeCategory.replace(/-detail-(spaced|compact)$/, "");
+  if (filters.fullCategory && filters.fullCategory !== full) return true;
+  if (filters.excludeFullCategory === full) return true;
+  if (auditFullCategoryConflict({ ...filters, fullCategory: full }))
+    return true;
+  const extended = full.replace(/-(spaced|compact)$/, "");
+  // 📝 補足が無い区分は補足の空白なしに固定される。
+  if (
+    detailSpaced &&
+    (!auditExtendedParts(extended).hasDetail ||
+      filters.hasDetail === "no" ||
+      filters.maxDetailLength === "0" ||
+      (filters.maxDetailWords !== "" && Number(filters.maxDetailWords) <= 1))
+  )
+    return true;
+  return !detailSpaced && Number(filters.minDetailWords) >= 2;
+}
+// 📋 除外完全区分が他の条件で固定されてしまうかを見る。
+function auditExcludeCompleteFixed(filters: AuditLogFilters): boolean {
+  if (!filters.excludeCompleteCategory) return false;
+  if (filters.excludeCompleteCategory.endsWith("-detail-spaced")) return false;
+  const full = filters.excludeCompleteCategory.replace(/-detail-compact$/, "");
+  const extended = full.replace(/-(spaced|compact)$/, "");
+  // 📝 補足の空白なしが固定されるのは補足なしと分かる場合だけ。
+  const detailCompactFixed =
+    !auditExtendedParts(extended).hasDetail ||
+    filters.hasDetail === "no" ||
+    filters.maxDetailLength === "0";
+  if (!detailCompactFixed) return false;
+  if (filters.fullCategory) return filters.fullCategory === full;
+  return auditExcludeFullFixed({ ...filters, excludeFullCategory: full });
 }
 // 🔢 合計・最長・最短項目と個別文字数範囲の矛盾を見る。
 function auditTotalLongestConflict(filters: AuditLogFilters): boolean {
@@ -541,6 +610,12 @@ function auditTotalLongestConflict(filters: AuditLogFilters): boolean {
   const maxShortest = num(filters.maxShortestLength);
   const minSpread = num(filters.minLengthSpread);
   const maxSpread = num(filters.maxLengthSpread);
+  const minMedian = num(filters.minMedianLength);
+  const maxMedian = num(filters.maxMedianLength);
+  const minActorWords = num(filters.minActorNameWords);
+  const maxActorWords = num(filters.maxActorNameWords);
+  const minDetailWords = num(filters.minDetailWords);
+  const maxDetailWords = num(filters.maxDetailWords);
   const sumMins = mins.reduce<number>((sum, value) => sum + (value ?? 0), 0);
   return Boolean(
     (minTotal !== undefined &&
@@ -631,7 +706,59 @@ function auditTotalLongestConflict(filters: AuditLogFilters): boolean {
       (maxSpread !== undefined &&
         minLongest !== undefined &&
         maxTotal !== undefined &&
-        maxSpread * 2 + maxTotal < minLongest * 3),
+        maxSpread * 2 + maxTotal < minLongest * 3) ||
+      // 🔢 中央値項目（真ん中の文字数）と個別・合計・最長・最短・文字数差の矛盾。
+      (minMedian !== undefined &&
+        maxMedian !== undefined &&
+        minMedian > maxMedian) ||
+      (minMedian !== undefined &&
+        maxLongest !== undefined &&
+        minMedian > maxLongest) ||
+      (maxMedian !== undefined &&
+        minShortest !== undefined &&
+        maxMedian < minShortest) ||
+      (minMedian !== undefined &&
+        maxTotal !== undefined &&
+        minMedian * 2 > maxTotal) ||
+      (maxMedian !== undefined &&
+        minTotal !== undefined &&
+        maxLongest !== undefined &&
+        minTotal > maxMedian * 2 + maxLongest) ||
+      (minMedian !== undefined &&
+        maxes.filter((value) => value !== undefined && value < minMedian)
+          .length >= 2) ||
+      (maxMedian !== undefined &&
+        mins.filter((value) => value !== undefined && value > maxMedian)
+          .length >= 2) ||
+      (maxSpread !== undefined &&
+        minMedian !== undefined &&
+        maxShortest !== undefined &&
+        maxSpread < minMedian - maxShortest) ||
+      (maxMedian !== undefined &&
+        maxSpread !== undefined &&
+        minLongest !== undefined &&
+        maxMedian + maxSpread < minLongest) ||
+      // 🔤 操作者名・補足の単語数と文字数・有無の矛盾。
+      (minActorWords !== undefined &&
+        maxActorWords !== undefined &&
+        minActorWords > maxActorWords) ||
+      (minDetailWords !== undefined &&
+        maxDetailWords !== undefined &&
+        minDetailWords > maxDetailWords) ||
+      (Number(filters.minActorNameWords) > 0 &&
+        (filters.hasActor === "no" ||
+          filters.actorRole === "local" ||
+          (filters.maxActorNameLength !== "" &&
+            Number(filters.maxActorNameLength) <
+              2 * Number(filters.minActorNameWords) - 1))) ||
+      (maxActorWords === 0 && Number(filters.minActorNameLength) > 0) ||
+      (Number(filters.minDetailWords) > 0 &&
+        (filters.hasDetail === "no" ||
+          (filters.maxDetailLength !== "" &&
+            Number(filters.maxDetailLength) <
+              2 * Number(filters.minDetailWords) - 1))) ||
+      (maxDetailWords === 0 && Number(filters.minDetailLength) > 0) ||
+      (maxDetailWords === 0 && filters.detail.trim()),
   );
 }
 
@@ -783,6 +910,16 @@ export function auditLogFilterError(
       filters.createdSecond === filters.excludeCreatedSecond) ||
     auditFullCategoryConflict(filters) ||
     auditExcludeFullFixed(filters) ||
+    // 📋 完全区分／記録ミリ秒とその除外の重なり、完全区分と全区分・
+    // 補足の有無・補足の空白・単語数、除外完全区分が他の条件で
+    // 固定される場合、中央値項目と個別・合計・最長・最短・文字数差、
+    // 操作者名・補足の単語数と文字数の矛盾も知らせる。
+    (filters.completeCategory &&
+      filters.completeCategory === filters.excludeCompleteCategory) ||
+    (filters.createdMillisecond &&
+      filters.createdMillisecond === filters.excludeCreatedMillisecond) ||
+    auditCompleteCategoryConflict(filters) ||
+    auditExcludeCompleteFixed(filters) ||
     auditTotalLongestConflict(filters);
   return conflict ? "conflict" : null;
 }
@@ -884,6 +1021,26 @@ export function auditLogParams(
     params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread !== "")
     params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.completeCategory)
+    params.set("completeCategory", filters.completeCategory);
+  if (filters.excludeCompleteCategory)
+    params.set("excludeCompleteCategory", filters.excludeCompleteCategory);
+  if (filters.createdMillisecond)
+    params.set("createdMillisecond", filters.createdMillisecond);
+  if (filters.excludeCreatedMillisecond)
+    params.set("excludeCreatedMillisecond", filters.excludeCreatedMillisecond);
+  if (filters.minMedianLength !== "")
+    params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength !== "")
+    params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minActorNameWords !== "")
+    params.set("minActorNameWords", filters.minActorNameWords);
+  if (filters.maxActorNameWords !== "")
+    params.set("maxActorNameWords", filters.maxActorNameWords);
+  if (filters.minDetailWords !== "")
+    params.set("minDetailWords", filters.minDetailWords);
+  if (filters.maxDetailWords !== "")
+    params.set("maxDetailWords", filters.maxDetailWords);
   if (filters.target.trim()) params.set("target", filters.target.trim());
   if (filters.excludeTarget.trim())
     params.set("excludeTarget", filters.excludeTarget.trim());

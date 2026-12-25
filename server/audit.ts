@@ -170,6 +170,18 @@ export type AuditFilter = {
   // 🔢 記録ID・操作者ID・操作種別の最長と最短の文字数差。
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 📋 完全区分（全区分×補足の空白の有無）と記録ミリ秒（UTC）、
+  // 中央値項目の文字数と操作者名・補足の単語数の範囲。
+  completeCategory?: string;
+  excludeCompleteCategory?: string;
+  createdMillisecond?: number;
+  excludeCreatedMillisecond?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  minActorNameWords?: number;
+  maxActorNameWords?: number;
+  minDetailWords?: number;
+  maxDetailWords?: number;
   target?: string;
   excludeTarget?: string;
   detail?: string;
@@ -236,7 +248,17 @@ export type AuditFilter = {
     | "created-second-asc"
     | "created-second-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "complete-category"
+    | "complete-category-desc"
+    | "created-millisecond-asc"
+    | "created-millisecond-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "actor-name-words-asc"
+    | "actor-name-words-desc"
+    | "detail-words-asc"
+    | "detail-words-desc";
   limit?: number;
   offset?: number;
 };
@@ -355,6 +377,29 @@ export const audit = {
       const date = new Date(entry.createdAt);
       return Number.isNaN(date.getTime()) ? null : date.getUTCSeconds();
     };
+    // 📋 完全区分は全区分×補足の空白の有無。補足なしは空白なし。
+    // 補足そのものは集計へ含めない。
+    const completeCategoryOf = (entry: AuditEntry) =>
+      `${fullCategoryOf(entry)}-${
+        /\s/.test(entry.detail ?? "") ? "detail-spaced" : "detail-compact"
+      }`;
+    const completeCategoryOrder = fullCategoryOrder.flatMap((full) =>
+      ["detail-spaced", "detail-compact"].map((spacing) => `${full}-${spacing}`),
+    );
+    // 🕐 記録ミリ秒は UTC。日時が読めない記録は対象外にする。
+    const createdMillisecondOf = (entry: AuditEntry) => {
+      const date = new Date(entry.createdAt);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCMilliseconds();
+    };
+    // 🔢 中央値項目は記録ID・操作者ID・操作種別の真ん中の文字数。
+    const medianLengthOf = (entry: AuditEntry) =>
+      [...itemLengthsOf(entry)].sort((a, b) => a - b)[1];
+    // 🔤 単語数は空白区切りで数える（空白だけは 0）。
+    const wordsOf = (value: string) =>
+      value.trim() ? value.trim().split(/\s+/).length : 0;
+    const actorNameWordsOf = (entry: AuditEntry) =>
+      wordsOf(entry.actor?.name ?? "");
+    const detailWordsOf = (entry: AuditEntry) => wordsOf(entry.detail ?? "");
     // 🗓️ 記録年月・記録日は UTC。日時が読めない記録は対象外にする。
     const createdYearMonthOf = (entry: AuditEntry) => {
       const date = new Date(entry.createdAt);
@@ -491,6 +536,20 @@ export const audit = {
       )
         .map(({ key, count }) => ({ second: Number(key), count }))
         .sort((a, b) => a.second - b.second),
+      completeCategories: completeCategoryOrder.map((value) => ({
+        value,
+        count: visible.filter(
+          (entry) => completeCategoryOf(entry) === value,
+        ).length,
+      })),
+      milliseconds: tally(
+        visible.flatMap((entry) => {
+          const millisecond = createdMillisecondOf(entry);
+          return millisecond === null ? [] : [String(millisecond)];
+        }),
+      )
+        .map(({ key, count }) => ({ millisecond: Number(key), count }))
+        .sort((a, b) => a.millisecond - b.millisecond),
       hours: tally(
         visible.flatMap((entry) => {
           const hour = createdHourOf(entry);
@@ -773,6 +832,56 @@ export const audit = {
         (entry) =>
           filter.maxLengthSpread === undefined ||
           lengthSpreadOf(entry) <= filter.maxLengthSpread,
+      )
+      .filter(
+        (entry) =>
+          !filter.completeCategory ||
+          completeCategoryOf(entry) === filter.completeCategory,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeCompleteCategory ||
+          completeCategoryOf(entry) !== filter.excludeCompleteCategory,
+      )
+      .filter(
+        (entry) =>
+          filter.createdMillisecond === undefined ||
+          createdMillisecondOf(entry) === filter.createdMillisecond,
+      )
+      .filter(
+        (entry) =>
+          filter.excludeCreatedMillisecond === undefined ||
+          createdMillisecondOf(entry) !== filter.excludeCreatedMillisecond,
+      )
+      .filter(
+        (entry) =>
+          filter.minMedianLength === undefined ||
+          medianLengthOf(entry) >= filter.minMedianLength,
+      )
+      .filter(
+        (entry) =>
+          filter.maxMedianLength === undefined ||
+          medianLengthOf(entry) <= filter.maxMedianLength,
+      )
+      .filter(
+        (entry) =>
+          filter.minActorNameWords === undefined ||
+          actorNameWordsOf(entry) >= filter.minActorNameWords,
+      )
+      .filter(
+        (entry) =>
+          filter.maxActorNameWords === undefined ||
+          actorNameWordsOf(entry) <= filter.maxActorNameWords,
+      )
+      .filter(
+        (entry) =>
+          filter.minDetailWords === undefined ||
+          detailWordsOf(entry) >= filter.minDetailWords,
+      )
+      .filter(
+        (entry) =>
+          filter.maxDetailWords === undefined ||
+          detailWordsOf(entry) <= filter.maxDetailWords,
       )
       .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
@@ -1103,6 +1212,51 @@ export const audit = {
             (filter.sort === "created-second-asc" ? bySecond : -bySecond) ||
             newest
           );
+        }
+        if (
+          filter.sort === "complete-category" ||
+          filter.sort === "complete-category-desc"
+        ) {
+          const byComplete =
+            completeCategoryOrder.indexOf(completeCategoryOf(a)) -
+            completeCategoryOrder.indexOf(completeCategoryOf(b));
+          return (
+            (filter.sort === "complete-category" ? byComplete : -byComplete) ||
+            newest
+          );
+        }
+        if (
+          filter.sort === "created-millisecond-asc" ||
+          filter.sort === "created-millisecond-desc"
+        ) {
+          // 🕐 日時が読めない記録は向きによらず後ろへ置く。
+          const aMillisecond = createdMillisecondOf(a);
+          const bMillisecond = createdMillisecondOf(b);
+          if (aMillisecond === null || bMillisecond === null)
+            return aMillisecond !== null ? -1 : bMillisecond !== null ? 1 : newest;
+          const byMillisecond = aMillisecond - bMillisecond;
+          return (
+            (filter.sort === "created-millisecond-asc"
+              ? byMillisecond
+              : -byMillisecond) || newest
+          );
+        }
+        if (
+          filter.sort === "median-length-asc" ||
+          filter.sort === "median-length-desc" ||
+          filter.sort === "actor-name-words-asc" ||
+          filter.sort === "actor-name-words-desc" ||
+          filter.sort === "detail-words-asc" ||
+          filter.sort === "detail-words-desc"
+        ) {
+          const valueOf = (entry: AuditEntry) =>
+            filter.sort?.startsWith("median")
+              ? medianLengthOf(entry)
+              : filter.sort?.startsWith("actor-name")
+                ? actorNameWordsOf(entry)
+                : detailWordsOf(entry);
+          const byValue = valueOf(a) - valueOf(b);
+          return (filter.sort.endsWith("-asc") ? byValue : -byValue) || newest;
         }
         if (filter.sort === "workspace-first" || filter.sort === "local-first") {
           const rank = (entry: AuditEntry) =>
