@@ -6858,6 +6858,18 @@ export const recipeListQuerySchema = z
         "updated-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "complete-category",
+        "complete-category-desc",
+        "created-second-asc",
+        "created-second-desc",
+        "updated-second-asc",
+        "updated-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
+        "description-words-asc",
+        "description-words-desc",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -7237,6 +7249,221 @@ export const recipeListQuerySchema = z
     // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(500).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(500).optional(),
+    // 📌 完全区分（全区分×説明の空白の有無）とその除外。
+    completeCategory: z
+      .enum([
+        "pinned-set-described-tagged-spaced-description-spaced",
+        "pinned-set-described-tagged-spaced-description-compact",
+        "pinned-set-described-tagged-compact-description-spaced",
+        "pinned-set-described-tagged-compact-description-compact",
+        "pinned-set-described-untagged-spaced-description-spaced",
+        "pinned-set-described-untagged-spaced-description-compact",
+        "pinned-set-described-untagged-compact-description-spaced",
+        "pinned-set-described-untagged-compact-description-compact",
+        "pinned-set-undescribed-tagged-spaced-description-spaced",
+        "pinned-set-undescribed-tagged-spaced-description-compact",
+        "pinned-set-undescribed-tagged-compact-description-spaced",
+        "pinned-set-undescribed-tagged-compact-description-compact",
+        "pinned-set-undescribed-untagged-spaced-description-spaced",
+        "pinned-set-undescribed-untagged-spaced-description-compact",
+        "pinned-set-undescribed-untagged-compact-description-spaced",
+        "pinned-set-undescribed-untagged-compact-description-compact",
+        "pinned-unlimited-described-tagged-spaced-description-spaced",
+        "pinned-unlimited-described-tagged-spaced-description-compact",
+        "pinned-unlimited-described-tagged-compact-description-spaced",
+        "pinned-unlimited-described-tagged-compact-description-compact",
+        "pinned-unlimited-described-untagged-spaced-description-spaced",
+        "pinned-unlimited-described-untagged-spaced-description-compact",
+        "pinned-unlimited-described-untagged-compact-description-spaced",
+        "pinned-unlimited-described-untagged-compact-description-compact",
+        "pinned-unlimited-undescribed-tagged-spaced-description-spaced",
+        "pinned-unlimited-undescribed-tagged-spaced-description-compact",
+        "pinned-unlimited-undescribed-tagged-compact-description-spaced",
+        "pinned-unlimited-undescribed-tagged-compact-description-compact",
+        "pinned-unlimited-undescribed-untagged-spaced-description-spaced",
+        "pinned-unlimited-undescribed-untagged-spaced-description-compact",
+        "pinned-unlimited-undescribed-untagged-compact-description-spaced",
+        "pinned-unlimited-undescribed-untagged-compact-description-compact",
+        "pinned-default-described-tagged-spaced-description-spaced",
+        "pinned-default-described-tagged-spaced-description-compact",
+        "pinned-default-described-tagged-compact-description-spaced",
+        "pinned-default-described-tagged-compact-description-compact",
+        "pinned-default-described-untagged-spaced-description-spaced",
+        "pinned-default-described-untagged-spaced-description-compact",
+        "pinned-default-described-untagged-compact-description-spaced",
+        "pinned-default-described-untagged-compact-description-compact",
+        "pinned-default-undescribed-tagged-spaced-description-spaced",
+        "pinned-default-undescribed-tagged-spaced-description-compact",
+        "pinned-default-undescribed-tagged-compact-description-spaced",
+        "pinned-default-undescribed-tagged-compact-description-compact",
+        "pinned-default-undescribed-untagged-spaced-description-spaced",
+        "pinned-default-undescribed-untagged-spaced-description-compact",
+        "pinned-default-undescribed-untagged-compact-description-spaced",
+        "pinned-default-undescribed-untagged-compact-description-compact",
+        "unpinned-set-described-tagged-spaced-description-spaced",
+        "unpinned-set-described-tagged-spaced-description-compact",
+        "unpinned-set-described-tagged-compact-description-spaced",
+        "unpinned-set-described-tagged-compact-description-compact",
+        "unpinned-set-described-untagged-spaced-description-spaced",
+        "unpinned-set-described-untagged-spaced-description-compact",
+        "unpinned-set-described-untagged-compact-description-spaced",
+        "unpinned-set-described-untagged-compact-description-compact",
+        "unpinned-set-undescribed-tagged-spaced-description-spaced",
+        "unpinned-set-undescribed-tagged-spaced-description-compact",
+        "unpinned-set-undescribed-tagged-compact-description-spaced",
+        "unpinned-set-undescribed-tagged-compact-description-compact",
+        "unpinned-set-undescribed-untagged-spaced-description-spaced",
+        "unpinned-set-undescribed-untagged-spaced-description-compact",
+        "unpinned-set-undescribed-untagged-compact-description-spaced",
+        "unpinned-set-undescribed-untagged-compact-description-compact",
+        "unpinned-unlimited-described-tagged-spaced-description-spaced",
+        "unpinned-unlimited-described-tagged-spaced-description-compact",
+        "unpinned-unlimited-described-tagged-compact-description-spaced",
+        "unpinned-unlimited-described-tagged-compact-description-compact",
+        "unpinned-unlimited-described-untagged-spaced-description-spaced",
+        "unpinned-unlimited-described-untagged-spaced-description-compact",
+        "unpinned-unlimited-described-untagged-compact-description-spaced",
+        "unpinned-unlimited-described-untagged-compact-description-compact",
+        "unpinned-unlimited-undescribed-tagged-spaced-description-spaced",
+        "unpinned-unlimited-undescribed-tagged-spaced-description-compact",
+        "unpinned-unlimited-undescribed-tagged-compact-description-spaced",
+        "unpinned-unlimited-undescribed-tagged-compact-description-compact",
+        "unpinned-unlimited-undescribed-untagged-spaced-description-spaced",
+        "unpinned-unlimited-undescribed-untagged-spaced-description-compact",
+        "unpinned-unlimited-undescribed-untagged-compact-description-spaced",
+        "unpinned-unlimited-undescribed-untagged-compact-description-compact",
+        "unpinned-default-described-tagged-spaced-description-spaced",
+        "unpinned-default-described-tagged-spaced-description-compact",
+        "unpinned-default-described-tagged-compact-description-spaced",
+        "unpinned-default-described-tagged-compact-description-compact",
+        "unpinned-default-described-untagged-spaced-description-spaced",
+        "unpinned-default-described-untagged-spaced-description-compact",
+        "unpinned-default-described-untagged-compact-description-spaced",
+        "unpinned-default-described-untagged-compact-description-compact",
+        "unpinned-default-undescribed-tagged-spaced-description-spaced",
+        "unpinned-default-undescribed-tagged-spaced-description-compact",
+        "unpinned-default-undescribed-tagged-compact-description-spaced",
+        "unpinned-default-undescribed-tagged-compact-description-compact",
+        "unpinned-default-undescribed-untagged-spaced-description-spaced",
+        "unpinned-default-undescribed-untagged-spaced-description-compact",
+        "unpinned-default-undescribed-untagged-compact-description-spaced",
+        "unpinned-default-undescribed-untagged-compact-description-compact",
+      ])
+      .optional(),
+    // 🚫 除外完全区分。
+    excludeCompleteCategory: z
+      .enum([
+        "pinned-set-described-tagged-spaced-description-spaced",
+        "pinned-set-described-tagged-spaced-description-compact",
+        "pinned-set-described-tagged-compact-description-spaced",
+        "pinned-set-described-tagged-compact-description-compact",
+        "pinned-set-described-untagged-spaced-description-spaced",
+        "pinned-set-described-untagged-spaced-description-compact",
+        "pinned-set-described-untagged-compact-description-spaced",
+        "pinned-set-described-untagged-compact-description-compact",
+        "pinned-set-undescribed-tagged-spaced-description-spaced",
+        "pinned-set-undescribed-tagged-spaced-description-compact",
+        "pinned-set-undescribed-tagged-compact-description-spaced",
+        "pinned-set-undescribed-tagged-compact-description-compact",
+        "pinned-set-undescribed-untagged-spaced-description-spaced",
+        "pinned-set-undescribed-untagged-spaced-description-compact",
+        "pinned-set-undescribed-untagged-compact-description-spaced",
+        "pinned-set-undescribed-untagged-compact-description-compact",
+        "pinned-unlimited-described-tagged-spaced-description-spaced",
+        "pinned-unlimited-described-tagged-spaced-description-compact",
+        "pinned-unlimited-described-tagged-compact-description-spaced",
+        "pinned-unlimited-described-tagged-compact-description-compact",
+        "pinned-unlimited-described-untagged-spaced-description-spaced",
+        "pinned-unlimited-described-untagged-spaced-description-compact",
+        "pinned-unlimited-described-untagged-compact-description-spaced",
+        "pinned-unlimited-described-untagged-compact-description-compact",
+        "pinned-unlimited-undescribed-tagged-spaced-description-spaced",
+        "pinned-unlimited-undescribed-tagged-spaced-description-compact",
+        "pinned-unlimited-undescribed-tagged-compact-description-spaced",
+        "pinned-unlimited-undescribed-tagged-compact-description-compact",
+        "pinned-unlimited-undescribed-untagged-spaced-description-spaced",
+        "pinned-unlimited-undescribed-untagged-spaced-description-compact",
+        "pinned-unlimited-undescribed-untagged-compact-description-spaced",
+        "pinned-unlimited-undescribed-untagged-compact-description-compact",
+        "pinned-default-described-tagged-spaced-description-spaced",
+        "pinned-default-described-tagged-spaced-description-compact",
+        "pinned-default-described-tagged-compact-description-spaced",
+        "pinned-default-described-tagged-compact-description-compact",
+        "pinned-default-described-untagged-spaced-description-spaced",
+        "pinned-default-described-untagged-spaced-description-compact",
+        "pinned-default-described-untagged-compact-description-spaced",
+        "pinned-default-described-untagged-compact-description-compact",
+        "pinned-default-undescribed-tagged-spaced-description-spaced",
+        "pinned-default-undescribed-tagged-spaced-description-compact",
+        "pinned-default-undescribed-tagged-compact-description-spaced",
+        "pinned-default-undescribed-tagged-compact-description-compact",
+        "pinned-default-undescribed-untagged-spaced-description-spaced",
+        "pinned-default-undescribed-untagged-spaced-description-compact",
+        "pinned-default-undescribed-untagged-compact-description-spaced",
+        "pinned-default-undescribed-untagged-compact-description-compact",
+        "unpinned-set-described-tagged-spaced-description-spaced",
+        "unpinned-set-described-tagged-spaced-description-compact",
+        "unpinned-set-described-tagged-compact-description-spaced",
+        "unpinned-set-described-tagged-compact-description-compact",
+        "unpinned-set-described-untagged-spaced-description-spaced",
+        "unpinned-set-described-untagged-spaced-description-compact",
+        "unpinned-set-described-untagged-compact-description-spaced",
+        "unpinned-set-described-untagged-compact-description-compact",
+        "unpinned-set-undescribed-tagged-spaced-description-spaced",
+        "unpinned-set-undescribed-tagged-spaced-description-compact",
+        "unpinned-set-undescribed-tagged-compact-description-spaced",
+        "unpinned-set-undescribed-tagged-compact-description-compact",
+        "unpinned-set-undescribed-untagged-spaced-description-spaced",
+        "unpinned-set-undescribed-untagged-spaced-description-compact",
+        "unpinned-set-undescribed-untagged-compact-description-spaced",
+        "unpinned-set-undescribed-untagged-compact-description-compact",
+        "unpinned-unlimited-described-tagged-spaced-description-spaced",
+        "unpinned-unlimited-described-tagged-spaced-description-compact",
+        "unpinned-unlimited-described-tagged-compact-description-spaced",
+        "unpinned-unlimited-described-tagged-compact-description-compact",
+        "unpinned-unlimited-described-untagged-spaced-description-spaced",
+        "unpinned-unlimited-described-untagged-spaced-description-compact",
+        "unpinned-unlimited-described-untagged-compact-description-spaced",
+        "unpinned-unlimited-described-untagged-compact-description-compact",
+        "unpinned-unlimited-undescribed-tagged-spaced-description-spaced",
+        "unpinned-unlimited-undescribed-tagged-spaced-description-compact",
+        "unpinned-unlimited-undescribed-tagged-compact-description-spaced",
+        "unpinned-unlimited-undescribed-tagged-compact-description-compact",
+        "unpinned-unlimited-undescribed-untagged-spaced-description-spaced",
+        "unpinned-unlimited-undescribed-untagged-spaced-description-compact",
+        "unpinned-unlimited-undescribed-untagged-compact-description-spaced",
+        "unpinned-unlimited-undescribed-untagged-compact-description-compact",
+        "unpinned-default-described-tagged-spaced-description-spaced",
+        "unpinned-default-described-tagged-spaced-description-compact",
+        "unpinned-default-described-tagged-compact-description-spaced",
+        "unpinned-default-described-tagged-compact-description-compact",
+        "unpinned-default-described-untagged-spaced-description-spaced",
+        "unpinned-default-described-untagged-spaced-description-compact",
+        "unpinned-default-described-untagged-compact-description-spaced",
+        "unpinned-default-described-untagged-compact-description-compact",
+        "unpinned-default-undescribed-tagged-spaced-description-spaced",
+        "unpinned-default-undescribed-tagged-spaced-description-compact",
+        "unpinned-default-undescribed-tagged-compact-description-spaced",
+        "unpinned-default-undescribed-tagged-compact-description-compact",
+        "unpinned-default-undescribed-untagged-spaced-description-spaced",
+        "unpinned-default-undescribed-untagged-spaced-description-compact",
+        "unpinned-default-undescribed-untagged-compact-description-spaced",
+        "unpinned-default-undescribed-untagged-compact-description-compact",
+      ])
+      .optional(),
+    // 🗓️ 作成秒・更新秒とその除外（UTC の秒）。
+    createdSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    updatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeUpdatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 名前・説明・ID の中央値項目の文字数範囲（説明なしは 0 文字）。
+    minMedianLength: z.coerce.number().int().min(0).max(500).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(500).optional(),
+    // 🔤 名前・説明の単語数の範囲（空白区切り、空白だけは 0）。
+    minNameWords: z.coerce.number().int().min(0).max(80).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(80).optional(),
+    minDescriptionWords: z.coerce.number().int().min(0).max(250).optional(),
+    maxDescriptionWords: z.coerce.number().int().min(0).max(250).optional(),
   })
   .strict()
   .refine(
@@ -7564,7 +7791,9 @@ export const recipeListQuerySchema = z
                 query.maxTimeoutMs !== undefined)) ||
             (kind === "set" && query.maxTimeoutMs === 0) ||
             (described && query.maxDescriptionLength === 0) ||
-            (!described && (query.minDescriptionLength || 0) > 0)
+            (!described && (query.minDescriptionLength || 0) > 0) ||
+            (!described && (query.minDescriptionWords || 0) > 0) ||
+            (described && query.maxDescriptionWords === 0)
           )) &&
         dayAgrees(query.createdDay, query.createdYearMonth, query.createdMonth) &&
         dayAgrees(query.updatedDay, query.updatedYearMonth, query.updatedMonth) &&
@@ -7685,7 +7914,9 @@ export const recipeListQuerySchema = z
                 query.maxTimeoutMs !== undefined)) ||
             (kind === "set" && query.maxTimeoutMs === 0) ||
             (described && query.maxDescriptionLength === 0) ||
-            (!described && (query.minDescriptionLength || 0) > 0)
+            (!described && (query.minDescriptionLength || 0) > 0) ||
+            (!described && (query.minDescriptionWords || 0) > 0) ||
+            (described && query.maxDescriptionWords === 0)
           )) &&
         (query.minShortestLength === undefined ||
           query.maxShortestLength === undefined ||
@@ -7815,7 +8046,13 @@ export const recipeListQuerySchema = z
             (kind === "set" && query.maxTimeoutMs === 0) ||
             (described && query.maxDescriptionLength === 0) ||
             (!described && (query.minDescriptionLength || 0) > 0) ||
-            (spaced && query.maxNameLength === 0)
+            (spaced && query.maxNameLength === 0) ||
+            (spaced &&
+              query.maxNameWords !== undefined &&
+              query.maxNameWords <= 1) ||
+            (!spaced && (query.minNameWords || 0) >= 2) ||
+            (!described && (query.minDescriptionWords || 0) > 0) ||
+            (described && query.maxDescriptionWords === 0)
           )) &&
         (query.minLengthSpread === undefined ||
           query.maxLengthSpread === undefined ||
@@ -7849,6 +8086,204 @@ export const recipeListQuerySchema = z
       );
     },
     { message: "recipe full category, minute, or length spread filters conflict" },
+  )
+  // 📌 完全区分／作成秒／更新秒とその除外の重なり、完全区分と
+  // 全区分・拡張区分・詳細区分・お気に入り・タイムアウト設定・
+  // 状態区分・複合区分・説明の有無・タグの有無・タグ条件・
+  // タイムアウト値範囲・説明文字数・名前／説明の空白・単語数、
+  // 除外完全区分が他の条件で固定される場合、中央値項目と個別・
+  // 合計・最長・最短・文字数差の文字数範囲、名前・説明の単語数と
+  // 文字数・説明の有無、逆転した範囲は矛盾する。
+  .refine(
+    (query) => {
+      const complete = query.completeCategory;
+      const parts = complete?.split("-");
+      const pinned = parts?.[0] === "pinned";
+      const kind = parts?.[1];
+      const described = parts?.[2] === "described";
+      const tagged = parts?.[3] === "tagged";
+      const spaced = parts?.[4] === "spaced";
+      const descriptionSpaced = parts?.[6] === "spaced";
+      const full = parts ? parts.slice(0, 5).join("-") : undefined;
+      const extended = parts ? parts.slice(0, 4).join("-") : undefined;
+      const detail = parts ? parts.slice(0, 3).join("-") : undefined;
+      const mins = [
+        query.minNameLength,
+        query.minDescriptionLength,
+        query.minIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxDescriptionLength,
+        query.maxIdLength,
+      ];
+      // 🚫 除外完全区分が他の条件で固定される場合は矛盾する。
+      const excludedParts = query.excludeCompleteCategory?.split("-");
+      const excludedFull = excludedParts?.slice(0, 5).join("-");
+      const excludedFixed =
+        excludedParts !== undefined &&
+        excludedParts[6] === "compact" &&
+        (excludedParts[2] === "undescribed" ||
+          query.hasDescription === false ||
+          query.maxDescriptionLength === 0 ||
+          (query.maxDescriptionWords !== undefined &&
+            query.maxDescriptionWords <= 1)) &&
+        (query.fullCategory === excludedFull ||
+          (excludedParts[4] === "compact" &&
+            query.maxNameLength === 0 &&
+            (query.pinned === undefined ||
+              query.pinned === (excludedParts[0] === "pinned")) &&
+            (query.timeout === undefined ||
+              query.timeout === excludedParts[1]) &&
+            (query.hasDescription === undefined ||
+              query.hasDescription ===
+                (excludedParts[2] === "described")) &&
+            (query.hasTags === undefined ||
+              query.hasTags === (excludedParts[3] === "tagged")) &&
+            (query.extendedCategory === undefined ||
+              query.extendedCategory ===
+                excludedParts.slice(0, 4).join("-")) &&
+            (query.detailCategory === undefined ||
+              query.detailCategory === excludedParts.slice(0, 3).join("-")) &&
+            (query.category === undefined ||
+              query.category ===
+                `${excludedParts[0]}-${excludedParts[1]}`) &&
+            (query.lifecycle === undefined ||
+              query.lifecycle ===
+                `${excludedParts[0]}-${
+                  excludedParts[2] === "described"
+                    ? "described"
+                    : "undescribed"
+                }`) &&
+            query.pinned !== undefined &&
+            query.timeout !== undefined &&
+            query.hasDescription !== undefined &&
+            query.hasTags !== undefined));
+      return (
+        (!complete || complete !== query.excludeCompleteCategory) &&
+        (query.createdSecond === undefined ||
+          query.createdSecond !== query.excludeCreatedSecond) &&
+        (query.updatedSecond === undefined ||
+          query.updatedSecond !== query.excludeUpdatedSecond) &&
+        !excludedFixed &&
+        (!complete ||
+          !(
+            (query.fullCategory !== undefined &&
+              query.fullCategory !== full) ||
+            query.excludeFullCategory === full ||
+            (query.extendedCategory !== undefined &&
+              query.extendedCategory !== extended) ||
+            query.excludeExtendedCategory === extended ||
+            (query.detailCategory !== undefined &&
+              query.detailCategory !== detail) ||
+            (query.category !== undefined &&
+              query.category !== `${parts?.[0]}-${kind}`) ||
+            (query.lifecycle !== undefined &&
+              query.lifecycle !==
+                `${parts?.[0]}-${described ? "described" : "undescribed"}`) ||
+            (pinned && query.pinned === false) ||
+            (!pinned && query.pinned === true) ||
+            (query.timeout !== undefined && query.timeout !== kind) ||
+            (described && query.hasDescription === false) ||
+            (!described && query.hasDescription === true) ||
+            (tagged && query.hasTags === false) ||
+            (!tagged && query.hasTags === true) ||
+            (!tagged &&
+              ((query.tag || []).length > 0 ||
+                (query.minTags || 0) > 0 ||
+                (query.minLongestTagLength || 0) > 0 ||
+                (query.minTotalTagLength || 0) > 0)) ||
+            (tagged &&
+              (query.maxTags === 0 ||
+                query.maxLongestTagLength === 0 ||
+                query.maxTotalTagLength === 0)) ||
+            ((kind === "unlimited" || kind === "default") &&
+              (query.minTimeoutMs !== undefined ||
+                query.maxTimeoutMs !== undefined)) ||
+            (kind === "set" && query.maxTimeoutMs === 0) ||
+            (described && query.maxDescriptionLength === 0) ||
+            (!described && (query.minDescriptionLength || 0) > 0) ||
+            (spaced && query.maxNameLength === 0) ||
+            (spaced &&
+              query.maxNameWords !== undefined &&
+              query.maxNameWords <= 1) ||
+            (!spaced && (query.minNameWords || 0) >= 2) ||
+            (!described && (query.minDescriptionWords || 0) > 0) ||
+            (described && query.maxDescriptionWords === 0) ||
+            (descriptionSpaced &&
+              (!described ||
+                query.hasDescription === false ||
+                query.maxDescriptionLength === 0 ||
+                (query.maxDescriptionWords !== undefined &&
+                  query.maxDescriptionWords <= 1))) ||
+            (!descriptionSpaced && (query.minDescriptionWords || 0) >= 2)
+          )) &&
+        (query.minMedianLength === undefined ||
+          query.maxMedianLength === undefined ||
+          query.minMedianLength <= query.maxMedianLength) &&
+        (query.minMedianLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minMedianLength <= query.maxLongestLength) &&
+        (query.maxMedianLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.maxMedianLength >= query.minShortestLength) &&
+        (query.minMedianLength === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minMedianLength * 2 <= query.maxTotalLength) &&
+        (query.maxMedianLength === undefined ||
+          query.minTotalLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minTotalLength <=
+            query.maxMedianLength * 2 + query.maxLongestLength) &&
+        (query.minMedianLength === undefined ||
+          maxes.filter(
+            (value) =>
+              value !== undefined && value < query.minMedianLength!,
+          ).length < 2) &&
+        (query.maxMedianLength === undefined ||
+          mins.filter(
+            (value) =>
+              value !== undefined && value > query.maxMedianLength!,
+          ).length < 2) &&
+        (query.maxLengthSpread === undefined ||
+          query.minMedianLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread >=
+            query.minMedianLength - query.maxShortestLength) &&
+        (query.maxMedianLength === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minLongestLength === undefined ||
+          query.maxMedianLength + query.maxLengthSpread >=
+            query.minLongestLength) &&
+        (query.minNameWords === undefined ||
+          query.maxNameWords === undefined ||
+          query.minNameWords <= query.maxNameWords) &&
+        !(
+          ((query.minNameWords || 0) > 0 &&
+            query.maxNameLength !== undefined &&
+            query.maxNameLength < 2 * (query.minNameWords || 0) - 1) ||
+          query.maxNameWords === 0
+        ) &&
+        (query.minDescriptionWords === undefined ||
+          query.maxDescriptionWords === undefined ||
+          query.minDescriptionWords <= query.maxDescriptionWords) &&
+        !(
+          ((query.minDescriptionWords || 0) > 0 &&
+            (query.hasDescription === false ||
+              (query.maxDescriptionLength !== undefined &&
+                query.maxDescriptionLength <
+                  2 * (query.minDescriptionWords || 0) - 1))) ||
+          (query.maxDescriptionWords === 0 &&
+            (query.hasDescription === true ||
+              (query.minDescriptionLength || 0) > 0))
+        ) &&
+        (!complete || described || (query.minShortestLength || 0) === 0)
+      );
+    },
+    {
+      message:
+        "recipe complete category, second, median length, or word count filters conflict",
+    },
   );
 
 // 🧩 入出力の形区分と入力／出力／ポート総数などの条件の矛盾を判定する。

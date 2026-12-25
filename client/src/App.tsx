@@ -279,6 +279,11 @@ type RecipeListCounts = {
     created: { minute: number; count: number }[];
     updated: { minute: number; count: number }[];
   };
+  completeCategories: { value: string; count: number }[];
+  seconds: {
+    created: { second: number; count: number }[];
+    updated: { second: number; count: number }[];
+  };
 };
 // 🔢 モジュール一覧の選択肢の件数（絞り込み前の全件から数える）。
 type ModuleListCounts = {
@@ -10633,6 +10638,28 @@ export default function App() {
             <option value="updated-minute-desc">{t("更新分の遅い順")}</option>
             <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
             <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
+            <option value="complete-category">{t("レシピ完全区分順")}</option>
+            <option value="complete-category-desc">
+              {t("レシピ完全区分逆順")}
+            </option>
+            <option value="created-second-asc">{t("作成秒の早い順")}</option>
+            <option value="created-second-desc">{t("作成秒の遅い順")}</option>
+            <option value="updated-second-asc">{t("更新秒の早い順")}</option>
+            <option value="updated-second-desc">{t("更新秒の遅い順")}</option>
+            <option value="median-length-asc">
+              {t("中央値項目文字数の短い順")}
+            </option>
+            <option value="median-length-desc">
+              {t("中央値項目文字数の長い順")}
+            </option>
+            <option value="name-words-asc">{t("名前の単語数の少ない順")}</option>
+            <option value="name-words-desc">{t("名前の単語数の多い順")}</option>
+            <option value="description-words-asc">
+              {t("説明の単語数の少ない順")}
+            </option>
+            <option value="description-words-desc">
+              {t("説明の単語数の多い順")}
+            </option>
           </select>
           <select
             aria-label={t("更新期間のプリセット")}
@@ -12200,6 +12227,276 @@ export default function App() {
               updateRecipeFilters({ maxLengthSpread: event.target.value })
             }
           />
+          <select
+            aria-label={t("レシピの完全区分で絞り込み")}
+            value={recipeFilters.completeCategory}
+            onChange={(event) =>
+              updateRecipeFilters({ completeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("レシピ完全区分すべて")}</option>
+            {(
+              [
+                ["pinned-set-described", t("お気に入り・タイムアウト指定あり・説明あり")],
+                ["pinned-set-undescribed", t("お気に入り・タイムアウト指定あり・説明なし")],
+                ["pinned-unlimited-described", t("お気に入り・タイムアウト無制限・説明あり")],
+                ["pinned-unlimited-undescribed", t("お気に入り・タイムアウト無制限・説明なし")],
+                ["pinned-default-described", t("お気に入り・サーバー既定・説明あり")],
+                ["pinned-default-undescribed", t("お気に入り・サーバー既定・説明なし")],
+                ["unpinned-set-described", t("お気に入りでない・タイムアウト指定あり・説明あり")],
+                ["unpinned-set-undescribed", t("お気に入りでない・タイムアウト指定あり・説明なし")],
+                ["unpinned-unlimited-described", t("お気に入りでない・タイムアウト無制限・説明あり")],
+                ["unpinned-unlimited-undescribed", t("お気に入りでない・タイムアウト無制限・説明なし")],
+                ["unpinned-default-described", t("お気に入りでない・サーバー既定・説明あり")],
+                ["unpinned-default-undescribed", t("お気に入りでない・サーバー既定・説明なし")],
+              ] as const
+            ).flatMap(([detail, label]) =>
+              (
+                [
+                  ["tagged", t("タグあり")],
+                  ["untagged", t("タグなし")],
+                ] as const
+              ).flatMap(([tagKind, tagLabel]) =>
+                (
+                  [
+                    ["spaced", t("名前空白あり")],
+                    ["compact", t("名前空白なし")],
+                  ] as const
+                ).flatMap(([spaceKind, spaceLabel]) =>
+                  (
+                    [
+                      ["description-spaced", t("説明空白あり")],
+                      ["description-compact", t("説明空白なし")],
+                    ] as const
+                  ).map(([descriptionKind, descriptionLabel]) => {
+                    const value = `${detail}-${tagKind}-${spaceKind}-${descriptionKind}`;
+                    const text = `${label}・${tagLabel}・${spaceLabel}・${descriptionLabel}`;
+                    const count = recipeCounts?.completeCategories.find(
+                      (entry) => entry.value === value,
+                    )?.count;
+                    return (
+                      <option key={value} value={value}>
+                        {count === undefined ? text : `${text}（${count}）`}
+                      </option>
+                    );
+                  }),
+                ),
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("レシピの除外完全区分で絞り込み")}
+            value={recipeFilters.excludeCompleteCategory}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeCompleteCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外するレシピ完全区分なし")}</option>
+            {(
+              [
+                ["pinned-set-described", t("お気に入り・タイムアウト指定あり・説明あり")],
+                ["pinned-set-undescribed", t("お気に入り・タイムアウト指定あり・説明なし")],
+                ["pinned-unlimited-described", t("お気に入り・タイムアウト無制限・説明あり")],
+                ["pinned-unlimited-undescribed", t("お気に入り・タイムアウト無制限・説明なし")],
+                ["pinned-default-described", t("お気に入り・サーバー既定・説明あり")],
+                ["pinned-default-undescribed", t("お気に入り・サーバー既定・説明なし")],
+                ["unpinned-set-described", t("お気に入りでない・タイムアウト指定あり・説明あり")],
+                ["unpinned-set-undescribed", t("お気に入りでない・タイムアウト指定あり・説明なし")],
+                ["unpinned-unlimited-described", t("お気に入りでない・タイムアウト無制限・説明あり")],
+                ["unpinned-unlimited-undescribed", t("お気に入りでない・タイムアウト無制限・説明なし")],
+                ["unpinned-default-described", t("お気に入りでない・サーバー既定・説明あり")],
+                ["unpinned-default-undescribed", t("お気に入りでない・サーバー既定・説明なし")],
+              ] as const
+            ).flatMap(([detail, label]) =>
+              (
+                [
+                  ["tagged", t("タグあり")],
+                  ["untagged", t("タグなし")],
+                ] as const
+              ).flatMap(([tagKind, tagLabel]) =>
+                (
+                  [
+                    ["spaced", t("名前空白あり")],
+                    ["compact", t("名前空白なし")],
+                  ] as const
+                ).flatMap(([spaceKind, spaceLabel]) =>
+                  (
+                    [
+                      ["description-spaced", t("説明空白あり")],
+                      ["description-compact", t("説明空白なし")],
+                    ] as const
+                  ).map(([descriptionKind, descriptionLabel]) => {
+                    const value = `${detail}-${tagKind}-${spaceKind}-${descriptionKind}`;
+                    const text = `${label}・${tagLabel}・${spaceLabel}・${descriptionLabel}`;
+                    const count = recipeCounts?.completeCategories.find(
+                      (entry) => entry.value === value,
+                    )?.count;
+                    return (
+                      <option key={value} value={value}>
+                        {count === undefined ? text : `${text}（${count}）`}
+                      </option>
+                    );
+                  }),
+                ),
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("レシピの作成秒で絞り込み")}
+            value={recipeFilters.createdSecond}
+            onChange={(event) =>
+              updateRecipeFilters({ createdSecond: event.target.value })
+            }
+          >
+            <option value="">{t("作成秒すべて")}</option>
+            {Array.from({ length: 60 }, (_, second) => second).map((second) => {
+              const count = recipeCounts?.seconds.created.find(
+                (entry) => entry.second === second,
+              )?.count;
+              return (
+                <option key={second} value={String(second)}>
+                  {count === undefined
+                    ? `${second}${t("秒")}`
+                    : `${second}${t("秒")}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("レシピの除外作成秒で絞り込み")}
+            value={recipeFilters.excludeCreatedSecond}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeCreatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外作成秒なし")}</option>
+            {Array.from({ length: 60 }, (_, second) => second).map((second) => {
+              const count = recipeCounts?.seconds.created.find(
+                (entry) => entry.second === second,
+              )?.count;
+              return (
+                <option key={second} value={String(second)}>
+                  {count === undefined
+                    ? `${second}${t("秒")}`
+                    : `${second}${t("秒")}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("レシピの更新秒で絞り込み")}
+            value={recipeFilters.updatedSecond}
+            onChange={(event) =>
+              updateRecipeFilters({ updatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("更新秒すべて")}</option>
+            {Array.from({ length: 60 }, (_, second) => second).map((second) => {
+              const count = recipeCounts?.seconds.updated.find(
+                (entry) => entry.second === second,
+              )?.count;
+              return (
+                <option key={second} value={String(second)}>
+                  {count === undefined
+                    ? `${second}${t("秒")}`
+                    : `${second}${t("秒")}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("レシピの除外更新秒で絞り込み")}
+            value={recipeFilters.excludeUpdatedSecond}
+            onChange={(event) =>
+              updateRecipeFilters({ excludeUpdatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外更新秒なし")}</option>
+            {Array.from({ length: 60 }, (_, second) => second).map((second) => {
+              const count = recipeCounts?.seconds.updated.find(
+                (entry) => entry.second === second,
+              )?.count;
+              return (
+                <option key={second} value={String(second)}>
+                  {count === undefined
+                    ? `${second}${t("秒")}`
+                    : `${second}${t("秒")}（${count}）`}
+                </option>
+              );
+            })}
+          </select>
+          <input
+            aria-label={t("レシピの最小中央値項目文字数")}
+            placeholder={t("中央値項目文字数 ≥")}
+            type="number"
+            min="0"
+            max="500"
+            step="1"
+            value={recipeFilters.minMedianLength}
+            onChange={(event) =>
+              updateRecipeFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの最大中央値項目文字数")}
+            placeholder={t("中央値項目文字数 ≤")}
+            type="number"
+            min="0"
+            max="500"
+            step="1"
+            value={recipeFilters.maxMedianLength}
+            onChange={(event) =>
+              updateRecipeFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの名前の単語数下限")}
+            placeholder={t("名前の単語数 ≥")}
+            type="number"
+            min="0"
+            max="80"
+            step="1"
+            value={recipeFilters.minNameWords}
+            onChange={(event) =>
+              updateRecipeFilters({ minNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの名前の単語数上限")}
+            placeholder={t("名前の単語数 ≤")}
+            type="number"
+            min="0"
+            max="80"
+            step="1"
+            value={recipeFilters.maxNameWords}
+            onChange={(event) =>
+              updateRecipeFilters({ maxNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの説明の単語数下限")}
+            placeholder={t("説明の単語数 ≥")}
+            type="number"
+            min="0"
+            max="250"
+            step="1"
+            value={recipeFilters.minDescriptionWords}
+            onChange={(event) =>
+              updateRecipeFilters({ minDescriptionWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("レシピの説明の単語数上限")}
+            placeholder={t("説明の単語数 ≤")}
+            type="number"
+            min="0"
+            max="250"
+            step="1"
+            value={recipeFilters.maxDescriptionWords}
+            onChange={(event) =>
+              updateRecipeFilters({ maxDescriptionWords: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -12429,6 +12726,40 @@ export default function App() {
                                                                                         ? t(
                                                                                             "文字数差の範囲と名前・説明・IDの文字数範囲が矛盾しています。",
                                                                                           )
+                                                                                        : recipeListFilterError(
+                                                                                            recipeFilters,
+                                                                                          ) ===
+                                                                                          "complete-category"
+                                                                                          ? t(
+                                                                                              "レシピ完全区分とお気に入り・タイムアウト・全区分・拡張区分・詳細区分・状態区分・複合区分・説明・タグ・名前の条件が矛盾しています。",
+                                                                                            )
+                                                                                          : recipeListFilterError(
+                                                                                              recipeFilters,
+                                                                                            ) === "second"
+                                                                                            ? t(
+                                                                                                "作成秒・更新秒とその除外は別の秒にしてください。",
+                                                                                              )
+                                                                                            : recipeListFilterError(
+                                                                                                recipeFilters,
+                                                                                              ) ===
+                                                                                              "median-length"
+                                                                                              ? t(
+                                                                                                  "中央値項目文字数の範囲と名前・説明・IDの文字数範囲が矛盾しています。",
+                                                                                                )
+                                                                                              : recipeListFilterError(
+                                                                                                  recipeFilters,
+                                                                                                ) ===
+                                                                                                "name-words"
+                                                                                                ? t(
+                                                                                                    "名前の単語数の範囲と名前文字数の範囲が矛盾しています。",
+                                                                                                  )
+                                                                                                : recipeListFilterError(
+                                                                                                    recipeFilters,
+                                                                                                  ) ===
+                                                                                                  "description-words"
+                                                                                                  ? t(
+                                                                                                      "説明の単語数の範囲と説明の有無・説明文字数の範囲が矛盾しています。",
+                                                                                                    )
                                                                                   : recipeListFilterError(
                                                                                         recipeFilters,
                                                                                       ) ===

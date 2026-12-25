@@ -178,6 +178,7 @@ try {
       "test/recipe-list-search6.mjs",
       "test/recipe-list-search7.mjs",
       "test/recipe-list-search8.mjs",
+      "test/recipe-list-search9.mjs",
       "test/module-list-search.mjs",
       "test/module-list-search2.mjs",
       "test/module-list-search3.mjs",
