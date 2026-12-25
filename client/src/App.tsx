@@ -1509,6 +1509,11 @@ export default function App() {
   const [versionSavedMinuteCounts, setVersionSavedMinuteCounts] = useState<
     Array<{ minute: number; count: number }>
   >([]);
+  const [versionCompleteCategoryCounts, setVersionCompleteCategoryCounts] =
+    useState<Array<{ completeCategory: string; count: number }>>([]);
+  const [versionSavedSecondCounts, setVersionSavedSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
   const [versionVisible, setVersionVisible] = useState(versionListPageSize);
   const [versionLoadingMore, setVersionLoadingMore] = useState(false);
   const [versionListStatus, setVersionListStatus] = useState("");
@@ -2400,6 +2405,8 @@ export default function App() {
       setVersionSavedHourCounts(data.savedHours || []);
       setVersionFullCategoryCounts(data.fullCategories || []);
       setVersionSavedMinuteCounts(data.savedMinutes || []);
+      setVersionCompleteCategoryCounts(data.completeCategories || []);
+      setVersionSavedSecondCounts(data.savedSeconds || []);
       setVersionVisible(versionListPageSize);
       if (!versionsLoaded) versionSkipNextAutoRef.current = true;
       setVersionsLoaded(true);
@@ -2493,6 +2500,12 @@ export default function App() {
       );
       setVersionSavedMinuteCounts(
         data.savedMinutes || versionSavedMinuteCounts,
+      );
+      setVersionCompleteCategoryCounts(
+        data.completeCategories || versionCompleteCategoryCounts,
+      );
+      setVersionSavedSecondCounts(
+        data.savedSeconds || versionSavedSecondCounts,
       );
       setVersionVisible(nextVisible);
       setVersionListStatus(
@@ -13099,6 +13112,94 @@ export default function App() {
               ))}
             </select>
           ))}
+          {(
+            [
+              ["completeCategory", t("バージョン履歴の完全区分で絞り込み"), t("完全区分すべて")],
+              ["excludeCompleteCategory", t("バージョン履歴の除外完全区分で絞り込み"), t("除外完全区分なし")],
+            ] as const
+          ).map(([field, label, emptyLabel]) => (
+            <select
+              key={field}
+              aria-label={label}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            >
+              <option value="">{emptyLabel}</option>
+              {(
+                [
+                  ["current-save-default", t("現在の版・通常保存・サーバー既定")],
+                  ["current-save-unlimited", t("現在の版・通常保存・無制限")],
+                  ["current-save-limited", t("現在の版・通常保存・指定あり")],
+                  ["current-restore-default", t("現在の版・復元・サーバー既定")],
+                  ["current-restore-unlimited", t("現在の版・復元・無制限")],
+                  ["current-restore-limited", t("現在の版・復元・指定あり")],
+                  ["past-save-default", t("過去の版・通常保存・サーバー既定")],
+                  ["past-save-unlimited", t("過去の版・通常保存・無制限")],
+                  ["past-save-limited", t("過去の版・通常保存・指定あり")],
+                  ["past-restore-default", t("過去の版・復元・サーバー既定")],
+                  ["past-restore-unlimited", t("過去の版・復元・無制限")],
+                  ["past-restore-limited", t("過去の版・復元・指定あり")],
+                ] as const
+              ).flatMap(([detailCategory, text]) =>
+                (
+                  [
+                    ["described", t("説明あり")],
+                    ["plain", t("説明なし")],
+                  ] as const
+                ).flatMap(([description, descriptionText]) =>
+                  (
+                    [
+                      ["spaced", t("名前の空白あり")],
+                      ["compact", t("名前の空白なし")],
+                    ] as const
+                  ).flatMap(([spacing, spacingText]) =>
+                    (
+                      [
+                        ["tagged", t("タグあり")],
+                        ["untagged", t("タグなし")],
+                      ] as const
+                    ).map(([tagging, taggingText]) => {
+                      const completeCategory = `${detailCategory}-${description}-${spacing}-${tagging}`;
+                      const count = versionCompleteCategoryCounts.find(
+                        (entry) =>
+                          entry.completeCategory === completeCategory,
+                      )?.count;
+                      const label = `${text}・${descriptionText}・${spacingText}・${taggingText}`;
+                      return (
+                        <option key={completeCategory} value={completeCategory}>
+                          {count === undefined ? label : `${label} (${count})`}
+                        </option>
+                      );
+                    }),
+                  ),
+                ),
+              )}
+            </select>
+          ))}
+          {(
+            [
+              ["savedSecond", t("バージョン履歴の保存秒で絞り込み"), t("保存秒すべて")],
+              ["excludeSavedSecond", t("バージョン履歴の除外保存秒で絞り込み"), t("除外保存秒なし")],
+            ] as const
+          ).map(([field, label, emptyLabel]) => (
+            <select
+              key={field}
+              aria-label={label}
+              value={versionFilters[field]}
+              onChange={(event) =>
+                updateVersionFilters({ [field]: event.target.value })
+              }
+            >
+              <option value="">{emptyLabel}</option>
+              {versionSavedSecondCounts.map((entry) => (
+                <option key={entry.second} value={entry.second}>
+                  {t("{second}秒", { second: entry.second })} ({entry.count})
+                </option>
+              ))}
+            </select>
+          ))}
           <select
             aria-label={t("バージョン履歴の並び順")}
             value={versionFilters.sort}
@@ -13207,6 +13308,28 @@ export default function App() {
             </option>
             <option value="length-spread-desc">
               {t("文字数差の大きい順")}
+            </option>
+            <option value="complete-category">{t("完全区分順")}</option>
+            <option value="complete-category-desc">{t("完全区分逆順")}</option>
+            <option value="saved-second-asc">{t("保存秒の早い順")}</option>
+            <option value="saved-second-desc">{t("保存秒の遅い順")}</option>
+            <option value="median-length-asc">
+              {t("中央値項目の短い順")}
+            </option>
+            <option value="median-length-desc">
+              {t("中央値項目の長い順")}
+            </option>
+            <option value="name-words-asc">
+              {t("名前の単語数の少ない順")}
+            </option>
+            <option value="name-words-desc">
+              {t("名前の単語数の多い順")}
+            </option>
+            <option value="description-words-asc">
+              {t("説明の単語数の少ない順")}
+            </option>
+            <option value="description-words-desc">
+              {t("説明の単語数の多い順")}
             </option>
           </select>
           <select
@@ -13503,6 +13626,12 @@ export default function App() {
               ["maxShortestLength", t("バージョン履歴の最大最短項目文字数"), t("最大最短項目文字数")],
               ["minLengthSpread", t("バージョン履歴の文字数差の下限"), t("文字数差の下限")],
               ["maxLengthSpread", t("バージョン履歴の文字数差の上限"), t("文字数差の上限")],
+              ["minMedianLength", t("バージョン履歴の中央値項目文字数の下限"), t("中央値項目文字数の下限")],
+              ["maxMedianLength", t("バージョン履歴の中央値項目文字数の上限"), t("中央値項目文字数の上限")],
+              ["minNameWords", t("バージョン履歴の名前の単語数の下限"), t("名前の単語数の下限")],
+              ["maxNameWords", t("バージョン履歴の名前の単語数の上限"), t("名前の単語数の上限")],
+              ["minDescriptionWords", t("バージョン履歴の説明の単語数の下限"), t("説明の単語数の下限")],
+              ["maxDescriptionWords", t("バージョン履歴の説明の単語数の上限"), t("説明の単語数の上限")],
             ] as const
           ).map(([field, label, placeholder]) => (
             <input
@@ -13705,6 +13834,31 @@ export default function App() {
         {versionListFilterError(versionFilters) === "lengthSpread" && (
           <p className="empty-state" role="alert">
             {t("文字数差の範囲と個別の文字数範囲を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "completeCategory" && (
+          <p className="empty-state" role="alert">
+            {t("完全区分と他の条件が矛盾しています。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "savedSecond" && (
+          <p className="empty-state" role="alert">
+            {t("保存秒と除外保存秒は別の秒にしてください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "medianLength" && (
+          <p className="empty-state" role="alert">
+            {t("中央値項目文字数の範囲と個別の文字数範囲を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "nameWords" && (
+          <p className="empty-state" role="alert">
+            {t("名前の単語数の範囲と名前文字数・名前の空白を見直してください。")}
+          </p>
+        )}
+        {versionListFilterError(versionFilters) === "descriptionWords" && (
+          <p className="empty-state" role="alert">
+            {t("説明の単語数の範囲と説明文字数・説明の有無を見直してください。")}
           </p>
         )}
         {versionListStatus && (

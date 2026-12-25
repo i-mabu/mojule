@@ -1557,6 +1557,45 @@ const english: Record<string, string> = {
     "Choose a different saved minute to exclude.",
   "文字数差の範囲と個別の文字数範囲を見直してください。":
     "Check the length spread range and the individual length ranges.",
+  "バージョン履歴の完全区分で絞り込み":
+    "Filter version history by complete category",
+  "バージョン履歴の除外完全区分で絞り込み":
+    "Filter version history by excluded complete category",
+  "完全区分すべて": "All complete categories",
+  "除外完全区分なし": "No excluded complete category",
+  "バージョン履歴の保存秒で絞り込み": "Filter version history by saved second",
+  "バージョン履歴の除外保存秒で絞り込み":
+    "Filter version history by excluded saved second",
+  "保存秒すべて": "All saved seconds",
+  "除外保存秒なし": "No excluded saved second",
+  "完全区分順": "Complete category order",
+  "完全区分逆順": "Reverse complete category order",
+  "保存秒の早い順": "Earliest saved second first",
+  "保存秒の遅い順": "Latest saved second first",
+  "説明の単語数の少ない順": "Fewest description words first",
+  "説明の単語数の多い順": "Most description words first",
+  "バージョン履歴の中央値項目文字数の下限":
+    "Version history minimum median-field length",
+  "バージョン履歴の中央値項目文字数の上限":
+    "Version history maximum median-field length",
+  "バージョン履歴の名前の単語数の下限":
+    "Version history minimum name word count",
+  "バージョン履歴の名前の単語数の上限":
+    "Version history maximum name word count",
+  "バージョン履歴の説明の単語数の下限":
+    "Version history minimum description word count",
+  "バージョン履歴の説明の単語数の上限":
+    "Version history maximum description word count",
+  "説明の単語数の下限": "Min description words",
+  "説明の単語数の上限": "Max description words",
+  "完全区分と他の条件が矛盾しています。":
+    "The complete category conflicts with other filters.",
+  "保存秒と除外保存秒は別の秒にしてください。":
+    "Choose a different saved second to exclude.",
+  "名前の単語数の範囲と名前文字数・名前の空白を見直してください。":
+    "Check the name word count range against the name length and spacing.",
+  "説明の単語数の範囲と説明文字数・説明の有無を見直してください。":
+    "Check the description word count range against the description length and presence.",
 
 
   // 📌 保存済みレシピ・版履歴

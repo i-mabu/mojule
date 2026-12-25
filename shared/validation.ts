@@ -5299,6 +5299,16 @@ export const versionListQuerySchema = z
     excludeSavedMinute: z.coerce.number().int().min(0).max(59).optional(),
     minLengthSpread: z.coerce.number().int().min(0).max(100000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(100000).optional(),
+    completeCategory: z.enum(["current-save-default-described-spaced-tagged", "current-save-default-described-spaced-untagged", "current-save-default-described-compact-tagged", "current-save-default-described-compact-untagged", "current-save-default-plain-spaced-tagged", "current-save-default-plain-spaced-untagged", "current-save-default-plain-compact-tagged", "current-save-default-plain-compact-untagged", "current-save-unlimited-described-spaced-tagged", "current-save-unlimited-described-spaced-untagged", "current-save-unlimited-described-compact-tagged", "current-save-unlimited-described-compact-untagged", "current-save-unlimited-plain-spaced-tagged", "current-save-unlimited-plain-spaced-untagged", "current-save-unlimited-plain-compact-tagged", "current-save-unlimited-plain-compact-untagged", "current-save-limited-described-spaced-tagged", "current-save-limited-described-spaced-untagged", "current-save-limited-described-compact-tagged", "current-save-limited-described-compact-untagged", "current-save-limited-plain-spaced-tagged", "current-save-limited-plain-spaced-untagged", "current-save-limited-plain-compact-tagged", "current-save-limited-plain-compact-untagged", "current-restore-default-described-spaced-tagged", "current-restore-default-described-spaced-untagged", "current-restore-default-described-compact-tagged", "current-restore-default-described-compact-untagged", "current-restore-default-plain-spaced-tagged", "current-restore-default-plain-spaced-untagged", "current-restore-default-plain-compact-tagged", "current-restore-default-plain-compact-untagged", "current-restore-unlimited-described-spaced-tagged", "current-restore-unlimited-described-spaced-untagged", "current-restore-unlimited-described-compact-tagged", "current-restore-unlimited-described-compact-untagged", "current-restore-unlimited-plain-spaced-tagged", "current-restore-unlimited-plain-spaced-untagged", "current-restore-unlimited-plain-compact-tagged", "current-restore-unlimited-plain-compact-untagged", "current-restore-limited-described-spaced-tagged", "current-restore-limited-described-spaced-untagged", "current-restore-limited-described-compact-tagged", "current-restore-limited-described-compact-untagged", "current-restore-limited-plain-spaced-tagged", "current-restore-limited-plain-spaced-untagged", "current-restore-limited-plain-compact-tagged", "current-restore-limited-plain-compact-untagged", "past-save-default-described-spaced-tagged", "past-save-default-described-spaced-untagged", "past-save-default-described-compact-tagged", "past-save-default-described-compact-untagged", "past-save-default-plain-spaced-tagged", "past-save-default-plain-spaced-untagged", "past-save-default-plain-compact-tagged", "past-save-default-plain-compact-untagged", "past-save-unlimited-described-spaced-tagged", "past-save-unlimited-described-spaced-untagged", "past-save-unlimited-described-compact-tagged", "past-save-unlimited-described-compact-untagged", "past-save-unlimited-plain-spaced-tagged", "past-save-unlimited-plain-spaced-untagged", "past-save-unlimited-plain-compact-tagged", "past-save-unlimited-plain-compact-untagged", "past-save-limited-described-spaced-tagged", "past-save-limited-described-spaced-untagged", "past-save-limited-described-compact-tagged", "past-save-limited-described-compact-untagged", "past-save-limited-plain-spaced-tagged", "past-save-limited-plain-spaced-untagged", "past-save-limited-plain-compact-tagged", "past-save-limited-plain-compact-untagged", "past-restore-default-described-spaced-tagged", "past-restore-default-described-spaced-untagged", "past-restore-default-described-compact-tagged", "past-restore-default-described-compact-untagged", "past-restore-default-plain-spaced-tagged", "past-restore-default-plain-spaced-untagged", "past-restore-default-plain-compact-tagged", "past-restore-default-plain-compact-untagged", "past-restore-unlimited-described-spaced-tagged", "past-restore-unlimited-described-spaced-untagged", "past-restore-unlimited-described-compact-tagged", "past-restore-unlimited-described-compact-untagged", "past-restore-unlimited-plain-spaced-tagged", "past-restore-unlimited-plain-spaced-untagged", "past-restore-unlimited-plain-compact-tagged", "past-restore-unlimited-plain-compact-untagged", "past-restore-limited-described-spaced-tagged", "past-restore-limited-described-spaced-untagged", "past-restore-limited-described-compact-tagged", "past-restore-limited-described-compact-untagged", "past-restore-limited-plain-spaced-tagged", "past-restore-limited-plain-spaced-untagged", "past-restore-limited-plain-compact-tagged", "past-restore-limited-plain-compact-untagged"]).optional(),
+    excludeCompleteCategory: z.enum(["current-save-default-described-spaced-tagged", "current-save-default-described-spaced-untagged", "current-save-default-described-compact-tagged", "current-save-default-described-compact-untagged", "current-save-default-plain-spaced-tagged", "current-save-default-plain-spaced-untagged", "current-save-default-plain-compact-tagged", "current-save-default-plain-compact-untagged", "current-save-unlimited-described-spaced-tagged", "current-save-unlimited-described-spaced-untagged", "current-save-unlimited-described-compact-tagged", "current-save-unlimited-described-compact-untagged", "current-save-unlimited-plain-spaced-tagged", "current-save-unlimited-plain-spaced-untagged", "current-save-unlimited-plain-compact-tagged", "current-save-unlimited-plain-compact-untagged", "current-save-limited-described-spaced-tagged", "current-save-limited-described-spaced-untagged", "current-save-limited-described-compact-tagged", "current-save-limited-described-compact-untagged", "current-save-limited-plain-spaced-tagged", "current-save-limited-plain-spaced-untagged", "current-save-limited-plain-compact-tagged", "current-save-limited-plain-compact-untagged", "current-restore-default-described-spaced-tagged", "current-restore-default-described-spaced-untagged", "current-restore-default-described-compact-tagged", "current-restore-default-described-compact-untagged", "current-restore-default-plain-spaced-tagged", "current-restore-default-plain-spaced-untagged", "current-restore-default-plain-compact-tagged", "current-restore-default-plain-compact-untagged", "current-restore-unlimited-described-spaced-tagged", "current-restore-unlimited-described-spaced-untagged", "current-restore-unlimited-described-compact-tagged", "current-restore-unlimited-described-compact-untagged", "current-restore-unlimited-plain-spaced-tagged", "current-restore-unlimited-plain-spaced-untagged", "current-restore-unlimited-plain-compact-tagged", "current-restore-unlimited-plain-compact-untagged", "current-restore-limited-described-spaced-tagged", "current-restore-limited-described-spaced-untagged", "current-restore-limited-described-compact-tagged", "current-restore-limited-described-compact-untagged", "current-restore-limited-plain-spaced-tagged", "current-restore-limited-plain-spaced-untagged", "current-restore-limited-plain-compact-tagged", "current-restore-limited-plain-compact-untagged", "past-save-default-described-spaced-tagged", "past-save-default-described-spaced-untagged", "past-save-default-described-compact-tagged", "past-save-default-described-compact-untagged", "past-save-default-plain-spaced-tagged", "past-save-default-plain-spaced-untagged", "past-save-default-plain-compact-tagged", "past-save-default-plain-compact-untagged", "past-save-unlimited-described-spaced-tagged", "past-save-unlimited-described-spaced-untagged", "past-save-unlimited-described-compact-tagged", "past-save-unlimited-described-compact-untagged", "past-save-unlimited-plain-spaced-tagged", "past-save-unlimited-plain-spaced-untagged", "past-save-unlimited-plain-compact-tagged", "past-save-unlimited-plain-compact-untagged", "past-save-limited-described-spaced-tagged", "past-save-limited-described-spaced-untagged", "past-save-limited-described-compact-tagged", "past-save-limited-described-compact-untagged", "past-save-limited-plain-spaced-tagged", "past-save-limited-plain-spaced-untagged", "past-save-limited-plain-compact-tagged", "past-save-limited-plain-compact-untagged", "past-restore-default-described-spaced-tagged", "past-restore-default-described-spaced-untagged", "past-restore-default-described-compact-tagged", "past-restore-default-described-compact-untagged", "past-restore-default-plain-spaced-tagged", "past-restore-default-plain-spaced-untagged", "past-restore-default-plain-compact-tagged", "past-restore-default-plain-compact-untagged", "past-restore-unlimited-described-spaced-tagged", "past-restore-unlimited-described-spaced-untagged", "past-restore-unlimited-described-compact-tagged", "past-restore-unlimited-described-compact-untagged", "past-restore-unlimited-plain-spaced-tagged", "past-restore-unlimited-plain-spaced-untagged", "past-restore-unlimited-plain-compact-tagged", "past-restore-unlimited-plain-compact-untagged", "past-restore-limited-described-spaced-tagged", "past-restore-limited-described-spaced-untagged", "past-restore-limited-described-compact-tagged", "past-restore-limited-described-compact-untagged", "past-restore-limited-plain-spaced-tagged", "past-restore-limited-plain-spaced-untagged", "past-restore-limited-plain-compact-tagged", "past-restore-limited-plain-compact-untagged"]).optional(),
+    savedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeSavedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    minMedianLength: z.coerce.number().int().min(0).max(100000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(100000).optional(),
+    minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    minDescriptionWords: z.coerce.number().int().min(0).max(10000).optional(),
+    maxDescriptionWords: z.coerce.number().int().min(0).max(10000).optional(),
     minTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     maxTags: z.coerce.number().int().min(0).max(MAX_RECIPE_TAGS).optional(),
     minModules: z.coerce.number().int().min(0).max(24).optional(),
@@ -5383,6 +5393,16 @@ export const versionListQuerySchema = z
         "saved-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "complete-category",
+        "complete-category-desc",
+        "saved-second-asc",
+        "saved-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
+        "description-words-asc",
+        "description-words-desc",
       ])
       .optional(),
     savedFrom: isoDateTime.optional(),
@@ -6066,6 +6086,269 @@ export const versionListQuerySchema = z
       return true;
     },
     { message: "length spread filters must not contradict" },
+  )
+  .refine(
+    (query) =>
+      !query.completeCategory ||
+      query.completeCategory !== query.excludeCompleteCategory,
+    { message: "completeCategory and excludeCompleteCategory must differ" },
+  )
+  .refine(
+    (query) => {
+      // 🧭 完全区分は全区分・拡張区分・詳細状態区分・説明／タグの有無・
+      // 現在／過去・種別・タイムアウト設定・複合区分・状態区分・
+      // 名前の空白・タグ数と食い違わないようにする。
+      if (!query.completeCategory) return true;
+      const [state, source, timeout, description, spacing, tagging] =
+        query.completeCategory.split("-");
+      const detail = `${state}-${source}-${timeout}`;
+      const extended = `${detail}-${description}`;
+      const full = `${extended}-${spacing}`;
+      const described = description === "described";
+      const spaced = spacing === "spaced";
+      const tagged = tagging === "tagged";
+      return (
+        (!query.state || query.state === state) &&
+        (!query.source || query.source === source) &&
+        (!query.timeout || query.timeout === timeout) &&
+        query.excludeState !== state &&
+        query.excludeSource !== source &&
+        query.excludeTimeout !== timeout &&
+        (!query.lifecycle || query.lifecycle === `${state}-${source}`) &&
+        (!query.category || query.category === `${state}-${timeout}`) &&
+        (!query.detailCategory || query.detailCategory === detail) &&
+        (!query.extendedCategory || query.extendedCategory === extended) &&
+        (!query.fullCategory || query.fullCategory === full) &&
+        query.excludeLifecycle !== `${state}-${source}` &&
+        query.excludeCategory !== `${state}-${timeout}` &&
+        query.excludeDetailCategory !== detail &&
+        query.excludeExtendedCategory !== extended &&
+        query.excludeFullCategory !== full &&
+        (query.hasDescription === undefined ||
+          query.hasDescription === described) &&
+        (query.hasTags === undefined || query.hasTags === tagged) &&
+        (!described || query.maxDescriptionLength !== 0) &&
+        (described ||
+          query.minDescriptionLength === undefined ||
+          query.minDescriptionLength === 0) &&
+        // 📌 空白を含む名前は最低2文字、単語数は2以上になる。
+        (!spaced ||
+          ((query.maxNameLength === undefined ||
+            query.maxNameLength >= 2) &&
+            query.maxNameWords !== 0 &&
+            query.maxNameWords !== 1)) &&
+        (spaced ||
+          query.minNameWords === undefined ||
+          query.minNameWords < 2) &&
+        (!tagged ||
+          ((query.maxTags === undefined || query.maxTags >= 1) &&
+            query.maxTagLength !== 0)) &&
+        (tagged ||
+          ((query.minTags === undefined || query.minTags === 0) &&
+            (query.minTagLength === undefined ||
+              query.minTagLength === 0) &&
+            !query.tag))
+      );
+    },
+    { message: "completeCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      !query.completeCategory?.includes("-default-") ||
+      (query.minTimeoutMs === undefined && query.maxTimeoutMs === undefined),
+    { message: "default timeout versions have no timeout value" },
+  )
+  .refine(
+    (query) =>
+      !query.completeCategory?.includes("-unlimited-") ||
+      query.minTimeoutMs === undefined ||
+      query.minTimeoutMs === 0,
+    { message: "unlimited timeout versions have a zero timeout value" },
+  )
+  .refine(
+    (query) =>
+      (query.minRestoredFrom === undefined &&
+        query.maxRestoredFrom === undefined) ||
+      !query.completeCategory?.includes("-save-"),
+    { message: "saved versions have no restored-from version" },
+  )
+  .refine(
+    (query) => {
+      // 🧭 除外完全区分が他の条件で固定される場合は矛盾とする。
+      if (!query.excludeCompleteCategory) return true;
+      const [state, source, timeout, description, spacing, tagging] =
+        query.excludeCompleteCategory.split("-");
+      const detail = `${state}-${source}-${timeout}`;
+      const extended = `${detail}-${description}`;
+      const full = `${extended}-${spacing}`;
+      const described = description === "described";
+      const spaced = spacing === "spaced";
+      const tagged = tagging === "tagged";
+      const stateFixed =
+        query.state === state ||
+        (query.excludeState !== undefined && query.excludeState !== state);
+      const sourceFixed =
+        query.source === source ||
+        (query.excludeSource !== undefined &&
+          query.excludeSource !== source);
+      const timeoutFixed = query.timeout === timeout;
+      const detailFixed =
+        query.detailCategory === detail ||
+        query.extendedCategory?.startsWith(`${detail}-`) ||
+        (stateFixed && sourceFixed && timeoutFixed) ||
+        (query.lifecycle === `${state}-${source}` && timeoutFixed) ||
+        (query.category === `${state}-${timeout}` && sourceFixed);
+      const descriptionFixed =
+        query.hasDescription === described ||
+        (described &&
+          query.minDescriptionLength !== undefined &&
+          query.minDescriptionLength > 0) ||
+        (!described && query.maxDescriptionLength === 0);
+      const extendedFixed =
+        query.extendedCategory === extended ||
+        (detailFixed && descriptionFixed);
+      const shapeFixed =
+        (!spaced &&
+          ((query.maxNameLength !== undefined &&
+            query.maxNameLength <= 1) ||
+            (query.maxNameWords !== undefined &&
+              query.maxNameWords <= 1))) ||
+        (spaced &&
+          query.minNameWords !== undefined &&
+          query.minNameWords >= 2);
+      const fullFixed =
+        query.fullCategory === full || (extendedFixed && shapeFixed);
+      const taggingFixed =
+        query.hasTags === tagged ||
+        (tagged &&
+          ((query.minTags !== undefined && query.minTags >= 1) ||
+            (query.minTagLength !== undefined &&
+              query.minTagLength > 0) ||
+            query.tag !== undefined)) ||
+        (!tagged && query.maxTags === 0);
+      return !(fullFixed && taggingFixed);
+    },
+    { message: "excludeCompleteCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      query.savedSecond === undefined ||
+      query.savedSecond !== query.excludeSavedSecond,
+    { message: "savedSecond and excludeSavedSecond must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minMedianLength === undefined ||
+      query.maxMedianLength === undefined ||
+      query.minMedianLength <= query.maxMedianLength,
+    { message: "minMedianLength must not exceed maxMedianLength" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 中央値項目と個別・合計・最長・最短・文字数差の文字数範囲の矛盾。
+      if (query.minMedianLength !== undefined) {
+        if (
+          (query.maxLongestLength !== undefined &&
+            query.minMedianLength > query.maxLongestLength) ||
+          (query.maxTotalLength !== undefined &&
+            query.minMedianLength > query.maxTotalLength) ||
+          (query.maxShortestLength !== undefined &&
+            query.maxLengthSpread !== undefined &&
+            query.minMedianLength - query.maxShortestLength >
+              query.maxLengthSpread)
+        )
+          return false;
+      }
+      if (query.maxMedianLength !== undefined) {
+        if (
+          query.minShortestLength !== undefined &&
+          query.maxMedianLength < query.minShortestLength
+        )
+          return false;
+        // 📝 説明が無ければ最短は 0 文字で、中央値は名前以下になる。
+        const plainFixed =
+          query.hasDescription === false ||
+          query.maxDescriptionLength === 0 ||
+          query.extendedCategory?.endsWith("-plain") ||
+          query.fullCategory?.includes("-plain-") ||
+          query.completeCategory?.includes("-plain-");
+        if (
+          plainFixed &&
+          query.minNameLength !== undefined &&
+          query.maxMedianLength < Math.min(query.minNameLength, 1)
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "median length filters must not contradict" },
+  )
+  .refine(
+    (query) =>
+      query.minNameWords === undefined ||
+      query.maxNameWords === undefined ||
+      query.minNameWords <= query.maxNameWords,
+    { message: "minNameWords must not exceed maxNameWords" },
+  )
+  .refine(
+    (query) =>
+      query.minDescriptionWords === undefined ||
+      query.maxDescriptionWords === undefined ||
+      query.minDescriptionWords <= query.maxDescriptionWords,
+    { message: "minDescriptionWords must not exceed maxDescriptionWords" },
+  )
+  .refine(
+    (query) => {
+      // 🔤 名前・説明の単語数と文字数・空白・説明の有無の矛盾。
+      const spaced =
+        query.fullCategory?.endsWith("-spaced") ||
+        query.completeCategory?.includes("-spaced-");
+      const compact =
+        query.fullCategory?.endsWith("-compact") ||
+        query.completeCategory?.includes("-compact-");
+      if (
+        query.minNameWords !== undefined &&
+        query.minNameWords >= 1 &&
+        query.maxNameLength !== undefined &&
+        query.maxNameLength < 2 * query.minNameWords - 1
+      )
+        return false;
+      if (
+        query.minNameWords !== undefined &&
+        query.minNameWords >= 2 &&
+        compact
+      )
+        return false;
+      if (
+        query.maxNameWords !== undefined &&
+        query.maxNameWords <= 1 &&
+        spaced
+      )
+        return false;
+      if (
+        query.minDescriptionWords !== undefined &&
+        query.minDescriptionWords >= 1 &&
+        ((query.maxDescriptionLength !== undefined &&
+          query.maxDescriptionLength < 2 * query.minDescriptionWords - 1) ||
+          query.hasDescription === false ||
+          query.extendedCategory?.endsWith("-plain") ||
+          query.fullCategory?.includes("-plain-") ||
+          query.completeCategory?.includes("-plain-"))
+      )
+        return false;
+      if (
+        query.maxDescriptionWords === 0 &&
+        ((query.minDescriptionLength !== undefined &&
+          query.minDescriptionLength > 0) ||
+          query.hasDescription === true ||
+          query.extendedCategory?.endsWith("-described") ||
+          query.fullCategory?.includes("-described-") ||
+          query.completeCategory?.includes("-described-"))
+      )
+        return false;
+      return true;
+    },
+    { message: "word count filters must not contradict" },
   );
 
 // 📄 レシピ複製。名前を指定しなければサーバー側で

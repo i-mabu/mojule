@@ -70,6 +70,9 @@ export type VersionExtendedCategoryFilter =
 // 🧭 全区分は拡張区分と名前の空白の有無の組み合わせ。
 export type VersionFullCategoryFilter =
   `${VersionExtendedCategoryFilter}-${"spaced" | "compact"}`;
+// 🧭 完全区分は全区分とタグの有無の組み合わせ。
+export type VersionCompleteCategoryFilter =
+  `${VersionFullCategoryFilter}-${"tagged" | "untagged"}`;
 export type VersionMatchFilter =
   | "all"
   | "version"
@@ -140,6 +143,16 @@ export interface VersionListQuery {
   excludeSavedMinute?: number;
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  completeCategory?: VersionCompleteCategoryFilter;
+  excludeCompleteCategory?: VersionCompleteCategoryFilter;
+  savedSecond?: number;
+  excludeSavedSecond?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  minNameWords?: number;
+  maxNameWords?: number;
+  minDescriptionWords?: number;
+  maxDescriptionWords?: number;
   minTags?: number;
   maxTags?: number;
   minModules?: number;
@@ -212,7 +225,17 @@ export interface VersionListQuery {
     | "saved-minute-asc"
     | "saved-minute-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "complete-category"
+    | "complete-category-desc"
+    | "saved-second-asc"
+    | "saved-second-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "name-words-asc"
+    | "name-words-desc"
+    | "description-words-asc"
+    | "description-words-desc";
   savedFrom?: string;
   savedTo?: string;
   minVersion?: number;
@@ -257,6 +280,11 @@ const fullCategories: VersionFullCategoryFilter[] =
   extendedCategories.flatMap((extendedCategory) => [
     `${extendedCategory}-spaced` as VersionFullCategoryFilter,
     `${extendedCategory}-compact` as VersionFullCategoryFilter,
+  ]);
+const completeCategories: VersionCompleteCategoryFilter[] =
+  fullCategories.flatMap((fullCategory) => [
+    `${fullCategory}-tagged` as VersionCompleteCategoryFilter,
+    `${fullCategory}-untagged` as VersionCompleteCategoryFilter,
   ]);
 const lifecycles: VersionLifecycleFilter[] = [
   "current-save",
@@ -433,6 +461,32 @@ function savedMinuteOf(entry: RecipeVersion): number {
 // 🔤 文字数差は最長項目と最短項目の差とする。
 function lengthSpreadOf(entry: RecipeVersion): number {
   return longestLengthOf(entry) - shortestLengthOf(entry);
+}
+
+function completeCategoryOf(
+  entry: RecipeVersion,
+  currentVersion: number,
+): VersionCompleteCategoryFilter {
+  const tagged = Boolean((entry.recipe.tags || []).length);
+  return `${fullCategoryOf(entry, currentVersion)}-${tagged ? "tagged" : "untagged"}` as VersionCompleteCategoryFilter;
+}
+
+// 🗓️ 保存秒は UTC の秒（0〜59）で数える。
+function savedSecondOf(entry: RecipeVersion): number {
+  return new Date(entry.savedAt).getUTCSeconds();
+}
+
+// 🔤 中央値項目は合計・最長・最短と同じ項目群の真ん中（下側中央値）の文字数。
+function medianLengthOf(entry: RecipeVersion): number {
+  const lengths = lengthItemsOf(entry)
+    .map((value) => codePointLength(value))
+    .sort((a, b) => a - b);
+  return lengths[Math.floor((lengths.length - 1) / 2)];
+}
+
+// 🔤 単語数は空白区切りで数える（空白だけは 0）。
+function wordsOf(value: string): number {
+  return value.trim() ? value.trim().split(/\s+/).length : 0;
 }
 
 function longestLengthOf(entry: RecipeVersion): number {
@@ -807,6 +861,57 @@ export function searchVersions(
       lengthSpreadOf(entry) > query.maxLengthSpread
     )
       return false;
+    if (
+      query.completeCategory &&
+      completeCategoryOf(entry, currentVersion) !== query.completeCategory
+    )
+      return false;
+    if (
+      query.excludeCompleteCategory &&
+      completeCategoryOf(entry, currentVersion) ===
+        query.excludeCompleteCategory
+    )
+      return false;
+    if (
+      query.savedSecond !== undefined &&
+      savedSecondOf(entry) !== query.savedSecond
+    )
+      return false;
+    if (
+      query.excludeSavedSecond !== undefined &&
+      savedSecondOf(entry) === query.excludeSavedSecond
+    )
+      return false;
+    if (
+      query.minMedianLength !== undefined &&
+      medianLengthOf(entry) < query.minMedianLength
+    )
+      return false;
+    if (
+      query.maxMedianLength !== undefined &&
+      medianLengthOf(entry) > query.maxMedianLength
+    )
+      return false;
+    if (
+      query.minNameWords !== undefined &&
+      wordsOf(recipe.name) < query.minNameWords
+    )
+      return false;
+    if (
+      query.maxNameWords !== undefined &&
+      wordsOf(recipe.name) > query.maxNameWords
+    )
+      return false;
+    if (
+      query.minDescriptionWords !== undefined &&
+      wordsOf(recipe.description) < query.minDescriptionWords
+    )
+      return false;
+    if (
+      query.maxDescriptionWords !== undefined &&
+      wordsOf(recipe.description) > query.maxDescriptionWords
+    )
+      return false;
     if (query.savedFrom && entry.savedAt < query.savedFrom) return false;
     if (query.savedTo && entry.savedAt > query.savedTo) return false;
     if (query.minVersion !== undefined && entry.version < query.minVersion)
@@ -1061,6 +1166,40 @@ export function searchVersions(
         return lengthSpreadOf(left) - lengthSpreadOf(right) || tie(left, right);
       case "length-spread-desc":
         return lengthSpreadOf(right) - lengthSpreadOf(left) || tie(left, right);
+      case "complete-category":
+      case "complete-category-desc": {
+        const order = (entry: RecipeVersion) =>
+          completeCategories.indexOf(
+            completeCategoryOf(entry, currentVersion),
+          );
+        return (
+          (query.sort === "complete-category"
+            ? order(left) - order(right)
+            : order(right) - order(left)) || tie(left, right)
+        );
+      }
+      case "saved-second-asc":
+        return savedSecondOf(left) - savedSecondOf(right) || tie(left, right);
+      case "saved-second-desc":
+        return savedSecondOf(right) - savedSecondOf(left) || tie(left, right);
+      case "median-length-asc":
+        return medianLengthOf(left) - medianLengthOf(right) || tie(left, right);
+      case "median-length-desc":
+        return medianLengthOf(right) - medianLengthOf(left) || tie(left, right);
+      case "name-words-asc":
+        return wordsOf(left.recipe.name) - wordsOf(right.recipe.name) || tie(left, right);
+      case "name-words-desc":
+        return wordsOf(right.recipe.name) - wordsOf(left.recipe.name) || tie(left, right);
+      case "description-words-asc":
+        return (
+          wordsOf(left.recipe.description) -
+            wordsOf(right.recipe.description) || tie(left, right)
+        );
+      case "description-words-desc":
+        return (
+          wordsOf(right.recipe.description) -
+            wordsOf(left.recipe.description) || tie(left, right)
+        );
       default:
         return tie(left, right);
     }
@@ -1079,6 +1218,7 @@ export function searchVersions(
   const dayCounts = new Map<number, number>();
   const hourCounts = new Map<number, number>();
   const minuteCounts = new Map<number, number>();
+  const secondCounts = new Map<number, number>();
   for (const entry of versions) {
     const year = savedYearOf(entry);
     yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
@@ -1094,6 +1234,8 @@ export function searchVersions(
     hourCounts.set(hour, (hourCounts.get(hour) || 0) + 1);
     const minute = savedMinuteOf(entry);
     minuteCounts.set(minute, (minuteCounts.get(minute) || 0) + 1);
+    const second = savedSecondOf(entry);
+    secondCounts.set(second, (secondCounts.get(second) || 0) + 1);
   }
   const moduleCounts = new Map<string, number>();
   const tagCounts = new Map<string, { tag: string; count: number }>();
@@ -1201,5 +1343,15 @@ export function searchVersions(
     savedMinutes: [...minuteCounts.entries()]
       .map(([minute, count]) => ({ minute, count }))
       .sort((a, b) => a.minute - b.minute),
+    completeCategories: completeCategories.map((completeCategory) => ({
+      completeCategory,
+      count: versions.filter(
+        (entry) =>
+          completeCategoryOf(entry, currentVersion) === completeCategory,
+      ).length,
+    })),
+    savedSeconds: [...secondCounts.entries()]
+      .map(([second, count]) => ({ second, count }))
+      .sort((a, b) => a.second - b.second),
   };
 }

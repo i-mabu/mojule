@@ -166,7 +166,7 @@ included in neither git nor the Docker image.
   single-recipe export (viewer allowed) and import (owner / editor)
 - `POST /api/recipes/:id/duplicate` — duplicate a recipe
   (owner / editor)
-- `GET /api/recipes/:id/versions` — version history (viewer allowed)
+- `GET /api/recipes/:id/versions` — searchable version history (viewer allowed; complete-category, saved-second, median-field length, and name/description word-count filters with pre-filter counts)
 - `/api/recipes/:id/triggers` — webhook trigger issue/list/revoke
   (owner only); `POST /api/webhooks/:id/run` runs a recipe with a
   trigger token (Bearer or `x-mojule-trigger-token` header)

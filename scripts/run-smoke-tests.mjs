@@ -246,6 +246,7 @@ try {
       "test/version-list-search5.mjs",
       "test/version-list-search6.mjs",
       "test/version-list-search7.mjs",
+      "test/version-list-search8.mjs",
     ],
     {
       cwd: root,

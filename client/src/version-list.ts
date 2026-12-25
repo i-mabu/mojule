@@ -59,6 +59,16 @@ export interface VersionListFilters {
   excludeSavedMinute: string;
   minLengthSpread: string;
   maxLengthSpread: string;
+  completeCategory: string;
+  excludeCompleteCategory: string;
+  savedSecond: string;
+  excludeSavedSecond: string;
+  minMedianLength: string;
+  maxMedianLength: string;
+  minNameWords: string;
+  maxNameWords: string;
+  minDescriptionWords: string;
+  maxDescriptionWords: string;
   minTags: string;
   maxTags: string;
   minModules: string;
@@ -138,6 +148,16 @@ export const emptyVersionListFilters: VersionListFilters = {
   excludeSavedMinute: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  completeCategory: "",
+  excludeCompleteCategory: "",
+  savedSecond: "",
+  excludeSavedSecond: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minNameWords: "",
+  maxNameWords: "",
+  minDescriptionWords: "",
+  maxDescriptionWords: "",
   minTags: "",
   maxTags: "",
   minModules: "",
@@ -232,6 +252,13 @@ export function activeVersionListFilterCount(
     filters.savedMinute,
     filters.excludeSavedMinute,
     filters.minLengthSpread || filters.maxLengthSpread,
+    filters.completeCategory,
+    filters.excludeCompleteCategory,
+    filters.savedSecond,
+    filters.excludeSavedSecond,
+    filters.minMedianLength || filters.maxMedianLength,
+    filters.minNameWords || filters.maxNameWords,
+    filters.minDescriptionWords || filters.maxDescriptionWords,
     filters.minTags || filters.maxTags,
     filters.minModules || filters.maxModules,
     filters.minTimeoutSeconds || filters.maxTimeoutSeconds,
@@ -282,6 +309,11 @@ export function versionListFilterError(
   | "fullCategory"
   | "savedMinute"
   | "lengthSpread"
+  | "completeCategory"
+  | "savedSecond"
+  | "medianLength"
+  | "nameWords"
+  | "descriptionWords"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -853,6 +885,226 @@ export function versionListFilterError(
     )
       return "lengthSpread";
   }
+  if (
+    filters.completeCategory &&
+    filters.completeCategory === filters.excludeCompleteCategory
+  )
+    return "completeCategory";
+  if (filters.completeCategory) {
+    // 🧭 完全区分は全区分・拡張区分・詳細状態区分・説明／タグの有無・
+    // 現在／過去・種別・タイムアウト設定・複合区分・状態区分・
+    // 名前の空白・タグ数・単語数と食い違わないようにする。
+    const [state, source, timeout, description, spacing, tagging] =
+      filters.completeCategory.split("-");
+    const detail = `${state}-${source}-${timeout}`;
+    const extended = `${detail}-${description}`;
+    const full = `${extended}-${spacing}`;
+    const described = description === "described";
+    const spaced = spacing === "spaced";
+    const tagged = tagging === "tagged";
+    if (
+      (filters.state && filters.state !== state) ||
+      (filters.source && filters.source !== source) ||
+      (filters.timeout && filters.timeout !== timeout) ||
+      filters.excludeState === state ||
+      filters.excludeSource === source ||
+      filters.excludeTimeout === timeout ||
+      (filters.lifecycle && filters.lifecycle !== `${state}-${source}`) ||
+      (filters.category && filters.category !== `${state}-${timeout}`) ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      (filters.extendedCategory && filters.extendedCategory !== extended) ||
+      (filters.fullCategory && filters.fullCategory !== full) ||
+      filters.excludeLifecycle === `${state}-${source}` ||
+      filters.excludeCategory === `${state}-${timeout}` ||
+      filters.excludeDetailCategory === detail ||
+      filters.excludeExtendedCategory === extended ||
+      filters.excludeFullCategory === full ||
+      (filters.hasDescription &&
+        filters.hasDescription !== String(described)) ||
+      (filters.hasTags && filters.hasTags !== String(tagged)) ||
+      (described &&
+        filters.maxDescriptionLength &&
+        Number(filters.maxDescriptionLength) === 0) ||
+      (!described &&
+        filters.minDescriptionLength &&
+        Number(filters.minDescriptionLength) > 0) ||
+      (spaced &&
+        ((filters.maxNameLength &&
+          Number(filters.maxNameLength) < 2) ||
+          (filters.maxNameWords &&
+            Number(filters.maxNameWords) <= 1))) ||
+      (!spaced &&
+        filters.minNameWords &&
+        Number(filters.minNameWords) >= 2) ||
+      (tagged &&
+        ((filters.maxTags && Number(filters.maxTags) === 0) ||
+          (filters.maxTagLength &&
+            Number(filters.maxTagLength) === 0))) ||
+      (!tagged &&
+        ((filters.minTags && Number(filters.minTags) > 0) ||
+          (filters.minTagLength &&
+            Number(filters.minTagLength) > 0) ||
+          filters.tag))
+    )
+      return "completeCategory";
+    if (
+      timeout === "default" &&
+      (filters.minTimeoutSeconds || filters.maxTimeoutSeconds)
+    )
+      return "completeCategory";
+    if (
+      timeout === "unlimited" &&
+      filters.minTimeoutSeconds &&
+      Number(filters.minTimeoutSeconds) > 0
+    )
+      return "completeCategory";
+    if (
+      source === "save" &&
+      (filters.minRestoredFrom || filters.maxRestoredFrom)
+    )
+      return "completeCategory";
+  }
+  if (filters.excludeCompleteCategory) {
+    // 🧭 除外完全区分が他の条件で固定される場合は知らせる。
+    const [state, source, timeout, description, spacing, tagging] =
+      filters.excludeCompleteCategory.split("-");
+    const detail = `${state}-${source}-${timeout}`;
+    const extended = `${detail}-${description}`;
+    const full = `${extended}-${spacing}`;
+    const described = description === "described";
+    const spaced = spacing === "spaced";
+    const tagged = tagging === "tagged";
+    const stateFixed =
+      filters.state === state ||
+      (filters.excludeState !== "" && filters.excludeState !== state);
+    const sourceFixed =
+      filters.source === source ||
+      (filters.excludeSource !== "" && filters.excludeSource !== source);
+    const timeoutFixed = filters.timeout === timeout;
+    const detailFixed =
+      filters.detailCategory === detail ||
+      filters.extendedCategory.startsWith(`${detail}-`) ||
+      (stateFixed && sourceFixed && timeoutFixed) ||
+      (filters.lifecycle === `${state}-${source}` && timeoutFixed) ||
+      (filters.category === `${state}-${timeout}` && sourceFixed);
+    const descriptionFixed =
+      filters.hasDescription === String(described) ||
+      (described &&
+        filters.minDescriptionLength !== "" &&
+        Number(filters.minDescriptionLength) > 0) ||
+      (!described &&
+        filters.maxDescriptionLength !== "" &&
+        Number(filters.maxDescriptionLength) === 0);
+    const extendedFixed =
+      filters.extendedCategory === extended ||
+      (detailFixed && descriptionFixed);
+    const shapeFixed =
+      (!spaced &&
+        ((filters.maxNameLength !== "" &&
+          Number(filters.maxNameLength) <= 1) ||
+          (filters.maxNameWords !== "" &&
+            Number(filters.maxNameWords) <= 1))) ||
+      (spaced &&
+        filters.minNameWords !== "" &&
+        Number(filters.minNameWords) >= 2);
+    const fullFixed =
+      filters.fullCategory === full || (extendedFixed && shapeFixed);
+    const taggingFixed =
+      filters.hasTags === String(tagged) ||
+      (tagged &&
+        ((filters.minTags !== "" && Number(filters.minTags) >= 1) ||
+          (filters.minTagLength !== "" &&
+            Number(filters.minTagLength) > 0) ||
+          filters.tag !== "")) ||
+      (!tagged &&
+        filters.maxTags !== "" &&
+        Number(filters.maxTags) === 0);
+    if (fullFixed && taggingFixed) return "completeCategory";
+  }
+  if (filters.savedSecond && filters.savedSecond === filters.excludeSavedSecond)
+    return "savedSecond";
+  if (
+    filters.minMedianLength &&
+    filters.maxMedianLength &&
+    Number(filters.minMedianLength) > Number(filters.maxMedianLength)
+  )
+    return "medianLength";
+  if (
+    filters.minMedianLength &&
+    ((filters.maxLongestLength &&
+      Number(filters.minMedianLength) > Number(filters.maxLongestLength)) ||
+      (filters.maxTotalLength &&
+        Number(filters.minMedianLength) > Number(filters.maxTotalLength)) ||
+      (filters.maxShortestLength &&
+        filters.maxLengthSpread &&
+        Number(filters.minMedianLength) -
+          Number(filters.maxShortestLength) >
+          Number(filters.maxLengthSpread)))
+  )
+    return "medianLength";
+  if (
+    filters.maxMedianLength &&
+    filters.minShortestLength &&
+    Number(filters.maxMedianLength) < Number(filters.minShortestLength)
+  )
+    return "medianLength";
+  if (
+    filters.minNameWords &&
+    filters.maxNameWords &&
+    Number(filters.minNameWords) > Number(filters.maxNameWords)
+  )
+    return "nameWords";
+  if (
+    filters.minNameWords &&
+    Number(filters.minNameWords) >= 1 &&
+    filters.maxNameLength &&
+    Number(filters.maxNameLength) < 2 * Number(filters.minNameWords) - 1
+  )
+    return "nameWords";
+  if (
+    filters.minNameWords &&
+    Number(filters.minNameWords) >= 2 &&
+    (filters.fullCategory.endsWith("-compact") ||
+      filters.completeCategory.includes("-compact-"))
+  )
+    return "nameWords";
+  if (
+    filters.maxNameWords &&
+    Number(filters.maxNameWords) <= 1 &&
+    (filters.fullCategory.endsWith("-spaced") ||
+      filters.completeCategory.includes("-spaced-"))
+  )
+    return "nameWords";
+  if (
+    filters.minDescriptionWords &&
+    filters.maxDescriptionWords &&
+    Number(filters.minDescriptionWords) >
+      Number(filters.maxDescriptionWords)
+  )
+    return "descriptionWords";
+  if (
+    filters.minDescriptionWords &&
+    Number(filters.minDescriptionWords) >= 1 &&
+    ((filters.maxDescriptionLength &&
+      Number(filters.maxDescriptionLength) <
+        2 * Number(filters.minDescriptionWords) - 1) ||
+      filters.hasDescription === "false" ||
+      filters.extendedCategory.endsWith("-plain") ||
+      filters.fullCategory.includes("-plain-") ||
+      filters.completeCategory.includes("-plain-"))
+  )
+    return "descriptionWords";
+  if (
+    filters.maxDescriptionWords &&
+    Number(filters.maxDescriptionWords) === 0 &&
+    ((filters.minDescriptionLength &&
+      Number(filters.minDescriptionLength) > 0) ||
+      filters.hasDescription === "true" ||
+      filters.extendedCategory.endsWith("-described") ||
+      filters.fullCategory.includes("-described-") ||
+      filters.completeCategory.includes("-described-"))
+  )
+    return "descriptionWords";
   return null;
 }
 
@@ -947,6 +1199,23 @@ export function versionListParams(
     params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread)
     params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.completeCategory)
+    params.set("completeCategory", filters.completeCategory);
+  if (filters.excludeCompleteCategory)
+    params.set("excludeCompleteCategory", filters.excludeCompleteCategory);
+  if (filters.savedSecond) params.set("savedSecond", filters.savedSecond);
+  if (filters.excludeSavedSecond)
+    params.set("excludeSavedSecond", filters.excludeSavedSecond);
+  if (filters.minMedianLength)
+    params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength)
+    params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minNameWords) params.set("minNameWords", filters.minNameWords);
+  if (filters.maxNameWords) params.set("maxNameWords", filters.maxNameWords);
+  if (filters.minDescriptionWords)
+    params.set("minDescriptionWords", filters.minDescriptionWords);
+  if (filters.maxDescriptionWords)
+    params.set("maxDescriptionWords", filters.maxDescriptionWords);
   if (filters.minTags) params.set("minTags", filters.minTags);
   if (filters.maxTags) params.set("maxTags", filters.maxTags);
   if (filters.minModules) params.set("minModules", filters.minModules);
