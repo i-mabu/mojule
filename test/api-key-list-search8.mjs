@@ -28,7 +28,7 @@ const {
 );
 
 const tsxCli = path.join(root, "node_modules", "tsx", "dist", "cli.mjs");
-const PORT = 3334;
+const PORT = 3342;
 const base = `http://127.0.0.1:${PORT}`;
 let child;
 
