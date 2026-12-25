@@ -183,6 +183,7 @@ try {
       "test/module-list-search5.mjs",
       "test/module-list-search6.mjs",
       "test/module-list-search7.mjs",
+      "test/module-list-search8.mjs",
       "test/member-list-search.mjs",
       "test/member-list-search2.mjs",
       "test/member-list-search3.mjs",

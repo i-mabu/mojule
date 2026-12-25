@@ -76,6 +76,11 @@ export type MarketplaceResponse = {
     };
     extendedCategories: { value: string; count: number }[];
     idSegments: { segments: number; count: number }[];
+    fullCategories: { value: string; count: number }[];
+    idSegmentLengths: {
+      first: { length: number; count: number }[];
+      last: { length: number; count: number }[];
+    };
     shapes: {
       multiMulti: number;
       multiSingle: number;

@@ -6546,6 +6546,179 @@ function marketplaceExtendedConflicts(query: {
   );
 }
 
+
+// 🔤 文字数差（最長−最短）と個別・合計・最長・最短の矛盾を判定する。
+function lengthSpreadConflicts(query: {
+  minNameLength?: number;
+  maxNameLength?: number;
+  minDescriptionLength?: number;
+  maxDescriptionLength?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
+}): boolean {
+  const mins = [query.minNameLength, query.minDescriptionLength, query.minIdLength];
+  const maxes = [query.maxNameLength, query.maxDescriptionLength, query.maxIdLength];
+  const minSpread = query.minLengthSpread;
+  const maxSpread = query.maxLengthSpread;
+  return (
+    (minSpread !== undefined &&
+      maxSpread !== undefined &&
+      minSpread > maxSpread) ||
+    (minSpread !== undefined &&
+      query.maxLongestLength !== undefined &&
+      minSpread > query.maxLongestLength) ||
+    (minSpread !== undefined &&
+      query.maxTotalLength !== undefined &&
+      minSpread > query.maxTotalLength) ||
+    (minSpread !== undefined &&
+      maxes.every((value) => value !== undefined) &&
+      minSpread > Math.max(...maxes.map((v) => v ?? 0))) ||
+    (minSpread !== undefined &&
+      query.maxLongestLength !== undefined &&
+      query.minShortestLength !== undefined &&
+      minSpread > query.maxLongestLength - query.minShortestLength) ||
+    (minSpread !== undefined &&
+      query.maxTotalLength !== undefined &&
+      query.minShortestLength !== undefined &&
+      minSpread + query.minShortestLength * 3 > query.maxTotalLength) ||
+    (minSpread !== undefined &&
+      query.maxLongestLength !== undefined &&
+      query.minTotalLength !== undefined &&
+      minSpread + query.minTotalLength > query.maxLongestLength * 3) ||
+    (maxSpread !== undefined &&
+      query.minLongestLength !== undefined &&
+      query.maxShortestLength !== undefined &&
+      maxSpread < query.minLongestLength - query.maxShortestLength) ||
+    (maxSpread !== undefined &&
+      mins.some(
+        (min, index) =>
+          min !== undefined &&
+          maxes.some(
+            (max, other) =>
+              index !== other && max !== undefined && min - max > maxSpread,
+          ),
+      )) ||
+    (maxSpread !== undefined &&
+      query.minTotalLength !== undefined &&
+      query.maxShortestLength !== undefined &&
+      maxSpread * 2 + query.maxShortestLength * 3 < query.minTotalLength) ||
+    (maxSpread !== undefined &&
+      query.minLongestLength !== undefined &&
+      query.maxTotalLength !== undefined &&
+      maxSpread * 2 + query.maxTotalLength < query.minLongestLength * 3)
+  );
+}
+// 🔢 IDの最初／最後の区分の文字数と区分数・ID文字数の矛盾を判定する。
+function idSegmentLengthConflicts(query: {
+  idSegments?: number;
+  excludeIdSegments?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
+  idFirstSegmentLength?: number;
+  excludeIdFirstSegmentLength?: number;
+  idLastSegmentLength?: number;
+  excludeIdLastSegmentLength?: number;
+}): boolean {
+  const first = query.idFirstSegmentLength;
+  const last = query.idLastSegmentLength;
+  const segments = query.idSegments;
+  // 💡 区分が1つだけなら最初と最後は同じ区分になる。
+  const single = segments === 1;
+  const minIdFromSegments =
+    first !== undefined && last !== undefined
+      ? single
+        ? first
+        : first + last + 1 + Math.max(0, (segments ?? 2) - 2) * 2
+      : first !== undefined || last !== undefined
+        ? (first ?? last ?? 0) + Math.max(0, (segments ?? 1) - 1) * 2
+        : undefined;
+  return (
+    (first !== undefined && first === query.excludeIdFirstSegmentLength) ||
+    (last !== undefined && last === query.excludeIdLastSegmentLength) ||
+    (single && first !== undefined && last !== undefined && first !== last) ||
+    (single &&
+      first !== undefined &&
+      first === query.excludeIdLastSegmentLength) ||
+    (single &&
+      last !== undefined &&
+      last === query.excludeIdFirstSegmentLength) ||
+    (query.maxIdLength !== undefined &&
+      minIdFromSegments !== undefined &&
+      query.maxIdLength < minIdFromSegments) ||
+    (single &&
+      first !== undefined &&
+      query.minIdLength !== undefined &&
+      query.minIdLength > first) ||
+    (single &&
+      last !== undefined &&
+      query.minIdLength !== undefined &&
+      query.minIdLength > last)
+  );
+}
+// 🧩 全区分（拡張区分×名前の空白の有無）と既存条件の矛盾を判定する。
+function moduleFullConflicts(query: {
+  fullCategory?: string;
+  excludeFullCategory?: string;
+  extendedCategory?: string;
+  maxNameLength?: number;
+  [key: string]: unknown;
+}): boolean {
+  const excluded = query.excludeFullCategory;
+  const excludedExtended = excluded?.replace(/-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    query.extendedCategory === excludedExtended &&
+    excluded.endsWith("-compact") &&
+    query.maxNameLength === 0
+  )
+    return true;
+  if (!query.fullCategory) return false;
+  const extended = query.fullCategory.replace(/-(spaced|compact)$/, "");
+  const spaced = query.fullCategory.endsWith("-spaced");
+  return (
+    query.fullCategory === query.excludeFullCategory ||
+    (query.extendedCategory !== undefined &&
+      query.extendedCategory !== extended) ||
+    moduleExtendedConflicts({ ...query, extendedCategory: extended }) ||
+    (spaced && query.maxNameLength === 0)
+  );
+}
+function marketplaceFullConflicts(query: {
+  fullCategory?: string;
+  excludeFullCategory?: string;
+  extendedCategory?: string;
+  maxNameLength?: number;
+  [key: string]: unknown;
+}): boolean {
+  const excluded = query.excludeFullCategory;
+  const excludedExtended = excluded?.replace(/-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    query.extendedCategory === excludedExtended &&
+    excluded.endsWith("-compact") &&
+    query.maxNameLength === 0
+  )
+    return true;
+  if (!query.fullCategory) return false;
+  const extended = query.fullCategory.replace(/-(spaced|compact)$/, "");
+  const spaced = query.fullCategory.endsWith("-spaced");
+  return (
+    query.fullCategory === query.excludeFullCategory ||
+    (query.extendedCategory !== undefined &&
+      query.extendedCategory !== extended) ||
+    marketplaceExtendedConflicts({ ...query, extendedCategory: extended }) ||
+    (spaced && query.maxNameLength === 0)
+  );
+}
+
 // 🧩 モジュール一覧の絞り込み。q は空白区切りの複数語・"引用句"・
 // -語の除外として解釈し、対象は match で選べる。category /
 // excludeCategory は完全一致、ポート型・必須入力・ポート総数でも絞れる。
@@ -6755,6 +6928,88 @@ export const moduleListQuerySchema = z
     // 🔤 名前・説明・ID の最短項目の文字数範囲。
     minShortestLength: z.coerce.number().int().min(0).max(10000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🧩 全区分（拡張区分×名前の空白の有無）とその除外。
+    fullCategory: z
+        .enum([
+          "required-json-text-described-spaced",
+          "required-json-text-described-compact",
+          "required-json-text-plain-spaced",
+          "required-json-text-plain-compact",
+          "required-json-notext-described-spaced",
+          "required-json-notext-described-compact",
+          "required-json-notext-plain-spaced",
+          "required-json-notext-plain-compact",
+          "required-nojson-text-described-spaced",
+          "required-nojson-text-described-compact",
+          "required-nojson-text-plain-spaced",
+          "required-nojson-text-plain-compact",
+          "required-nojson-notext-described-spaced",
+          "required-nojson-notext-described-compact",
+          "required-nojson-notext-plain-spaced",
+          "required-nojson-notext-plain-compact",
+          "optional-json-text-described-spaced",
+          "optional-json-text-described-compact",
+          "optional-json-text-plain-spaced",
+          "optional-json-text-plain-compact",
+          "optional-json-notext-described-spaced",
+          "optional-json-notext-described-compact",
+          "optional-json-notext-plain-spaced",
+          "optional-json-notext-plain-compact",
+          "optional-nojson-text-described-spaced",
+          "optional-nojson-text-described-compact",
+          "optional-nojson-text-plain-spaced",
+          "optional-nojson-text-plain-compact",
+          "optional-nojson-notext-described-spaced",
+          "optional-nojson-notext-described-compact",
+          "optional-nojson-notext-plain-spaced",
+          "optional-nojson-notext-plain-compact",
+        ])
+        .optional(),
+    // 🚫 除外全区分。
+    excludeFullCategory: z
+        .enum([
+          "required-json-text-described-spaced",
+          "required-json-text-described-compact",
+          "required-json-text-plain-spaced",
+          "required-json-text-plain-compact",
+          "required-json-notext-described-spaced",
+          "required-json-notext-described-compact",
+          "required-json-notext-plain-spaced",
+          "required-json-notext-plain-compact",
+          "required-nojson-text-described-spaced",
+          "required-nojson-text-described-compact",
+          "required-nojson-text-plain-spaced",
+          "required-nojson-text-plain-compact",
+          "required-nojson-notext-described-spaced",
+          "required-nojson-notext-described-compact",
+          "required-nojson-notext-plain-spaced",
+          "required-nojson-notext-plain-compact",
+          "optional-json-text-described-spaced",
+          "optional-json-text-described-compact",
+          "optional-json-text-plain-spaced",
+          "optional-json-text-plain-compact",
+          "optional-json-notext-described-spaced",
+          "optional-json-notext-described-compact",
+          "optional-json-notext-plain-spaced",
+          "optional-json-notext-plain-compact",
+          "optional-nojson-text-described-spaced",
+          "optional-nojson-text-described-compact",
+          "optional-nojson-text-plain-spaced",
+          "optional-nojson-text-plain-compact",
+          "optional-nojson-notext-described-spaced",
+          "optional-nojson-notext-described-compact",
+          "optional-nojson-notext-plain-spaced",
+          "optional-nojson-notext-plain-compact",
+        ])
+        .optional(),
+    // 🔢 IDの最初／最後の区分の文字数とその除外（日時記録が無い代替）。
+    idFirstSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    excludeIdFirstSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    idLastSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    excludeIdLastSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
     // ↕️ 並び順。省略時はレジストリ登録順。
     sort: z
       .enum([
@@ -6814,6 +7069,14 @@ export const moduleListQuerySchema = z
         "id-segments-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "full-category",
+        "full-category-desc",
+        "id-first-segment-length-asc",
+        "id-first-segment-length-desc",
+        "id-last-segment-length-asc",
+        "id-last-segment-length-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
   })
@@ -6901,8 +7164,11 @@ export const moduleListQuerySchema = z
           (query.portType === "json" || (query.minJsonPorts || 0) > 0)) ||
         moduleDetailConflicts(query) ||
         moduleExtendedConflicts(query) ||
+        moduleFullConflicts(query) ||
         idSegmentsConflicts(query) ||
+        idSegmentLengthConflicts(query) ||
         shortestLengthConflicts(query) ||
+        lengthSpreadConflicts(query) ||
         totalLongestLengthConflicts(query) ||
         (query.portType === "text" && query.maxTextPorts === 0) ||
         (query.portType === "json" && query.maxJsonPorts === 0) ||
@@ -7146,6 +7412,88 @@ export const marketplaceListQuerySchema = z
     // 🔤 名前・説明・ID の最短項目の文字数範囲。
     minShortestLength: z.coerce.number().int().min(0).max(10000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(10000).optional(),
+    // 🧩 全区分（拡張区分×名前の空白の有無）とその除外。
+    fullCategory: z
+        .enum([
+          "bundled-available-tagged-linked-spaced",
+          "bundled-available-tagged-linked-compact",
+          "bundled-available-tagged-unlinked-spaced",
+          "bundled-available-tagged-unlinked-compact",
+          "bundled-available-untagged-linked-spaced",
+          "bundled-available-untagged-linked-compact",
+          "bundled-available-untagged-unlinked-spaced",
+          "bundled-available-untagged-unlinked-compact",
+          "bundled-unavailable-tagged-linked-spaced",
+          "bundled-unavailable-tagged-linked-compact",
+          "bundled-unavailable-tagged-unlinked-spaced",
+          "bundled-unavailable-tagged-unlinked-compact",
+          "bundled-unavailable-untagged-linked-spaced",
+          "bundled-unavailable-untagged-linked-compact",
+          "bundled-unavailable-untagged-unlinked-spaced",
+          "bundled-unavailable-untagged-unlinked-compact",
+          "external-available-tagged-linked-spaced",
+          "external-available-tagged-linked-compact",
+          "external-available-tagged-unlinked-spaced",
+          "external-available-tagged-unlinked-compact",
+          "external-available-untagged-linked-spaced",
+          "external-available-untagged-linked-compact",
+          "external-available-untagged-unlinked-spaced",
+          "external-available-untagged-unlinked-compact",
+          "external-unavailable-tagged-linked-spaced",
+          "external-unavailable-tagged-linked-compact",
+          "external-unavailable-tagged-unlinked-spaced",
+          "external-unavailable-tagged-unlinked-compact",
+          "external-unavailable-untagged-linked-spaced",
+          "external-unavailable-untagged-linked-compact",
+          "external-unavailable-untagged-unlinked-spaced",
+          "external-unavailable-untagged-unlinked-compact",
+        ])
+        .optional(),
+    // 🚫 除外全区分。
+    excludeFullCategory: z
+        .enum([
+          "bundled-available-tagged-linked-spaced",
+          "bundled-available-tagged-linked-compact",
+          "bundled-available-tagged-unlinked-spaced",
+          "bundled-available-tagged-unlinked-compact",
+          "bundled-available-untagged-linked-spaced",
+          "bundled-available-untagged-linked-compact",
+          "bundled-available-untagged-unlinked-spaced",
+          "bundled-available-untagged-unlinked-compact",
+          "bundled-unavailable-tagged-linked-spaced",
+          "bundled-unavailable-tagged-linked-compact",
+          "bundled-unavailable-tagged-unlinked-spaced",
+          "bundled-unavailable-tagged-unlinked-compact",
+          "bundled-unavailable-untagged-linked-spaced",
+          "bundled-unavailable-untagged-linked-compact",
+          "bundled-unavailable-untagged-unlinked-spaced",
+          "bundled-unavailable-untagged-unlinked-compact",
+          "external-available-tagged-linked-spaced",
+          "external-available-tagged-linked-compact",
+          "external-available-tagged-unlinked-spaced",
+          "external-available-tagged-unlinked-compact",
+          "external-available-untagged-linked-spaced",
+          "external-available-untagged-linked-compact",
+          "external-available-untagged-unlinked-spaced",
+          "external-available-untagged-unlinked-compact",
+          "external-unavailable-tagged-linked-spaced",
+          "external-unavailable-tagged-linked-compact",
+          "external-unavailable-tagged-unlinked-spaced",
+          "external-unavailable-tagged-unlinked-compact",
+          "external-unavailable-untagged-linked-spaced",
+          "external-unavailable-untagged-linked-compact",
+          "external-unavailable-untagged-unlinked-spaced",
+          "external-unavailable-untagged-unlinked-compact",
+        ])
+        .optional(),
+    // 🔢 IDの最初／最後の区分の文字数とその除外（日時記録が無い代替）。
+    idFirstSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    excludeIdFirstSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    idLastSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    excludeIdLastSegmentLength: z.coerce.number().int().min(1).max(10000).optional(),
+    // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(10000).optional(),
     sort: z
       .enum([
         "catalog",
@@ -7216,6 +7564,14 @@ export const marketplaceListQuerySchema = z
         "id-segments-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "full-category",
+        "full-category-desc",
+        "id-first-segment-length-asc",
+        "id-first-segment-length-desc",
+        "id-last-segment-length-asc",
+        "id-last-segment-length-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
   })
@@ -7319,8 +7675,11 @@ export const marketplaceListQuerySchema = z
           query.available === true) ||
         marketplaceDetailConflicts(query) ||
         marketplaceExtendedConflicts(query) ||
+        marketplaceFullConflicts(query) ||
         idSegmentsConflicts(query) ||
+        idSegmentLengthConflicts(query) ||
         shortestLengthConflicts(query) ||
+        lengthSpreadConflicts(query) ||
         totalLongestLengthConflicts(query) ||
         (query.hasTags === false &&
           (query.minLongestTagLength || 0) > 0) ||

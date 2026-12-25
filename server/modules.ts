@@ -367,6 +367,39 @@ export type ModuleExtendedCategory =
   | "optional-nojson-text-plain"
   | "optional-nojson-notext-described"
   | "optional-nojson-notext-plain";
+export type ModuleFullCategory =
+  | "required-json-text-described-spaced"
+  | "required-json-text-described-compact"
+  | "required-json-text-plain-spaced"
+  | "required-json-text-plain-compact"
+  | "required-json-notext-described-spaced"
+  | "required-json-notext-described-compact"
+  | "required-json-notext-plain-spaced"
+  | "required-json-notext-plain-compact"
+  | "required-nojson-text-described-spaced"
+  | "required-nojson-text-described-compact"
+  | "required-nojson-text-plain-spaced"
+  | "required-nojson-text-plain-compact"
+  | "required-nojson-notext-described-spaced"
+  | "required-nojson-notext-described-compact"
+  | "required-nojson-notext-plain-spaced"
+  | "required-nojson-notext-plain-compact"
+  | "optional-json-text-described-spaced"
+  | "optional-json-text-described-compact"
+  | "optional-json-text-plain-spaced"
+  | "optional-json-text-plain-compact"
+  | "optional-json-notext-described-spaced"
+  | "optional-json-notext-described-compact"
+  | "optional-json-notext-plain-spaced"
+  | "optional-json-notext-plain-compact"
+  | "optional-nojson-text-described-spaced"
+  | "optional-nojson-text-described-compact"
+  | "optional-nojson-text-plain-spaced"
+  | "optional-nojson-text-plain-compact"
+  | "optional-nojson-notext-described-spaced"
+  | "optional-nojson-notext-described-compact"
+  | "optional-nojson-notext-plain-spaced"
+  | "optional-nojson-notext-plain-compact";
 export type ModuleListQuery = {
   q?: string;
   category?: ModuleManifest["category"];
@@ -444,6 +477,17 @@ export type ModuleListQuery = {
   // 🔢 名前・説明・ID の最短項目の文字数範囲。
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 🧩 全区分（拡張区分×名前の空白の有無）と除外。
+  fullCategory?: ModuleFullCategory;
+  excludeFullCategory?: ModuleFullCategory;
+  // 🔢 IDの最初／最後の区分の文字数と除外（日時記録が無い代替）。
+  idFirstSegmentLength?: number;
+  excludeIdFirstSegmentLength?: number;
+  idLastSegmentLength?: number;
+  excludeIdLastSegmentLength?: number;
+  // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   sort?:
     | "registry"
     | "relevance"
@@ -500,7 +544,15 @@ export type ModuleListQuery = {
     | "id-segments-asc"
     | "id-segments-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "id-first-segment-length-asc"
+    | "id-first-segment-length-desc"
+    | "id-last-segment-length-asc"
+    | "id-last-segment-length-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
 };
 
 // 🔎 キーワード対象の項目を集める。ポートは名前・説明・型を対象にする。
@@ -629,8 +681,7 @@ export function searchModules(query: ModuleListQuery = {}) {
   // 🧩 拡張区分と、ID区分数・最短項目。
   const extendedOf = (item: ModuleManifest): ModuleExtendedCategory =>
     `${detailOf(item)}-${item.description ? "described" : "plain"}` as ModuleExtendedCategory;
-  const extendedRank = (item: ModuleManifest) =>
-    [
+  const extendedCategoryValues = [
       "required-json-text-described",
       "required-json-text-plain",
       "required-json-notext-described",
@@ -647,14 +698,31 @@ export function searchModules(query: ModuleListQuery = {}) {
       "optional-nojson-text-plain",
       "optional-nojson-notext-described",
       "optional-nojson-notext-plain",
-    ].indexOf(extendedOf(item));
+    ] as const;
+  const extendedRank = (item: ModuleManifest) =>
+    extendedCategoryValues.indexOf(extendedOf(item));
+  // 🧩 全区分は拡張区分の順に名前の空白ありを空白なしより先に並べる。
+  const fullCategoryValues = extendedCategoryValues.flatMap((extended) => [
+    `${extended}-spaced`,
+    `${extended}-compact`,
+  ]) as readonly ModuleFullCategory[];
+  const fullOf = (item: ModuleManifest): ModuleFullCategory =>
+    `${extendedOf(item)}-${/\s/.test(item.name) ? "spaced" : "compact"}` as ModuleFullCategory;
+  const fullRank = (item: ModuleManifest) =>
+    fullCategoryValues.indexOf(fullOf(item));
   const idSegments = (item: ModuleManifest) => item.id.split(".").length;
+  const idFirstSegmentLength = (item: ModuleManifest) =>
+    textLength(item.id.split(".")[0] ?? "");
+  const idLastSegmentLength = (item: ModuleManifest) =>
+    textLength(item.id.split(".").at(-1) ?? "");
   const shortestLength = (item: ModuleManifest) =>
     Math.min(
       textLength(item.name),
       textLength(item.description),
       textLength(item.id),
     );
+  const lengthSpread = (item: ModuleManifest) =>
+    longestLength(item) - shortestLength(item);
   const modules = all.filter((item) => {
     if (query.category && item.category !== query.category) return false;
     if (query.excludeCategory && item.category === query.excludeCategory)
@@ -888,6 +956,43 @@ export function searchModules(query: ModuleListQuery = {}) {
       shortestLength(item) > query.maxShortestLength
     )
       return false;
+    if (query.fullCategory && fullOf(item) !== query.fullCategory)
+      return false;
+    if (
+      query.excludeFullCategory &&
+      fullOf(item) === query.excludeFullCategory
+    )
+      return false;
+    if (
+      query.idFirstSegmentLength !== undefined &&
+      idFirstSegmentLength(item) !== query.idFirstSegmentLength
+    )
+      return false;
+    if (
+      query.excludeIdFirstSegmentLength !== undefined &&
+      idFirstSegmentLength(item) === query.excludeIdFirstSegmentLength
+    )
+      return false;
+    if (
+      query.idLastSegmentLength !== undefined &&
+      idLastSegmentLength(item) !== query.idLastSegmentLength
+    )
+      return false;
+    if (
+      query.excludeIdLastSegmentLength !== undefined &&
+      idLastSegmentLength(item) === query.excludeIdLastSegmentLength
+    )
+      return false;
+    if (
+      query.minLengthSpread !== undefined &&
+      lengthSpread(item) < query.minLengthSpread
+    )
+      return false;
+    if (
+      query.maxLengthSpread !== undefined &&
+      lengthSpread(item) > query.maxLengthSpread
+    )
+      return false;
     if (terms.length === 0) return true;
     return keywordTermsMatch(moduleSearchFields(item, match), terms);
   });
@@ -1028,7 +1133,13 @@ export function searchModules(query: ModuleListQuery = {}) {
     query.sort === "id-segments-asc" ||
     query.sort === "id-segments-desc" ||
     query.sort === "shortest-length-asc" ||
-    query.sort === "shortest-length-desc"
+    query.sort === "shortest-length-desc" ||
+    query.sort === "id-first-segment-length-asc" ||
+    query.sort === "id-first-segment-length-desc" ||
+    query.sort === "id-last-segment-length-asc" ||
+    query.sort === "id-last-segment-length-desc" ||
+    query.sort === "length-spread-asc" ||
+    query.sort === "length-spread-desc"
   ) {
     const direction = query.sort.endsWith("-asc") ? 1 : -1;
     const measure = (item: ModuleManifest) =>
@@ -1054,6 +1165,16 @@ export function searchModules(query: ModuleListQuery = {}) {
                           ? idSegments(item)
                           : query.sort?.startsWith("shortest-length")
                             ? shortestLength(item)
+                            : query.sort?.startsWith(
+                                  "id-first-segment-length",
+                                )
+                              ? idFirstSegmentLength(item)
+                              : query.sort?.startsWith(
+                                    "id-last-segment-length",
+                                  )
+                                ? idLastSegmentLength(item)
+                                : query.sort?.startsWith("length-spread")
+                                  ? lengthSpread(item)
                             : longestPortDescriptionLength(item);
     modules.sort(
       (a, b) =>
@@ -1091,6 +1212,15 @@ export function searchModules(query: ModuleListQuery = {}) {
     modules.sort(
       (a, b) =>
         direction * (extendedRank(a) - extendedRank(b)) ||
+        a.name.localeCompare(b.name, "ja") ||
+        a.id.localeCompare(b.id),
+    );
+  }
+  if (query.sort === "full-category" || query.sort === "full-category-desc") {
+    const direction = query.sort === "full-category" ? 1 : -1;
+    modules.sort(
+      (a, b) =>
+        direction * (fullRank(a) - fullRank(b)) ||
         a.name.localeCompare(b.name, "ja") ||
         a.id.localeCompare(b.id),
     );
@@ -1173,6 +1303,28 @@ export function searchModules(query: ModuleListQuery = {}) {
           segments,
           count: all.filter((item) => idSegments(item) === segments).length,
         })),
+      fullCategories: fullCategoryValues.map((value) => ({
+        value,
+        count: all.filter((item) => fullOf(item) === value).length,
+      })),
+      idSegmentLengths: {
+        first: [...new Set(all.map(idFirstSegmentLength))]
+          .sort((a, b) => a - b)
+          .map((length) => ({
+            length,
+            count: all.filter(
+              (item) => idFirstSegmentLength(item) === length,
+            ).length,
+          })),
+        last: [...new Set(all.map(idLastSegmentLength))]
+          .sort((a, b) => a - b)
+          .map((length) => ({
+            length,
+            count: all.filter(
+              (item) => idLastSegmentLength(item) === length,
+            ).length,
+          })),
+      },
       shapes: {
         multiMulti: all.filter((item) => shapeOf(item) === "multi-multi").length,
         multiSingle: all.filter((item) => shapeOf(item) === "multi-single").length,

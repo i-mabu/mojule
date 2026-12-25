@@ -708,7 +708,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.37.0",
+    version: "2.38.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -1100,6 +1100,54 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
           {
+            name: "fullCategory",
+            in: "query",
+            description: "Full category: extended category × name whitespace presence",
+            schema: { type: "string", enum: ["required-json-text-described-spaced", "required-json-text-described-compact", "required-json-text-plain-spaced", "required-json-text-plain-compact", "required-json-notext-described-spaced", "required-json-notext-described-compact", "required-json-notext-plain-spaced", "required-json-notext-plain-compact", "required-nojson-text-described-spaced", "required-nojson-text-described-compact", "required-nojson-text-plain-spaced", "required-nojson-text-plain-compact", "required-nojson-notext-described-spaced", "required-nojson-notext-described-compact", "required-nojson-notext-plain-spaced", "required-nojson-notext-plain-compact", "optional-json-text-described-spaced", "optional-json-text-described-compact", "optional-json-text-plain-spaced", "optional-json-text-plain-compact", "optional-json-notext-described-spaced", "optional-json-notext-described-compact", "optional-json-notext-plain-spaced", "optional-json-notext-plain-compact", "optional-nojson-text-described-spaced", "optional-nojson-text-described-compact", "optional-nojson-text-plain-spaced", "optional-nojson-text-plain-compact", "optional-nojson-notext-described-spaced", "optional-nojson-notext-described-compact", "optional-nojson-notext-plain-spaced", "optional-nojson-notext-plain-compact"] },
+          },
+          {
+            name: "excludeFullCategory",
+            in: "query",
+            description: "Exclude this full category",
+            schema: { type: "string", enum: ["required-json-text-described-spaced", "required-json-text-described-compact", "required-json-text-plain-spaced", "required-json-text-plain-compact", "required-json-notext-described-spaced", "required-json-notext-described-compact", "required-json-notext-plain-spaced", "required-json-notext-plain-compact", "required-nojson-text-described-spaced", "required-nojson-text-described-compact", "required-nojson-text-plain-spaced", "required-nojson-text-plain-compact", "required-nojson-notext-described-spaced", "required-nojson-notext-described-compact", "required-nojson-notext-plain-spaced", "required-nojson-notext-plain-compact", "optional-json-text-described-spaced", "optional-json-text-described-compact", "optional-json-text-plain-spaced", "optional-json-text-plain-compact", "optional-json-notext-described-spaced", "optional-json-notext-described-compact", "optional-json-notext-plain-spaced", "optional-json-notext-plain-compact", "optional-nojson-text-described-spaced", "optional-nojson-text-described-compact", "optional-nojson-text-plain-spaced", "optional-nojson-text-plain-compact", "optional-nojson-notext-described-spaced", "optional-nojson-notext-described-compact", "optional-nojson-notext-plain-spaced", "optional-nojson-notext-plain-compact"] },
+          },
+          {
+            name: "idFirstSegmentLength",
+            in: "query",
+            description: "First ID segment length in code points",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "excludeIdFirstSegmentLength",
+            in: "query",
+            description: "Exclude this first ID segment length",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "idLastSegmentLength",
+            in: "query",
+            description: "Last ID segment length in code points",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "excludeIdLastSegmentLength",
+            in: "query",
+            description: "Exclude this last ID segment length",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "minLengthSpread",
+            in: "query",
+            description: "Minimum longest-minus-shortest name/description/ID length spread in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxLengthSpread",
+            in: "query",
+            description: "Maximum longest-minus-shortest name/description/ID length spread in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -1161,6 +1209,14 @@ export const openapiDocument = {
                 "id-segments-desc",
                 "shortest-length-asc",
                 "shortest-length-desc",
+                "full-category",
+                "full-category-desc",
+                "id-first-segment-length-asc",
+                "id-first-segment-length-desc",
+                "id-last-segment-length-asc",
+                "id-last-segment-length-desc",
+                "length-spread-asc",
+                "length-spread-desc",
               ],
             },
           },
@@ -1168,7 +1224,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, excluded port type, required-input presence, version, excluded version, input/output port types and their exclusions, composite profile and its exclusion, input/output shape and its exclusion, detail category (required-input × JSON port × text port presence) and its exclusion, extended category (detail × description presence) and its exclusion, ID segment count and its exclusion, and total/input/output/required-input/optional-input/text/JSON port-count and name/description/ID/longest-port-name/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field length ranges, and sorted; default is registry order) with total, totalAll, per-category/version counts and option counts (profiles, shapes, detailCategories, extendedCategories, idSegments, portTypes, requiredInput, inputPortTypes, outputPortTypes) computed before filtering, and the default recipe",
+              "Registered modules (optionally filtered by keyword terms, category, excluded category, port type, excluded port type, required-input presence, version, excluded version, input/output port types and their exclusions, composite profile and its exclusion, input/output shape and its exclusion, detail category (required-input × JSON port × text port presence) and its exclusion, extended category (detail × description presence) and its exclusion, full category (extended × name whitespace presence) and its exclusion, ID segment count and its exclusion, first/last ID segment lengths and their exclusions, and total/input/output/required-input/optional-input/text/JSON port-count and name/description/ID/longest-port-name/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field/length-spread length ranges, and sorted; default is registry order) with total, totalAll, per-category/version counts and option counts (profiles, shapes, detailCategories, extendedCategories, idSegments, fullCategories, idSegmentLengths, portTypes, requiredInput, inputPortTypes, outputPortTypes) computed before filtering, and the default recipe",
           },
           "400": { description: "Invalid filter query" },
         },
@@ -1600,6 +1656,54 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 10000 },
           },
           {
+            name: "fullCategory",
+            in: "query",
+            description: "Full category: extended category × name whitespace presence",
+            schema: { type: "string", enum: ["bundled-available-tagged-linked-spaced", "bundled-available-tagged-linked-compact", "bundled-available-tagged-unlinked-spaced", "bundled-available-tagged-unlinked-compact", "bundled-available-untagged-linked-spaced", "bundled-available-untagged-linked-compact", "bundled-available-untagged-unlinked-spaced", "bundled-available-untagged-unlinked-compact", "bundled-unavailable-tagged-linked-spaced", "bundled-unavailable-tagged-linked-compact", "bundled-unavailable-tagged-unlinked-spaced", "bundled-unavailable-tagged-unlinked-compact", "bundled-unavailable-untagged-linked-spaced", "bundled-unavailable-untagged-linked-compact", "bundled-unavailable-untagged-unlinked-spaced", "bundled-unavailable-untagged-unlinked-compact", "external-available-tagged-linked-spaced", "external-available-tagged-linked-compact", "external-available-tagged-unlinked-spaced", "external-available-tagged-unlinked-compact", "external-available-untagged-linked-spaced", "external-available-untagged-linked-compact", "external-available-untagged-unlinked-spaced", "external-available-untagged-unlinked-compact", "external-unavailable-tagged-linked-spaced", "external-unavailable-tagged-linked-compact", "external-unavailable-tagged-unlinked-spaced", "external-unavailable-tagged-unlinked-compact", "external-unavailable-untagged-linked-spaced", "external-unavailable-untagged-linked-compact", "external-unavailable-untagged-unlinked-spaced", "external-unavailable-untagged-unlinked-compact"] },
+          },
+          {
+            name: "excludeFullCategory",
+            in: "query",
+            description: "Exclude this full category",
+            schema: { type: "string", enum: ["bundled-available-tagged-linked-spaced", "bundled-available-tagged-linked-compact", "bundled-available-tagged-unlinked-spaced", "bundled-available-tagged-unlinked-compact", "bundled-available-untagged-linked-spaced", "bundled-available-untagged-linked-compact", "bundled-available-untagged-unlinked-spaced", "bundled-available-untagged-unlinked-compact", "bundled-unavailable-tagged-linked-spaced", "bundled-unavailable-tagged-linked-compact", "bundled-unavailable-tagged-unlinked-spaced", "bundled-unavailable-tagged-unlinked-compact", "bundled-unavailable-untagged-linked-spaced", "bundled-unavailable-untagged-linked-compact", "bundled-unavailable-untagged-unlinked-spaced", "bundled-unavailable-untagged-unlinked-compact", "external-available-tagged-linked-spaced", "external-available-tagged-linked-compact", "external-available-tagged-unlinked-spaced", "external-available-tagged-unlinked-compact", "external-available-untagged-linked-spaced", "external-available-untagged-linked-compact", "external-available-untagged-unlinked-spaced", "external-available-untagged-unlinked-compact", "external-unavailable-tagged-linked-spaced", "external-unavailable-tagged-linked-compact", "external-unavailable-tagged-unlinked-spaced", "external-unavailable-tagged-unlinked-compact", "external-unavailable-untagged-linked-spaced", "external-unavailable-untagged-linked-compact", "external-unavailable-untagged-unlinked-spaced", "external-unavailable-untagged-unlinked-compact"] },
+          },
+          {
+            name: "idFirstSegmentLength",
+            in: "query",
+            description: "First ID segment length in code points",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "excludeIdFirstSegmentLength",
+            in: "query",
+            description: "Exclude this first ID segment length",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "idLastSegmentLength",
+            in: "query",
+            description: "Last ID segment length in code points",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "excludeIdLastSegmentLength",
+            in: "query",
+            description: "Exclude this last ID segment length",
+            schema: { type: "integer", minimum: 1, maximum: 10000 },
+          },
+          {
+            name: "minLengthSpread",
+            in: "query",
+            description: "Minimum longest-minus-shortest name/description/ID length spread in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
+            name: "maxLengthSpread",
+            in: "query",
+            description: "Maximum longest-minus-shortest name/description/ID length spread in code points",
+            schema: { type: "integer", minimum: 0, maximum: 10000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -1673,6 +1777,14 @@ export const openapiDocument = {
                 "id-segments-desc",
                 "shortest-length-asc",
                 "shortest-length-desc",
+                "full-category",
+                "full-category-desc",
+                "id-first-segment-length-asc",
+                "id-first-segment-length-desc",
+                "id-last-segment-length-asc",
+                "id-last-segment-length-desc",
+                "length-spread-asc",
+                "length-spread-desc",
               ],
             },
           },
@@ -1680,7 +1792,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, excluded author, license, excluded license, tag presence, version, excluded version, excluded source, linked-module and required-input presence, composite profile and its exclusion, input/output shape and its exclusion, detail category (source × availability × tag presence) and its exclusion, extended category (detail × linked-module presence) and its exclusion, ID segment count and its exclusion, and tag/port/input/output/required-input/optional-input/text/JSON port count and name/description/ID/author/longest-tag/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field length ranges and sorted (default is catalog order), with total, totalAll, per-category/tag/author/license/version counts and option counts (source, available, tags, linked, requiredInput, profiles, shapes, detailCategories, extendedCategories, idSegments) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
+              "Searchable bundled catalog plus validated external catalog metadata when configured, optionally filtered by keyword terms, category, excluded category, tags, excluded tags, source, availability, author, excluded author, license, excluded license, tag presence, version, excluded version, excluded source, linked-module and required-input presence, composite profile and its exclusion, input/output shape and its exclusion, detail category (source × availability × tag presence) and its exclusion, extended category (detail × linked-module presence) and its exclusion, full category (extended × name whitespace presence) and its exclusion, ID segment count and its exclusion, first/last ID segment lengths and their exclusions, and tag/port/input/output/required-input/optional-input/text/JSON port count and name/description/ID/author/longest-tag/total-port-name/total-port-description/longest-port-description/total/longest/shortest-field/length-spread length ranges and sorted (default is catalog order), with total, totalAll, per-category/tag/author/license/version counts and option counts (source, available, tags, linked, requiredInput, profiles, shapes, detailCategories, extendedCategories, idSegments, fullCategories, idSegmentLengths) computed before filtering. External code is never fetched or executed; unavailable entries are metadata-only.",
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/MarketplaceResponse" },

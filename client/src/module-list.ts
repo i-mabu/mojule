@@ -74,6 +74,15 @@ export interface ModuleListFilters {
   excludeIdSegments: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 全区分と除外、IDの最初／最後の区分の文字数と除外、文字数差の範囲。
+  fullCategory: string;
+  excludeFullCategory: string;
+  idFirstSegmentLength: string;
+  excludeIdFirstSegmentLength: string;
+  idLastSegmentLength: string;
+  excludeIdLastSegmentLength: string;
+  minLengthSpread: string;
+  maxLengthSpread: string;
   sort: string;
   // 📌 レシピ編集中のモジュールだけに絞る（画面側だけで判定する）。
   inRecipeOnly: boolean;
@@ -156,6 +165,15 @@ export interface MarketplaceListFilters {
   excludeIdSegments: string;
   minShortestLength: string;
   maxShortestLength: string;
+  // 🧩 全区分と除外、IDの最初／最後の区分の文字数と除外、文字数差の範囲。
+  fullCategory: string;
+  excludeFullCategory: string;
+  idFirstSegmentLength: string;
+  excludeIdFirstSegmentLength: string;
+  idLastSegmentLength: string;
+  excludeIdLastSegmentLength: string;
+  minLengthSpread: string;
+  maxLengthSpread: string;
   sort: string;
 }
 
@@ -218,6 +236,14 @@ export const emptyModuleListFilters: ModuleListFilters = {
   excludeIdSegments: "",
   minShortestLength: "",
   maxShortestLength: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  idFirstSegmentLength: "",
+  excludeIdFirstSegmentLength: "",
+  idLastSegmentLength: "",
+  excludeIdLastSegmentLength: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   sort: "registry",
   inRecipeOnly: false,
 };
@@ -289,6 +315,14 @@ export const emptyMarketplaceListFilters: MarketplaceListFilters = {
   excludeIdSegments: "",
   minShortestLength: "",
   maxShortestLength: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  idFirstSegmentLength: "",
+  excludeIdFirstSegmentLength: "",
+  idLastSegmentLength: "",
+  excludeIdLastSegmentLength: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   sort: "catalog",
 };
 
@@ -354,6 +388,14 @@ export function activeModuleListFilterCount(
     filters.excludeIdSegments,
     filters.minShortestLength,
     filters.maxShortestLength,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.idFirstSegmentLength,
+    filters.excludeIdFirstSegmentLength,
+    filters.idLastSegmentLength,
+    filters.excludeIdLastSegmentLength,
+    filters.minLengthSpread,
+    filters.maxLengthSpread,
     filters.inRecipeOnly ? "in-recipe" : "",
     filters.sort === "registry" ? "" : filters.sort,
   ].filter(Boolean).length;
@@ -429,6 +471,14 @@ export function activeMarketplaceListFilterCount(
     filters.excludeIdSegments,
     filters.minShortestLength,
     filters.maxShortestLength,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.idFirstSegmentLength,
+    filters.excludeIdFirstSegmentLength,
+    filters.idLastSegmentLength,
+    filters.excludeIdLastSegmentLength,
+    filters.minLengthSpread,
+    filters.maxLengthSpread,
     filters.sort === "catalog" ? "" : filters.sort,
   ].filter(Boolean).length;
 }
@@ -724,6 +774,176 @@ function marketplaceExtendedFilterConflicts(
   );
 }
 
+// 🔤 文字数差（最長−最短）と個別・合計・最長・最短の矛盾を判定する。
+function lengthSpreadFilterConflicts(filters: {
+  minNameLength: string;
+  maxNameLength: string;
+  minDescriptionLength: string;
+  maxDescriptionLength: string;
+  minIdLength: string;
+  maxIdLength: string;
+  minTotalLength: string;
+  maxTotalLength: string;
+  minLongestLength: string;
+  maxLongestLength: string;
+  minShortestLength: string;
+  maxShortestLength: string;
+  minLengthSpread: string;
+  maxLengthSpread: string;
+}): boolean {
+  const num = (value: string) => (value === "" ? undefined : Number(value));
+  const mins = [num(filters.minNameLength), num(filters.minDescriptionLength), num(filters.minIdLength)];
+  const maxes = [num(filters.maxNameLength), num(filters.maxDescriptionLength), num(filters.maxIdLength)];
+  const minSpread = num(filters.minLengthSpread);
+  const maxSpread = num(filters.maxLengthSpread);
+  const minTotal = num(filters.minTotalLength);
+  const maxTotal = num(filters.maxTotalLength);
+  const minLongest = num(filters.minLongestLength);
+  const maxLongest = num(filters.maxLongestLength);
+  const minShortest = num(filters.minShortestLength);
+  const maxShortest = num(filters.maxShortestLength);
+  return (
+    rangeReversed(filters.minLengthSpread, filters.maxLengthSpread) ||
+    (minSpread !== undefined &&
+      maxLongest !== undefined &&
+      minSpread > maxLongest) ||
+    (minSpread !== undefined &&
+      maxTotal !== undefined &&
+      minSpread > maxTotal) ||
+    (minSpread !== undefined &&
+      maxes.every((value) => value !== undefined) &&
+      minSpread > Math.max(...maxes.map((v) => v ?? 0))) ||
+    (minSpread !== undefined &&
+      maxLongest !== undefined &&
+      minShortest !== undefined &&
+      minSpread > maxLongest - minShortest) ||
+    (minSpread !== undefined &&
+      maxTotal !== undefined &&
+      minShortest !== undefined &&
+      minSpread + minShortest * 3 > maxTotal) ||
+    (minSpread !== undefined &&
+      maxLongest !== undefined &&
+      minTotal !== undefined &&
+      minSpread + minTotal > maxLongest * 3) ||
+    (maxSpread !== undefined &&
+      minLongest !== undefined &&
+      maxShortest !== undefined &&
+      maxSpread < minLongest - maxShortest) ||
+    (maxSpread !== undefined &&
+      mins.some(
+        (min, index) =>
+          min !== undefined &&
+          maxes.some(
+            (max, other) =>
+              index !== other && max !== undefined && min - max > maxSpread,
+          ),
+      )) ||
+    (maxSpread !== undefined &&
+      minTotal !== undefined &&
+      maxShortest !== undefined &&
+      maxSpread * 2 + maxShortest * 3 < minTotal) ||
+    (maxSpread !== undefined &&
+      minLongest !== undefined &&
+      maxTotal !== undefined &&
+      maxSpread * 2 + maxTotal < minLongest * 3)
+  );
+}
+// 🔢 IDの最初／最後の区分の文字数と区分数・ID文字数の矛盾を判定する。
+function idSegmentLengthFilterConflicts(filters: {
+  idSegments: string;
+  minIdLength: string;
+  maxIdLength: string;
+  idFirstSegmentLength: string;
+  excludeIdFirstSegmentLength: string;
+  idLastSegmentLength: string;
+  excludeIdLastSegmentLength: string;
+}): boolean {
+  const num = (value: string) => (value === "" ? undefined : Number(value));
+  const first = num(filters.idFirstSegmentLength);
+  const last = num(filters.idLastSegmentLength);
+  const segments = num(filters.idSegments);
+  const single = segments === 1;
+  const minIdFromSegments =
+    first !== undefined && last !== undefined
+      ? single
+        ? first
+        : first + last + 1 + Math.max(0, (segments ?? 2) - 2) * 2
+      : first !== undefined || last !== undefined
+        ? (first ?? last ?? 0) + Math.max(0, (segments ?? 1) - 1) * 2
+        : undefined;
+  const maxId = num(filters.maxIdLength);
+  const minId = num(filters.minIdLength);
+  return (
+    (first !== undefined &&
+      filters.idFirstSegmentLength === filters.excludeIdFirstSegmentLength) ||
+    (last !== undefined &&
+      filters.idLastSegmentLength === filters.excludeIdLastSegmentLength) ||
+    (single && first !== undefined && last !== undefined && first !== last) ||
+    (single &&
+      first !== undefined &&
+      filters.idFirstSegmentLength === filters.excludeIdLastSegmentLength) ||
+    (single &&
+      last !== undefined &&
+      filters.idLastSegmentLength === filters.excludeIdFirstSegmentLength) ||
+    (maxId !== undefined &&
+      minIdFromSegments !== undefined &&
+      maxId < minIdFromSegments) ||
+    (single && first !== undefined && minId !== undefined && minId > first) ||
+    (single && last !== undefined && minId !== undefined && minId > last)
+  );
+}
+// 🧩 全区分（拡張区分×名前の空白の有無）と既存条件の矛盾を判定する。
+function moduleFullFilterConflicts(filters: ModuleListFilters): boolean {
+  const excluded = filters.excludeFullCategory;
+  const excludedExtended = excluded.replace(/-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    filters.extendedCategory === excludedExtended &&
+    excluded.endsWith("-compact") &&
+    filters.maxNameLength === "0"
+  )
+    return true;
+  if (!filters.fullCategory) return false;
+  const extended = filters.fullCategory.replace(/-(spaced|compact)$/, "");
+  const spaced = filters.fullCategory.endsWith("-spaced");
+  return (
+    filters.fullCategory === filters.excludeFullCategory ||
+    (filters.extendedCategory !== "" &&
+      filters.extendedCategory !== extended) ||
+    moduleExtendedFilterConflicts({
+      ...filters,
+      extendedCategory: extended,
+    }) ||
+    (spaced && filters.maxNameLength === "0")
+  );
+}
+function marketplaceFullFilterConflicts(
+  filters: MarketplaceListFilters,
+): boolean {
+  const excluded = filters.excludeFullCategory;
+  const excludedExtended = excluded.replace(/-(spaced|compact)$/, "");
+  if (
+    excluded &&
+    filters.extendedCategory === excludedExtended &&
+    excluded.endsWith("-compact") &&
+    filters.maxNameLength === "0"
+  )
+    return true;
+  if (!filters.fullCategory) return false;
+  const extended = filters.fullCategory.replace(/-(spaced|compact)$/, "");
+  const spaced = filters.fullCategory.endsWith("-spaced");
+  return (
+    filters.fullCategory === filters.excludeFullCategory ||
+    (filters.extendedCategory !== "" &&
+      filters.extendedCategory !== extended) ||
+    marketplaceExtendedFilterConflicts({
+      ...filters,
+      extendedCategory: extended,
+    }) ||
+    (spaced && filters.maxNameLength === "0")
+  );
+}
+
 export function moduleListFilterError(
   filters: ModuleListFilters,
 ): "ports" | "inputs" | "outputs" | "overlap" | null {
@@ -797,8 +1017,11 @@ export function moduleListFilterError(
         Number(filters.minJsonPorts || 0) > 0)) ||
     moduleDetailFilterConflicts(filters) ||
     moduleExtendedFilterConflicts(filters) ||
+    moduleFullFilterConflicts(filters) ||
     idSegmentsFilterConflicts(filters) ||
+    idSegmentLengthFilterConflicts(filters) ||
     shortestLengthFilterConflicts(filters) ||
+    lengthSpreadFilterConflicts(filters) ||
     totalLongestFilterConflicts(filters) ||
     (filters.portType === "text" && filters.maxTextPorts === "0") ||
     (filters.portType === "json" && filters.maxJsonPorts === "0") ||
@@ -912,8 +1135,11 @@ export function marketplaceListFilterError(
       filters.available === "true") ||
     marketplaceDetailFilterConflicts(filters) ||
     marketplaceExtendedFilterConflicts(filters) ||
+    marketplaceFullFilterConflicts(filters) ||
     idSegmentsFilterConflicts(filters) ||
+    idSegmentLengthFilterConflicts(filters) ||
     shortestLengthFilterConflicts(filters) ||
+    lengthSpreadFilterConflicts(filters) ||
     totalLongestFilterConflicts(filters) ||
     (filters.hasTags === "false" &&
       Number(filters.minLongestTagLength || 0) > 0) ||
@@ -1062,6 +1288,28 @@ export function moduleListParams(
     params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength !== "")
     params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.fullCategory)
+    params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory)
+    params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.idFirstSegmentLength)
+    params.set("idFirstSegmentLength", filters.idFirstSegmentLength);
+  if (filters.excludeIdFirstSegmentLength)
+    params.set(
+      "excludeIdFirstSegmentLength",
+      filters.excludeIdFirstSegmentLength,
+    );
+  if (filters.idLastSegmentLength)
+    params.set("idLastSegmentLength", filters.idLastSegmentLength);
+  if (filters.excludeIdLastSegmentLength)
+    params.set(
+      "excludeIdLastSegmentLength",
+      filters.excludeIdLastSegmentLength,
+    );
+  if (filters.minLengthSpread !== "")
+    params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread !== "")
+    params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.sort !== "registry") params.set("sort", filters.sort);
   return params;
 }
@@ -1193,6 +1441,28 @@ export function marketplaceListParams(
     params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength !== "")
     params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.fullCategory)
+    params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory)
+    params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.idFirstSegmentLength)
+    params.set("idFirstSegmentLength", filters.idFirstSegmentLength);
+  if (filters.excludeIdFirstSegmentLength)
+    params.set(
+      "excludeIdFirstSegmentLength",
+      filters.excludeIdFirstSegmentLength,
+    );
+  if (filters.idLastSegmentLength)
+    params.set("idLastSegmentLength", filters.idLastSegmentLength);
+  if (filters.excludeIdLastSegmentLength)
+    params.set(
+      "excludeIdLastSegmentLength",
+      filters.excludeIdLastSegmentLength,
+    );
+  if (filters.minLengthSpread !== "")
+    params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread !== "")
+    params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.sort !== "catalog") params.set("sort", filters.sort);
   return params;
 }
