@@ -53,6 +53,12 @@ export interface VersionListFilters {
   excludeSavedHour: string;
   minShortestLength: string;
   maxShortestLength: string;
+  fullCategory: string;
+  excludeFullCategory: string;
+  savedMinute: string;
+  excludeSavedMinute: string;
+  minLengthSpread: string;
+  maxLengthSpread: string;
   minTags: string;
   maxTags: string;
   minModules: string;
@@ -126,6 +132,12 @@ export const emptyVersionListFilters: VersionListFilters = {
   excludeSavedHour: "",
   minShortestLength: "",
   maxShortestLength: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  savedMinute: "",
+  excludeSavedMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
   minTags: "",
   maxTags: "",
   minModules: "",
@@ -215,6 +227,11 @@ export function activeVersionListFilterCount(
     filters.savedHour,
     filters.excludeSavedHour,
     filters.minShortestLength || filters.maxShortestLength,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.savedMinute,
+    filters.excludeSavedMinute,
+    filters.minLengthSpread || filters.maxLengthSpread,
     filters.minTags || filters.maxTags,
     filters.minModules || filters.maxModules,
     filters.minTimeoutSeconds || filters.maxTimeoutSeconds,
@@ -262,6 +279,9 @@ export function versionListFilterError(
   | "extendedCategory"
   | "savedHour"
   | "shortestLength"
+  | "fullCategory"
+  | "savedMinute"
+  | "lengthSpread"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -679,9 +699,160 @@ export function versionListFilterError(
     (filters.hasDescription === "true" ||
       (filters.minDescriptionLength &&
         Number(filters.minDescriptionLength) > 0) ||
-      filters.extendedCategory.endsWith("-described"))
+      filters.extendedCategory.endsWith("-described") ||
+      filters.fullCategory.includes("-described-"))
   )
     return "shortestLength";
+  if (filters.fullCategory && filters.fullCategory === filters.excludeFullCategory)
+    return "fullCategory";
+  if (filters.fullCategory) {
+    // 🧭 全区分は拡張区分・詳細状態区分・説明の有無・現在／過去・種別・
+    // タイムアウト設定・複合区分・状態区分・名前の空白と食い違わないようにする。
+    const [state, source, timeout, description, spacing] =
+      filters.fullCategory.split("-");
+    const detail = `${state}-${source}-${timeout}`;
+    const extended = `${detail}-${description}`;
+    const described = description === "described";
+    const spaced = spacing === "spaced";
+    if (
+      (filters.state && filters.state !== state) ||
+      (filters.source && filters.source !== source) ||
+      (filters.timeout && filters.timeout !== timeout) ||
+      filters.excludeState === state ||
+      filters.excludeSource === source ||
+      filters.excludeTimeout === timeout ||
+      (filters.lifecycle && filters.lifecycle !== `${state}-${source}`) ||
+      (filters.category && filters.category !== `${state}-${timeout}`) ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      (filters.extendedCategory && filters.extendedCategory !== extended) ||
+      filters.excludeLifecycle === `${state}-${source}` ||
+      filters.excludeCategory === `${state}-${timeout}` ||
+      filters.excludeDetailCategory === detail ||
+      filters.excludeExtendedCategory === extended ||
+      (filters.hasDescription &&
+        filters.hasDescription !== String(described)) ||
+      (described &&
+        filters.maxDescriptionLength &&
+        Number(filters.maxDescriptionLength) === 0) ||
+      (!described &&
+        filters.minDescriptionLength &&
+        Number(filters.minDescriptionLength) > 0) ||
+      (spaced &&
+        filters.maxNameLength &&
+        Number(filters.maxNameLength) < 2)
+    )
+      return "fullCategory";
+    if (
+      timeout === "default" &&
+      (filters.minTimeoutSeconds || filters.maxTimeoutSeconds)
+    )
+      return "fullCategory";
+    if (
+      timeout === "unlimited" &&
+      filters.minTimeoutSeconds &&
+      Number(filters.minTimeoutSeconds) > 0
+    )
+      return "fullCategory";
+    if (
+      source === "save" &&
+      (filters.minRestoredFrom || filters.maxRestoredFrom)
+    )
+      return "fullCategory";
+  }
+  if (filters.excludeFullCategory) {
+    // 🧭 除外全区分が他の条件で固定される場合は知らせる。
+    const [state, source, timeout, description, spacing] =
+      filters.excludeFullCategory.split("-");
+    const detail = `${state}-${source}-${timeout}`;
+    const extended = `${detail}-${description}`;
+    const described = description === "described";
+    const spaced = spacing === "spaced";
+    const stateFixed =
+      filters.state === state ||
+      (filters.excludeState !== "" && filters.excludeState !== state);
+    const sourceFixed =
+      filters.source === source ||
+      (filters.excludeSource !== "" && filters.excludeSource !== source);
+    const timeoutFixed = filters.timeout === timeout;
+    const detailFixed =
+      filters.detailCategory === detail ||
+      filters.extendedCategory.startsWith(`${detail}-`) ||
+      (stateFixed && sourceFixed && timeoutFixed) ||
+      (filters.lifecycle === `${state}-${source}` && timeoutFixed) ||
+      (filters.category === `${state}-${timeout}` && sourceFixed);
+    const descriptionFixed =
+      filters.hasDescription === String(described) ||
+      (described &&
+        filters.minDescriptionLength !== "" &&
+        Number(filters.minDescriptionLength) > 0) ||
+      (!described &&
+        filters.maxDescriptionLength !== "" &&
+        Number(filters.maxDescriptionLength) === 0);
+    const extendedFixed =
+      filters.extendedCategory === extended ||
+      (detailFixed && descriptionFixed);
+    const shapeFixed =
+      !spaced &&
+      filters.maxNameLength !== "" &&
+      Number(filters.maxNameLength) <= 1;
+    if (extendedFixed && shapeFixed) return "fullCategory";
+  }
+  if (filters.savedMinute && filters.savedMinute === filters.excludeSavedMinute)
+    return "savedMinute";
+  if (
+    filters.minLengthSpread &&
+    filters.maxLengthSpread &&
+    Number(filters.minLengthSpread) > Number(filters.maxLengthSpread)
+  )
+    return "lengthSpread";
+  if (
+    filters.minLengthSpread &&
+    ((filters.maxLongestLength &&
+      Number(filters.minLengthSpread) > Number(filters.maxLongestLength)) ||
+      (filters.maxTotalLength &&
+        Number(filters.minLengthSpread) > Number(filters.maxTotalLength)) ||
+      (filters.minShortestLength &&
+        filters.maxTotalLength &&
+        Number(filters.minLengthSpread) +
+          Number(filters.minShortestLength) * 2 >
+          Number(filters.maxTotalLength)))
+  )
+    return "lengthSpread";
+  if (filters.maxLengthSpread) {
+    // 🔤 文字数差と個別・最長・最短の文字数範囲の矛盾。
+    const maxSpread = Number(filters.maxLengthSpread);
+    const pairs: Array<[string, string]> = [
+      [filters.minLongestLength, filters.maxShortestLength],
+      [filters.minNameLength, filters.maxDescriptionLength],
+      [filters.minDescriptionLength, filters.maxNameLength],
+      [filters.minNameLength, filters.maxShortestLength],
+      [filters.minDescriptionLength, filters.maxShortestLength],
+      [filters.minTagLength, filters.maxShortestLength],
+      [filters.minTagLength, filters.maxNameLength],
+      [filters.minTagLength, filters.maxDescriptionLength],
+      [filters.minModuleIdLength, filters.maxShortestLength],
+      [filters.minModuleIdLength, filters.maxNameLength],
+      [filters.minModuleIdLength, filters.maxDescriptionLength],
+    ];
+    if (
+      pairs.some(
+        ([min, max]) => min && max && Number(min) - Number(max) > maxSpread,
+      )
+    )
+      return "lengthSpread";
+    // 📝 説明が無ければ最短は 0 文字で、名前の分だけ差が出る。
+    const plainFixed =
+      filters.hasDescription === "false" ||
+      (filters.maxDescriptionLength !== "" &&
+        Number(filters.maxDescriptionLength) === 0) ||
+      filters.extendedCategory.endsWith("-plain") ||
+      filters.fullCategory.includes("-plain-");
+    if (
+      plainFixed &&
+      maxSpread < Math.max(1, Number(filters.minNameLength || 0))
+    )
+      return "lengthSpread";
+  }
   return null;
 }
 
@@ -766,6 +937,16 @@ export function versionListParams(
     params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength)
     params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.fullCategory) params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory)
+    params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.savedMinute) params.set("savedMinute", filters.savedMinute);
+  if (filters.excludeSavedMinute)
+    params.set("excludeSavedMinute", filters.excludeSavedMinute);
+  if (filters.minLengthSpread)
+    params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread)
+    params.set("maxLengthSpread", filters.maxLengthSpread);
   if (filters.minTags) params.set("minTags", filters.minTags);
   if (filters.maxTags) params.set("maxTags", filters.maxTags);
   if (filters.minModules) params.set("minModules", filters.minModules);

@@ -67,6 +67,9 @@ export type VersionExtendedCategoryFilter =
   | "past-restore-unlimited-plain"
   | "past-restore-limited-described"
   | "past-restore-limited-plain";
+// 🧭 全区分は拡張区分と名前の空白の有無の組み合わせ。
+export type VersionFullCategoryFilter =
+  `${VersionExtendedCategoryFilter}-${"spaced" | "compact"}`;
 export type VersionMatchFilter =
   | "all"
   | "version"
@@ -131,6 +134,12 @@ export interface VersionListQuery {
   excludeSavedHour?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  fullCategory?: VersionFullCategoryFilter;
+  excludeFullCategory?: VersionFullCategoryFilter;
+  savedMinute?: number;
+  excludeSavedMinute?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   minTags?: number;
   maxTags?: number;
   minModules?: number;
@@ -197,7 +206,13 @@ export interface VersionListQuery {
     | "saved-hour-asc"
     | "saved-hour-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "saved-minute-asc"
+    | "saved-minute-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
   savedFrom?: string;
   savedTo?: string;
   minVersion?: number;
@@ -237,6 +252,11 @@ const extendedCategories: VersionExtendedCategoryFilter[] =
   detailCategories.flatMap((detailCategory) => [
     `${detailCategory}-described` as VersionExtendedCategoryFilter,
     `${detailCategory}-plain` as VersionExtendedCategoryFilter,
+  ]);
+const fullCategories: VersionFullCategoryFilter[] =
+  extendedCategories.flatMap((extendedCategory) => [
+    `${extendedCategory}-spaced` as VersionFullCategoryFilter,
+    `${extendedCategory}-compact` as VersionFullCategoryFilter,
   ]);
 const lifecycles: VersionLifecycleFilter[] = [
   "current-save",
@@ -395,6 +415,24 @@ function extendedCategoryOf(
 // 🗓️ 保存時は UTC の時（0〜23）で数える。
 function savedHourOf(entry: RecipeVersion): number {
   return new Date(entry.savedAt).getUTCHours();
+}
+
+function fullCategoryOf(
+  entry: RecipeVersion,
+  currentVersion: number,
+): VersionFullCategoryFilter {
+  const spaced = /\s/.test(entry.recipe.name);
+  return `${extendedCategoryOf(entry, currentVersion)}-${spaced ? "spaced" : "compact"}` as VersionFullCategoryFilter;
+}
+
+// 🗓️ 保存分は UTC の分（0〜59）で数える。
+function savedMinuteOf(entry: RecipeVersion): number {
+  return new Date(entry.savedAt).getUTCMinutes();
+}
+
+// 🔤 文字数差は最長項目と最短項目の差とする。
+function lengthSpreadOf(entry: RecipeVersion): number {
+  return longestLengthOf(entry) - shortestLengthOf(entry);
 }
 
 function longestLengthOf(entry: RecipeVersion): number {
@@ -739,6 +777,36 @@ export function searchVersions(
       shortestLengthOf(entry) > query.maxShortestLength
     )
       return false;
+    if (
+      query.fullCategory &&
+      fullCategoryOf(entry, currentVersion) !== query.fullCategory
+    )
+      return false;
+    if (
+      query.excludeFullCategory &&
+      fullCategoryOf(entry, currentVersion) === query.excludeFullCategory
+    )
+      return false;
+    if (
+      query.savedMinute !== undefined &&
+      savedMinuteOf(entry) !== query.savedMinute
+    )
+      return false;
+    if (
+      query.excludeSavedMinute !== undefined &&
+      savedMinuteOf(entry) === query.excludeSavedMinute
+    )
+      return false;
+    if (
+      query.minLengthSpread !== undefined &&
+      lengthSpreadOf(entry) < query.minLengthSpread
+    )
+      return false;
+    if (
+      query.maxLengthSpread !== undefined &&
+      lengthSpreadOf(entry) > query.maxLengthSpread
+    )
+      return false;
     if (query.savedFrom && entry.savedAt < query.savedFrom) return false;
     if (query.savedTo && entry.savedAt > query.savedTo) return false;
     if (query.minVersion !== undefined && entry.version < query.minVersion)
@@ -975,6 +1043,24 @@ export function searchVersions(
         return shortestLengthOf(left) - shortestLengthOf(right) || tie(left, right);
       case "shortest-length-desc":
         return shortestLengthOf(right) - shortestLengthOf(left) || tie(left, right);
+      case "full-category":
+      case "full-category-desc": {
+        const order = (entry: RecipeVersion) =>
+          fullCategories.indexOf(fullCategoryOf(entry, currentVersion));
+        return (
+          (query.sort === "full-category"
+            ? order(left) - order(right)
+            : order(right) - order(left)) || tie(left, right)
+        );
+      }
+      case "saved-minute-asc":
+        return savedMinuteOf(left) - savedMinuteOf(right) || tie(left, right);
+      case "saved-minute-desc":
+        return savedMinuteOf(right) - savedMinuteOf(left) || tie(left, right);
+      case "length-spread-asc":
+        return lengthSpreadOf(left) - lengthSpreadOf(right) || tie(left, right);
+      case "length-spread-desc":
+        return lengthSpreadOf(right) - lengthSpreadOf(left) || tie(left, right);
       default:
         return tie(left, right);
     }
@@ -992,6 +1078,7 @@ export function searchVersions(
   const weekdayCounts = new Map<number, number>();
   const dayCounts = new Map<number, number>();
   const hourCounts = new Map<number, number>();
+  const minuteCounts = new Map<number, number>();
   for (const entry of versions) {
     const year = savedYearOf(entry);
     yearCounts.set(year, (yearCounts.get(year) || 0) + 1);
@@ -1005,6 +1092,8 @@ export function searchVersions(
     dayCounts.set(day, (dayCounts.get(day) || 0) + 1);
     const hour = savedHourOf(entry);
     hourCounts.set(hour, (hourCounts.get(hour) || 0) + 1);
+    const minute = savedMinuteOf(entry);
+    minuteCounts.set(minute, (minuteCounts.get(minute) || 0) + 1);
   }
   const moduleCounts = new Map<string, number>();
   const tagCounts = new Map<string, { tag: string; count: number }>();
@@ -1103,5 +1192,14 @@ export function searchVersions(
     savedHours: [...hourCounts.entries()]
       .map(([hour, count]) => ({ hour, count }))
       .sort((a, b) => a.hour - b.hour),
+    fullCategories: fullCategories.map((fullCategory) => ({
+      fullCategory,
+      count: versions.filter(
+        (entry) => fullCategoryOf(entry, currentVersion) === fullCategory,
+      ).length,
+    })),
+    savedMinutes: [...minuteCounts.entries()]
+      .map(([minute, count]) => ({ minute, count }))
+      .sort((a, b) => a.minute - b.minute),
   };
 }

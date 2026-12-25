@@ -1413,6 +1413,34 @@ const english: Record<string, string> = {
     "The extended category conflicts with other filters.",
   "保存時と除外保存時は別の時にしてください。":
     "Choose a different saved hour to exclude.",
+  "バージョン履歴の全区分で絞り込み":
+    "Filter version history by full category",
+  "バージョン履歴の除外全区分で絞り込み":
+    "Filter version history by excluded full category",
+  "全区分すべて": "All full categories",
+  "除外全区分なし": "No excluded full category",
+  "名前の空白あり": "spaced name",
+  "名前の空白なし": "compact name",
+  "バージョン履歴の保存分で絞り込み":
+    "Filter version history by saved minute",
+  "バージョン履歴の除外保存分で絞り込み":
+    "Filter version history by excluded saved minute",
+  "保存分すべて": "All saved minutes",
+  "除外保存分なし": "No excluded saved minute",
+  "全区分順": "Full category order",
+  "全区分逆順": "Reverse full category order",
+  "保存分の早い順": "Earliest saved minute first",
+  "保存分の遅い順": "Latest saved minute first",
+  "バージョン履歴の文字数差の下限":
+    "Version history minimum length spread",
+  "バージョン履歴の文字数差の上限":
+    "Version history maximum length spread",
+  "全区分と他の条件が矛盾しています。":
+    "The full category conflicts with other filters.",
+  "保存分と除外保存分は別の分にしてください。":
+    "Choose a different saved minute to exclude.",
+  "文字数差の範囲と個別の文字数範囲を見直してください。":
+    "Check the length spread range and the individual length ranges.",
 
 
   // 📌 保存済みレシピ・版履歴
