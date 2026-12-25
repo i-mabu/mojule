@@ -162,6 +162,14 @@ export type AuditFilter = {
   // 🔢 記録ID・操作者ID・操作種別の最短項目の文字数。
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 📋 全区分（拡張区分×操作者名の空白の有無）と記録秒（UTC）。
+  fullCategory?: string;
+  excludeFullCategory?: string;
+  createdSecond?: number;
+  excludeCreatedSecond?: number;
+  // 🔢 記録ID・操作者ID・操作種別の最長と最短の文字数差。
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   target?: string;
   excludeTarget?: string;
   detail?: string;
@@ -222,7 +230,13 @@ export type AuditFilter = {
     | "created-minute-asc"
     | "created-minute-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "created-second-asc"
+    | "created-second-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
   limit?: number;
   offset?: number;
 };
@@ -300,6 +314,8 @@ export const audit = {
       Math.max(...itemLengthsOf(entry));
     const shortestLengthOf = (entry: AuditEntry) =>
       Math.min(...itemLengthsOf(entry));
+    const lengthSpreadOf = (entry: AuditEntry) =>
+      longestLengthOf(entry) - shortestLengthOf(entry);
     // 📋 拡張区分は記録範囲×ロール×対象・補足の有無の組み合わせ。
     // ワークスペースの記録・owner・対象と補足ありを先に並べる。
     const extendedCategoryOf = (entry: AuditEntry) =>
@@ -325,6 +341,19 @@ export const audit = {
     const createdMinuteOf = (entry: AuditEntry) => {
       const date = new Date(entry.createdAt);
       return Number.isNaN(date.getTime()) ? null : date.getUTCMinutes();
+    };
+    // 📋 全区分は拡張区分×操作者名の空白の有無。操作者なしは空白なし。
+    const fullCategoryOf = (entry: AuditEntry) =>
+      `${extendedCategoryOf(entry)}-${
+        /\s/.test(entry.actor?.name ?? "") ? "spaced" : "compact"
+      }`;
+    const fullCategoryOrder = extendedCategoryOrder.flatMap((extended) =>
+      ["spaced", "compact"].map((spacing) => `${extended}-${spacing}`),
+    );
+    // 🕐 記録秒は UTC。日時が読めない記録は対象外にする。
+    const createdSecondOf = (entry: AuditEntry) => {
+      const date = new Date(entry.createdAt);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCSeconds();
     };
     // 🗓️ 記録年月・記録日は UTC。日時が読めない記録は対象外にする。
     const createdYearMonthOf = (entry: AuditEntry) => {
@@ -449,6 +478,19 @@ export const audit = {
       )
         .map(({ key, count }) => ({ minute: Number(key), count }))
         .sort((a, b) => a.minute - b.minute),
+      fullCategories: fullCategoryOrder.map((value) => ({
+        value,
+        count: visible.filter((entry) => fullCategoryOf(entry) === value)
+          .length,
+      })),
+      seconds: tally(
+        visible.flatMap((entry) => {
+          const second = createdSecondOf(entry);
+          return second === null ? [] : [String(second)];
+        }),
+      )
+        .map(({ key, count }) => ({ second: Number(key), count }))
+        .sort((a, b) => a.second - b.second),
       hours: tally(
         visible.flatMap((entry) => {
           const hour = createdHourOf(entry);
@@ -702,6 +744,35 @@ export const audit = {
         (entry) =>
           filter.maxShortestLength === undefined ||
           shortestLengthOf(entry) <= filter.maxShortestLength,
+      )
+      .filter(
+        (entry) =>
+          !filter.fullCategory || fullCategoryOf(entry) === filter.fullCategory,
+      )
+      .filter(
+        (entry) =>
+          !filter.excludeFullCategory ||
+          fullCategoryOf(entry) !== filter.excludeFullCategory,
+      )
+      .filter(
+        (entry) =>
+          filter.createdSecond === undefined ||
+          createdSecondOf(entry) === filter.createdSecond,
+      )
+      .filter(
+        (entry) =>
+          filter.excludeCreatedSecond === undefined ||
+          createdSecondOf(entry) !== filter.excludeCreatedSecond,
+      )
+      .filter(
+        (entry) =>
+          filter.minLengthSpread === undefined ||
+          lengthSpreadOf(entry) >= filter.minLengthSpread,
+      )
+      .filter(
+        (entry) =>
+          filter.maxLengthSpread === undefined ||
+          lengthSpreadOf(entry) <= filter.maxLengthSpread,
       )
       .filter(
         (entry) => !filter.actorId || entry.actor?.id === filter.actorId,
@@ -967,14 +1038,18 @@ export const audit = {
           filter.sort === "longest-length-asc" ||
           filter.sort === "longest-length-desc" ||
           filter.sort === "shortest-length-asc" ||
-          filter.sort === "shortest-length-desc"
+          filter.sort === "shortest-length-desc" ||
+          filter.sort === "length-spread-asc" ||
+          filter.sort === "length-spread-desc"
         ) {
           const lengthOf = (entry: AuditEntry) =>
             filter.sort?.startsWith("total")
               ? totalLengthOf(entry)
               : filter.sort?.startsWith("shortest")
                 ? shortestLengthOf(entry)
-                : longestLengthOf(entry);
+                : filter.sort?.startsWith("length-spread")
+                  ? lengthSpreadOf(entry)
+                  : longestLengthOf(entry);
           const byLength = lengthOf(a) - lengthOf(b);
           return (filter.sort.endsWith("-asc") ? byLength : -byLength) || newest;
         }
@@ -1002,6 +1077,30 @@ export const audit = {
           const byMinute = aMinute - bMinute;
           return (
             (filter.sort === "created-minute-asc" ? byMinute : -byMinute) ||
+            newest
+          );
+        }
+        if (
+          filter.sort === "full-category" ||
+          filter.sort === "full-category-desc"
+        ) {
+          const byFull =
+            fullCategoryOrder.indexOf(fullCategoryOf(a)) -
+            fullCategoryOrder.indexOf(fullCategoryOf(b));
+          return (filter.sort === "full-category" ? byFull : -byFull) || newest;
+        }
+        if (
+          filter.sort === "created-second-asc" ||
+          filter.sort === "created-second-desc"
+        ) {
+          // 🕐 日時が読めない記録は向きによらず後ろへ置く。
+          const aSecond = createdSecondOf(a);
+          const bSecond = createdSecondOf(b);
+          if (aSecond === null || bSecond === null)
+            return aSecond !== null ? -1 : bSecond !== null ? 1 : newest;
+          const bySecond = aSecond - bSecond;
+          return (
+            (filter.sort === "created-second-asc" ? bySecond : -bySecond) ||
             newest
           );
         }

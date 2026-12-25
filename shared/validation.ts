@@ -10210,6 +10210,73 @@ const auditExtendedCategorySchema = z.enum([
   "local-local-detail-only",
   "local-local-bare"
 ]);
+// 📋 全区分（拡張区分×操作者名の空白の有無の組み合わせ）。
+const auditFullCategorySchema = z.enum([
+  "workspace-owner-complete-spaced",
+  "workspace-owner-complete-compact",
+  "workspace-owner-target-only-spaced",
+  "workspace-owner-target-only-compact",
+  "workspace-owner-detail-only-spaced",
+  "workspace-owner-detail-only-compact",
+  "workspace-owner-bare-spaced",
+  "workspace-owner-bare-compact",
+  "workspace-editor-complete-spaced",
+  "workspace-editor-complete-compact",
+  "workspace-editor-target-only-spaced",
+  "workspace-editor-target-only-compact",
+  "workspace-editor-detail-only-spaced",
+  "workspace-editor-detail-only-compact",
+  "workspace-editor-bare-spaced",
+  "workspace-editor-bare-compact",
+  "workspace-viewer-complete-spaced",
+  "workspace-viewer-complete-compact",
+  "workspace-viewer-target-only-spaced",
+  "workspace-viewer-target-only-compact",
+  "workspace-viewer-detail-only-spaced",
+  "workspace-viewer-detail-only-compact",
+  "workspace-viewer-bare-spaced",
+  "workspace-viewer-bare-compact",
+  "workspace-local-complete-spaced",
+  "workspace-local-complete-compact",
+  "workspace-local-target-only-spaced",
+  "workspace-local-target-only-compact",
+  "workspace-local-detail-only-spaced",
+  "workspace-local-detail-only-compact",
+  "workspace-local-bare-spaced",
+  "workspace-local-bare-compact",
+  "local-owner-complete-spaced",
+  "local-owner-complete-compact",
+  "local-owner-target-only-spaced",
+  "local-owner-target-only-compact",
+  "local-owner-detail-only-spaced",
+  "local-owner-detail-only-compact",
+  "local-owner-bare-spaced",
+  "local-owner-bare-compact",
+  "local-editor-complete-spaced",
+  "local-editor-complete-compact",
+  "local-editor-target-only-spaced",
+  "local-editor-target-only-compact",
+  "local-editor-detail-only-spaced",
+  "local-editor-detail-only-compact",
+  "local-editor-bare-spaced",
+  "local-editor-bare-compact",
+  "local-viewer-complete-spaced",
+  "local-viewer-complete-compact",
+  "local-viewer-target-only-spaced",
+  "local-viewer-target-only-compact",
+  "local-viewer-detail-only-spaced",
+  "local-viewer-detail-only-compact",
+  "local-viewer-bare-spaced",
+  "local-viewer-bare-compact",
+  "local-local-complete-spaced",
+  "local-local-complete-compact",
+  "local-local-target-only-spaced",
+  "local-local-target-only-compact",
+  "local-local-detail-only-spaced",
+  "local-local-detail-only-compact",
+  "local-local-bare-spaced",
+  "local-local-bare-compact"
+]);
 // 📋 操作者区分（ロール×対象・補足のそろい具合）と他の条件が矛盾しないかを見る。
 function auditCategoryAgrees(
   category: string | undefined,
@@ -10519,6 +10586,8 @@ function auditTotalLongestAgrees(query: {
   maxLongestLength?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   hasActor?: string;
   actorRole?: string;
   action?: string;
@@ -10585,8 +10654,126 @@ function auditTotalLongestAgrees(query: {
       query.minShortestLength <= [...query.action].length) &&
     (!query.actorId ||
       query.minShortestLength === undefined ||
-      query.minShortestLength <= [...query.actorId].length)
+      query.minShortestLength <= [...query.actorId].length) &&
+    // 🔢 文字数差（最長−最短）と個別・合計・最長・最短の矛盾。
+    (query.minLengthSpread === undefined ||
+      query.maxLengthSpread === undefined ||
+      query.minLengthSpread <= query.maxLengthSpread) &&
+    (query.minLengthSpread === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minLengthSpread <= query.maxLongestLength) &&
+    (query.minLengthSpread === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minLengthSpread <= query.maxTotalLength) &&
+    (query.minLengthSpread === undefined ||
+      !maxes.every((value) => value !== undefined) ||
+      query.minLengthSpread <= Math.max(...maxes.map((v) => v ?? 0))) &&
+    (query.minLengthSpread === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minShortestLength === undefined ||
+      query.minLengthSpread <=
+        query.maxLongestLength - query.minShortestLength) &&
+    (query.minLengthSpread === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minShortestLength === undefined ||
+      query.minLengthSpread + query.minShortestLength * 3 <=
+        query.maxTotalLength) &&
+    (query.minLengthSpread === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minTotalLength === undefined ||
+      query.minLengthSpread + query.minTotalLength <=
+        query.maxLongestLength * 3) &&
+    (query.maxLengthSpread === undefined ||
+      query.minLongestLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.maxLengthSpread >=
+        query.minLongestLength - query.maxShortestLength) &&
+    (query.maxLengthSpread === undefined ||
+      mins.every(
+        (min, index) =>
+          min === undefined ||
+          maxes.every(
+            (max, other) =>
+              index === other ||
+              max === undefined ||
+              min - max <= query.maxLengthSpread!,
+          ),
+      )) &&
+    (query.maxLengthSpread === undefined ||
+      query.minTotalLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.maxLengthSpread * 2 + query.maxShortestLength * 3 >=
+        query.minTotalLength) &&
+    (query.maxLengthSpread === undefined ||
+      query.minLongestLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.maxLengthSpread * 2 + query.maxTotalLength >=
+        query.minLongestLength * 3)
   );
+}
+// 📋 全区分と他の条件が矛盾しないかを見る。
+function auditFullCategoryAgrees(
+  fullCategory: string | undefined,
+  query: Parameters<typeof auditExtendedCategoryAgrees>[1] & {
+    extendedCategory?: string;
+    excludeExtendedCategory?: string;
+    maxActorNameLength?: number;
+  },
+): boolean {
+  if (!fullCategory) return true;
+  const spaced = fullCategory.endsWith("-spaced");
+  const extended = fullCategory.replace(/-(spaced|compact)$/, "");
+  if (query.extendedCategory && query.extendedCategory !== extended)
+    return false;
+  if (query.excludeExtendedCategory === extended) return false;
+  if (!auditExtendedCategoryAgrees(extended, query)) return false;
+  // 👤 操作者なし（local）は空白なしに固定される。
+  if (
+    spaced &&
+    (auditExtendedParts(extended).role === "local" ||
+      query.hasActor === "no" ||
+      query.maxActorNameLength === 0)
+  )
+    return false;
+  return true;
+}
+// 📋 除外全区分が他の条件で固定されてしまうかを見る。
+function auditExcludeFullFixed(query: {
+  scope?: string;
+  actorRole?: string;
+  recordKind?: string;
+  category?: string;
+  detailCategory?: string;
+  extendedCategory?: string;
+  hasTarget?: string;
+  hasDetail?: string;
+  target?: string;
+  detail?: string;
+  minTargetLength?: number;
+  maxTargetLength?: number;
+  minDetailLength?: number;
+  maxDetailLength?: number;
+  hasActor?: string;
+  maxActorNameLength?: number;
+  excludeFullCategory?: string;
+}): boolean {
+  if (!query.excludeFullCategory) return false;
+  const spaced = query.excludeFullCategory.endsWith("-spaced");
+  const extended = query.excludeFullCategory.replace(
+    /-(spaced|compact)$/,
+    "",
+  );
+  // 👤 空白の有無が固定されるのは操作者なしと分かる場合だけ。
+  const compactFixed =
+    query.hasActor === "no" ||
+    query.actorRole === "local" ||
+    query.maxActorNameLength === 0;
+  if (spaced || !compactFixed) return false;
+  if (query.extendedCategory) return query.extendedCategory === extended;
+  return auditExcludeExtendedFixed({
+    ...query,
+    excludeExtendedCategory: extended,
+  });
 }
 export const auditQuerySchema = z
   .object({
@@ -10657,6 +10844,14 @@ export const auditQuerySchema = z
     excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
     minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 📋 全区分（拡張区分×操作者名の空白の有無）と記録秒（UTC）、
+    // 記録ID・操作者ID・操作種別の最長と最短の文字数差の範囲。
+    fullCategory: auditFullCategorySchema.optional(),
+    excludeFullCategory: auditFullCategorySchema.optional(),
+    createdSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     target: z.string().trim().min(1).max(200).optional(),
     excludeTarget: z.string().trim().min(1).max(200).optional(),
     // 📝 補足だけへのキーワードと、対象・補足の有無。
@@ -10722,6 +10917,12 @@ export const auditQuerySchema = z
         "created-minute-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "full-category",
+        "full-category-desc",
+        "created-second-asc",
+        "created-second-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     action: auditActionSchema.optional(),
@@ -10847,6 +11048,17 @@ export const auditQuerySchema = z
         query.createdMinute !== query.excludeCreatedMinute) &&
       auditExtendedCategoryAgrees(query.extendedCategory, query) &&
       !auditExcludeExtendedFixed(query) &&
+      // 📋 全区分／記録秒とその除外の重なり、全区分と拡張区分・
+      // 記録範囲・ロール・複合区分・操作者区分・詳細区分・
+      // 対象／補足の有無・操作者の有無・操作者名の空白、
+      // 除外全区分が他の条件で固定される場合、
+      // 文字数差と個別・合計・最長・最短の文字数範囲の矛盾も 400 にする。
+      (!query.fullCategory ||
+        query.fullCategory !== query.excludeFullCategory) &&
+      (query.createdSecond === undefined ||
+        query.createdSecond !== query.excludeCreatedSecond) &&
+      auditFullCategoryAgrees(query.fullCategory, query) &&
+      !auditExcludeFullFixed(query) &&
       auditTotalLongestAgrees(query),
     { message: "conflicting audit log filters" },
   );

@@ -1525,6 +1525,12 @@ describe("e2e", () => {
       "監査ログの除外記録分",
       "監査ログの最短項目文字数下限",
       "監査ログの最短項目文字数上限",
+      "監査ログの全区分",
+      "監査ログの除外全区分",
+      "監査ログの記録秒",
+      "監査ログの除外記録秒",
+      "監査ログの文字数差下限",
+      "監査ログの文字数差上限",
     ])
       assert.ok(state.labels.includes(label), label);
     assert.equal(state.clearDisabled, true);
