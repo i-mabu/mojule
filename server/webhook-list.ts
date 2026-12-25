@@ -119,6 +119,24 @@ export interface WebhookListQuery {
   // 🔤 文字数差（名前・公開接頭辞・ID・レシピ ID の最長−最短）の範囲。
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 🧩 全区分（拡張区分×公開接頭辞の数字の有無）と除外全区分。
+  // prefix-digit は公開接頭辞に数字を含む、prefix-nodigit は含まない。
+  fullCategory?: WebhookFullCategory;
+  excludeFullCategory?: WebhookFullCategory;
+  // 🕒 発行・最終利用・失効秒（UTC、0〜59）とその除外。
+  // 最終利用・失効の記録が無いものは秒の対象外で、除外では残る。
+  createdSecond?: number;
+  excludeCreatedSecond?: number;
+  lastUsedSecond?: number;
+  excludeLastUsedSecond?: number;
+  revokedSecond?: number;
+  excludeRevokedSecond?: number;
+  // 🔤 中央値項目（名前・公開接頭辞・ID の真ん中）の文字数範囲。
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  // 🔤 名前の単語数（空白区切り）の範囲。
+  minNameWords?: number;
+  maxNameWords?: number;
   sort?:
     | "registered"
     | "name-asc"
@@ -195,7 +213,19 @@ export interface WebhookListQuery {
     | "revoked-minute-asc"
     | "revoked-minute-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "created-second-asc"
+    | "created-second-desc"
+    | "last-used-second-asc"
+    | "last-used-second-desc"
+    | "revoked-second-asc"
+    | "revoked-second-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "name-words-asc"
+    | "name-words-desc";
   createdFrom?: string;
   createdTo?: string;
   lastUsedFrom?: string;
@@ -387,6 +417,53 @@ function extendedCategoryOf(
   return `${detailCategoryOf(trigger, nameCounts, prefixCounts)}-${
     /\s/.test(trigger.name) ? "spaced" : "compact"
   }` as (typeof extendedCategories)[number];
+}
+
+// 🧩 全区分（拡張区分×公開接頭辞の数字の有無）。
+// 拡張区分の順に数字あり（prefix-digit）を数字なし（prefix-nodigit）より先に置く。
+export type WebhookFullCategory =
+  `${WebhookExtendedCategory}-${"prefix-digit" | "prefix-nodigit"}`;
+
+const fullCategories = ["active-used-name-shared-prefix-shared-spaced-prefix-digit", "active-used-name-shared-prefix-shared-spaced-prefix-nodigit", "active-used-name-shared-prefix-shared-compact-prefix-digit", "active-used-name-shared-prefix-shared-compact-prefix-nodigit", "active-used-name-shared-prefix-solo-spaced-prefix-digit", "active-used-name-shared-prefix-solo-spaced-prefix-nodigit", "active-used-name-shared-prefix-solo-compact-prefix-digit", "active-used-name-shared-prefix-solo-compact-prefix-nodigit", "active-used-name-solo-prefix-shared-spaced-prefix-digit", "active-used-name-solo-prefix-shared-spaced-prefix-nodigit", "active-used-name-solo-prefix-shared-compact-prefix-digit", "active-used-name-solo-prefix-shared-compact-prefix-nodigit", "active-used-name-solo-prefix-solo-spaced-prefix-digit", "active-used-name-solo-prefix-solo-spaced-prefix-nodigit", "active-used-name-solo-prefix-solo-compact-prefix-digit", "active-used-name-solo-prefix-solo-compact-prefix-nodigit", "active-unused-name-shared-prefix-shared-spaced-prefix-digit", "active-unused-name-shared-prefix-shared-spaced-prefix-nodigit", "active-unused-name-shared-prefix-shared-compact-prefix-digit", "active-unused-name-shared-prefix-shared-compact-prefix-nodigit", "active-unused-name-shared-prefix-solo-spaced-prefix-digit", "active-unused-name-shared-prefix-solo-spaced-prefix-nodigit", "active-unused-name-shared-prefix-solo-compact-prefix-digit", "active-unused-name-shared-prefix-solo-compact-prefix-nodigit", "active-unused-name-solo-prefix-shared-spaced-prefix-digit", "active-unused-name-solo-prefix-shared-spaced-prefix-nodigit", "active-unused-name-solo-prefix-shared-compact-prefix-digit", "active-unused-name-solo-prefix-shared-compact-prefix-nodigit", "active-unused-name-solo-prefix-solo-spaced-prefix-digit", "active-unused-name-solo-prefix-solo-spaced-prefix-nodigit", "active-unused-name-solo-prefix-solo-compact-prefix-digit", "active-unused-name-solo-prefix-solo-compact-prefix-nodigit", "revoked-used-name-shared-prefix-shared-spaced-prefix-digit", "revoked-used-name-shared-prefix-shared-spaced-prefix-nodigit", "revoked-used-name-shared-prefix-shared-compact-prefix-digit", "revoked-used-name-shared-prefix-shared-compact-prefix-nodigit", "revoked-used-name-shared-prefix-solo-spaced-prefix-digit", "revoked-used-name-shared-prefix-solo-spaced-prefix-nodigit", "revoked-used-name-shared-prefix-solo-compact-prefix-digit", "revoked-used-name-shared-prefix-solo-compact-prefix-nodigit", "revoked-used-name-solo-prefix-shared-spaced-prefix-digit", "revoked-used-name-solo-prefix-shared-spaced-prefix-nodigit", "revoked-used-name-solo-prefix-shared-compact-prefix-digit", "revoked-used-name-solo-prefix-shared-compact-prefix-nodigit", "revoked-used-name-solo-prefix-solo-spaced-prefix-digit", "revoked-used-name-solo-prefix-solo-spaced-prefix-nodigit", "revoked-used-name-solo-prefix-solo-compact-prefix-digit", "revoked-used-name-solo-prefix-solo-compact-prefix-nodigit", "revoked-unused-name-shared-prefix-shared-spaced-prefix-digit", "revoked-unused-name-shared-prefix-shared-spaced-prefix-nodigit", "revoked-unused-name-shared-prefix-shared-compact-prefix-digit", "revoked-unused-name-shared-prefix-shared-compact-prefix-nodigit", "revoked-unused-name-shared-prefix-solo-spaced-prefix-digit", "revoked-unused-name-shared-prefix-solo-spaced-prefix-nodigit", "revoked-unused-name-shared-prefix-solo-compact-prefix-digit", "revoked-unused-name-shared-prefix-solo-compact-prefix-nodigit", "revoked-unused-name-solo-prefix-shared-spaced-prefix-digit", "revoked-unused-name-solo-prefix-shared-spaced-prefix-nodigit", "revoked-unused-name-solo-prefix-shared-compact-prefix-digit", "revoked-unused-name-solo-prefix-shared-compact-prefix-nodigit", "revoked-unused-name-solo-prefix-solo-spaced-prefix-digit", "revoked-unused-name-solo-prefix-solo-spaced-prefix-nodigit", "revoked-unused-name-solo-prefix-solo-compact-prefix-digit", "revoked-unused-name-solo-prefix-solo-compact-prefix-nodigit"] as const;
+
+function fullCategoryOf(
+  trigger: WebhookTrigger,
+  nameCounts: Map<string, number>,
+  prefixCounts: Map<string, number>,
+): (typeof fullCategories)[number] {
+  return `${extendedCategoryOf(trigger, nameCounts, prefixCounts)}-prefix-${
+    /[0-9]/.test(trigger.prefix) ? "digit" : "nodigit"
+  }` as (typeof fullCategories)[number];
+}
+
+// 🕒 秒（UTC、0〜59）。記録なし・読めなければ undefined。
+function utcSecond(value?: string): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCSeconds();
+}
+
+function secondCounts(values: Array<string | undefined>) {
+  const counts = new Map<number, number>();
+  for (const value of values) {
+    const second = utcSecond(value);
+    if (second !== undefined)
+      counts.set(second, (counts.get(second) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort(([left], [right]) => left - right)
+    .map(([second, count]) => ({ second, count }));
+}
+
+// 🔤 中央値項目（名前・公開接頭辞・ID の真ん中）の文字数。
+function medianLength(trigger: WebhookTrigger): number {
+  return [...textLengths(trigger)].sort((left, right) => left - right)[1];
+}
+
+// 🔤 名前の単語数。空白区切りで数え、空白だけは 0。
+function nameWords(trigger: WebhookTrigger): number {
+  const trimmed = trigger.name.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
 // 🕐 時（UTC、0〜23）。記録なし・読めなければ undefined。
@@ -859,6 +936,47 @@ export function searchWebhooks(
       lengthSpread(trigger) > query.maxLengthSpread
     )
       return false;
+    if (
+      query.fullCategory &&
+      fullCategoryOf(trigger, nameCounts, prefixCounts) !== query.fullCategory
+    )
+      return false;
+    if (
+      query.excludeFullCategory &&
+      fullCategoryOf(trigger, nameCounts, prefixCounts) ===
+        query.excludeFullCategory
+    )
+      return false;
+    // 🕒 記録なし・読めない日時は秒条件の対象外で、除外では残る。
+    for (const [value, wanted, excluded] of [
+      [trigger.createdAt, query.createdSecond, query.excludeCreatedSecond],
+      [trigger.lastUsedAt, query.lastUsedSecond, query.excludeLastUsedSecond],
+      [trigger.revokedAt, query.revokedSecond, query.excludeRevokedSecond],
+    ] as const) {
+      if (wanted !== undefined && utcSecond(value) !== wanted) return false;
+      if (excluded !== undefined && utcSecond(value) === excluded)
+        return false;
+    }
+    if (
+      query.minMedianLength !== undefined &&
+      medianLength(trigger) < query.minMedianLength
+    )
+      return false;
+    if (
+      query.maxMedianLength !== undefined &&
+      medianLength(trigger) > query.maxMedianLength
+    )
+      return false;
+    if (
+      query.minNameWords !== undefined &&
+      nameWords(trigger) < query.minNameWords
+    )
+      return false;
+    if (
+      query.maxNameWords !== undefined &&
+      nameWords(trigger) > query.maxNameWords
+    )
+      return false;
     if (query.createdFrom && trigger.createdAt < query.createdFrom)
       return false;
     if (query.createdTo && trigger.createdAt > query.createdTo) return false;
@@ -1206,6 +1324,72 @@ export function searchWebhooks(
           lengthSpread(right) - lengthSpread(left) ||
           left.createdAt.localeCompare(right.createdAt)
         );
+      case "full-category":
+        return (
+          fullCategories.indexOf(
+            fullCategoryOf(left, nameCounts, prefixCounts),
+          ) -
+            fullCategories.indexOf(
+              fullCategoryOf(right, nameCounts, prefixCounts),
+            ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "full-category-desc":
+        return (
+          fullCategories.indexOf(
+            fullCategoryOf(right, nameCounts, prefixCounts),
+          ) -
+            fullCategories.indexOf(
+              fullCategoryOf(left, nameCounts, prefixCounts),
+            ) || left.createdAt.localeCompare(right.createdAt)
+        );
+      case "created-second-asc":
+      case "created-second-desc":
+      case "last-used-second-asc":
+      case "last-used-second-desc":
+      case "revoked-second-asc":
+      case "revoked-second-desc": {
+        // 🕒 記録なしは向きによらず後ろへ置く。
+        const pick = (trigger: WebhookTrigger) =>
+          utcSecond(
+            query.sort?.startsWith("created")
+              ? trigger.createdAt
+              : query.sort?.startsWith("last-used")
+                ? trigger.lastUsedAt
+                : trigger.revokedAt,
+          );
+        const leftValue = pick(left);
+        const rightValue = pick(right);
+        if (leftValue === undefined && rightValue === undefined)
+          return left.createdAt.localeCompare(right.createdAt);
+        if (leftValue === undefined) return 1;
+        if (rightValue === undefined) return -1;
+        return (
+          (query.sort.endsWith("asc")
+            ? leftValue - rightValue
+            : rightValue - leftValue) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      }
+      case "median-length-asc":
+        return (
+          medianLength(left) - medianLength(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "median-length-desc":
+        return (
+          medianLength(right) - medianLength(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "name-words-asc":
+        return (
+          nameWords(left) - nameWords(right) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
+      case "name-words-desc":
+        return (
+          nameWords(right) - nameWords(left) ||
+          left.createdAt.localeCompare(right.createdAt)
+        );
       default:
         return 0;
     }
@@ -1319,5 +1503,19 @@ export function searchWebhooks(
       triggers.map((trigger) => trigger.lastUsedAt),
     ),
     revokedMinutes: minuteCounts(triggers.map((trigger) => trigger.revokedAt)),
+    fullCategories: fullCategories.map((fullCategory) => ({
+      fullCategory,
+      count: triggers.filter(
+        (trigger) =>
+          fullCategoryOf(trigger, nameCounts, prefixCounts) === fullCategory,
+      ).length,
+    })),
+    createdSeconds: secondCounts(
+      triggers.map((trigger) => trigger.createdAt),
+    ),
+    lastUsedSeconds: secondCounts(
+      triggers.map((trigger) => trigger.lastUsedAt),
+    ),
+    revokedSeconds: secondCounts(triggers.map((trigger) => trigger.revokedAt)),
   };
 }

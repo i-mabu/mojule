@@ -4175,6 +4175,22 @@ export const webhookListQuerySchema = z
     // 🔤 文字数差（最長−最短）の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 全区分（拡張区分×公開接頭辞の数字の有無）と除外全区分。
+    fullCategory: z.enum(["active-used-name-shared-prefix-shared-spaced-prefix-digit", "active-used-name-shared-prefix-shared-spaced-prefix-nodigit", "active-used-name-shared-prefix-shared-compact-prefix-digit", "active-used-name-shared-prefix-shared-compact-prefix-nodigit", "active-used-name-shared-prefix-solo-spaced-prefix-digit", "active-used-name-shared-prefix-solo-spaced-prefix-nodigit", "active-used-name-shared-prefix-solo-compact-prefix-digit", "active-used-name-shared-prefix-solo-compact-prefix-nodigit", "active-used-name-solo-prefix-shared-spaced-prefix-digit", "active-used-name-solo-prefix-shared-spaced-prefix-nodigit", "active-used-name-solo-prefix-shared-compact-prefix-digit", "active-used-name-solo-prefix-shared-compact-prefix-nodigit", "active-used-name-solo-prefix-solo-spaced-prefix-digit", "active-used-name-solo-prefix-solo-spaced-prefix-nodigit", "active-used-name-solo-prefix-solo-compact-prefix-digit", "active-used-name-solo-prefix-solo-compact-prefix-nodigit", "active-unused-name-shared-prefix-shared-spaced-prefix-digit", "active-unused-name-shared-prefix-shared-spaced-prefix-nodigit", "active-unused-name-shared-prefix-shared-compact-prefix-digit", "active-unused-name-shared-prefix-shared-compact-prefix-nodigit", "active-unused-name-shared-prefix-solo-spaced-prefix-digit", "active-unused-name-shared-prefix-solo-spaced-prefix-nodigit", "active-unused-name-shared-prefix-solo-compact-prefix-digit", "active-unused-name-shared-prefix-solo-compact-prefix-nodigit", "active-unused-name-solo-prefix-shared-spaced-prefix-digit", "active-unused-name-solo-prefix-shared-spaced-prefix-nodigit", "active-unused-name-solo-prefix-shared-compact-prefix-digit", "active-unused-name-solo-prefix-shared-compact-prefix-nodigit", "active-unused-name-solo-prefix-solo-spaced-prefix-digit", "active-unused-name-solo-prefix-solo-spaced-prefix-nodigit", "active-unused-name-solo-prefix-solo-compact-prefix-digit", "active-unused-name-solo-prefix-solo-compact-prefix-nodigit", "revoked-used-name-shared-prefix-shared-spaced-prefix-digit", "revoked-used-name-shared-prefix-shared-spaced-prefix-nodigit", "revoked-used-name-shared-prefix-shared-compact-prefix-digit", "revoked-used-name-shared-prefix-shared-compact-prefix-nodigit", "revoked-used-name-shared-prefix-solo-spaced-prefix-digit", "revoked-used-name-shared-prefix-solo-spaced-prefix-nodigit", "revoked-used-name-shared-prefix-solo-compact-prefix-digit", "revoked-used-name-shared-prefix-solo-compact-prefix-nodigit", "revoked-used-name-solo-prefix-shared-spaced-prefix-digit", "revoked-used-name-solo-prefix-shared-spaced-prefix-nodigit", "revoked-used-name-solo-prefix-shared-compact-prefix-digit", "revoked-used-name-solo-prefix-shared-compact-prefix-nodigit", "revoked-used-name-solo-prefix-solo-spaced-prefix-digit", "revoked-used-name-solo-prefix-solo-spaced-prefix-nodigit", "revoked-used-name-solo-prefix-solo-compact-prefix-digit", "revoked-used-name-solo-prefix-solo-compact-prefix-nodigit", "revoked-unused-name-shared-prefix-shared-spaced-prefix-digit", "revoked-unused-name-shared-prefix-shared-spaced-prefix-nodigit", "revoked-unused-name-shared-prefix-shared-compact-prefix-digit", "revoked-unused-name-shared-prefix-shared-compact-prefix-nodigit", "revoked-unused-name-shared-prefix-solo-spaced-prefix-digit", "revoked-unused-name-shared-prefix-solo-spaced-prefix-nodigit", "revoked-unused-name-shared-prefix-solo-compact-prefix-digit", "revoked-unused-name-shared-prefix-solo-compact-prefix-nodigit", "revoked-unused-name-solo-prefix-shared-spaced-prefix-digit", "revoked-unused-name-solo-prefix-shared-spaced-prefix-nodigit", "revoked-unused-name-solo-prefix-shared-compact-prefix-digit", "revoked-unused-name-solo-prefix-shared-compact-prefix-nodigit", "revoked-unused-name-solo-prefix-solo-spaced-prefix-digit", "revoked-unused-name-solo-prefix-solo-spaced-prefix-nodigit", "revoked-unused-name-solo-prefix-solo-compact-prefix-digit", "revoked-unused-name-solo-prefix-solo-compact-prefix-nodigit"]).optional(),
+    excludeFullCategory: z.enum(["active-used-name-shared-prefix-shared-spaced-prefix-digit", "active-used-name-shared-prefix-shared-spaced-prefix-nodigit", "active-used-name-shared-prefix-shared-compact-prefix-digit", "active-used-name-shared-prefix-shared-compact-prefix-nodigit", "active-used-name-shared-prefix-solo-spaced-prefix-digit", "active-used-name-shared-prefix-solo-spaced-prefix-nodigit", "active-used-name-shared-prefix-solo-compact-prefix-digit", "active-used-name-shared-prefix-solo-compact-prefix-nodigit", "active-used-name-solo-prefix-shared-spaced-prefix-digit", "active-used-name-solo-prefix-shared-spaced-prefix-nodigit", "active-used-name-solo-prefix-shared-compact-prefix-digit", "active-used-name-solo-prefix-shared-compact-prefix-nodigit", "active-used-name-solo-prefix-solo-spaced-prefix-digit", "active-used-name-solo-prefix-solo-spaced-prefix-nodigit", "active-used-name-solo-prefix-solo-compact-prefix-digit", "active-used-name-solo-prefix-solo-compact-prefix-nodigit", "active-unused-name-shared-prefix-shared-spaced-prefix-digit", "active-unused-name-shared-prefix-shared-spaced-prefix-nodigit", "active-unused-name-shared-prefix-shared-compact-prefix-digit", "active-unused-name-shared-prefix-shared-compact-prefix-nodigit", "active-unused-name-shared-prefix-solo-spaced-prefix-digit", "active-unused-name-shared-prefix-solo-spaced-prefix-nodigit", "active-unused-name-shared-prefix-solo-compact-prefix-digit", "active-unused-name-shared-prefix-solo-compact-prefix-nodigit", "active-unused-name-solo-prefix-shared-spaced-prefix-digit", "active-unused-name-solo-prefix-shared-spaced-prefix-nodigit", "active-unused-name-solo-prefix-shared-compact-prefix-digit", "active-unused-name-solo-prefix-shared-compact-prefix-nodigit", "active-unused-name-solo-prefix-solo-spaced-prefix-digit", "active-unused-name-solo-prefix-solo-spaced-prefix-nodigit", "active-unused-name-solo-prefix-solo-compact-prefix-digit", "active-unused-name-solo-prefix-solo-compact-prefix-nodigit", "revoked-used-name-shared-prefix-shared-spaced-prefix-digit", "revoked-used-name-shared-prefix-shared-spaced-prefix-nodigit", "revoked-used-name-shared-prefix-shared-compact-prefix-digit", "revoked-used-name-shared-prefix-shared-compact-prefix-nodigit", "revoked-used-name-shared-prefix-solo-spaced-prefix-digit", "revoked-used-name-shared-prefix-solo-spaced-prefix-nodigit", "revoked-used-name-shared-prefix-solo-compact-prefix-digit", "revoked-used-name-shared-prefix-solo-compact-prefix-nodigit", "revoked-used-name-solo-prefix-shared-spaced-prefix-digit", "revoked-used-name-solo-prefix-shared-spaced-prefix-nodigit", "revoked-used-name-solo-prefix-shared-compact-prefix-digit", "revoked-used-name-solo-prefix-shared-compact-prefix-nodigit", "revoked-used-name-solo-prefix-solo-spaced-prefix-digit", "revoked-used-name-solo-prefix-solo-spaced-prefix-nodigit", "revoked-used-name-solo-prefix-solo-compact-prefix-digit", "revoked-used-name-solo-prefix-solo-compact-prefix-nodigit", "revoked-unused-name-shared-prefix-shared-spaced-prefix-digit", "revoked-unused-name-shared-prefix-shared-spaced-prefix-nodigit", "revoked-unused-name-shared-prefix-shared-compact-prefix-digit", "revoked-unused-name-shared-prefix-shared-compact-prefix-nodigit", "revoked-unused-name-shared-prefix-solo-spaced-prefix-digit", "revoked-unused-name-shared-prefix-solo-spaced-prefix-nodigit", "revoked-unused-name-shared-prefix-solo-compact-prefix-digit", "revoked-unused-name-shared-prefix-solo-compact-prefix-nodigit", "revoked-unused-name-solo-prefix-shared-spaced-prefix-digit", "revoked-unused-name-solo-prefix-shared-spaced-prefix-nodigit", "revoked-unused-name-solo-prefix-shared-compact-prefix-digit", "revoked-unused-name-solo-prefix-shared-compact-prefix-nodigit", "revoked-unused-name-solo-prefix-solo-spaced-prefix-digit", "revoked-unused-name-solo-prefix-solo-spaced-prefix-nodigit", "revoked-unused-name-solo-prefix-solo-compact-prefix-digit", "revoked-unused-name-solo-prefix-solo-compact-prefix-nodigit"]).optional(),
+    // 🕒 発行・最終利用・失効秒（UTC、0〜59）とその除外。
+    createdSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    lastUsedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeLastUsedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    revokedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeRevokedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 中央値項目（名前・公開接頭辞・IDの真ん中）の文字数範囲。
+    minMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🔤 名前の単語数（空白区切り）の範囲。
+    minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "registered",
@@ -4253,6 +4269,18 @@ export const webhookListQuerySchema = z
         "revoked-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "full-category",
+        "full-category-desc",
+        "created-second-asc",
+        "created-second-desc",
+        "last-used-second-asc",
+        "last-used-second-desc",
+        "revoked-second-asc",
+        "revoked-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -4976,7 +5004,207 @@ export const webhookListQuerySchema = z
       return true;
     },
     { message: "length spread filters must not contradict" },
+  )
+  // 🧩 全区分と拡張区分・詳細区分・状態・利用有無・複合区分・状態区分・
+  // 期間・年・年月・曜日・日・時・分・有効期間・名前の空白・単語数の矛盾を拒否する。
+  .refine(
+    (query) => {
+      const parseFull = (value: string) => {
+        const digit = value.endsWith("-prefix-digit");
+        const extended = value.replace(/-prefix-(digit|nodigit)$/, "");
+        const spaced = extended.endsWith("-spaced");
+        const detail = extended.replace(/-(spaced|compact)$/, "");
+        const [status, usage, , nameShared] = detail.split("-");
+        return { digit, extended, spaced, detail, status, usage, nameShared };
+      };
+      if (query.fullCategory) {
+        const full = parseFull(query.fullCategory);
+        const lifecycle = `${full.status}-${full.usage}`;
+        const stateCategory = `${lifecycle}-${full.nameShared}`;
+        if (
+          query.fullCategory === query.excludeFullCategory ||
+          (query.extendedCategory &&
+            query.extendedCategory !== full.extended) ||
+          query.excludeExtendedCategory === full.extended ||
+          (query.detailCategory && query.detailCategory !== full.detail) ||
+          query.excludeDetailCategory === full.detail ||
+          (query.status && query.status !== full.status) ||
+          (query.usage && query.usage !== full.usage) ||
+          query.excludeStatus === full.status ||
+          query.excludeUsage === full.usage ||
+          (query.lifecycle && query.lifecycle !== lifecycle) ||
+          query.excludeLifecycle === lifecycle ||
+          (query.stateCategory && query.stateCategory !== stateCategory) ||
+          query.excludeStateCategory === stateCategory ||
+          (full.status === "active" &&
+            (query.revokedFrom ||
+              query.revokedTo ||
+              query.revokedYear !== undefined ||
+              query.revokedMonth ||
+              query.revokedWeekday !== undefined ||
+              query.revokedDay !== undefined ||
+              query.revokedHour !== undefined ||
+              query.revokedMinute !== undefined ||
+              query.revokedSecond !== undefined ||
+              query.minLifetimeDays !== undefined ||
+              query.maxLifetimeDays !== undefined)) ||
+          (full.usage === "unused" &&
+            (query.lastUsedFrom ||
+              query.lastUsedTo ||
+              query.lastUsedYear !== undefined ||
+              query.lastUsedMonth ||
+              query.lastUsedWeekday !== undefined ||
+              query.lastUsedDay !== undefined ||
+              query.lastUsedHour !== undefined ||
+              query.lastUsedMinute !== undefined ||
+              query.lastUsedSecond !== undefined)) ||
+          (full.spaced &&
+            query.maxNameLength !== undefined &&
+            query.maxNameLength < 2) ||
+          (full.spaced && query.maxNameWords === 0) ||
+          (!full.spaced &&
+            query.minNameWords !== undefined &&
+            query.minNameWords >= 2) ||
+          (full.digit &&
+            query.maxPrefixLength !== undefined &&
+            query.maxPrefixLength < 1)
+        )
+          return false;
+      }
+      // 🧩 拡張区分と接頭辞長で除外全区分に固定される場合も矛盾とする。
+      if (query.excludeFullCategory) {
+        const excluded = parseFull(query.excludeFullCategory);
+        if (
+          !excluded.digit &&
+          query.extendedCategory === excluded.extended &&
+          query.maxPrefixLength !== undefined &&
+          query.maxPrefixLength <= 0
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "full category conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      (query.createdSecond === undefined ||
+        query.createdSecond !== query.excludeCreatedSecond) &&
+      (query.lastUsedSecond === undefined ||
+        query.lastUsedSecond !== query.excludeLastUsedSecond) &&
+      (query.revokedSecond === undefined ||
+        query.revokedSecond !== query.excludeRevokedSecond),
+    { message: "second and excluded second must differ" },
+  )
+  // 🕒 未利用には最終利用秒が無く、有効なものには失効秒が無い。
+  .refine(
+    (query) => {
+      if (query.lastUsedSecond === undefined) return true;
+      if (query.usage === "unused" || query.excludeUsage === "used")
+        return false;
+      const categories = [
+        query.lifecycle,
+        query.stateCategory,
+        query.detailCategory,
+        query.extendedCategory,
+        query.fullCategory,
+      ];
+      return !categories.some(
+        (value) => value && value.split("-")[1] === "unused",
+      );
+    },
+    { message: "unused triggers have no last-used second" },
+  )
+  .refine(
+    (query) => {
+      if (query.revokedSecond === undefined) return true;
+      if (query.status === "active" || query.excludeStatus === "revoked")
+        return false;
+      const categories = [
+        query.lifecycle,
+        query.stateCategory,
+        query.detailCategory,
+        query.extendedCategory,
+        query.fullCategory,
+      ];
+      return !categories.some(
+        (value) => value && value.split("-")[0] === "active",
+      );
+    },
+    { message: "active triggers have no revoked second" },
+  )
+  .refine(
+    (query) =>
+      query.minMedianLength === undefined ||
+      query.maxMedianLength === undefined ||
+      query.minMedianLength <= query.maxMedianLength,
+    { message: "minMedianLength must not exceed maxMedianLength" },
+  )
+  // 🔤 中央値項目と個別・合計（レシピ ID 含む）・最短・文字数差の範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [
+        query.minNameLength,
+        query.minPrefixLength,
+        query.minIdLength,
+      ].filter((value) => value !== undefined) as number[];
+      const maxes = [
+        query.maxNameLength,
+        query.maxPrefixLength,
+        query.maxIdLength,
+      ].filter((value) => value !== undefined) as number[];
+      return (
+        (query.minMedianLength === undefined ||
+          maxes.length < 3 ||
+          query.minMedianLength <= [...maxes].sort((a, b) => a - b)[1]) &&
+        (query.maxMedianLength === undefined ||
+          mins.length < 3 ||
+          query.maxMedianLength >= [...mins].sort((a, b) => a - b)[1]) &&
+        (query.minMedianLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minMedianLength <= query.maxCombinedLength) &&
+        (query.maxMedianLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.maxMedianLength >= query.minShortestLength) &&
+        (query.minMedianLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minMedianLength - query.maxShortestLength <=
+            query.maxLengthSpread)
+      );
+    },
+    { message: "median length conflicts with field lengths" },
+  )
+  .refine(
+    (query) =>
+      query.minNameWords === undefined ||
+      query.maxNameWords === undefined ||
+      query.minNameWords <= query.maxNameWords,
+    { message: "minNameWords must not exceed maxNameWords" },
+  )
+  // 🔤 名前の単語数と名前文字数・名前の空白の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minNameWords !== undefined &&
+        query.minNameWords >= 1 &&
+        query.maxNameLength !== undefined &&
+        query.maxNameLength < 2 * query.minNameWords - 1
+      ) &&
+      !(
+        query.minNameWords !== undefined &&
+        query.minNameWords >= 2 &&
+        (query.extendedCategory?.endsWith("-compact") ||
+          query.fullCategory?.includes("-compact-prefix-"))
+      ) &&
+      !(
+        query.maxNameWords === 0 &&
+        (query.extendedCategory?.endsWith("-spaced") ||
+          query.fullCategory?.includes("-spaced-prefix-"))
+      ),
+    { message: "name words conflict with name length or spacing" },
   );
+
 
 // 🕘 レシピのバージョン履歴の絞り込み。q は複数語・引用句・除外語で
 // 版番号・名前・説明・タグ・使用モジュール・種別・復元元・現在／過去・

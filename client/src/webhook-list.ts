@@ -97,6 +97,22 @@ export interface WebhookListFilters {
   // 🔤 文字数差（最長−最短）の範囲。
   minLengthSpread: string;
   maxLengthSpread: string;
+  // 🧩 全区分（拡張区分×公開接頭辞の数字の有無）とその除外。
+  fullCategory: string;
+  excludeFullCategory: string;
+  // 🕒 発行・最終利用・失効秒（UTC、0〜59）とその除外。
+  createdSecond: string;
+  excludeCreatedSecond: string;
+  lastUsedSecond: string;
+  excludeLastUsedSecond: string;
+  revokedSecond: string;
+  excludeRevokedSecond: string;
+  // 🔤 中央値項目（名前・公開接頭辞・IDの真ん中）の文字数範囲。
+  minMedianLength: string;
+  maxMedianLength: string;
+  // 🔤 名前の単語数（空白区切り）の範囲。
+  minNameWords: string;
+  maxNameWords: string;
   sort: string;
   from: string;
   to: string;
@@ -182,6 +198,18 @@ export const emptyWebhookListFilters: WebhookListFilters = {
   excludeRevokedMinute: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  createdSecond: "",
+  excludeCreatedSecond: "",
+  lastUsedSecond: "",
+  excludeLastUsedSecond: "",
+  revokedSecond: "",
+  excludeRevokedSecond: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minNameWords: "",
+  maxNameWords: "",
   sort: "registered",
   from: "",
   to: "",
@@ -279,6 +307,16 @@ export function activeWebhookListFilterCount(
     filters.revokedMinute,
     filters.excludeRevokedMinute,
     filters.minLengthSpread || filters.maxLengthSpread,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.createdSecond,
+    filters.excludeCreatedSecond,
+    filters.lastUsedSecond,
+    filters.excludeLastUsedSecond,
+    filters.revokedSecond,
+    filters.excludeRevokedSecond,
+    filters.minMedianLength || filters.maxMedianLength,
+    filters.minNameWords || filters.maxNameWords,
     filters.sort === "registered" ? "" : filters.sort,
     filters.from || filters.to,
     filters.lastFrom || filters.lastTo,
@@ -321,6 +359,12 @@ export function webhookListFilterError(
   | "last-used-minute"
   | "revoked-minute"
   | "length-spread"
+  | "full-category"
+  | "created-second"
+  | "last-used-second"
+  | "revoked-second"
+  | "medianLength"
+  | "nameWords"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -732,6 +776,7 @@ export function webhookListFilterError(
           filters.revokedDay ||
           filters.revokedHour ||
           filters.revokedMinute ||
+          filters.revokedSecond ||
           filters.minLifetimeDays ||
           filters.maxLifetimeDays)) ||
       (ext.usage === "unused" &&
@@ -742,10 +787,15 @@ export function webhookListFilterError(
           filters.lastUsedWeekday ||
           filters.lastUsedDay ||
           filters.lastUsedHour ||
-          filters.lastUsedMinute)) ||
+          filters.lastUsedMinute ||
+          filters.lastUsedSecond)) ||
       (ext.spaced &&
         filters.maxNameLength &&
-        Number(filters.maxNameLength) < 2)
+        Number(filters.maxNameLength) < 2) ||
+      (ext.spaced && filters.maxNameWords === "0") ||
+      (!ext.spaced &&
+        filters.minNameWords &&
+        Number(filters.minNameWords) >= 2)
     )
       return "extended-category";
   }
@@ -848,6 +898,169 @@ export function webhookListFilterError(
       ))
   )
     return "length-spread";
+  // 🧩 全区分と他の条件の矛盾を送信前に知らせる。
+  const parseFull = (value: string) => {
+    const digit = value.endsWith("-prefix-digit");
+    const extended = value.replace(/-prefix-(digit|nodigit)$/, "");
+    const ext = parseExtended(extended);
+    return { digit, extended, ...ext };
+  };
+  if (filters.fullCategory) {
+    const full = parseFull(filters.fullCategory);
+    const lifecycle = `${full.status}-${full.usage}`;
+    const stateCategory = `${lifecycle}-${full.nameShared}`;
+    if (
+      filters.fullCategory === filters.excludeFullCategory ||
+      (filters.extendedCategory &&
+        filters.extendedCategory !== full.extended) ||
+      filters.excludeExtendedCategory === full.extended ||
+      (filters.detailCategory && filters.detailCategory !== full.detail) ||
+      filters.excludeDetailCategory === full.detail ||
+      (filters.status && filters.status !== full.status) ||
+      (filters.usage && filters.usage !== full.usage) ||
+      filters.excludeStatus === full.status ||
+      filters.excludeUsage === full.usage ||
+      (filters.lifecycle && filters.lifecycle !== lifecycle) ||
+      filters.excludeLifecycle === lifecycle ||
+      (filters.stateCategory && filters.stateCategory !== stateCategory) ||
+      filters.excludeStateCategory === stateCategory ||
+      (full.status === "active" &&
+        (filters.revokedFrom ||
+          filters.revokedTo ||
+          filters.revokedYear ||
+          filters.revokedMonth ||
+          filters.revokedWeekday ||
+          filters.revokedDay ||
+          filters.revokedHour ||
+          filters.revokedMinute ||
+          filters.revokedSecond ||
+          filters.minLifetimeDays ||
+          filters.maxLifetimeDays)) ||
+      (full.usage === "unused" &&
+        (filters.lastFrom ||
+          filters.lastTo ||
+          filters.lastUsedYear ||
+          filters.lastUsedMonth ||
+          filters.lastUsedWeekday ||
+          filters.lastUsedDay ||
+          filters.lastUsedHour ||
+          filters.lastUsedMinute ||
+          filters.lastUsedSecond)) ||
+      (full.spaced &&
+        filters.maxNameLength &&
+        Number(filters.maxNameLength) < 2) ||
+      (full.spaced && filters.maxNameWords === "0") ||
+      (!full.spaced &&
+        filters.minNameWords &&
+        Number(filters.minNameWords) >= 2) ||
+      (full.digit &&
+        filters.maxPrefixLength &&
+        Number(filters.maxPrefixLength) < 1)
+    )
+      return "full-category";
+  }
+  if (filters.excludeFullCategory) {
+    const excluded = parseFull(filters.excludeFullCategory);
+    if (
+      !excluded.digit &&
+      filters.extendedCategory === excluded.extended &&
+      filters.maxPrefixLength &&
+      Number(filters.maxPrefixLength) <= 0
+    )
+      return "full-category";
+  }
+  // 🕒 秒とその除外の重なり、記録なしとの矛盾。
+  if (
+    filters.createdSecond &&
+    filters.createdSecond === filters.excludeCreatedSecond
+  )
+    return "created-second";
+  const unusedCategory8 = [
+    filters.lifecycle,
+    filters.stateCategory,
+    filters.detailCategory,
+    filters.extendedCategory,
+    filters.fullCategory,
+  ].some((value) => value && value.split("-")[1] === "unused");
+  const activeCategory8 = [
+    filters.lifecycle,
+    filters.stateCategory,
+    filters.detailCategory,
+    filters.extendedCategory,
+    filters.fullCategory,
+  ].some((value) => value && value.split("-")[0] === "active");
+  if (
+    (filters.lastUsedSecond &&
+      filters.lastUsedSecond === filters.excludeLastUsedSecond) ||
+    (filters.lastUsedSecond &&
+      (filters.usage === "unused" ||
+        filters.excludeUsage === "used" ||
+        unusedCategory8))
+  )
+    return "last-used-second";
+  if (
+    (filters.revokedSecond &&
+      filters.revokedSecond === filters.excludeRevokedSecond) ||
+    (filters.revokedSecond &&
+      (filters.status === "active" ||
+        filters.excludeStatus === "revoked" ||
+        activeCategory8))
+  )
+    return "revoked-second";
+  // 🔤 中央値項目と個別・合計・最短・文字数差の矛盾。
+  const medianMins = [
+    filters.minNameLength,
+    filters.minPrefixLength,
+    filters.minIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  const medianMaxes = [
+    filters.maxNameLength,
+    filters.maxPrefixLength,
+    filters.maxIdLength,
+  ].map((value) => (value ? Number(value) : undefined));
+  if (
+    (filters.minMedianLength &&
+      filters.maxMedianLength &&
+      Number(filters.minMedianLength) > Number(filters.maxMedianLength)) ||
+    (filters.minMedianLength &&
+      medianMaxes.every((value) => value !== undefined) &&
+      Number(filters.minMedianLength) >
+        [...medianMaxes.map((value) => value ?? 0)].sort((a, b) => a - b)[1]) ||
+    (filters.maxMedianLength &&
+      medianMins.every((value) => value !== undefined) &&
+      Number(filters.maxMedianLength) <
+        [...medianMins.map((value) => value ?? 0)].sort((a, b) => a - b)[1]) ||
+    (filters.minMedianLength &&
+      filters.maxCombinedLength &&
+      Number(filters.minMedianLength) > Number(filters.maxCombinedLength)) ||
+    (filters.maxMedianLength &&
+      filters.minShortestLength &&
+      Number(filters.maxMedianLength) < Number(filters.minShortestLength)) ||
+    (filters.minMedianLength &&
+      filters.maxShortestLength &&
+      filters.maxLengthSpread &&
+      Number(filters.minMedianLength) - Number(filters.maxShortestLength) >
+        Number(filters.maxLengthSpread))
+  )
+    return "medianLength";
+  // 🔤 名前の単語数と名前文字数・名前の空白の矛盾。
+  if (
+    (filters.minNameWords &&
+      filters.maxNameWords &&
+      Number(filters.minNameWords) > Number(filters.maxNameWords)) ||
+    (filters.minNameWords &&
+      Number(filters.minNameWords) >= 1 &&
+      filters.maxNameLength &&
+      Number(filters.maxNameLength) < 2 * Number(filters.minNameWords) - 1) ||
+    (filters.minNameWords &&
+      Number(filters.minNameWords) >= 2 &&
+      (filters.extendedCategory.endsWith("-compact") ||
+        filters.fullCategory.includes("-compact-prefix-"))) ||
+    (filters.maxNameWords === "0" &&
+      (filters.extendedCategory.endsWith("-spaced") ||
+        filters.fullCategory.includes("-spaced-prefix-")))
+  )
+    return "nameWords";
   const rangeReversed = (min: string, max: string) =>
     Boolean(min) && Boolean(max) && Number(min) > Number(max);
   if (rangeReversed(filters.minTotalLength, filters.maxTotalLength))
@@ -955,6 +1168,18 @@ export function webhookListParams(
   if (filters.excludeRevokedMinute) params.set("excludeRevokedMinute", filters.excludeRevokedMinute);
   if (filters.minLengthSpread) params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread) params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.fullCategory) params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory) params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.createdSecond) params.set("createdSecond", filters.createdSecond);
+  if (filters.excludeCreatedSecond) params.set("excludeCreatedSecond", filters.excludeCreatedSecond);
+  if (filters.lastUsedSecond) params.set("lastUsedSecond", filters.lastUsedSecond);
+  if (filters.excludeLastUsedSecond) params.set("excludeLastUsedSecond", filters.excludeLastUsedSecond);
+  if (filters.revokedSecond) params.set("revokedSecond", filters.revokedSecond);
+  if (filters.excludeRevokedSecond) params.set("excludeRevokedSecond", filters.excludeRevokedSecond);
+  if (filters.minMedianLength) params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength) params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minNameWords) params.set("minNameWords", filters.minNameWords);
+  if (filters.maxNameWords) params.set("maxNameWords", filters.maxNameWords);
   if (filters.sort !== "registered") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

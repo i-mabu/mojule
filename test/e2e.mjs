@@ -750,6 +750,18 @@ describe("e2e", () => {
       "Webhookの除外失効分で絞り込み",
       "Webhookの文字数差の最小値",
       "Webhookの文字数差の最大値",
+      "Webhookの全区分で絞り込み",
+      "Webhookの除外全区分で絞り込み",
+      "Webhookの発行秒で絞り込み",
+      "Webhookの除外発行秒で絞り込み",
+      "Webhookの最終利用秒で絞り込み",
+      "Webhookの除外最終利用秒で絞り込み",
+      "Webhookの失効秒で絞り込み",
+      "Webhookの除外失効秒で絞り込み",
+      "Webhookの最小中央値項目文字数",
+      "Webhookの最大中央値項目文字数",
+      "Webhookの名前の単語数の下限",
+      "Webhookの名前の単語数の上限",
     ])
       assert.ok(labels.includes(label), label);
   });

@@ -1302,6 +1302,16 @@ export default function App() {
   const [triggerRevokedMinuteCounts, setTriggerRevokedMinuteCounts] = useState<
     Array<{ minute: number; count: number }>
   >([]);
+  const [triggerFullCategoryCounts, setTriggerFullCategoryCounts] =
+    useState<Array<{ fullCategory: string; count: number }>>([]);
+  const [triggerCreatedSecondCounts, setTriggerCreatedSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
+  const [triggerLastUsedSecondCounts, setTriggerLastUsedSecondCounts] =
+    useState<Array<{ second: number; count: number }>>([]);
+  const [triggerRevokedSecondCounts, setTriggerRevokedSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
   const [triggerVisible, setTriggerVisible] = useState(webhookListPageSize);
   const [triggerLoadingMore, setTriggerLoadingMore] = useState(false);
   const [webhookListStatus, setWebhookListStatus] = useState("");
@@ -2691,6 +2701,10 @@ export default function App() {
       setTriggerCreatedMinuteCounts([]);
       setTriggerLastUsedMinuteCounts([]);
       setTriggerRevokedMinuteCounts([]);
+      setTriggerFullCategoryCounts([]);
+      setTriggerCreatedSecondCounts([]);
+      setTriggerLastUsedSecondCounts([]);
+      setTriggerRevokedSecondCounts([]);
       setTriggerVisible(webhookListPageSize);
       setWebhookListStatus("");
       return;
@@ -2736,6 +2750,10 @@ export default function App() {
       setTriggerCreatedMinuteCounts(data.createdMinutes || []);
       setTriggerLastUsedMinuteCounts(data.lastUsedMinutes || []);
       setTriggerRevokedMinuteCounts(data.revokedMinutes || []);
+      setTriggerFullCategoryCounts(data.fullCategories || []);
+      setTriggerCreatedSecondCounts(data.createdSeconds || []);
+      setTriggerLastUsedSecondCounts(data.lastUsedSeconds || []);
+      setTriggerRevokedSecondCounts(data.revokedSeconds || []);
       setTriggerVisible(webhookListPageSize);
       if (!triggersLoaded) triggerSkipNextAutoRef.current = true;
       setTriggersLoaded(true);
@@ -2854,6 +2872,18 @@ export default function App() {
       );
       setTriggerRevokedMinuteCounts(
         data.revokedMinutes || triggerRevokedMinuteCounts,
+      );
+      setTriggerFullCategoryCounts(
+        data.fullCategories || triggerFullCategoryCounts,
+      );
+      setTriggerCreatedSecondCounts(
+        data.createdSeconds || triggerCreatedSecondCounts,
+      );
+      setTriggerLastUsedSecondCounts(
+        data.lastUsedSeconds || triggerLastUsedSecondCounts,
+      );
+      setTriggerRevokedSecondCounts(
+        data.revokedSeconds || triggerRevokedSecondCounts,
       );
       setTriggerVisible(nextVisible);
       setWebhookListStatus(
@@ -14990,6 +15020,306 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("Webhookの全区分で絞り込み")}
+            value={webhookFilters.fullCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ fullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("全区分すべて")}</option>
+            {(
+              [
+                ["active-used-name-shared-prefix-shared-spaced-prefix-digit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-shared-spaced-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-shared-prefix-shared-compact-prefix-digit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-shared-compact-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-used-name-shared-prefix-solo-spaced-prefix-digit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-solo-spaced-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-shared-prefix-solo-compact-prefix-digit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-solo-compact-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-shared-spaced-prefix-digit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-shared-spaced-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-shared-compact-prefix-digit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-shared-compact-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-solo-spaced-prefix-digit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-solo-spaced-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-solo-compact-prefix-digit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-solo-compact-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-shared-spaced-prefix-digit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-shared-spaced-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-shared-compact-prefix-digit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-shared-compact-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-solo-spaced-prefix-digit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-solo-spaced-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-solo-compact-prefix-digit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-solo-compact-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-shared-spaced-prefix-digit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-shared-spaced-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-shared-compact-prefix-digit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-shared-compact-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-solo-spaced-prefix-digit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-solo-spaced-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-solo-compact-prefix-digit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-solo-compact-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-shared-spaced-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-shared-spaced-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-shared-compact-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-shared-compact-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-solo-spaced-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-solo-spaced-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-solo-compact-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-solo-compact-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-shared-spaced-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-shared-spaced-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-shared-compact-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-shared-compact-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-solo-spaced-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-solo-spaced-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-solo-compact-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-solo-compact-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-shared-spaced-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-shared-spaced-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-shared-compact-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-shared-compact-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-solo-spaced-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-solo-spaced-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-solo-compact-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-solo-compact-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-shared-spaced-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-shared-spaced-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-shared-compact-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-shared-compact-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-solo-spaced-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-solo-spaced-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-solo-compact-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-solo-compact-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+              ] as const
+            ).map(([fullCategory, label]) => {
+              const count = triggerFullCategoryCounts.find(
+                (entry) => entry.fullCategory === fullCategory,
+              )?.count;
+              return (
+                <option key={fullCategory} value={fullCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの除外全区分で絞り込み")}
+            value={webhookFilters.excludeFullCategory}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeFullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外全区分なし")}</option>
+            {(
+              [
+                ["active-used-name-shared-prefix-shared-spaced-prefix-digit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-shared-spaced-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-shared-prefix-shared-compact-prefix-digit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-shared-compact-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-used-name-shared-prefix-solo-spaced-prefix-digit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-solo-spaced-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-shared-prefix-solo-compact-prefix-digit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-shared-prefix-solo-compact-prefix-nodigit", t("有効・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-shared-spaced-prefix-digit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-shared-spaced-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-shared-compact-prefix-digit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-shared-compact-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-solo-spaced-prefix-digit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-solo-spaced-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-used-name-solo-prefix-solo-compact-prefix-digit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-used-name-solo-prefix-solo-compact-prefix-nodigit", t("有効・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-shared-spaced-prefix-digit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-shared-spaced-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-shared-compact-prefix-digit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-shared-compact-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-solo-spaced-prefix-digit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-solo-spaced-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-shared-prefix-solo-compact-prefix-digit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-shared-prefix-solo-compact-prefix-nodigit", t("有効・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-shared-spaced-prefix-digit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-shared-spaced-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-shared-compact-prefix-digit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-shared-compact-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-solo-spaced-prefix-digit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-solo-spaced-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["active-unused-name-solo-prefix-solo-compact-prefix-digit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["active-unused-name-solo-prefix-solo-compact-prefix-nodigit", t("有効・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-shared-spaced-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-shared-spaced-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-shared-compact-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-shared-compact-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-solo-spaced-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-solo-spaced-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-shared-prefix-solo-compact-prefix-digit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-shared-prefix-solo-compact-prefix-nodigit", t("失効済み・利用あり・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-shared-spaced-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-shared-spaced-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-shared-compact-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-shared-compact-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-solo-spaced-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-solo-spaced-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-used-name-solo-prefix-solo-compact-prefix-digit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-used-name-solo-prefix-solo-compact-prefix-nodigit", t("失効済み・利用あり・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-shared-spaced-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-shared-spaced-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-shared-compact-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-shared-compact-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-solo-spaced-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-solo-spaced-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-shared-prefix-solo-compact-prefix-digit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-shared-prefix-solo-compact-prefix-nodigit", t("失効済み・未利用・同名あり・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-shared-spaced-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-shared-spaced-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-shared-compact-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-shared-compact-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞あり・名前の空白なし・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-solo-spaced-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-solo-spaced-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白あり・接頭辞の数字なし")],
+                ["revoked-unused-name-solo-prefix-solo-compact-prefix-digit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字あり")],
+                ["revoked-unused-name-solo-prefix-solo-compact-prefix-nodigit", t("失効済み・未利用・同名なし・同接頭辞なし・名前の空白なし・接頭辞の数字なし")],
+              ] as const
+            ).map(([fullCategory, label]) => {
+              const count = triggerFullCategoryCounts.find(
+                (entry) => entry.fullCategory === fullCategory,
+              )?.count;
+              return (
+                <option key={fullCategory} value={fullCategory}>
+                  {count === undefined ? label : `${label} (${count})`}
+                </option>
+              );
+            })}
+          </select>
+          <select
+            aria-label={t("Webhookの発行秒で絞り込み")}
+            value={webhookFilters.createdSecond}
+            onChange={(event) =>
+              updateWebhookFilters({ createdSecond: event.target.value })
+            }
+          >
+            <option value="">{t("発行秒すべて")}</option>
+            {triggerCreatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外発行秒で絞り込み")}
+            value={webhookFilters.excludeCreatedSecond}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeCreatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行秒なし")}</option>
+            {triggerCreatedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの最終利用秒で絞り込み")}
+            value={webhookFilters.lastUsedSecond}
+            onChange={(event) =>
+              updateWebhookFilters({ lastUsedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("最終利用秒すべて")}</option>
+            {triggerLastUsedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外最終利用秒で絞り込み")}
+            value={webhookFilters.excludeLastUsedSecond}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeLastUsedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外最終利用秒なし")}</option>
+            {triggerLastUsedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの失効秒で絞り込み")}
+            value={webhookFilters.revokedSecond}
+            onChange={(event) =>
+              updateWebhookFilters({ revokedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("失効秒すべて")}</option>
+            {triggerRevokedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("Webhookの除外失効秒で絞り込み")}
+            value={webhookFilters.excludeRevokedSecond}
+            onChange={(event) =>
+              updateWebhookFilters({ excludeRevokedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外失効秒なし")}</option>
+            {triggerRevokedSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {`${entry.second} (${entry.count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("Webhookの最小中央値項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("中央値項目文字数 ≥")}
+            value={webhookFilters.minMedianLength}
+            onChange={(event) =>
+              updateWebhookFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの最大中央値項目文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("中央値項目文字数 ≤")}
+            value={webhookFilters.maxMedianLength}
+            onChange={(event) =>
+              updateWebhookFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの名前の単語数の下限")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の単語数 ≥")}
+            value={webhookFilters.minNameWords}
+            onChange={(event) =>
+              updateWebhookFilters({ minNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("Webhookの名前の単語数の上限")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の単語数 ≤")}
+            value={webhookFilters.maxNameWords}
+            onChange={(event) =>
+              updateWebhookFilters({ maxNameWords: event.target.value })
+            }
+          />
+          <select
             aria-label={t("Webhookの並び順")}
             value={webhookFilters.sort}
             onChange={(event) =>
@@ -15088,6 +15418,18 @@ export default function App() {
             <option value="revoked-minute-desc">{t("失効分の遅い順")}</option>
             <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
             <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
+            <option value="full-category">{t("全区分順")}</option>
+            <option value="full-category-desc">{t("全区分逆順")}</option>
+            <option value="created-second-asc">{t("発行秒の早い順")}</option>
+            <option value="created-second-desc">{t("発行秒の遅い順")}</option>
+            <option value="last-used-second-asc">{t("最終利用秒の早い順")}</option>
+            <option value="last-used-second-desc">{t("最終利用秒の遅い順")}</option>
+            <option value="revoked-second-asc">{t("失効秒の早い順")}</option>
+            <option value="revoked-second-desc">{t("失効秒の遅い順")}</option>
+            <option value="median-length-asc">{t("中央値項目の短い順")}</option>
+            <option value="median-length-desc">{t("中央値項目の長い順")}</option>
+            <option value="name-words-asc">{t("名前の単語数の少ない順")}</option>
+            <option value="name-words-desc">{t("名前の単語数の多い順")}</option>
           </select>
           <select
             aria-label={t("Webhookの発行期間プリセット")}
@@ -15323,7 +15665,49 @@ export default function App() {
                                                                     ? t(
                                                                         "文字数差の範囲と個別の文字数範囲を確認してください。",
                                                                       )
-                                                                    : t(
+                                                                    : webhookListFilterError(
+                                                                          webhookFilters,
+                                                                        ) ===
+                                                                        "full-category"
+                                                                      ? t(
+                                                                          "全区分と他の条件が矛盾しています。",
+                                                                        )
+                                                                      : webhookListFilterError(
+                                                                            webhookFilters,
+                                                                          ) ===
+                                                                          "created-second"
+                                                                        ? t(
+                                                                            "発行秒と除外発行秒は違うものにしてください。",
+                                                                          )
+                                                                        : webhookListFilterError(
+                                                                              webhookFilters,
+                                                                            ) ===
+                                                                            "last-used-second"
+                                                                          ? t(
+                                                                              "最終利用秒と除外最終利用秒・利用有無の条件を見直してください。",
+                                                                            )
+                                                                          : webhookListFilterError(
+                                                                                webhookFilters,
+                                                                              ) ===
+                                                                              "revoked-second"
+                                                                            ? t(
+                                                                                "失効秒と除外失効秒・状態の条件を見直してください。",
+                                                                              )
+                                                                            : webhookListFilterError(
+                                                                                  webhookFilters,
+                                                                                ) ===
+                                                                                "medianLength"
+                                                                              ? t(
+                                                                                  "中央値項目文字数の範囲と個別の文字数範囲を見直してください。",
+                                                                                )
+                                                                              : webhookListFilterError(
+                                                                                    webhookFilters,
+                                                                                  ) ===
+                                                                                  "nameWords"
+                                                                                ? t(
+                                                                                    "名前の単語数の範囲と名前文字数・名前の空白の条件を確認してください。",
+                                                                                  )
+                                                                                : t(
                                                       "開始日は終了日以前にしてください。",
                                                     )}
           </p>
