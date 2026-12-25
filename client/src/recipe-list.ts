@@ -90,6 +90,14 @@ export interface RecipeListFilters {
   excludeUpdatedHour: string;
   minShortestLength: string;
   maxShortestLength: string;
+  fullCategory: string;
+  excludeFullCategory: string;
+  createdMinute: string;
+  excludeCreatedMinute: string;
+  updatedMinute: string;
+  excludeUpdatedMinute: string;
+  minLengthSpread: string;
+  maxLengthSpread: string;
 }
 
 export type RecipeListPeriod = "all" | "today" | "last7" | "last30";
@@ -183,6 +191,14 @@ export const emptyRecipeListFilters: RecipeListFilters = {
   excludeUpdatedHour: "",
   minShortestLength: "",
   maxShortestLength: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  createdMinute: "",
+  excludeCreatedMinute: "",
+  updatedMinute: "",
+  excludeUpdatedMinute: "",
+  minLengthSpread: "",
+  maxLengthSpread: "",
 };
 
 // 📄 画面で一度に広げる件数。
@@ -294,6 +310,14 @@ export function activeRecipeListFilterCount(
     filters.excludeUpdatedHour,
     filters.minShortestLength,
     filters.maxShortestLength,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.createdMinute,
+    filters.excludeCreatedMinute,
+    filters.updatedMinute,
+    filters.excludeUpdatedMinute,
+    filters.minLengthSpread,
+    filters.maxLengthSpread,
   ].filter(Boolean).length;
 }
 
@@ -343,6 +367,9 @@ export function recipeListFilterError(
   | "extended-category"
   | "hour"
   | "shortest-length"
+  | "full-category"
+  | "minute"
+  | "length-spread"
   | null {
   if (
     filters.updatedFrom &&
@@ -769,6 +796,120 @@ export function recipeListFilterError(
       Number(filters.minShortestLength) > 0)
   )
     return "shortest-length";
+  // 📌 全区分は拡張区分×名前の空白の有無。
+  const fullParts = filters.fullCategory.split("-");
+  const fullPinned = fullParts[0] === "pinned";
+  const fullKind = fullParts[1] || "";
+  const fullDescribed = fullParts[2] === "described";
+  const fullTagged = fullParts[3] === "tagged";
+  const fullSpaced = fullParts[4] === "spaced";
+  const excludedFullParts = filters.excludeFullCategory.split("-");
+  const excludedFullFixed =
+    filters.excludeFullCategory !== "" &&
+    excludedFullParts[4] === "compact" &&
+    filters.maxNameLength === "0" &&
+    filters.pinnedOnly === (excludedFullParts[0] === "pinned") &&
+    filters.unpinnedOnly === (excludedFullParts[0] !== "pinned") &&
+    filters.timeout !== "" &&
+    filters.timeout === excludedFullParts[1] &&
+    filters.hasDescription !== "" &&
+    (filters.hasDescription === "true") ===
+      (excludedFullParts[2] === "described") &&
+    filters.hasTags !== "" &&
+    (filters.hasTags === "true") === (excludedFullParts[3] === "tagged") &&
+    (filters.extendedCategory === "" ||
+      filters.extendedCategory === excludedFullParts.slice(0, 4).join("-")) &&
+    (filters.detailCategory === "" ||
+      filters.detailCategory === excludedFullParts.slice(0, 3).join("-")) &&
+    (filters.category === "" ||
+      filters.category === `${excludedFullParts[0]}-${excludedFullParts[1]}`) &&
+    (filters.lifecycle === "" ||
+      filters.lifecycle ===
+        `${excludedFullParts[0]}-${
+          excludedFullParts[2] === "described" ? "described" : "undescribed"
+        }`);
+  if (
+    excludedFullFixed ||
+    (filters.fullCategory &&
+      filters.fullCategory === filters.excludeFullCategory) ||
+    (filters.fullCategory &&
+      ((fullPinned && filters.unpinnedOnly) ||
+        (!fullPinned && filters.pinnedOnly) ||
+        (filters.timeout !== "" && filters.timeout !== fullKind) ||
+        (filters.extendedCategory !== "" &&
+          filters.extendedCategory !== fullParts.slice(0, 4).join("-")) ||
+        filters.excludeExtendedCategory === fullParts.slice(0, 4).join("-") ||
+        (filters.detailCategory !== "" &&
+          filters.detailCategory !== fullParts.slice(0, 3).join("-")) ||
+        (filters.category !== "" &&
+          filters.category !== `${fullParts[0]}-${fullKind}`) ||
+        (filters.lifecycle !== "" &&
+          filters.lifecycle !==
+            `${fullParts[0]}-${fullDescribed ? "described" : "undescribed"}`) ||
+        (fullDescribed && filters.hasDescription === "false") ||
+        (!fullDescribed && filters.hasDescription === "true") ||
+        (fullTagged && filters.hasTags === "false") ||
+        (!fullTagged && filters.hasTags === "true") ||
+        (!fullTagged &&
+          (filters.tags.length > 0 ||
+            Number(filters.minTags) > 0 ||
+            Number(filters.minLongestTagLength) > 0 ||
+            Number(filters.minTotalTagLength) > 0)) ||
+        (fullTagged &&
+          (filters.maxTags === "0" ||
+            filters.maxLongestTagLength === "0" ||
+            filters.maxTotalTagLength === "0")) ||
+        ((fullKind === "unlimited" || fullKind === "default") &&
+          (filters.minTimeoutSec !== "" || filters.maxTimeoutSec !== "")) ||
+        (fullKind === "set" && filters.maxTimeoutSec === "0") ||
+        (fullDescribed && filters.maxDescriptionLength === "0") ||
+        (!fullDescribed && Number(filters.minDescriptionLength) > 0) ||
+        (fullSpaced && filters.maxNameLength === "0") ||
+        (!fullDescribed && Number(filters.minShortestLength) > 0)))
+  )
+    return "full-category";
+  if (
+    (filters.createdMinute &&
+      filters.createdMinute === filters.excludeCreatedMinute) ||
+    (filters.updatedMinute &&
+      filters.updatedMinute === filters.excludeUpdatedMinute)
+  )
+    return "minute";
+  // 🔢 文字数差と個別・合計・最長・最短の文字数範囲の矛盾も知らせる。
+  const spreadLower = lengthMins.map((value) => value ?? 0);
+  const spreadUpper = lengthMaxes.map(
+    (value, index) => value ?? [160, 500, 120][index],
+  );
+  if (
+    rangeError(filters.minLengthSpread, filters.maxLengthSpread) ||
+    (filters.maxLengthSpread !== "" &&
+      Math.max(...spreadLower) - Math.min(...spreadUpper) >
+        Number(filters.maxLengthSpread)) ||
+    (filters.minLengthSpread !== "" &&
+      Number(filters.minLengthSpread) >
+        Math.max(...spreadUpper) - Math.min(...spreadLower)) ||
+    (filters.minLengthSpread !== "" &&
+      filters.maxLongestLength !== "" &&
+      Number(filters.minLengthSpread) + Number(filters.minShortestLength || 0) >
+        Number(filters.maxLongestLength)) ||
+    (filters.maxLengthSpread !== "" &&
+      filters.minLongestLength !== "" &&
+      filters.maxShortestLength !== "" &&
+      Number(filters.minLongestLength) - Number(filters.maxShortestLength) >
+        Number(filters.maxLengthSpread)) ||
+    (filters.minLengthSpread !== "" &&
+      filters.maxTotalLength !== "" &&
+      Number(filters.minLengthSpread) +
+        Number(filters.minShortestLength || 0) * 3 >
+        Number(filters.maxTotalLength)) ||
+    (filters.maxLengthSpread !== "" &&
+      filters.minTotalLength !== "" &&
+      filters.maxShortestLength !== "" &&
+      Number(filters.minTotalLength) >
+        Number(filters.maxShortestLength) * 3 +
+          Number(filters.maxLengthSpread) * 2)
+  )
+    return "length-spread";
   return null;
 }
 
@@ -907,5 +1048,13 @@ export function recipeListParams(
   if (filters.excludeUpdatedHour) params.set("excludeUpdatedHour", filters.excludeUpdatedHour);
   if (filters.minShortestLength) params.set("minShortestLength", filters.minShortestLength);
   if (filters.maxShortestLength) params.set("maxShortestLength", filters.maxShortestLength);
+  if (filters.fullCategory) params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory) params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.createdMinute) params.set("createdMinute", filters.createdMinute);
+  if (filters.excludeCreatedMinute) params.set("excludeCreatedMinute", filters.excludeCreatedMinute);
+  if (filters.updatedMinute) params.set("updatedMinute", filters.updatedMinute);
+  if (filters.excludeUpdatedMinute) params.set("excludeUpdatedMinute", filters.excludeUpdatedMinute);
+  if (filters.minLengthSpread) params.set("minLengthSpread", filters.minLengthSpread);
+  if (filters.maxLengthSpread) params.set("maxLengthSpread", filters.maxLengthSpread);
   return params;
 }

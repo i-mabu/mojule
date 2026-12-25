@@ -5221,6 +5221,14 @@ export const recipeListQuerySchema = z
         "updated-hour-desc",
         "shortest-length-asc",
         "shortest-length-desc",
+        "full-category",
+        "full-category-desc",
+        "created-minute-asc",
+        "created-minute-desc",
+        "updated-minute-asc",
+        "updated-minute-desc",
+        "length-spread-asc",
+        "length-spread-desc",
       ])
       .optional(),
     // 🔎 キーワードの対象。省略時はすべて（ノード設定の文字列を含む）。
@@ -5486,6 +5494,120 @@ export const recipeListQuerySchema = z
     // 🔤 名前・説明・ID の最短項目の文字数範囲（説明なしは 0 文字）。
     minShortestLength: z.coerce.number().int().min(0).max(500).optional(),
     maxShortestLength: z.coerce.number().int().min(0).max(500).optional(),
+    // 📌 全区分（拡張区分×名前の空白の有無）とその除外。
+    fullCategory: z
+      .enum([
+        "pinned-set-described-tagged-spaced",
+        "pinned-set-described-tagged-compact",
+        "pinned-set-described-untagged-spaced",
+        "pinned-set-described-untagged-compact",
+        "pinned-set-undescribed-tagged-spaced",
+        "pinned-set-undescribed-tagged-compact",
+        "pinned-set-undescribed-untagged-spaced",
+        "pinned-set-undescribed-untagged-compact",
+        "pinned-unlimited-described-tagged-spaced",
+        "pinned-unlimited-described-tagged-compact",
+        "pinned-unlimited-described-untagged-spaced",
+        "pinned-unlimited-described-untagged-compact",
+        "pinned-unlimited-undescribed-tagged-spaced",
+        "pinned-unlimited-undescribed-tagged-compact",
+        "pinned-unlimited-undescribed-untagged-spaced",
+        "pinned-unlimited-undescribed-untagged-compact",
+        "pinned-default-described-tagged-spaced",
+        "pinned-default-described-tagged-compact",
+        "pinned-default-described-untagged-spaced",
+        "pinned-default-described-untagged-compact",
+        "pinned-default-undescribed-tagged-spaced",
+        "pinned-default-undescribed-tagged-compact",
+        "pinned-default-undescribed-untagged-spaced",
+        "pinned-default-undescribed-untagged-compact",
+        "unpinned-set-described-tagged-spaced",
+        "unpinned-set-described-tagged-compact",
+        "unpinned-set-described-untagged-spaced",
+        "unpinned-set-described-untagged-compact",
+        "unpinned-set-undescribed-tagged-spaced",
+        "unpinned-set-undescribed-tagged-compact",
+        "unpinned-set-undescribed-untagged-spaced",
+        "unpinned-set-undescribed-untagged-compact",
+        "unpinned-unlimited-described-tagged-spaced",
+        "unpinned-unlimited-described-tagged-compact",
+        "unpinned-unlimited-described-untagged-spaced",
+        "unpinned-unlimited-described-untagged-compact",
+        "unpinned-unlimited-undescribed-tagged-spaced",
+        "unpinned-unlimited-undescribed-tagged-compact",
+        "unpinned-unlimited-undescribed-untagged-spaced",
+        "unpinned-unlimited-undescribed-untagged-compact",
+        "unpinned-default-described-tagged-spaced",
+        "unpinned-default-described-tagged-compact",
+        "unpinned-default-described-untagged-spaced",
+        "unpinned-default-described-untagged-compact",
+        "unpinned-default-undescribed-tagged-spaced",
+        "unpinned-default-undescribed-tagged-compact",
+        "unpinned-default-undescribed-untagged-spaced",
+        "unpinned-default-undescribed-untagged-compact",
+      ])
+      .optional(),
+    // 🚫 除外全区分。
+    excludeFullCategory: z
+      .enum([
+        "pinned-set-described-tagged-spaced",
+        "pinned-set-described-tagged-compact",
+        "pinned-set-described-untagged-spaced",
+        "pinned-set-described-untagged-compact",
+        "pinned-set-undescribed-tagged-spaced",
+        "pinned-set-undescribed-tagged-compact",
+        "pinned-set-undescribed-untagged-spaced",
+        "pinned-set-undescribed-untagged-compact",
+        "pinned-unlimited-described-tagged-spaced",
+        "pinned-unlimited-described-tagged-compact",
+        "pinned-unlimited-described-untagged-spaced",
+        "pinned-unlimited-described-untagged-compact",
+        "pinned-unlimited-undescribed-tagged-spaced",
+        "pinned-unlimited-undescribed-tagged-compact",
+        "pinned-unlimited-undescribed-untagged-spaced",
+        "pinned-unlimited-undescribed-untagged-compact",
+        "pinned-default-described-tagged-spaced",
+        "pinned-default-described-tagged-compact",
+        "pinned-default-described-untagged-spaced",
+        "pinned-default-described-untagged-compact",
+        "pinned-default-undescribed-tagged-spaced",
+        "pinned-default-undescribed-tagged-compact",
+        "pinned-default-undescribed-untagged-spaced",
+        "pinned-default-undescribed-untagged-compact",
+        "unpinned-set-described-tagged-spaced",
+        "unpinned-set-described-tagged-compact",
+        "unpinned-set-described-untagged-spaced",
+        "unpinned-set-described-untagged-compact",
+        "unpinned-set-undescribed-tagged-spaced",
+        "unpinned-set-undescribed-tagged-compact",
+        "unpinned-set-undescribed-untagged-spaced",
+        "unpinned-set-undescribed-untagged-compact",
+        "unpinned-unlimited-described-tagged-spaced",
+        "unpinned-unlimited-described-tagged-compact",
+        "unpinned-unlimited-described-untagged-spaced",
+        "unpinned-unlimited-described-untagged-compact",
+        "unpinned-unlimited-undescribed-tagged-spaced",
+        "unpinned-unlimited-undescribed-tagged-compact",
+        "unpinned-unlimited-undescribed-untagged-spaced",
+        "unpinned-unlimited-undescribed-untagged-compact",
+        "unpinned-default-described-tagged-spaced",
+        "unpinned-default-described-tagged-compact",
+        "unpinned-default-described-untagged-spaced",
+        "unpinned-default-described-untagged-compact",
+        "unpinned-default-undescribed-tagged-spaced",
+        "unpinned-default-undescribed-tagged-compact",
+        "unpinned-default-undescribed-untagged-spaced",
+        "unpinned-default-undescribed-untagged-compact",
+      ])
+      .optional(),
+    // 🗓️ 作成分・更新分とその除外（UTC の分）。
+    createdMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    updatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    excludeUpdatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 名前・説明・ID の最長と最短の文字数差の範囲。
+    minLengthSpread: z.coerce.number().int().min(0).max(500).optional(),
+    maxLengthSpread: z.coerce.number().int().min(0).max(500).optional(),
   })
   .strict()
   .refine(
@@ -5962,6 +6084,142 @@ export const recipeListQuerySchema = z
       );
     },
     { message: "recipe extended category, hour, or shortest length filters conflict" },
+  )
+  // 📌 全区分／作成分／更新分とその除外の重なり、全区分と拡張区分・
+  // 詳細区分・お気に入り・タイムアウト設定・状態区分・複合区分・
+  // 説明の有無・タグの有無・タグ条件・タイムアウト値範囲・
+  // 説明文字数・名前文字数、除外全区分が他の条件で固定される場合、
+  // 文字数差と個別・合計・最長・最短の文字数範囲、逆転した範囲は矛盾する。
+  .refine(
+    (query) => {
+      const full = query.fullCategory;
+      const parts = full?.split("-");
+      const pinned = parts?.[0] === "pinned";
+      const kind = parts?.[1];
+      const described = parts?.[2] === "described";
+      const tagged = parts?.[3] === "tagged";
+      const spaced = parts?.[4] === "spaced";
+      const extended = parts ? parts.slice(0, 4).join("-") : undefined;
+      const detail = parts ? parts.slice(0, 3).join("-") : undefined;
+      const mins = [
+        query.minNameLength,
+        query.minDescriptionLength,
+        query.minIdLength,
+      ];
+      const maxes = [
+        query.maxNameLength,
+        query.maxDescriptionLength,
+        query.maxIdLength,
+      ];
+      const caps = [160, 500, 120];
+      const lower = mins.map((value) => value ?? 0);
+      const upper = maxes.map((value, index) => value ?? caps[index]);
+      const forcedSpread = Math.max(...lower) - Math.min(...upper);
+      // 🚫 除外全区分が他の条件で固定される場合は矛盾する。
+      const excludedParts = query.excludeFullCategory?.split("-");
+      const excludedFixed =
+        excludedParts !== undefined &&
+        excludedParts[4] === "compact" &&
+        query.maxNameLength === 0 &&
+        (query.pinned === undefined ||
+          query.pinned === (excludedParts[0] === "pinned")) &&
+        (query.timeout === undefined || query.timeout === excludedParts[1]) &&
+        (query.hasDescription === undefined ||
+          query.hasDescription === (excludedParts[2] === "described")) &&
+        (query.hasTags === undefined ||
+          query.hasTags === (excludedParts[3] === "tagged")) &&
+        (query.extendedCategory === undefined ||
+          query.extendedCategory === excludedParts.slice(0, 4).join("-")) &&
+        (query.detailCategory === undefined ||
+          query.detailCategory === excludedParts.slice(0, 3).join("-")) &&
+        (query.category === undefined ||
+          query.category === `${excludedParts[0]}-${excludedParts[1]}`) &&
+        (query.lifecycle === undefined ||
+          query.lifecycle ===
+            `${excludedParts[0]}-${
+              excludedParts[2] === "described"
+                ? "described"
+                : "undescribed"
+            }`) &&
+        query.pinned !== undefined &&
+        query.timeout !== undefined &&
+        query.hasDescription !== undefined &&
+        query.hasTags !== undefined;
+      return (
+        (!full || full !== query.excludeFullCategory) &&
+        (query.createdMinute === undefined ||
+          query.createdMinute !== query.excludeCreatedMinute) &&
+        (query.updatedMinute === undefined ||
+          query.updatedMinute !== query.excludeUpdatedMinute) &&
+        !excludedFixed &&
+        (!full ||
+          !(
+            (pinned && query.pinned === false) ||
+            (!pinned && query.pinned === true) ||
+            (query.timeout !== undefined && query.timeout !== kind) ||
+            (query.extendedCategory !== undefined &&
+              query.extendedCategory !== extended) ||
+            query.excludeExtendedCategory === extended ||
+            (query.detailCategory !== undefined &&
+              query.detailCategory !== detail) ||
+            (query.category !== undefined &&
+              query.category !== `${parts?.[0]}-${kind}`) ||
+            (query.lifecycle !== undefined &&
+              query.lifecycle !==
+                `${parts?.[0]}-${described ? "described" : "undescribed"}`) ||
+            (described && query.hasDescription === false) ||
+            (!described && query.hasDescription === true) ||
+            (tagged && query.hasTags === false) ||
+            (!tagged && query.hasTags === true) ||
+            (!tagged &&
+              ((query.tag || []).length > 0 ||
+                (query.minTags || 0) > 0 ||
+                (query.minLongestTagLength || 0) > 0 ||
+                (query.minTotalTagLength || 0) > 0)) ||
+            (tagged &&
+              (query.maxTags === 0 ||
+                query.maxLongestTagLength === 0 ||
+                query.maxTotalTagLength === 0)) ||
+            ((kind === "unlimited" || kind === "default") &&
+              (query.minTimeoutMs !== undefined ||
+                query.maxTimeoutMs !== undefined)) ||
+            (kind === "set" && query.maxTimeoutMs === 0) ||
+            (described && query.maxDescriptionLength === 0) ||
+            (!described && (query.minDescriptionLength || 0) > 0) ||
+            (spaced && query.maxNameLength === 0)
+          )) &&
+        (query.minLengthSpread === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minLengthSpread <= query.maxLengthSpread) &&
+        (query.maxLengthSpread === undefined ||
+          forcedSpread <= query.maxLengthSpread) &&
+        (query.minLengthSpread === undefined ||
+          query.minLengthSpread <= Math.max(...upper) - Math.min(...lower)) &&
+        (query.minLengthSpread === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minLengthSpread +
+            (query.minShortestLength || 0) <=
+            query.maxLongestLength) &&
+        (query.maxLengthSpread === undefined ||
+          query.minLongestLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minLongestLength - query.maxShortestLength <=
+            query.maxLengthSpread) &&
+        (query.minLengthSpread === undefined ||
+          query.maxTotalLength === undefined ||
+          query.minLengthSpread + (query.minShortestLength || 0) * 3 <=
+            query.maxTotalLength) &&
+        (query.maxLengthSpread === undefined ||
+          query.minTotalLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.minTotalLength <=
+            query.maxShortestLength * 3 + query.maxLengthSpread * 2) &&
+        (!full ||
+          described ||
+          (query.minShortestLength || 0) === 0)
+      );
+    },
+    { message: "recipe full category, minute, or length spread filters conflict" },
   );
 
 // 🧩 入出力の形区分と入力／出力／ポート総数などの条件の矛盾を判定する。

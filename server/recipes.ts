@@ -207,7 +207,15 @@ export type RecipeListSort =
   | "updated-hour-asc"
   | "updated-hour-desc"
   | "shortest-length-asc"
-  | "shortest-length-desc";
+  | "shortest-length-desc"
+  | "full-category"
+  | "full-category-desc"
+  | "created-minute-asc"
+  | "created-minute-desc"
+  | "updated-minute-asc"
+  | "updated-minute-desc"
+  | "length-spread-asc"
+  | "length-spread-desc";
 // 🔎 キーワードの対象。all はノード設定の文字列まで含む。
 export type RecipeListMatch =
   | "all"
@@ -445,6 +453,120 @@ function utcHour(value: string): number {
 function shortestLength(recipe: StoredRecord): number {
   return Math.min(...itemLengths(recipe));
 }
+// 📌 全区分は拡張区分×名前の空白の有無。順序は拡張区分の順に
+// 空白あり（spaced）を先に並べる。
+export type RecipeFullCategory =
+  | "pinned-set-described-tagged-spaced"
+  | "pinned-set-described-tagged-compact"
+  | "pinned-set-described-untagged-spaced"
+  | "pinned-set-described-untagged-compact"
+  | "pinned-set-undescribed-tagged-spaced"
+  | "pinned-set-undescribed-tagged-compact"
+  | "pinned-set-undescribed-untagged-spaced"
+  | "pinned-set-undescribed-untagged-compact"
+  | "pinned-unlimited-described-tagged-spaced"
+  | "pinned-unlimited-described-tagged-compact"
+  | "pinned-unlimited-described-untagged-spaced"
+  | "pinned-unlimited-described-untagged-compact"
+  | "pinned-unlimited-undescribed-tagged-spaced"
+  | "pinned-unlimited-undescribed-tagged-compact"
+  | "pinned-unlimited-undescribed-untagged-spaced"
+  | "pinned-unlimited-undescribed-untagged-compact"
+  | "pinned-default-described-tagged-spaced"
+  | "pinned-default-described-tagged-compact"
+  | "pinned-default-described-untagged-spaced"
+  | "pinned-default-described-untagged-compact"
+  | "pinned-default-undescribed-tagged-spaced"
+  | "pinned-default-undescribed-tagged-compact"
+  | "pinned-default-undescribed-untagged-spaced"
+  | "pinned-default-undescribed-untagged-compact"
+  | "unpinned-set-described-tagged-spaced"
+  | "unpinned-set-described-tagged-compact"
+  | "unpinned-set-described-untagged-spaced"
+  | "unpinned-set-described-untagged-compact"
+  | "unpinned-set-undescribed-tagged-spaced"
+  | "unpinned-set-undescribed-tagged-compact"
+  | "unpinned-set-undescribed-untagged-spaced"
+  | "unpinned-set-undescribed-untagged-compact"
+  | "unpinned-unlimited-described-tagged-spaced"
+  | "unpinned-unlimited-described-tagged-compact"
+  | "unpinned-unlimited-described-untagged-spaced"
+  | "unpinned-unlimited-described-untagged-compact"
+  | "unpinned-unlimited-undescribed-tagged-spaced"
+  | "unpinned-unlimited-undescribed-tagged-compact"
+  | "unpinned-unlimited-undescribed-untagged-spaced"
+  | "unpinned-unlimited-undescribed-untagged-compact"
+  | "unpinned-default-described-tagged-spaced"
+  | "unpinned-default-described-tagged-compact"
+  | "unpinned-default-described-untagged-spaced"
+  | "unpinned-default-described-untagged-compact"
+  | "unpinned-default-undescribed-tagged-spaced"
+  | "unpinned-default-undescribed-tagged-compact"
+  | "unpinned-default-undescribed-untagged-spaced"
+  | "unpinned-default-undescribed-untagged-compact";
+const fullCategoryOrder: RecipeFullCategory[] = [
+  "pinned-set-described-tagged-spaced",
+  "pinned-set-described-tagged-compact",
+  "pinned-set-described-untagged-spaced",
+  "pinned-set-described-untagged-compact",
+  "pinned-set-undescribed-tagged-spaced",
+  "pinned-set-undescribed-tagged-compact",
+  "pinned-set-undescribed-untagged-spaced",
+  "pinned-set-undescribed-untagged-compact",
+  "pinned-unlimited-described-tagged-spaced",
+  "pinned-unlimited-described-tagged-compact",
+  "pinned-unlimited-described-untagged-spaced",
+  "pinned-unlimited-described-untagged-compact",
+  "pinned-unlimited-undescribed-tagged-spaced",
+  "pinned-unlimited-undescribed-tagged-compact",
+  "pinned-unlimited-undescribed-untagged-spaced",
+  "pinned-unlimited-undescribed-untagged-compact",
+  "pinned-default-described-tagged-spaced",
+  "pinned-default-described-tagged-compact",
+  "pinned-default-described-untagged-spaced",
+  "pinned-default-described-untagged-compact",
+  "pinned-default-undescribed-tagged-spaced",
+  "pinned-default-undescribed-tagged-compact",
+  "pinned-default-undescribed-untagged-spaced",
+  "pinned-default-undescribed-untagged-compact",
+  "unpinned-set-described-tagged-spaced",
+  "unpinned-set-described-tagged-compact",
+  "unpinned-set-described-untagged-spaced",
+  "unpinned-set-described-untagged-compact",
+  "unpinned-set-undescribed-tagged-spaced",
+  "unpinned-set-undescribed-tagged-compact",
+  "unpinned-set-undescribed-untagged-spaced",
+  "unpinned-set-undescribed-untagged-compact",
+  "unpinned-unlimited-described-tagged-spaced",
+  "unpinned-unlimited-described-tagged-compact",
+  "unpinned-unlimited-described-untagged-spaced",
+  "unpinned-unlimited-described-untagged-compact",
+  "unpinned-unlimited-undescribed-tagged-spaced",
+  "unpinned-unlimited-undescribed-tagged-compact",
+  "unpinned-unlimited-undescribed-untagged-spaced",
+  "unpinned-unlimited-undescribed-untagged-compact",
+  "unpinned-default-described-tagged-spaced",
+  "unpinned-default-described-tagged-compact",
+  "unpinned-default-described-untagged-spaced",
+  "unpinned-default-described-untagged-compact",
+  "unpinned-default-undescribed-tagged-spaced",
+  "unpinned-default-undescribed-tagged-compact",
+  "unpinned-default-undescribed-untagged-spaced",
+  "unpinned-default-undescribed-untagged-compact",
+];
+function fullCategoryOf(recipe: StoredRecord): RecipeFullCategory {
+  return `${extendedCategoryOf(recipe)}-${
+    /\s/.test(recipe.name) ? "spaced" : "compact"
+  }` as RecipeFullCategory;
+}
+// 🗓️ 作成・更新分は UTC の分で数える。
+function utcMinute(value: string): number {
+  return new Date(value).getUTCMinutes();
+}
+// 🔢 文字数差は名前・説明・ID の最長と最短の差。
+function lengthSpread(recipe: StoredRecord): number {
+  return longestLength(recipe) - shortestLength(recipe);
+}
 function recipeComparator(
   sort: RecipeListSort = "pinned",
 ): (a: StoredRecord, b: StoredRecord) => number {
@@ -651,6 +773,30 @@ function recipeComparator(
       return (a, b) => shortestLength(a) - shortestLength(b) || tie(a, b);
     case "shortest-length-desc":
       return (a, b) => shortestLength(b) - shortestLength(a) || tie(a, b);
+    case "full-category":
+    case "full-category-desc": {
+      const diff = (a: StoredRecord, b: StoredRecord) =>
+        fullCategoryOrder.indexOf(fullCategoryOf(a)) -
+        fullCategoryOrder.indexOf(fullCategoryOf(b));
+      return (a, b) =>
+        (sort === "full-category" ? diff(a, b) : -diff(a, b)) || tie(a, b);
+    }
+    case "created-minute-asc":
+      return (a, b) =>
+        utcMinute(a.createdAt) - utcMinute(b.createdAt) || tie(a, b);
+    case "created-minute-desc":
+      return (a, b) =>
+        utcMinute(b.createdAt) - utcMinute(a.createdAt) || tie(a, b);
+    case "updated-minute-asc":
+      return (a, b) =>
+        utcMinute(a.updatedAt) - utcMinute(b.updatedAt) || tie(a, b);
+    case "updated-minute-desc":
+      return (a, b) =>
+        utcMinute(b.updatedAt) - utcMinute(a.updatedAt) || tie(a, b);
+    case "length-spread-asc":
+      return (a, b) => lengthSpread(a) - lengthSpread(b) || tie(a, b);
+    case "length-spread-desc":
+      return (a, b) => lengthSpread(b) - lengthSpread(a) || tie(a, b);
     default:
       return byPinnedThenUpdated;
   }
@@ -846,6 +992,14 @@ export const recipes = {
       excludeUpdatedHour?: number;
       minShortestLength?: number;
       maxShortestLength?: number;
+      fullCategory?: RecipeFullCategory;
+      excludeFullCategory?: RecipeFullCategory;
+      createdMinute?: number;
+      excludeCreatedMinute?: number;
+      updatedMinute?: number;
+      excludeUpdatedMinute?: number;
+      minLengthSpread?: number;
+      maxLengthSpread?: number;
     } = {},
   ) => {
     const all = (await store.read()).map(normalize);
@@ -1270,6 +1424,46 @@ export const recipes = {
           shortestLength(recipe) > filter.maxShortestLength
         )
           return false;
+        if (
+          filter.fullCategory !== undefined &&
+          fullCategoryOf(recipe) !== filter.fullCategory
+        )
+          return false;
+        if (
+          filter.excludeFullCategory !== undefined &&
+          fullCategoryOf(recipe) === filter.excludeFullCategory
+        )
+          return false;
+        if (
+          filter.createdMinute !== undefined &&
+          utcMinute(recipe.createdAt) !== filter.createdMinute
+        )
+          return false;
+        if (
+          filter.excludeCreatedMinute !== undefined &&
+          utcMinute(recipe.createdAt) === filter.excludeCreatedMinute
+        )
+          return false;
+        if (
+          filter.updatedMinute !== undefined &&
+          utcMinute(recipe.updatedAt) !== filter.updatedMinute
+        )
+          return false;
+        if (
+          filter.excludeUpdatedMinute !== undefined &&
+          utcMinute(recipe.updatedAt) === filter.excludeUpdatedMinute
+        )
+          return false;
+        if (
+          filter.minLengthSpread !== undefined &&
+          lengthSpread(recipe) < filter.minLengthSpread
+        )
+          return false;
+        if (
+          filter.maxLengthSpread !== undefined &&
+          lengthSpread(recipe) > filter.maxLengthSpread
+        )
+          return false;
         if (terms.length === 0) return true;
         const fields = searchFields(recipe, match);
         return terms.every((term) =>
@@ -1341,6 +1535,17 @@ export const recipes = {
       return [...byHour.entries()]
         .map(([hour, count]) => ({ hour, count }))
         .sort((a, b) => a.hour - b.hour);
+    };
+    // 🗓️ 分集計も絞り込み前の全件から数える。
+    const minuteCounts = (pick: (recipe: StoredRecord) => string) => {
+      const byMinute = new Map<number, number>();
+      for (const recipe of all) {
+        const minute = utcMinute(pick(recipe));
+        byMinute.set(minute, (byMinute.get(minute) || 0) + 1);
+      }
+      return [...byMinute.entries()]
+        .map(([minute, count]) => ({ minute, count }))
+        .sort((a, b) => a.minute - b.minute);
     };
     const dayCounts = (pick: (recipe: StoredRecord) => string) => {
       const byDay = new Map<number, number>();
@@ -1463,6 +1668,15 @@ export const recipes = {
         hours: {
           created: hourCounts((recipe) => recipe.createdAt),
           updated: hourCounts((recipe) => recipe.updatedAt),
+        },
+        fullCategories: fullCategoryOrder.map((value) => ({
+          value,
+          count: all.filter((recipe) => fullCategoryOf(recipe) === value)
+            .length,
+        })),
+        minutes: {
+          created: minuteCounts((recipe) => recipe.createdAt),
+          updated: minuteCounts((recipe) => recipe.updatedAt),
         },
       },
       tags: [...counts.values()].sort(
