@@ -109,6 +109,22 @@ export interface InvitationListFilters {
   // 🔤 名前の単語数（空白区切り）の範囲。
   minNameWords: string;
   maxNameWords: string;
+  // 🧩 完全区分（全区分×ドメインの数字の有無）と除外完全区分。
+  completeCategory: string;
+  excludeCompleteCategory: string;
+  // 🕒 発行ミリ秒・期限ミリ秒（UTC、0〜999）とその除外。
+  createdMillisecond: string;
+  excludeCreatedMillisecond: string;
+  expiresMillisecond: string;
+  excludeExpiresMillisecond: string;
+  // 📧 トップレベルドメインの文字数と除外。
+  tldLength: string;
+  excludeTldLength: string;
+  // 🔤 @より前の区分数・名前の最長単語の文字数の範囲。
+  minLocalSegments: string;
+  maxLocalSegments: string;
+  minNameLongestWordLength: string;
+  maxNameLongestWordLength: string;
   sort: string;
   from: string;
   to: string;
@@ -193,6 +209,18 @@ export const emptyInvitationListFilters: InvitationListFilters = {
   maxMedianLength: "",
   minNameWords: "",
   maxNameWords: "",
+  completeCategory: "",
+  excludeCompleteCategory: "",
+  createdMillisecond: "",
+  excludeCreatedMillisecond: "",
+  expiresMillisecond: "",
+  excludeExpiresMillisecond: "",
+  tldLength: "",
+  excludeTldLength: "",
+  minLocalSegments: "",
+  maxLocalSegments: "",
+  minNameLongestWordLength: "",
+  maxNameLongestWordLength: "",
   sort: "created-asc",
   from: "",
   to: "",
@@ -284,6 +312,16 @@ export function activeInvitationListFilterCount(
     filters.excludeExpiresSecond,
     filters.minMedianLength || filters.maxMedianLength,
     filters.minNameWords || filters.maxNameWords,
+    filters.completeCategory,
+    filters.excludeCompleteCategory,
+    filters.createdMillisecond,
+    filters.excludeCreatedMillisecond,
+    filters.expiresMillisecond,
+    filters.excludeExpiresMillisecond,
+    filters.tldLength,
+    filters.excludeTldLength,
+    filters.minLocalSegments || filters.maxLocalSegments,
+    filters.minNameLongestWordLength || filters.maxNameLongestWordLength,
     filters.sort === "created-asc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -330,6 +368,12 @@ export function invitationListFilterError(
   | "expiresSecond"
   | "medianLength"
   | "nameWords"
+  | "completeCategory"
+  | "createdMillisecond"
+  | "expiresMillisecond"
+  | "tldLength"
+  | "localSegments"
+  | "nameLongestWord"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -943,6 +987,170 @@ export function invitationListFilterError(
       filters.extendedCategory.endsWith("-spaced"))
   )
     return "nameWords";
+  // 🧩 完全区分と全区分・拡張区分・詳細区分・ロール・状態・記録・複合／記録／状態区分・ドメイン形状・名前の空白・@より前のドット・ドメインの数字の矛盾。
+  const determinedDigit = filters.domain
+    ? /\d/.test(filters.domain)
+      ? "domain-digit"
+      : "domain-nodigit"
+    : filters.maxDomainLength === "0"
+      ? "domain-nodigit"
+      : "";
+  if (filters.completeCategory) {
+    const digit = filters.completeCategory.endsWith("-domain-digit")
+      ? "domain-digit"
+      : "domain-nodigit";
+    const full = filters.completeCategory.replace(
+      /-domain-(digit|nodigit)$/,
+      "",
+    );
+    const dotted = full.endsWith("-dotted");
+    const extended = full.replace(/-(dotted|plain)$/, "");
+    const parts = extended.split("-");
+    const [role, status, record, shape, spacing] = parts;
+    const detail = parts.slice(0, 4).join("-");
+    if (
+      filters.completeCategory === filters.excludeCompleteCategory ||
+      (filters.fullCategory && filters.fullCategory !== full) ||
+      filters.excludeFullCategory === full ||
+      (filters.extendedCategory && filters.extendedCategory !== extended) ||
+      filters.excludeExtendedCategory === extended ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (filters.role && filters.role !== role) ||
+      filters.excludeRole === role ||
+      (filters.status && filters.status !== status) ||
+      filters.excludeStatus === status ||
+      (filters.createdRecord && filters.createdRecord !== record) ||
+      (filters.lifecycle && filters.lifecycle !== `${role}-${status}`) ||
+      filters.excludeLifecycle === `${role}-${status}` ||
+      (filters.category && filters.category !== `${status}-${record}`) ||
+      filters.excludeCategory === `${status}-${record}` ||
+      (filters.stateCategory &&
+        filters.stateCategory !== `${role}-${status}-${record}`) ||
+      filters.excludeStateCategory === `${role}-${status}-${record}` ||
+      (shapeFixed && shapeFixed !== shape) ||
+      (determinedDigit && determinedDigit !== digit) ||
+      (digit === "domain-digit" && filters.maxDomainLength === "0") ||
+      (spacing === "spaced" &&
+        filters.maxNameLength &&
+        Number(filters.maxNameLength) < 2) ||
+      (spacing === "spaced" && filters.maxNameWords === "0") ||
+      (spacing === "compact" &&
+        filters.minNameWords &&
+        Number(filters.minNameWords) >= 2) ||
+      (dotted && filters.maxLocalLength && Number(filters.maxLocalLength) < 3)
+    )
+      return "completeCategory";
+  }
+  // 🧩 全区分とドメインの数字で除外完全区分に固定される場合も矛盾とする。
+  if (filters.excludeCompleteCategory && determinedDigit) {
+    const excludedFull = filters.excludeCompleteCategory.replace(
+      /-domain-(digit|nodigit)$/,
+      "",
+    );
+    const determinedDetail =
+      filters.detailCategory ||
+      (filters.role && filters.status && filters.createdRecord && shapeFixed
+        ? `${filters.role}-${filters.status}-${filters.createdRecord}-${shapeFixed}`
+        : filters.stateCategory && shapeFixed
+          ? `${filters.stateCategory}-${shapeFixed}`
+          : filters.lifecycle && filters.createdRecord && shapeFixed
+            ? `${filters.lifecycle}-${filters.createdRecord}-${shapeFixed}`
+            : filters.category && filters.role && shapeFixed
+              ? `${filters.role}-${filters.category}-${shapeFixed}`
+              : "");
+    const determinedExtended =
+      filters.extendedCategory ||
+      (determinedDetail &&
+      filters.maxNameLength &&
+      Number(filters.maxNameLength) <= 1
+        ? `${determinedDetail}-compact`
+        : "");
+    const determinedFull =
+      filters.fullCategory ||
+      (determinedExtended &&
+      filters.maxLocalLength &&
+      Number(filters.maxLocalLength) <= 2
+        ? `${determinedExtended}-plain`
+        : "");
+    if (
+      determinedFull === excludedFull &&
+      filters.excludeCompleteCategory.endsWith(`-${determinedDigit}`)
+    )
+      return "completeCategory";
+  }
+  if (
+    (filters.createdMillisecond &&
+      filters.createdMillisecond === filters.excludeCreatedMillisecond) ||
+    (filters.createdRecord === "missing" &&
+      (filters.createdMillisecond || filters.excludeCreatedMillisecond))
+  )
+    return "createdMillisecond";
+  if (
+    filters.expiresMillisecond &&
+    filters.expiresMillisecond === filters.excludeExpiresMillisecond
+  )
+    return "expiresMillisecond";
+  // 📧 トップレベルドメインの文字数とドメイン・ドメイン文字数・ラベル数の矛盾。
+  if (filters.tldLength && filters.tldLength === filters.excludeTldLength)
+    return "tldLength";
+  if (filters.domain) {
+    const tld = [...filters.domain.trim().toLowerCase().split(".").at(-1)!]
+      .length;
+    if (
+      (filters.tldLength && Number(filters.tldLength) !== tld) ||
+      (filters.excludeTldLength && Number(filters.excludeTldLength) === tld)
+    )
+      return "tldLength";
+  }
+  if (
+    (filters.tldLength &&
+      filters.maxDomainLength &&
+      Number(filters.tldLength) > Number(filters.maxDomainLength)) ||
+    (filters.tldLength === "0" &&
+      filters.minDomainLabels &&
+      Number(filters.minDomainLabels) >= 1) ||
+    (filters.tldLength &&
+      Number(filters.tldLength) >= 1 &&
+      filters.maxDomainLabels === "0")
+  )
+    return "tldLength";
+  if (
+    (filters.minLocalSegments &&
+      filters.maxLocalSegments &&
+      Number(filters.minLocalSegments) > Number(filters.maxLocalSegments)) ||
+    (filters.minLocalSegments &&
+      Number(filters.minLocalSegments) >= 1 &&
+      filters.maxLocalLength &&
+      Number(filters.maxLocalLength) <
+        2 * Number(filters.minLocalSegments) - 1) ||
+    (filters.maxLocalSegments === "0" &&
+      filters.minLocalLength &&
+      Number(filters.minLocalLength) >= 1)
+  )
+    return "localSegments";
+  if (
+    (filters.minNameLongestWordLength &&
+      filters.maxNameLongestWordLength &&
+      Number(filters.minNameLongestWordLength) >
+        Number(filters.maxNameLongestWordLength)) ||
+    (filters.minNameLongestWordLength &&
+      filters.maxNameLength &&
+      Number(filters.minNameLongestWordLength) >
+        Number(filters.maxNameLength)) ||
+    (filters.minNameLongestWordLength &&
+      Number(filters.minNameLongestWordLength) >= 1 &&
+      filters.maxNameWords === "0") ||
+    (filters.maxNameLongestWordLength &&
+      filters.maxNameWords &&
+      Number(filters.maxNameWords) >= 1 &&
+      filters.minNameLength &&
+      Number(filters.minNameLength) >
+        Number(filters.maxNameWords) *
+          Number(filters.maxNameLongestWordLength) +
+          (Number(filters.maxNameWords) - 1))
+  )
+    return "nameLongestWord";
   return null;
 }
 
@@ -1078,6 +1286,29 @@ export function invitationListParams(
     params.set("maxMedianLength", filters.maxMedianLength);
   if (filters.minNameWords) params.set("minNameWords", filters.minNameWords);
   if (filters.maxNameWords) params.set("maxNameWords", filters.maxNameWords);
+  if (filters.completeCategory)
+    params.set("completeCategory", filters.completeCategory);
+  if (filters.excludeCompleteCategory)
+    params.set("excludeCompleteCategory", filters.excludeCompleteCategory);
+  if (filters.createdMillisecond)
+    params.set("createdMillisecond", filters.createdMillisecond);
+  if (filters.excludeCreatedMillisecond)
+    params.set("excludeCreatedMillisecond", filters.excludeCreatedMillisecond);
+  if (filters.expiresMillisecond)
+    params.set("expiresMillisecond", filters.expiresMillisecond);
+  if (filters.excludeExpiresMillisecond)
+    params.set("excludeExpiresMillisecond", filters.excludeExpiresMillisecond);
+  if (filters.tldLength) params.set("tldLength", filters.tldLength);
+  if (filters.excludeTldLength)
+    params.set("excludeTldLength", filters.excludeTldLength);
+  if (filters.minLocalSegments)
+    params.set("minLocalSegments", filters.minLocalSegments);
+  if (filters.maxLocalSegments)
+    params.set("maxLocalSegments", filters.maxLocalSegments);
+  if (filters.minNameLongestWordLength)
+    params.set("minNameLongestWordLength", filters.minNameLongestWordLength);
+  if (filters.maxNameLongestWordLength)
+    params.set("maxNameLongestWordLength", filters.maxNameLongestWordLength);
   if (filters.sort !== "created-asc") params.set("sort", filters.sort);
   if (filters.from)
     params.set(

@@ -12277,6 +12277,284 @@ export const invitationListQuerySchema = z
     // 🔤 名前の単語数（空白区切り）の範囲。
     minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
     maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 完全区分（全区分×ドメインの数字の有無）と除外完全区分。
+    completeCategory: z
+      .enum([
+        "editor-active-recorded-multi-spaced-dotted-domain-digit",
+        "editor-active-recorded-multi-spaced-dotted-domain-nodigit",
+        "editor-active-recorded-multi-spaced-plain-domain-digit",
+        "editor-active-recorded-multi-spaced-plain-domain-nodigit",
+        "editor-active-recorded-multi-compact-dotted-domain-digit",
+        "editor-active-recorded-multi-compact-dotted-domain-nodigit",
+        "editor-active-recorded-multi-compact-plain-domain-digit",
+        "editor-active-recorded-multi-compact-plain-domain-nodigit",
+        "editor-active-recorded-single-spaced-dotted-domain-digit",
+        "editor-active-recorded-single-spaced-dotted-domain-nodigit",
+        "editor-active-recorded-single-spaced-plain-domain-digit",
+        "editor-active-recorded-single-spaced-plain-domain-nodigit",
+        "editor-active-recorded-single-compact-dotted-domain-digit",
+        "editor-active-recorded-single-compact-dotted-domain-nodigit",
+        "editor-active-recorded-single-compact-plain-domain-digit",
+        "editor-active-recorded-single-compact-plain-domain-nodigit",
+        "viewer-active-recorded-multi-spaced-dotted-domain-digit",
+        "viewer-active-recorded-multi-spaced-dotted-domain-nodigit",
+        "viewer-active-recorded-multi-spaced-plain-domain-digit",
+        "viewer-active-recorded-multi-spaced-plain-domain-nodigit",
+        "viewer-active-recorded-multi-compact-dotted-domain-digit",
+        "viewer-active-recorded-multi-compact-dotted-domain-nodigit",
+        "viewer-active-recorded-multi-compact-plain-domain-digit",
+        "viewer-active-recorded-multi-compact-plain-domain-nodigit",
+        "viewer-active-recorded-single-spaced-dotted-domain-digit",
+        "viewer-active-recorded-single-spaced-dotted-domain-nodigit",
+        "viewer-active-recorded-single-spaced-plain-domain-digit",
+        "viewer-active-recorded-single-spaced-plain-domain-nodigit",
+        "viewer-active-recorded-single-compact-dotted-domain-digit",
+        "viewer-active-recorded-single-compact-dotted-domain-nodigit",
+        "viewer-active-recorded-single-compact-plain-domain-digit",
+        "viewer-active-recorded-single-compact-plain-domain-nodigit",
+        "editor-active-missing-multi-spaced-dotted-domain-digit",
+        "editor-active-missing-multi-spaced-dotted-domain-nodigit",
+        "editor-active-missing-multi-spaced-plain-domain-digit",
+        "editor-active-missing-multi-spaced-plain-domain-nodigit",
+        "editor-active-missing-multi-compact-dotted-domain-digit",
+        "editor-active-missing-multi-compact-dotted-domain-nodigit",
+        "editor-active-missing-multi-compact-plain-domain-digit",
+        "editor-active-missing-multi-compact-plain-domain-nodigit",
+        "editor-active-missing-single-spaced-dotted-domain-digit",
+        "editor-active-missing-single-spaced-dotted-domain-nodigit",
+        "editor-active-missing-single-spaced-plain-domain-digit",
+        "editor-active-missing-single-spaced-plain-domain-nodigit",
+        "editor-active-missing-single-compact-dotted-domain-digit",
+        "editor-active-missing-single-compact-dotted-domain-nodigit",
+        "editor-active-missing-single-compact-plain-domain-digit",
+        "editor-active-missing-single-compact-plain-domain-nodigit",
+        "viewer-active-missing-multi-spaced-dotted-domain-digit",
+        "viewer-active-missing-multi-spaced-dotted-domain-nodigit",
+        "viewer-active-missing-multi-spaced-plain-domain-digit",
+        "viewer-active-missing-multi-spaced-plain-domain-nodigit",
+        "viewer-active-missing-multi-compact-dotted-domain-digit",
+        "viewer-active-missing-multi-compact-dotted-domain-nodigit",
+        "viewer-active-missing-multi-compact-plain-domain-digit",
+        "viewer-active-missing-multi-compact-plain-domain-nodigit",
+        "viewer-active-missing-single-spaced-dotted-domain-digit",
+        "viewer-active-missing-single-spaced-dotted-domain-nodigit",
+        "viewer-active-missing-single-spaced-plain-domain-digit",
+        "viewer-active-missing-single-spaced-plain-domain-nodigit",
+        "viewer-active-missing-single-compact-dotted-domain-digit",
+        "viewer-active-missing-single-compact-dotted-domain-nodigit",
+        "viewer-active-missing-single-compact-plain-domain-digit",
+        "viewer-active-missing-single-compact-plain-domain-nodigit",
+        "editor-expired-recorded-multi-spaced-dotted-domain-digit",
+        "editor-expired-recorded-multi-spaced-dotted-domain-nodigit",
+        "editor-expired-recorded-multi-spaced-plain-domain-digit",
+        "editor-expired-recorded-multi-spaced-plain-domain-nodigit",
+        "editor-expired-recorded-multi-compact-dotted-domain-digit",
+        "editor-expired-recorded-multi-compact-dotted-domain-nodigit",
+        "editor-expired-recorded-multi-compact-plain-domain-digit",
+        "editor-expired-recorded-multi-compact-plain-domain-nodigit",
+        "editor-expired-recorded-single-spaced-dotted-domain-digit",
+        "editor-expired-recorded-single-spaced-dotted-domain-nodigit",
+        "editor-expired-recorded-single-spaced-plain-domain-digit",
+        "editor-expired-recorded-single-spaced-plain-domain-nodigit",
+        "editor-expired-recorded-single-compact-dotted-domain-digit",
+        "editor-expired-recorded-single-compact-dotted-domain-nodigit",
+        "editor-expired-recorded-single-compact-plain-domain-digit",
+        "editor-expired-recorded-single-compact-plain-domain-nodigit",
+        "viewer-expired-recorded-multi-spaced-dotted-domain-digit",
+        "viewer-expired-recorded-multi-spaced-dotted-domain-nodigit",
+        "viewer-expired-recorded-multi-spaced-plain-domain-digit",
+        "viewer-expired-recorded-multi-spaced-plain-domain-nodigit",
+        "viewer-expired-recorded-multi-compact-dotted-domain-digit",
+        "viewer-expired-recorded-multi-compact-dotted-domain-nodigit",
+        "viewer-expired-recorded-multi-compact-plain-domain-digit",
+        "viewer-expired-recorded-multi-compact-plain-domain-nodigit",
+        "viewer-expired-recorded-single-spaced-dotted-domain-digit",
+        "viewer-expired-recorded-single-spaced-dotted-domain-nodigit",
+        "viewer-expired-recorded-single-spaced-plain-domain-digit",
+        "viewer-expired-recorded-single-spaced-plain-domain-nodigit",
+        "viewer-expired-recorded-single-compact-dotted-domain-digit",
+        "viewer-expired-recorded-single-compact-dotted-domain-nodigit",
+        "viewer-expired-recorded-single-compact-plain-domain-digit",
+        "viewer-expired-recorded-single-compact-plain-domain-nodigit",
+        "editor-expired-missing-multi-spaced-dotted-domain-digit",
+        "editor-expired-missing-multi-spaced-dotted-domain-nodigit",
+        "editor-expired-missing-multi-spaced-plain-domain-digit",
+        "editor-expired-missing-multi-spaced-plain-domain-nodigit",
+        "editor-expired-missing-multi-compact-dotted-domain-digit",
+        "editor-expired-missing-multi-compact-dotted-domain-nodigit",
+        "editor-expired-missing-multi-compact-plain-domain-digit",
+        "editor-expired-missing-multi-compact-plain-domain-nodigit",
+        "editor-expired-missing-single-spaced-dotted-domain-digit",
+        "editor-expired-missing-single-spaced-dotted-domain-nodigit",
+        "editor-expired-missing-single-spaced-plain-domain-digit",
+        "editor-expired-missing-single-spaced-plain-domain-nodigit",
+        "editor-expired-missing-single-compact-dotted-domain-digit",
+        "editor-expired-missing-single-compact-dotted-domain-nodigit",
+        "editor-expired-missing-single-compact-plain-domain-digit",
+        "editor-expired-missing-single-compact-plain-domain-nodigit",
+        "viewer-expired-missing-multi-spaced-dotted-domain-digit",
+        "viewer-expired-missing-multi-spaced-dotted-domain-nodigit",
+        "viewer-expired-missing-multi-spaced-plain-domain-digit",
+        "viewer-expired-missing-multi-spaced-plain-domain-nodigit",
+        "viewer-expired-missing-multi-compact-dotted-domain-digit",
+        "viewer-expired-missing-multi-compact-dotted-domain-nodigit",
+        "viewer-expired-missing-multi-compact-plain-domain-digit",
+        "viewer-expired-missing-multi-compact-plain-domain-nodigit",
+        "viewer-expired-missing-single-spaced-dotted-domain-digit",
+        "viewer-expired-missing-single-spaced-dotted-domain-nodigit",
+        "viewer-expired-missing-single-spaced-plain-domain-digit",
+        "viewer-expired-missing-single-spaced-plain-domain-nodigit",
+        "viewer-expired-missing-single-compact-dotted-domain-digit",
+        "viewer-expired-missing-single-compact-dotted-domain-nodigit",
+        "viewer-expired-missing-single-compact-plain-domain-digit",
+        "viewer-expired-missing-single-compact-plain-domain-nodigit",
+      ])
+      .optional(),
+    excludeCompleteCategory: z
+      .enum([
+        "editor-active-recorded-multi-spaced-dotted-domain-digit",
+        "editor-active-recorded-multi-spaced-dotted-domain-nodigit",
+        "editor-active-recorded-multi-spaced-plain-domain-digit",
+        "editor-active-recorded-multi-spaced-plain-domain-nodigit",
+        "editor-active-recorded-multi-compact-dotted-domain-digit",
+        "editor-active-recorded-multi-compact-dotted-domain-nodigit",
+        "editor-active-recorded-multi-compact-plain-domain-digit",
+        "editor-active-recorded-multi-compact-plain-domain-nodigit",
+        "editor-active-recorded-single-spaced-dotted-domain-digit",
+        "editor-active-recorded-single-spaced-dotted-domain-nodigit",
+        "editor-active-recorded-single-spaced-plain-domain-digit",
+        "editor-active-recorded-single-spaced-plain-domain-nodigit",
+        "editor-active-recorded-single-compact-dotted-domain-digit",
+        "editor-active-recorded-single-compact-dotted-domain-nodigit",
+        "editor-active-recorded-single-compact-plain-domain-digit",
+        "editor-active-recorded-single-compact-plain-domain-nodigit",
+        "viewer-active-recorded-multi-spaced-dotted-domain-digit",
+        "viewer-active-recorded-multi-spaced-dotted-domain-nodigit",
+        "viewer-active-recorded-multi-spaced-plain-domain-digit",
+        "viewer-active-recorded-multi-spaced-plain-domain-nodigit",
+        "viewer-active-recorded-multi-compact-dotted-domain-digit",
+        "viewer-active-recorded-multi-compact-dotted-domain-nodigit",
+        "viewer-active-recorded-multi-compact-plain-domain-digit",
+        "viewer-active-recorded-multi-compact-plain-domain-nodigit",
+        "viewer-active-recorded-single-spaced-dotted-domain-digit",
+        "viewer-active-recorded-single-spaced-dotted-domain-nodigit",
+        "viewer-active-recorded-single-spaced-plain-domain-digit",
+        "viewer-active-recorded-single-spaced-plain-domain-nodigit",
+        "viewer-active-recorded-single-compact-dotted-domain-digit",
+        "viewer-active-recorded-single-compact-dotted-domain-nodigit",
+        "viewer-active-recorded-single-compact-plain-domain-digit",
+        "viewer-active-recorded-single-compact-plain-domain-nodigit",
+        "editor-active-missing-multi-spaced-dotted-domain-digit",
+        "editor-active-missing-multi-spaced-dotted-domain-nodigit",
+        "editor-active-missing-multi-spaced-plain-domain-digit",
+        "editor-active-missing-multi-spaced-plain-domain-nodigit",
+        "editor-active-missing-multi-compact-dotted-domain-digit",
+        "editor-active-missing-multi-compact-dotted-domain-nodigit",
+        "editor-active-missing-multi-compact-plain-domain-digit",
+        "editor-active-missing-multi-compact-plain-domain-nodigit",
+        "editor-active-missing-single-spaced-dotted-domain-digit",
+        "editor-active-missing-single-spaced-dotted-domain-nodigit",
+        "editor-active-missing-single-spaced-plain-domain-digit",
+        "editor-active-missing-single-spaced-plain-domain-nodigit",
+        "editor-active-missing-single-compact-dotted-domain-digit",
+        "editor-active-missing-single-compact-dotted-domain-nodigit",
+        "editor-active-missing-single-compact-plain-domain-digit",
+        "editor-active-missing-single-compact-plain-domain-nodigit",
+        "viewer-active-missing-multi-spaced-dotted-domain-digit",
+        "viewer-active-missing-multi-spaced-dotted-domain-nodigit",
+        "viewer-active-missing-multi-spaced-plain-domain-digit",
+        "viewer-active-missing-multi-spaced-plain-domain-nodigit",
+        "viewer-active-missing-multi-compact-dotted-domain-digit",
+        "viewer-active-missing-multi-compact-dotted-domain-nodigit",
+        "viewer-active-missing-multi-compact-plain-domain-digit",
+        "viewer-active-missing-multi-compact-plain-domain-nodigit",
+        "viewer-active-missing-single-spaced-dotted-domain-digit",
+        "viewer-active-missing-single-spaced-dotted-domain-nodigit",
+        "viewer-active-missing-single-spaced-plain-domain-digit",
+        "viewer-active-missing-single-spaced-plain-domain-nodigit",
+        "viewer-active-missing-single-compact-dotted-domain-digit",
+        "viewer-active-missing-single-compact-dotted-domain-nodigit",
+        "viewer-active-missing-single-compact-plain-domain-digit",
+        "viewer-active-missing-single-compact-plain-domain-nodigit",
+        "editor-expired-recorded-multi-spaced-dotted-domain-digit",
+        "editor-expired-recorded-multi-spaced-dotted-domain-nodigit",
+        "editor-expired-recorded-multi-spaced-plain-domain-digit",
+        "editor-expired-recorded-multi-spaced-plain-domain-nodigit",
+        "editor-expired-recorded-multi-compact-dotted-domain-digit",
+        "editor-expired-recorded-multi-compact-dotted-domain-nodigit",
+        "editor-expired-recorded-multi-compact-plain-domain-digit",
+        "editor-expired-recorded-multi-compact-plain-domain-nodigit",
+        "editor-expired-recorded-single-spaced-dotted-domain-digit",
+        "editor-expired-recorded-single-spaced-dotted-domain-nodigit",
+        "editor-expired-recorded-single-spaced-plain-domain-digit",
+        "editor-expired-recorded-single-spaced-plain-domain-nodigit",
+        "editor-expired-recorded-single-compact-dotted-domain-digit",
+        "editor-expired-recorded-single-compact-dotted-domain-nodigit",
+        "editor-expired-recorded-single-compact-plain-domain-digit",
+        "editor-expired-recorded-single-compact-plain-domain-nodigit",
+        "viewer-expired-recorded-multi-spaced-dotted-domain-digit",
+        "viewer-expired-recorded-multi-spaced-dotted-domain-nodigit",
+        "viewer-expired-recorded-multi-spaced-plain-domain-digit",
+        "viewer-expired-recorded-multi-spaced-plain-domain-nodigit",
+        "viewer-expired-recorded-multi-compact-dotted-domain-digit",
+        "viewer-expired-recorded-multi-compact-dotted-domain-nodigit",
+        "viewer-expired-recorded-multi-compact-plain-domain-digit",
+        "viewer-expired-recorded-multi-compact-plain-domain-nodigit",
+        "viewer-expired-recorded-single-spaced-dotted-domain-digit",
+        "viewer-expired-recorded-single-spaced-dotted-domain-nodigit",
+        "viewer-expired-recorded-single-spaced-plain-domain-digit",
+        "viewer-expired-recorded-single-spaced-plain-domain-nodigit",
+        "viewer-expired-recorded-single-compact-dotted-domain-digit",
+        "viewer-expired-recorded-single-compact-dotted-domain-nodigit",
+        "viewer-expired-recorded-single-compact-plain-domain-digit",
+        "viewer-expired-recorded-single-compact-plain-domain-nodigit",
+        "editor-expired-missing-multi-spaced-dotted-domain-digit",
+        "editor-expired-missing-multi-spaced-dotted-domain-nodigit",
+        "editor-expired-missing-multi-spaced-plain-domain-digit",
+        "editor-expired-missing-multi-spaced-plain-domain-nodigit",
+        "editor-expired-missing-multi-compact-dotted-domain-digit",
+        "editor-expired-missing-multi-compact-dotted-domain-nodigit",
+        "editor-expired-missing-multi-compact-plain-domain-digit",
+        "editor-expired-missing-multi-compact-plain-domain-nodigit",
+        "editor-expired-missing-single-spaced-dotted-domain-digit",
+        "editor-expired-missing-single-spaced-dotted-domain-nodigit",
+        "editor-expired-missing-single-spaced-plain-domain-digit",
+        "editor-expired-missing-single-spaced-plain-domain-nodigit",
+        "editor-expired-missing-single-compact-dotted-domain-digit",
+        "editor-expired-missing-single-compact-dotted-domain-nodigit",
+        "editor-expired-missing-single-compact-plain-domain-digit",
+        "editor-expired-missing-single-compact-plain-domain-nodigit",
+        "viewer-expired-missing-multi-spaced-dotted-domain-digit",
+        "viewer-expired-missing-multi-spaced-dotted-domain-nodigit",
+        "viewer-expired-missing-multi-spaced-plain-domain-digit",
+        "viewer-expired-missing-multi-spaced-plain-domain-nodigit",
+        "viewer-expired-missing-multi-compact-dotted-domain-digit",
+        "viewer-expired-missing-multi-compact-dotted-domain-nodigit",
+        "viewer-expired-missing-multi-compact-plain-domain-digit",
+        "viewer-expired-missing-multi-compact-plain-domain-nodigit",
+        "viewer-expired-missing-single-spaced-dotted-domain-digit",
+        "viewer-expired-missing-single-spaced-dotted-domain-nodigit",
+        "viewer-expired-missing-single-spaced-plain-domain-digit",
+        "viewer-expired-missing-single-spaced-plain-domain-nodigit",
+        "viewer-expired-missing-single-compact-dotted-domain-digit",
+        "viewer-expired-missing-single-compact-dotted-domain-nodigit",
+        "viewer-expired-missing-single-compact-plain-domain-digit",
+        "viewer-expired-missing-single-compact-plain-domain-nodigit",
+      ])
+      .optional(),
+    // 🕒 発行ミリ秒・期限ミリ秒（UTC、0〜999）とその除外。
+    createdMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    excludeCreatedMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    expiresMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    excludeExpiresMillisecond: z.coerce.number().int().min(0).max(999).optional(),
+    // 📧 トップレベルドメインの文字数と除外。
+    tldLength: z.coerce.number().int().min(0).max(1000).optional(),
+    excludeTldLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🔤 @より前の区分数・名前の最長単語の文字数の範囲。
+    minLocalSegments: z.coerce.number().int().min(0).max(1000).optional(),
+    maxLocalSegments: z.coerce.number().int().min(0).max(1000).optional(),
+    minNameLongestWordLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameLongestWordLength: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -12356,6 +12634,18 @@ export const invitationListQuerySchema = z
         "median-length-desc",
         "name-words-asc",
         "name-words-desc",
+        "complete-category",
+        "complete-category-desc",
+        "created-millisecond-asc",
+        "created-millisecond-desc",
+        "expires-millisecond-asc",
+        "expires-millisecond-desc",
+        "tld-length-asc",
+        "tld-length-desc",
+        "local-segments-asc",
+        "local-segments-desc",
+        "name-longest-word-asc",
+        "name-longest-word-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -13279,8 +13569,239 @@ export const invitationListQuerySchema = z
         query.extendedCategory?.endsWith("-spaced")
       ),
     { message: "name words conflict with name length or name spacing" },
+  )
+  // 🧩 完全区分と全区分・拡張区分・詳細区分・ロール・状態・記録・複合／記録／状態区分・
+  // ドメイン形状・名前の空白・@より前のドット・ドメインの数字の矛盾。
+  .refine(
+    (query) => {
+      const shapeFromLabels =
+        query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : undefined;
+      const shapeFromDomain = query.domain
+        ? query.domain.trim().toLowerCase().split(".").length >= 3
+          ? "multi"
+          : "single"
+        : undefined;
+      const shapeFixed = shapeFromLabels || shapeFromDomain;
+      const record =
+        query.hasCreated === undefined
+          ? undefined
+          : query.hasCreated
+            ? "recorded"
+            : "missing";
+      const determinedDigit = query.domain
+        ? /\d/.test(query.domain)
+          ? "domain-digit"
+          : "domain-nodigit"
+        : query.maxDomainLength === 0
+          ? "domain-nodigit"
+          : undefined;
+      if (query.completeCategory) {
+        const digit = query.completeCategory.endsWith("-domain-digit")
+          ? "domain-digit"
+          : "domain-nodigit";
+        const full = query.completeCategory.replace(
+          /-domain-(digit|nodigit)$/,
+          "",
+        );
+        const dotted = full.endsWith("-dotted");
+        const extended = full.replace(/-(dotted|plain)$/, "");
+        const parts = extended.split("-");
+        const [role, status, completeRecord, shape, spacing] = parts;
+        const detail = parts.slice(0, 4).join("-");
+        if (
+          query.completeCategory === query.excludeCompleteCategory ||
+          (query.fullCategory && query.fullCategory !== full) ||
+          query.excludeFullCategory === full ||
+          (query.extendedCategory && query.extendedCategory !== extended) ||
+          query.excludeExtendedCategory === extended ||
+          (query.detailCategory && query.detailCategory !== detail) ||
+          query.excludeDetailCategory === detail ||
+          (query.role && query.role !== role) ||
+          query.excludeRole === role ||
+          (query.status && query.status !== status) ||
+          query.excludeStatus === status ||
+          (record && record !== completeRecord) ||
+          (query.lifecycle && query.lifecycle !== `${role}-${status}`) ||
+          query.excludeLifecycle === `${role}-${status}` ||
+          (query.category &&
+            query.category !== `${status}-${completeRecord}`) ||
+          query.excludeCategory === `${status}-${completeRecord}` ||
+          (query.stateCategory &&
+            query.stateCategory !== `${role}-${status}-${completeRecord}`) ||
+          query.excludeStateCategory ===
+            `${role}-${status}-${completeRecord}` ||
+          (shapeFixed && shapeFixed !== shape) ||
+          (determinedDigit && determinedDigit !== digit) ||
+          (digit === "domain-digit" && query.maxDomainLength === 0) ||
+          (spacing === "spaced" &&
+            query.maxNameLength !== undefined &&
+            query.maxNameLength < 2) ||
+          (spacing === "spaced" && query.maxNameWords === 0) ||
+          (spacing === "compact" &&
+            query.minNameWords !== undefined &&
+            query.minNameWords >= 2) ||
+          (dotted &&
+            query.maxLocalLength !== undefined &&
+            query.maxLocalLength < 3)
+        )
+          return false;
+      }
+      // 🧩 全区分とドメインの数字で除外完全区分に固定される場合も矛盾とする。
+      if (query.excludeCompleteCategory && determinedDigit) {
+        const excludedFull = query.excludeCompleteCategory.replace(
+          /-domain-(digit|nodigit)$/,
+          "",
+        );
+        const determinedDetail =
+          query.detailCategory ||
+          (query.role && query.status && record && shapeFixed
+            ? `${query.role}-${query.status}-${record}-${shapeFixed}`
+            : query.stateCategory && shapeFixed
+              ? `${query.stateCategory}-${shapeFixed}`
+              : query.lifecycle && record && shapeFixed
+                ? `${query.lifecycle}-${record}-${shapeFixed}`
+                : query.category && query.role && shapeFixed
+                  ? `${query.role}-${query.category}-${shapeFixed}`
+                  : "");
+        const determinedExtended =
+          query.extendedCategory ||
+          (determinedDetail &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength <= 1
+            ? `${determinedDetail}-compact`
+            : "");
+        const determinedFull =
+          query.fullCategory ||
+          (determinedExtended &&
+          query.maxLocalLength !== undefined &&
+          query.maxLocalLength <= 2
+            ? `${determinedExtended}-plain`
+            : "");
+        if (
+          determinedFull === excludedFull &&
+          query.excludeCompleteCategory.endsWith(`-${determinedDigit}`)
+        )
+          return false;
+      }
+      return true;
+    },
+    {
+      message:
+        "completeCategory conflicts with full category, extended category, detail category, role, status, record, domain shape, name spacing, local-part dot or domain digit filters",
+    },
+  )
+  .refine(
+    (query) =>
+      query.createdMillisecond === undefined ||
+      query.createdMillisecond !== query.excludeCreatedMillisecond,
+    {
+      message:
+        "createdMillisecond and excludeCreatedMillisecond must differ",
+    },
+  )
+  .refine(
+    (query) =>
+      query.expiresMillisecond === undefined ||
+      query.expiresMillisecond !== query.excludeExpiresMillisecond,
+    {
+      message:
+        "expiresMillisecond and excludeExpiresMillisecond must differ",
+    },
+  )
+  .refine(
+    (query) =>
+      query.hasCreated !== false ||
+      (query.createdMillisecond === undefined &&
+        query.excludeCreatedMillisecond === undefined),
+    { message: "created millisecond requires recorded invitations" },
+  )
+  // 📧 トップレベルドメインの文字数とドメイン・ドメイン文字数・ラベル数の矛盾。
+  .refine(
+    (query) => {
+      if (
+        query.tldLength !== undefined &&
+        query.tldLength === query.excludeTldLength
+      )
+        return false;
+      if (query.domain) {
+        const tld = [
+          ...query.domain.trim().toLowerCase().split(".").at(-1)!,
+        ].length;
+        if (
+          (query.tldLength !== undefined && query.tldLength !== tld) ||
+          (query.excludeTldLength !== undefined &&
+            query.excludeTldLength === tld)
+        )
+          return false;
+      }
+      return (
+        (query.tldLength === undefined ||
+          query.maxDomainLength === undefined ||
+          query.tldLength <= query.maxDomainLength) &&
+        !(
+          query.tldLength === 0 &&
+          query.minDomainLabels !== undefined &&
+          query.minDomainLabels >= 1
+        ) &&
+        !(
+          query.tldLength !== undefined &&
+          query.tldLength >= 1 &&
+          query.maxDomainLabels === 0
+        )
+      );
+    },
+    { message: "tld length conflicts with domain filters" },
+  )
+  .refine(
+    (query) =>
+      (query.minLocalSegments === undefined ||
+        query.maxLocalSegments === undefined ||
+        query.minLocalSegments <= query.maxLocalSegments) &&
+      !(
+        query.minLocalSegments !== undefined &&
+        query.minLocalSegments >= 1 &&
+        query.maxLocalLength !== undefined &&
+        query.maxLocalLength < 2 * query.minLocalSegments - 1
+      ) &&
+      !(
+        query.maxLocalSegments === 0 &&
+        query.minLocalLength !== undefined &&
+        query.minLocalLength >= 1
+      ),
+    { message: "local segments conflict with local-part length" },
+  )
+  .refine(
+    (query) =>
+      (query.minNameLongestWordLength === undefined ||
+        query.maxNameLongestWordLength === undefined ||
+        query.minNameLongestWordLength <= query.maxNameLongestWordLength) &&
+      !(
+        query.minNameLongestWordLength !== undefined &&
+        query.maxNameLength !== undefined &&
+        query.minNameLongestWordLength > query.maxNameLength
+      ) &&
+      !(
+        query.minNameLongestWordLength !== undefined &&
+        query.minNameLongestWordLength >= 1 &&
+        query.maxNameWords === 0
+      ) &&
+      !(
+        query.maxNameLongestWordLength !== undefined &&
+        query.maxNameWords !== undefined &&
+        query.maxNameWords >= 1 &&
+        query.minNameLength !== undefined &&
+        query.minNameLength >
+          query.maxNameWords * query.maxNameLongestWordLength +
+            (query.maxNameWords - 1)
+      ),
+    { message: "name longest word conflicts with name length or word count" },
   );
-export const acceptInvitationSchema = z.object({
+export const acceptInvitationSchema
+ = z.object({
   token: z.string().min(20).max(200),
   password: z.string().min(8).max(200),
 });

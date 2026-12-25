@@ -1809,6 +1809,15 @@ export default function App() {
     useState<Array<{ second: number; count: number }>>([]);
   const [invitationExpiresSecondCounts, setInvitationExpiresSecondCounts] =
     useState<Array<{ second: number; count: number }>>([]);
+  const [invitationCompleteCategoryCounts, setInvitationCompleteCategoryCounts] =
+    useState<Array<{ category: string; count: number }>>([]);
+  const [invitationCreatedMillisecondCounts, setInvitationCreatedMillisecondCounts] =
+    useState<Array<{ millisecond: number; count: number }>>([]);
+  const [invitationExpiresMillisecondCounts, setInvitationExpiresMillisecondCounts] =
+    useState<Array<{ millisecond: number; count: number }>>([]);
+  const [invitationTldLengthCounts, setInvitationTldLengthCounts] = useState<
+    Array<{ tldLength: number; count: number }>
+  >([]);
   const [invitationVisible, setInvitationVisible] =
     useState(invitationListPageSize);
   const [invitationLoadingMore, setInvitationLoadingMore] = useState(false);
@@ -4080,6 +4089,10 @@ export default function App() {
       setInvitationFullCategoryCounts(data.fullCategories || []);
       setInvitationCreatedSecondCounts(data.createdSeconds || []);
       setInvitationExpiresSecondCounts(data.expiresSeconds || []);
+      setInvitationCompleteCategoryCounts(data.completeCategories || []);
+      setInvitationCreatedMillisecondCounts(data.createdMilliseconds || []);
+      setInvitationExpiresMillisecondCounts(data.expiresMilliseconds || []);
+      setInvitationTldLengthCounts(data.tldLengths || []);
       setInvitationVisible(invitationListPageSize);
       if (!invitationsLoaded) invitationSkipNextAutoRef.current = true;
       setInvitationsLoaded(true);
@@ -4191,6 +4204,18 @@ export default function App() {
       );
       setInvitationExpiresSecondCounts(
         data.expiresSeconds || invitationExpiresSecondCounts,
+      );
+      setInvitationCompleteCategoryCounts(
+        data.completeCategories || invitationCompleteCategoryCounts,
+      );
+      setInvitationCreatedMillisecondCounts(
+        data.createdMilliseconds || invitationCreatedMillisecondCounts,
+      );
+      setInvitationExpiresMillisecondCounts(
+        data.expiresMilliseconds || invitationExpiresMillisecondCounts,
+      );
+      setInvitationTldLengthCounts(
+        data.tldLengths || invitationTldLengthCounts,
       );
       setInvitationVisible(nextVisible);
       setInvitationStatus(
@@ -22330,7 +22355,7 @@ export default function App() {
           <b>{invitationTotalAll} invitations</b>
         </div>
         <p className="empty-state">
-          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・発行時・除外発行時・期限時・除外期限時・名前と@より前とドメインの合計・最短項目・拡張区分・除外拡張区分・発行分・除外発行分・期限分・除外期限分・文字数差・全区分・除外全区分・発行秒・除外発行秒・期限秒・除外期限秒・中央値項目・名前の単語数・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
+          {t("未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・発行時・除外発行時・期限時・除外期限時・名前と@より前とドメインの合計・最短項目・拡張区分・除外拡張区分・発行分・除外発行分・期限分・除外期限分・文字数差・全区分・除外全区分・発行秒・除外発行秒・期限秒・除外期限秒・中央値項目・名前の単語数・完全区分・除外完全区分・発行ミリ秒・除外発行ミリ秒・期限ミリ秒・除外期限ミリ秒・トップレベルドメインの文字数・除外トップレベルドメインの文字数・@より前の区分数・名前の最長単語・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。")}
         </p>
         <div className="history-tools">
           <input
@@ -23623,6 +23648,188 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("招待の完全区分で絞り込み")}
+            value={invitationFilters.completeCategory}
+            onChange={(event) =>
+              updateInvitationFilters({ completeCategory: event.target.value })
+            }
+          >
+            <option value="">{t("完全区分すべて")}</option>
+            {invitationCompleteCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外完全区分で絞り込み")}
+            value={invitationFilters.excludeCompleteCategory}
+            onChange={(event) =>
+              updateInvitationFilters({
+                excludeCompleteCategory: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外完全区分なし")}</option>
+            {invitationCompleteCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の発行ミリ秒で絞り込み")}
+            value={invitationFilters.createdMillisecond}
+            onChange={(event) =>
+              updateInvitationFilters({
+                createdMillisecond: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("発行ミリ秒すべて")}</option>
+            {invitationCreatedMillisecondCounts.map(
+              ({ millisecond, count }) => (
+                <option key={millisecond} value={String(millisecond)}>
+                  {millisecond}
+                  {t("ミリ秒")}（{count}）
+                </option>
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("招待の除外発行ミリ秒で絞り込み")}
+            value={invitationFilters.excludeCreatedMillisecond}
+            onChange={(event) =>
+              updateInvitationFilters({
+                excludeCreatedMillisecond: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外発行ミリ秒なし")}</option>
+            {invitationCreatedMillisecondCounts.map(
+              ({ millisecond, count }) => (
+                <option key={millisecond} value={String(millisecond)}>
+                  {millisecond}
+                  {t("ミリ秒")}（{count}）
+                </option>
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("招待の期限ミリ秒で絞り込み")}
+            value={invitationFilters.expiresMillisecond}
+            onChange={(event) =>
+              updateInvitationFilters({
+                expiresMillisecond: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("期限ミリ秒すべて")}</option>
+            {invitationExpiresMillisecondCounts.map(
+              ({ millisecond, count }) => (
+                <option key={millisecond} value={String(millisecond)}>
+                  {millisecond}
+                  {t("ミリ秒")}（{count}）
+                </option>
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("招待の除外期限ミリ秒で絞り込み")}
+            value={invitationFilters.excludeExpiresMillisecond}
+            onChange={(event) =>
+              updateInvitationFilters({
+                excludeExpiresMillisecond: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外期限ミリ秒なし")}</option>
+            {invitationExpiresMillisecondCounts.map(
+              ({ millisecond, count }) => (
+                <option key={millisecond} value={String(millisecond)}>
+                  {millisecond}
+                  {t("ミリ秒")}（{count}）
+                </option>
+              ),
+            )}
+          </select>
+          <select
+            aria-label={t("招待のトップレベルドメインの文字数で絞り込み")}
+            value={invitationFilters.tldLength}
+            onChange={(event) =>
+              updateInvitationFilters({ tldLength: event.target.value })
+            }
+          >
+            <option value="">{t("トップレベルドメインの文字数すべて")}</option>
+            {invitationTldLengthCounts.map(({ tldLength, count }) => (
+              <option key={tldLength} value={String(tldLength)}>
+                {tldLength}（{count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("招待の除外トップレベルドメインの文字数で絞り込み")}
+            value={invitationFilters.excludeTldLength}
+            onChange={(event) =>
+              updateInvitationFilters({ excludeTldLength: event.target.value })
+            }
+          >
+            <option value="">{t("除外トップレベルドメインの文字数なし")}</option>
+            {invitationTldLengthCounts.map(({ tldLength, count }) => (
+              <option key={tldLength} value={String(tldLength)}>
+                {tldLength}（{count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("招待の@より前の区分数の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の区分数の最小値")}
+            value={invitationFilters.minLocalSegments}
+            onChange={(event) =>
+              updateInvitationFilters({ minLocalSegments: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の@より前の区分数の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("@より前の区分数の最大値")}
+            value={invitationFilters.maxLocalSegments}
+            onChange={(event) =>
+              updateInvitationFilters({ maxLocalSegments: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("招待の名前の最長単語の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最長単語の最小文字数")}
+            value={invitationFilters.minNameLongestWordLength}
+            onChange={(event) =>
+              updateInvitationFilters({
+                minNameLongestWordLength: event.target.value,
+              })
+            }
+          />
+          <input
+            aria-label={t("招待の名前の最長単語の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の最長単語の最大文字数")}
+            value={invitationFilters.maxNameLongestWordLength}
+            onChange={(event) =>
+              updateInvitationFilters({
+                maxNameLongestWordLength: event.target.value,
+              })
+            }
+          />
+          <select
             aria-label={t("招待の並び順")}
             value={invitationFilters.sort}
             onChange={(event) =>
@@ -23706,6 +23913,18 @@ export default function App() {
             <option value="median-length-desc">{t("中央値項目の長い順")}</option>
             <option value="name-words-asc">{t("名前の単語数の少ない順")}</option>
             <option value="name-words-desc">{t("名前の単語数の多い順")}</option>
+            <option value="complete-category">{t("完全区分順")}</option>
+            <option value="complete-category-desc">{t("完全区分逆順")}</option>
+            <option value="created-millisecond-asc">{t("発行ミリ秒の早い順")}</option>
+            <option value="created-millisecond-desc">{t("発行ミリ秒の遅い順")}</option>
+            <option value="expires-millisecond-asc">{t("期限ミリ秒の早い順")}</option>
+            <option value="expires-millisecond-desc">{t("期限ミリ秒の遅い順")}</option>
+            <option value="tld-length-asc">{t("トップレベルドメインの短い順")}</option>
+            <option value="tld-length-desc">{t("トップレベルドメインの長い順")}</option>
+            <option value="local-segments-asc">{t("@より前の区分数の少ない順")}</option>
+            <option value="local-segments-desc">{t("@より前の区分数の多い順")}</option>
+            <option value="name-longest-word-asc">{t("名前の最長単語の短い順")}</option>
+            <option value="name-longest-word-desc">{t("名前の最長単語の長い順")}</option>
           </select>
           <select
             aria-label={t("招待の発行期間プリセット")}
@@ -23882,6 +24101,18 @@ export default function App() {
                                                                                   ? t("中央値項目の文字数の範囲と個別の文字数範囲を確認してください。")
                                                                                   : invitationListFilterError(invitationFilters) === "nameWords"
                                                                                     ? t("名前の単語数の範囲と名前文字数・名前の空白の条件を確認してください。")
+                                                                                    : invitationListFilterError(invitationFilters) === "completeCategory"
+                                                                                      ? t("完全区分と全区分・拡張区分・詳細区分・ロール・状態・発行日時の記録・ドメイン形状・名前の空白・@より前のドット・ドメインの数字の条件が矛盾しています。")
+                                                                                      : invitationListFilterError(invitationFilters) === "createdMillisecond"
+                                                                                        ? t("発行ミリ秒と除外発行ミリ秒・発行日時の記録の条件を確認してください。")
+                                                                                        : invitationListFilterError(invitationFilters) === "expiresMillisecond"
+                                                                                          ? t("期限ミリ秒と除外期限ミリ秒は違うものにしてください。")
+                                                                                          : invitationListFilterError(invitationFilters) === "tldLength"
+                                                                                            ? t("トップレベルドメインの文字数とドメイン・ドメイン文字数・ラベル数の条件を確認してください。")
+                                                                                            : invitationListFilterError(invitationFilters) === "localSegments"
+                                                                                              ? t("@より前の区分数の範囲と@より前の文字数の条件を確認してください。")
+                                                                                              : invitationListFilterError(invitationFilters) === "nameLongestWord"
+                                                                                                ? t("名前の最長単語の文字数の範囲と名前文字数・名前の単語数の条件を確認してください。")
                                                                           : t("開始日は終了日以前にしてください。")}
           </p>
         )}

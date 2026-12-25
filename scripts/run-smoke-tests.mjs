@@ -214,6 +214,7 @@ try {
       "test/invitation-list-search6.mjs",
       "test/invitation-list-search7.mjs",
       "test/invitation-list-search8.mjs",
+      "test/invitation-list-search9.mjs",
       "test/job-list-search.mjs",
       "test/job-list-search2.mjs",
       "test/job-list-search3.mjs",

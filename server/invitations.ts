@@ -138,6 +138,23 @@ export interface InvitationListQuery {
   // 🔤 名前の単語数（空白区切り）の範囲。
   minNameWords?: number;
   maxNameWords?: number;
+  // 🧩 完全区分（全区分×ドメインの数字の有無）と除外完全区分。
+  // domain-digit はドメインに数字を含む、domain-nodigit は含まない。
+  completeCategory?: InvitationCompleteCategory;
+  excludeCompleteCategory?: InvitationCompleteCategory;
+  // 🕒 発行ミリ秒・期限ミリ秒（UTC、0〜999）とその除外。記録なしは対象外。
+  createdMillisecond?: number;
+  excludeCreatedMillisecond?: number;
+  expiresMillisecond?: number;
+  excludeExpiresMillisecond?: number;
+  // 📧 トップレベルドメインの文字数と除外。ドメインなしは 0。
+  tldLength?: number;
+  excludeTldLength?: number;
+  // 🔤 @より前の区分数・名前の最長単語の文字数の範囲。
+  minLocalSegments?: number;
+  maxLocalSegments?: number;
+  minNameLongestWordLength?: number;
+  maxNameLongestWordLength?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -215,7 +232,19 @@ export interface InvitationListQuery {
     | "median-length-asc"
     | "median-length-desc"
     | "name-words-asc"
-    | "name-words-desc";
+    | "name-words-desc"
+    | "complete-category"
+    | "complete-category-desc"
+    | "created-millisecond-asc"
+    | "created-millisecond-desc"
+    | "expires-millisecond-asc"
+    | "expires-millisecond-desc"
+    | "tld-length-asc"
+    | "tld-length-desc"
+    | "local-segments-asc"
+    | "local-segments-desc"
+    | "name-longest-word-asc"
+    | "name-longest-word-desc";
   createdFrom?: string;
   createdTo?: string;
   expiresFrom?: string;
@@ -377,11 +406,38 @@ function invitationFullCategory(
   }` as InvitationFullCategory;
 }
 
+// 🧩 完全区分（全区分×ドメインの数字の有無、128区分）。
+// 全区分の順にドメインに数字あり（domain-digit）を数字なし（domain-nodigit）より先に置く。
+export type InvitationCompleteCategory =
+  `${InvitationFullCategory}-domain-${"digit" | "nodigit"}`;
+
+export const INVITATION_COMPLETE_CATEGORIES: InvitationCompleteCategory[] = (
+  Object.keys(fullCategoryOrder) as InvitationFullCategory[]
+).flatMap((full) => [
+  `${full}-domain-digit` as InvitationCompleteCategory,
+  `${full}-domain-nodigit` as InvitationCompleteCategory,
+]);
+
+function invitationCompleteCategory(
+  invitation: InvitationListItem,
+): InvitationCompleteCategory {
+  return `${invitationFullCategory(invitation)}-domain-${
+    /\d/.test(invitationDomain(invitation)) ? "digit" : "nodigit"
+  }` as InvitationCompleteCategory;
+}
+
 // 🕒 秒（UTC、0〜59）。読めなければ undefined。
 function utcSecond(value: string | null): number | undefined {
   if (!value) return undefined;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? undefined : date.getUTCSeconds();
+}
+
+// 🕒 ミリ秒（UTC、0〜999）。読めなければ undefined。
+function utcMillisecond(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCMilliseconds();
 }
 
 // 🕒 分（UTC、0〜59）。読めなければ undefined。
@@ -521,6 +577,32 @@ function invitationMedianLength(invitation: InvitationListItem): number {
 function invitationNameWords(invitation: InvitationListItem): number {
   const name = invitation.name.trim();
   return name ? name.split(/\s+/).length : 0;
+}
+
+// 📧 トップレベルドメインの文字数。ドメインが無ければ 0 とする。
+function invitationTldLength(invitation: InvitationListItem): number {
+  const domain = invitationDomain(invitation);
+  return domain ? textLength(domain.split(".").at(-1)!) : 0;
+}
+
+// 🔤 @より前の区分数。ドット・アンダースコア・ハイフン・プラスで区切る。
+function invitationLocalSegments(invitation: InvitationListItem): number {
+  return invitationLocal(invitation)
+    .split(/[._+\-]+/)
+    .filter(Boolean).length;
+}
+
+// 🔤 名前の最長単語の文字数。単語が無ければ 0 とする。
+function invitationNameLongestWordLength(
+  invitation: InvitationListItem,
+): number {
+  return Math.max(
+    0,
+    ...invitation.name
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((word) => textLength(word)),
+  );
 }
 
 // 🔎 キーワード対象の項目を集める。
@@ -884,6 +966,71 @@ export function searchInvitations(
     if (
       query.maxNameWords !== undefined &&
       invitationNameWords(invitation) > query.maxNameWords
+    )
+      return false;
+    if (
+      query.completeCategory &&
+      invitationCompleteCategory(invitation) !== query.completeCategory
+    )
+      return false;
+    if (
+      query.excludeCompleteCategory &&
+      invitationCompleteCategory(invitation) ===
+        query.excludeCompleteCategory
+    )
+      return false;
+    if (
+      query.createdMillisecond !== undefined &&
+      utcMillisecond(invitation.createdAt) !== query.createdMillisecond
+    )
+      return false;
+    if (
+      query.excludeCreatedMillisecond !== undefined &&
+      utcMillisecond(invitation.createdAt) ===
+        query.excludeCreatedMillisecond
+    )
+      return false;
+    if (
+      query.expiresMillisecond !== undefined &&
+      utcMillisecond(invitation.expiresAt) !== query.expiresMillisecond
+    )
+      return false;
+    if (
+      query.excludeExpiresMillisecond !== undefined &&
+      utcMillisecond(invitation.expiresAt) ===
+        query.excludeExpiresMillisecond
+    )
+      return false;
+    if (
+      query.tldLength !== undefined &&
+      invitationTldLength(invitation) !== query.tldLength
+    )
+      return false;
+    if (
+      query.excludeTldLength !== undefined &&
+      invitationTldLength(invitation) === query.excludeTldLength
+    )
+      return false;
+    if (
+      query.minLocalSegments !== undefined &&
+      invitationLocalSegments(invitation) < query.minLocalSegments
+    )
+      return false;
+    if (
+      query.maxLocalSegments !== undefined &&
+      invitationLocalSegments(invitation) > query.maxLocalSegments
+    )
+      return false;
+    if (
+      query.minNameLongestWordLength !== undefined &&
+      invitationNameLongestWordLength(invitation) <
+        query.minNameLongestWordLength
+    )
+      return false;
+    if (
+      query.maxNameLongestWordLength !== undefined &&
+      invitationNameLongestWordLength(invitation) >
+        query.maxNameLongestWordLength
     )
       return false;
     if (
@@ -1334,6 +1481,88 @@ export function searchInvitations(
           invitationNameWords(right) - invitationNameWords(left) ||
           compareText(left.email, right.email)
         );
+      case "complete-category":
+        return (
+          INVITATION_COMPLETE_CATEGORIES.indexOf(
+            invitationCompleteCategory(left),
+          ) -
+            INVITATION_COMPLETE_CATEGORIES.indexOf(
+              invitationCompleteCategory(right),
+            ) || compareCreated(left, right, false)
+        );
+      case "complete-category-desc":
+        return (
+          INVITATION_COMPLETE_CATEGORIES.indexOf(
+            invitationCompleteCategory(right),
+          ) -
+            INVITATION_COMPLETE_CATEGORIES.indexOf(
+              invitationCompleteCategory(left),
+            ) || compareCreated(left, right, false)
+        );
+      case "created-millisecond-asc":
+      case "created-millisecond-desc": {
+        // 🕒 記録なし・読めない日時は向きによらず後ろへ置く。
+        const leftMillisecond = utcMillisecond(left.createdAt);
+        const rightMillisecond = utcMillisecond(right.createdAt);
+        if (leftMillisecond === undefined && rightMillisecond === undefined)
+          return compareCreated(left, right, false);
+        if (leftMillisecond === undefined) return 1;
+        if (rightMillisecond === undefined) return -1;
+        return (
+          (query.sort === "created-millisecond-asc"
+            ? leftMillisecond - rightMillisecond
+            : rightMillisecond - leftMillisecond) ||
+          compareCreated(left, right, false)
+        );
+      }
+      case "expires-millisecond-asc":
+      case "expires-millisecond-desc": {
+        // 🕒 読めない日時は向きによらず後ろへ置く。
+        const leftMillisecond = utcMillisecond(left.expiresAt);
+        const rightMillisecond = utcMillisecond(right.expiresAt);
+        if (leftMillisecond === undefined && rightMillisecond === undefined)
+          return left.expiresAt.localeCompare(right.expiresAt);
+        if (leftMillisecond === undefined) return 1;
+        if (rightMillisecond === undefined) return -1;
+        return (
+          (query.sort === "expires-millisecond-asc"
+            ? leftMillisecond - rightMillisecond
+            : rightMillisecond - leftMillisecond) ||
+          left.expiresAt.localeCompare(right.expiresAt)
+        );
+      }
+      case "tld-length-asc":
+        return (
+          invitationTldLength(left) - invitationTldLength(right) ||
+          compareText(left.email, right.email)
+        );
+      case "tld-length-desc":
+        return (
+          invitationTldLength(right) - invitationTldLength(left) ||
+          compareText(left.email, right.email)
+        );
+      case "local-segments-asc":
+        return (
+          invitationLocalSegments(left) - invitationLocalSegments(right) ||
+          compareText(left.email, right.email)
+        );
+      case "local-segments-desc":
+        return (
+          invitationLocalSegments(right) - invitationLocalSegments(left) ||
+          compareText(left.email, right.email)
+        );
+      case "name-longest-word-asc":
+        return (
+          invitationNameLongestWordLength(left) -
+            invitationNameLongestWordLength(right) ||
+          compareText(left.email, right.email)
+        );
+      case "name-longest-word-desc":
+        return (
+          invitationNameLongestWordLength(right) -
+            invitationNameLongestWordLength(left) ||
+          compareText(left.email, right.email)
+        );
       default:
         return compareCreated(left, right, false);
     }
@@ -1583,6 +1812,48 @@ export function searchInvitations(
       return [...counts.entries()]
         .sort(([left], [right]) => left - right)
         .map(([second, count]) => ({ second, count }));
+    })(),
+    // 🧩 完全区分（全区分×ドメインの数字の有無）の集計。
+    completeCategories: INVITATION_COMPLETE_CATEGORIES.map((category) => ({
+      category,
+      count: invitations.filter(
+        (invitation) => invitationCompleteCategory(invitation) === category,
+      ).length,
+    })),
+    // 🕒 発行ミリ秒・期限ミリ秒（UTC、0〜999）の集計。
+    // 記録なし・読めない日時は含めない。
+    createdMilliseconds: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const millisecond = utcMillisecond(invitation.createdAt);
+        if (millisecond !== undefined)
+          counts.set(millisecond, (counts.get(millisecond) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([millisecond, count]) => ({ millisecond, count }));
+    })(),
+    expiresMilliseconds: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const millisecond = utcMillisecond(invitation.expiresAt);
+        if (millisecond !== undefined)
+          counts.set(millisecond, (counts.get(millisecond) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([millisecond, count]) => ({ millisecond, count }));
+    })(),
+    // 📧 トップレベルドメインの文字数の集計。ドメインなしは 0。
+    tldLengths: (() => {
+      const counts = new Map<number, number>();
+      for (const invitation of invitations) {
+        const tldLength = invitationTldLength(invitation);
+        counts.set(tldLength, (counts.get(tldLength) || 0) + 1);
+      }
+      return [...counts.entries()]
+        .sort(([left], [right]) => left - right)
+        .map(([tldLength, count]) => ({ tldLength, count }));
     })(),
     // 🗓️ 期限年（UTC）の集計。
     expiryYears: (() => {
