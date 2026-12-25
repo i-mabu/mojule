@@ -415,7 +415,17 @@ export type UsageSort =
   | "first-run-minute-asc"
   | "first-run-minute-desc"
   | "length-spread-asc"
-  | "length-spread-desc";
+  | "length-spread-desc"
+  | "full-category"
+  | "full-category-desc"
+  | "last-run-second-asc"
+  | "last-run-second-desc"
+  | "first-run-second-asc"
+  | "first-run-second-desc"
+  | "median-length-asc"
+  | "median-length-desc"
+  | "name-words-asc"
+  | "name-words-desc";
 // 📊 集計後の成否区分。全成功・成功と失敗の混在・全失敗。
 export type UsageOutcome = "all-success" | "mixed" | "all-failed";
 // 📊 集計後の複合区分。成否区分×モード構成（LLMのみ／
@@ -512,6 +522,16 @@ const usageExtendedCategories: UsageExtendedCategory[] =
     `${detailCategory}-spaced` as UsageExtendedCategory,
     `${detailCategory}-compact` as UsageExtendedCategory,
   ]);
+// 📊 集計後の全区分。拡張区分×ロール／公開接頭辞の記録の有無の
+// 組み合わせで、拡張区分の順に記録あり（detail-recorded）を
+// 記録なし（detail-missing）より先に並べる。
+export type UsageFullCategory =
+  `${UsageExtendedCategory}-${"detail-recorded" | "detail-missing"}`;
+const usageFullCategories: UsageFullCategory[] =
+  usageExtendedCategories.flatMap((extendedCategory) => [
+    `${extendedCategory}-detail-recorded` as UsageFullCategory,
+    `${extendedCategory}-detail-missing` as UsageFullCategory,
+  ]);
 // 🔎 利用状況の集計条件。期間以外の条件も実行記録へ適用してから
 // 集計し、limit / offset はメンバー・API キーの各一覧へ適用する。
 export type UsageQuery = {
@@ -602,6 +622,19 @@ export type UsageQuery = {
   excludeFirstRunMinute?: number;
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 📊 集計後の全区分・最終／最初の実行秒（UTC）・
+  // 中央値項目（名前・ID・ロール／公開接頭辞の真ん中）の文字数・
+  // 名前の単語数の範囲。
+  fullCategory?: UsageFullCategory;
+  excludeFullCategory?: UsageFullCategory;
+  lastRunSecond?: number;
+  excludeLastRunSecond?: number;
+  firstRunSecond?: number;
+  excludeFirstRunSecond?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  minNameWords?: number;
+  maxNameWords?: number;
   sort?: UsageSort;
   from?: string;
   to?: string;
@@ -665,6 +698,12 @@ export type UsageSummary = {
     }>;
     lastRunMinutes: Array<{ minute: number; count: number }>;
     firstRunMinutes: Array<{ minute: number; count: number }>;
+    fullCategories: Array<{
+      fullCategory: UsageFullCategory;
+      count: number;
+    }>;
+    lastRunSeconds: Array<{ second: number; count: number }>;
+    firstRunSeconds: Array<{ second: number; count: number }>;
   };
 };
 
@@ -2018,6 +2057,28 @@ export const runs = {
       id: string;
       detail: string;
     }) => longestLengthOf(entry) - shortestLengthOf(entry);
+    // 📊 全区分と最終／最初の実行秒（UTC）・中央値項目の文字数・
+    // 名前の単語数。記録が無い・読めない日時は秒なしとして扱い、
+    // 単語数は空白区切りで数える（空白だけは 0）。
+    const fullCategoryOf = (
+      entry: UsageBucket & { kind: string; name: string; detail: string },
+    ) =>
+      `${extendedCategoryOf(entry)}-${entry.detail ? "detail-recorded" : "detail-missing"}` as UsageFullCategory;
+    const fullCategoryRank = (
+      entry: UsageBucket & { kind: string; name: string; detail: string },
+    ) => usageFullCategories.indexOf(fullCategoryOf(entry));
+    const secondOf = (value: string | null) => {
+      if (!value) return null;
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? null : date.getUTCSeconds();
+    };
+    const medianLengthOf = (entry: {
+      name: string;
+      id: string;
+      detail: string;
+    }) => [...lengthPartsOf(entry)].sort((a, b) => a - b)[1];
+    const nameWordsOf = (entry: { name: string }) =>
+      entry.name.trim() ? entry.name.trim().split(/\s+/).length : 0;
     // 📌 既定は従来どおり回数の多い順。同点は名前順で安定させる。
     const compareUsage = <
       T extends UsageBucket & {
@@ -2197,6 +2258,27 @@ export const runs = {
           return lengthSpreadOf(a) - lengthSpreadOf(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
         case "length-spread-desc":
           return lengthSpreadOf(b) - lengthSpreadOf(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "full-category":
+          return fullCategoryRank(a) - fullCategoryRank(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "full-category-desc":
+          return fullCategoryRank(b) - fullCategoryRank(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        // 📌 最終／最初の実行の記録が無いものは、どちらの向きでも後ろに置く。
+        case "last-run-second-asc":
+          return (secondOf(a.lastRunAt) ?? 60) - (secondOf(b.lastRunAt) ?? 60) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "last-run-second-desc":
+          return (secondOf(b.lastRunAt) ?? -1) - (secondOf(a.lastRunAt) ?? -1) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "first-run-second-asc":
+          return (secondOf(a.firstRunAt) ?? 60) - (secondOf(b.firstRunAt) ?? 60) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "first-run-second-desc":
+          return (secondOf(b.firstRunAt) ?? -1) - (secondOf(a.firstRunAt) ?? -1) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "median-length-asc":
+          return medianLengthOf(a) - medianLengthOf(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "median-length-desc":
+          return medianLengthOf(b) - medianLengthOf(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "name-words-asc":
+          return nameWordsOf(a) - nameWordsOf(b) || b.total - a.total || a.name.localeCompare(b.name, "ja");
+        case "name-words-desc":
+          return nameWordsOf(b) - nameWordsOf(a) || b.total - a.total || a.name.localeCompare(b.name, "ja");
         default:
           return b.total - a.total || a.name.localeCompare(b.name, "ja");
       }
@@ -2309,7 +2391,27 @@ export const runs = {
       (filter.minLengthSpread === undefined ||
         lengthSpreadOf(entry) >= filter.minLengthSpread) &&
       (filter.maxLengthSpread === undefined ||
-        lengthSpreadOf(entry) <= filter.maxLengthSpread);
+        lengthSpreadOf(entry) <= filter.maxLengthSpread) &&
+      (!filter.fullCategory ||
+        fullCategoryOf(entry) === filter.fullCategory) &&
+      (!filter.excludeFullCategory ||
+        fullCategoryOf(entry) !== filter.excludeFullCategory) &&
+      (filter.lastRunSecond === undefined ||
+        secondOf(entry.lastRunAt) === filter.lastRunSecond) &&
+      (filter.excludeLastRunSecond === undefined ||
+        secondOf(entry.lastRunAt) !== filter.excludeLastRunSecond) &&
+      (filter.firstRunSecond === undefined ||
+        secondOf(entry.firstRunAt) === filter.firstRunSecond) &&
+      (filter.excludeFirstRunSecond === undefined ||
+        secondOf(entry.firstRunAt) !== filter.excludeFirstRunSecond) &&
+      (filter.minMedianLength === undefined ||
+        medianLengthOf(entry) >= filter.minMedianLength) &&
+      (filter.maxMedianLength === undefined ||
+        medianLengthOf(entry) <= filter.maxMedianLength) &&
+      (filter.minNameWords === undefined ||
+        nameWordsOf(entry) >= filter.minNameWords) &&
+      (filter.maxNameWords === undefined ||
+        nameWordsOf(entry) <= filter.maxNameWords);
     const memberEntries = [...members.entries()]
       .map(([userId, entry]) => ({
         userId,
@@ -2356,7 +2458,7 @@ export const runs = {
     // ワークスペースだけを適用した全件を集計し直して数える。
     const allEntries = new Map<
       string,
-      UsageAccumulator & { kind: string; name: string }
+      UsageAccumulator & { kind: string; name: string; detail: string }
     >();
     for (const record of inPeriod) {
       const actor = actorOf(record);
@@ -2371,6 +2473,12 @@ export const runs = {
         Object.assign(newUsageBucket(), {
           kind: actor.kind,
           name: actor.name || actor.id,
+          // 📌 ロール／公開接頭辞は新しい記録のスナップショットを
+          // 優先する（inPeriod は新しい順のため、初回だけ採用する）。
+          detail:
+            actor.kind === "member"
+              ? actor.role || ""
+              : actor.prefix || "",
         });
       addToBucket(entry, record);
       allEntries.set(key, entry);
@@ -2379,6 +2487,7 @@ export const runs = {
       ...finishBucket(entry),
       kind: entry.kind,
       name: entry.name,
+      detail: entry.detail,
       firstRunAt: entry.firstRunAt,
     }));
     const actorKinds: RunActorKind[] = [
@@ -2585,6 +2694,40 @@ export const runs = {
             minute,
             count: allBuckets.filter(
               (entry) => minuteOf(entry.firstRunAt) === minute,
+            ).length,
+          })),
+        fullCategories: usageFullCategories.map((fullCategory) => ({
+          fullCategory,
+          count: allBuckets.filter(
+            (entry) => fullCategoryOf(entry) === fullCategory,
+          ).length,
+        })),
+        lastRunSeconds: [
+          ...new Set(
+            allBuckets
+              .map((entry) => secondOf(entry.lastRunAt))
+              .filter((second): second is number => second !== null),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .map((second) => ({
+            second,
+            count: allBuckets.filter(
+              (entry) => secondOf(entry.lastRunAt) === second,
+            ).length,
+          })),
+        firstRunSeconds: [
+          ...new Set(
+            allBuckets
+              .map((entry) => secondOf(entry.firstRunAt))
+              .filter((second): second is number => second !== null),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .map((second) => ({
+            second,
+            count: allBuckets.filter(
+              (entry) => secondOf(entry.firstRunAt) === second,
             ).length,
           })),
       },

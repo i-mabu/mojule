@@ -49,7 +49,8 @@ reference for exact API shapes.
   two-factor authentication, login lockout protection, scoped API
   keys with per-key rate limits, workspace roles
   (owner / editor / viewer), invitations (optionally by SMTP mail) with a searchable list,
-  an audit log, usage statistics, and workspace backup/restore.
+  an audit log, searchable usage statistics, and workspace
+  backup/restore.
 - **Automation**: webhook triggers with a searchable webhook list,
   scheduled (periodic) execution with a searchable schedule list,
   and webhook notifications of run results — all off unless

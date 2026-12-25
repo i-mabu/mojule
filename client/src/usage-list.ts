@@ -77,6 +77,16 @@ export interface UsageListFilters {
   excludeFirstRunMinute: string;
   minLengthSpread: string;
   maxLengthSpread: string;
+  fullCategory: string;
+  excludeFullCategory: string;
+  lastRunSecond: string;
+  excludeLastRunSecond: string;
+  firstRunSecond: string;
+  excludeFirstRunSecond: string;
+  minMedianLength: string;
+  maxMedianLength: string;
+  minNameWords: string;
+  maxNameWords: string;
   sort: string;
   from: string;
   to: string;
@@ -160,6 +170,16 @@ export const emptyUsageListFilters: UsageListFilters = {
   excludeFirstRunMinute: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  lastRunSecond: "",
+  excludeLastRunSecond: "",
+  firstRunSecond: "",
+  excludeFirstRunSecond: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minNameWords: "",
+  maxNameWords: "",
   sort: "total-desc",
   from: "",
   to: "",
@@ -257,6 +277,14 @@ export function activeUsageListFilterCount(
     filters.firstRunMinute,
     filters.excludeFirstRunMinute,
     filters.minLengthSpread || filters.maxLengthSpread,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.lastRunSecond,
+    filters.excludeLastRunSecond,
+    filters.firstRunSecond,
+    filters.excludeFirstRunSecond,
+    filters.minMedianLength || filters.maxMedianLength,
+    filters.minNameWords || filters.maxNameWords,
     filters.sort === "total-desc" ? "" : filters.sort,
     filters.from || filters.to,
   ].filter(Boolean).length;
@@ -303,6 +331,8 @@ export function usageListFilterError(
     [filters.firstRunHour, filters.excludeFirstRunHour],
     [filters.lastRunMinute, filters.excludeLastRunMinute],
     [filters.firstRunMinute, filters.excludeFirstRunMinute],
+    [filters.lastRunSecond, filters.excludeLastRunSecond],
+    [filters.firstRunSecond, filters.excludeFirstRunSecond],
   ];
   if (pairs.some(([a, b]) => a && a === b)) return "conflict";
   if (filters.hasError === "false" && filters.errorCode) return "conflict";
@@ -441,15 +471,51 @@ export function usageListFilterError(
     )
       return "state-category";
   }
+  // 📊 全区分と拡張区分・詳細区分・名前の空白・単語数・ロール条件の矛盾。
+  // 全区分の拡張部分は拡張区分と同じ検査へ回す。
+  const fullParts = (fullCategory: string) => {
+    const recorded = fullCategory.endsWith("-detail-recorded");
+    const extended = fullCategory.replace(
+      /-detail-(recorded|missing)$/,
+      "",
+    );
+    return { recorded, extended, ...extendedParts(extended) };
+  };
+  if (filters.fullCategory) {
+    const { recorded, extended, detail, spaced } = fullParts(
+      filters.fullCategory,
+    );
+    if (
+      filters.fullCategory === filters.excludeFullCategory ||
+      (filters.extendedCategory &&
+        filters.extendedCategory !== extended) ||
+      filters.excludeExtendedCategory === extended ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (spaced && filters.maxNameWords === "0") ||
+      (!spaced &&
+        filters.minNameWords !== "" &&
+        Number(filters.minNameWords) >= 2) ||
+      (filters.role.trim() &&
+        (!detail.startsWith("member-") || !recorded))
+    )
+      return "state-category";
+  }
+  const effectiveExtendedCategory =
+    filters.extendedCategory ||
+    (filters.fullCategory
+      ? fullParts(filters.fullCategory).extended
+      : "");
   const effectiveDetailCategory =
     filters.detailCategory ||
-    (filters.extendedCategory
-      ? extendedParts(filters.extendedCategory).detail
+    (effectiveExtendedCategory
+      ? extendedParts(effectiveExtendedCategory).detail
       : "");
   if (effectiveDetailCategory) {
     const { kind, state } = detailParts(effectiveDetailCategory);
     if (
-      filters.detailCategory === filters.excludeDetailCategory ||
+      (filters.detailCategory &&
+        filters.detailCategory === filters.excludeDetailCategory) ||
       (filters.actorKind && filters.actorKind !== kind) ||
       filters.excludeActorKind === kind ||
       (filters.stateCategory && filters.stateCategory !== state) ||
@@ -600,6 +666,71 @@ export function usageListFilterError(
           ? Number(filters.minTotal || 0) >= 2
           : filters.maxTotal === "1"));
     if (kindFixed && stateFixed) return "state-category";
+  }
+  if (
+    filters.fullCategory &&
+    fullParts(filters.fullCategory).spaced &&
+    filters.maxNameLength !== "" &&
+    Number(filters.maxNameLength) < 2
+  )
+    return "state-category";
+  if (filters.excludeFullCategory) {
+    const { recorded, extended, detail, spaced } = fullParts(
+      filters.excludeFullCategory,
+    );
+    const { kind, state } = detailParts(detail);
+    const otherKind = kind === "member" ? "api_key" : "member";
+    const kindFixed =
+      filters.actorKind === kind ||
+      filters.excludeActorKind === otherKind;
+    const { clean, llm, multiple } = stateParts(state);
+    const cat = filters.category ? categoryParts(filters.category) : null;
+    const cleanFixed =
+      filters.outcome === "all-success" ||
+      cat?.outcome === "all-success" ||
+      filters.status === "success" ||
+      filters.excludeStatus === "failed" ||
+      filters.maxFailed === "0" ||
+      Number(filters.minSuccessRate || 0) >= 100;
+    const failedFixed =
+      (filters.outcome !== "" && filters.outcome !== "all-success") ||
+      (cat !== null && cat.outcome !== "all-success") ||
+      filters.status === "failed" ||
+      filters.excludeStatus === "success" ||
+      Number(filters.minFailed || 0) > 0;
+    const llmFixed =
+      filters.mode === "llm" ||
+      filters.excludeMode === "demo" ||
+      Number(filters.minLlmShare || 0) > 0 ||
+      Number(filters.minLlmCount || 0) > 0 ||
+      (cat !== null && cat.mode !== "demo-only");
+    const demoFixed =
+      filters.mode === "demo" ||
+      filters.excludeMode === "llm" ||
+      filters.maxLlmShare === "0" ||
+      filters.maxLlmCount === "0" ||
+      cat?.mode === "demo-only";
+    const stateFixed =
+      effectiveStateCategory === state ||
+      ((clean ? cleanFixed : failedFixed) &&
+        (llm ? llmFixed : demoFixed) &&
+        (multiple
+          ? Number(filters.minTotal || 0) >= 2
+          : filters.maxTotal === "1"));
+    const detailFixed =
+      effectiveDetailCategory === detail || (kindFixed && stateFixed);
+    const spacedFixed =
+      effectiveExtendedCategory === extended ||
+      (spaced && Number(filters.minNameWords || 0) >= 2) ||
+      (!spaced &&
+        ((filters.maxNameWords !== "" &&
+          Number(filters.maxNameWords) <= 1) ||
+          (filters.maxNameLength !== "" &&
+            Number(filters.maxNameLength) <= 1)));
+    const recordFixed =
+      recorded && kind === "member" && Boolean(filters.role.trim());
+    if (detailFixed && spacedFixed && recordFixed)
+      return "state-category";
   }
   if (filters.excludeExtendedCategory) {
     const { detail, spaced } = extendedParts(
@@ -766,6 +897,60 @@ export function usageListFilterError(
             Number(filters.maxLengthSpread))))
   )
     return "conflict";
+  // 🔤 中央値項目と個別・合計・最長・最短・文字数差の矛盾。
+  if (
+    (filters.minMedianLength &&
+      ((filters.maxTotalLength &&
+        Number(filters.minMedianLength) >
+          Number(filters.maxTotalLength)) ||
+        (filters.maxLongestLength &&
+          Number(filters.minMedianLength) >
+            Number(filters.maxLongestLength)) ||
+        (filters.maxNameLength &&
+          filters.maxIdLength &&
+          filters.maxLongestLength &&
+          Number(filters.minMedianLength) >
+            [
+              Number(filters.maxNameLength),
+              Number(filters.maxIdLength),
+              Number(filters.maxLongestLength),
+            ].sort((a, b) => a - b)[1]) ||
+        (filters.maxShortestLength &&
+          filters.maxLengthSpread &&
+          Number(filters.minMedianLength) -
+            Number(filters.maxShortestLength) >
+            Number(filters.maxLengthSpread)))) ||
+    (filters.maxMedianLength &&
+      ((filters.minShortestLength &&
+        Number(filters.maxMedianLength) <
+          Number(filters.minShortestLength)) ||
+        (filters.minNameLength &&
+          filters.minIdLength &&
+          filters.minShortestLength &&
+          Number(filters.maxMedianLength) <
+            [
+              Number(filters.minNameLength),
+              Number(filters.minIdLength),
+              Number(filters.minShortestLength),
+            ].sort((a, b) => a - b)[1])))
+  )
+    return "conflict";
+  // 🔤 名前の単語数と名前文字数・名前の空白の矛盾。
+  if (
+    (filters.minNameWords &&
+      Number(filters.minNameWords) >= 1 &&
+      filters.maxNameLength &&
+      Number(filters.maxNameLength) <
+        2 * Number(filters.minNameWords) - 1) ||
+    (filters.minNameWords &&
+      Number(filters.minNameWords) >= 2 &&
+      (effectiveExtendedCategory.endsWith("-compact") ||
+        filters.fullCategory.includes("-compact-detail-"))) ||
+    (filters.maxNameWords === "0" &&
+      (effectiveExtendedCategory.endsWith("-spaced") ||
+        filters.fullCategory.includes("-spaced-detail-")))
+  )
+    return "conflict";
   const ranges: Array<[string, string]> = [
     [filters.minFailed, filters.maxFailed],
     [filters.minSuccessRate, filters.maxSuccessRate],
@@ -780,6 +965,8 @@ export function usageListFilterError(
     [filters.minDemoCount, filters.maxDemoCount],
     [filters.minShortestLength, filters.maxShortestLength],
     [filters.minLengthSpread, filters.maxLengthSpread],
+    [filters.minMedianLength, filters.maxMedianLength],
+    [filters.minNameWords, filters.maxNameWords],
   ];
   if (
     ranges.some(
@@ -917,6 +1104,23 @@ export function usageListParams(
     params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread)
     params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.fullCategory) params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory)
+    params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.lastRunSecond)
+    params.set("lastRunSecond", filters.lastRunSecond);
+  if (filters.excludeLastRunSecond)
+    params.set("excludeLastRunSecond", filters.excludeLastRunSecond);
+  if (filters.firstRunSecond)
+    params.set("firstRunSecond", filters.firstRunSecond);
+  if (filters.excludeFirstRunSecond)
+    params.set("excludeFirstRunSecond", filters.excludeFirstRunSecond);
+  if (filters.minMedianLength)
+    params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength)
+    params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minNameWords) params.set("minNameWords", filters.minNameWords);
+  if (filters.maxNameWords) params.set("maxNameWords", filters.maxNameWords);
   if (filters.sort !== "total-desc") params.set("sort", filters.sort);
   if (filters.from) params.set("from", new Date(filters.from).toISOString());
   if (filters.to) params.set("to", new Date(filters.to).toISOString());

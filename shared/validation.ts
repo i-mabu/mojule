@@ -14023,6 +14023,192 @@ function usageLengthSpreadAgrees(query: {
   return true;
 }
 
+// 📊 利用状況の全区分（拡張区分×ロール／公開接頭辞の記録の有無）と、
+// 拡張区分・詳細区分・実行者種別・詳細状態区分・集計値範囲・
+// 名前の空白・単語数・ロール条件が矛盾しないかを見る。
+type UsageFullQuery = UsageExtendedQuery & {
+  extendedCategory?: string;
+  excludeExtendedCategory?: string;
+  minNameWords?: number;
+  maxNameWords?: number;
+  role?: string;
+  excludeRole?: string;
+};
+function usageFullParts(fullCategory: string) {
+  const recorded = fullCategory.endsWith("-detail-recorded");
+  const extended = fullCategory.replace(
+    /-detail-(recorded|missing)$/,
+    "",
+  );
+  return { recorded, extended, ...usageExtendedParts(extended) };
+}
+function usageFullAgrees(
+  fullCategory: string | undefined,
+  query: UsageFullQuery,
+): boolean {
+  if (!fullCategory) return true;
+  const { recorded, extended, detail, spaced } =
+    usageFullParts(fullCategory);
+  if (query.extendedCategory && query.extendedCategory !== extended)
+    return false;
+  if (query.excludeExtendedCategory === extended) return false;
+  if (!usageExtendedAgrees(extended, query)) return false;
+  // 📌 空白を含む名前は単語数が 2 以上、空白なしは 1 以下になる。
+  if (spaced && query.maxNameWords === 0)
+    return false;
+  if (
+    !spaced &&
+    query.minNameWords !== undefined &&
+    query.minNameWords >= 2
+  )
+    return false;
+  // 📌 ロール条件はメンバーでロール記録があるものだけに合う。
+  const member = detail.startsWith("member-");
+  if (query.role && (!member || !recorded)) return false;
+  return true;
+}
+function usageFullExclusionAgrees(
+  excludeFullCategory: string | undefined,
+  query: UsageFullQuery & { fullCategory?: string },
+): boolean {
+  if (!excludeFullCategory) return true;
+  // 📌 他の条件が除外区分そのものへ固定される場合だけ矛盾とする。
+  const { recorded, extended, detail, spaced } =
+    usageFullParts(excludeFullCategory);
+  const detailFixed =
+    query.detailCategory === detail ||
+    (query.extendedCategory !== undefined &&
+      usageExtendedParts(query.extendedCategory).detail === detail) ||
+    (query.fullCategory !== undefined &&
+      usageFullParts(query.fullCategory).detail === detail) ||
+    !usageDetailExclusionAgrees(detail, query);
+  const spacedFixed =
+    query.extendedCategory === extended ||
+    (query.fullCategory !== undefined &&
+      usageFullParts(query.fullCategory).extended === extended) ||
+    (spaced &&
+      query.minNameWords !== undefined &&
+      query.minNameWords >= 2) ||
+    (!spaced &&
+      ((query.maxNameWords !== undefined && query.maxNameWords <= 1) ||
+        (query.maxNameLength !== undefined &&
+          query.maxNameLength <= 1)));
+  const member = detail.startsWith("member-");
+  // 📌 記録ありへ固定できるのはロール条件のあるメンバーだけ。
+  const recordFixed = recorded && member && query.role !== undefined;
+  return !(detailFixed && spacedFixed && recordFixed);
+}
+// 🔤 利用状況の中央値項目と個別・合計・最短・文字数差の範囲の矛盾。
+// 個別は名前・ID の下限／上限だけが条件にあるため、
+// 両方そろう場合だけ中央値の上限／下限を確定できる。
+function usageMedianLengthAgrees(query: {
+  minNameLength?: number;
+  maxNameLength?: number;
+  minIdLength?: number;
+  maxIdLength?: number;
+  minTotalLength?: number;
+  maxTotalLength?: number;
+  minLongestLength?: number;
+  maxLongestLength?: number;
+  minShortestLength?: number;
+  maxShortestLength?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
+  minMedianLength?: number;
+  maxMedianLength?: number;
+}): boolean {
+  if (
+    query.minMedianLength !== undefined &&
+    query.maxMedianLength !== undefined &&
+    query.minMedianLength > query.maxMedianLength
+  )
+    return false;
+  if (query.minMedianLength !== undefined) {
+    if (
+      query.maxTotalLength !== undefined &&
+      query.minMedianLength > query.maxTotalLength
+    )
+      return false;
+    if (
+      query.maxLongestLength !== undefined &&
+      query.minMedianLength > query.maxLongestLength
+    )
+      return false;
+    if (
+      query.maxNameLength !== undefined &&
+      query.maxIdLength !== undefined &&
+      query.maxLongestLength !== undefined &&
+      query.minMedianLength >
+        [query.maxNameLength, query.maxIdLength, query.maxLongestLength].sort(
+          (a, b) => a - b,
+        )[1]
+    )
+      return false;
+    if (
+      query.maxShortestLength !== undefined &&
+      query.maxLengthSpread !== undefined &&
+      query.minMedianLength - query.maxShortestLength >
+        query.maxLengthSpread
+    )
+      return false;
+  }
+  if (query.maxMedianLength !== undefined) {
+    if (
+      query.minShortestLength !== undefined &&
+      query.maxMedianLength < query.minShortestLength
+    )
+      return false;
+    if (
+      query.minNameLength !== undefined &&
+      query.minIdLength !== undefined &&
+      query.minShortestLength !== undefined &&
+      query.maxMedianLength <
+        [query.minNameLength, query.minIdLength, query.minShortestLength].sort(
+          (a, b) => a - b,
+        )[1]
+    )
+      return false;
+  }
+  return true;
+}
+// 🔤 利用状況の名前の単語数と名前文字数・名前の空白の矛盾。
+function usageNameWordsAgrees(query: {
+  minNameWords?: number;
+  maxNameWords?: number;
+  maxNameLength?: number;
+  extendedCategory?: string;
+  fullCategory?: string;
+}): boolean {
+  if (
+    query.minNameWords !== undefined &&
+    query.maxNameWords !== undefined &&
+    query.minNameWords > query.maxNameWords
+  )
+    return false;
+  if (
+    query.minNameWords !== undefined &&
+    query.minNameWords >= 1 &&
+    query.maxNameLength !== undefined &&
+    query.maxNameLength < 2 * query.minNameWords - 1
+  )
+    return false;
+  const spaced =
+    query.extendedCategory?.endsWith("-spaced") ||
+    query.fullCategory?.includes("-spaced-detail-");
+  const compact =
+    query.extendedCategory?.endsWith("-compact") ||
+    query.fullCategory?.includes("-compact-detail-");
+  if (
+    query.minNameWords !== undefined &&
+    query.minNameWords >= 2 &&
+    compact
+  )
+    return false;
+  if (query.maxNameWords === 0 && spaced)
+    return false;
+  return true;
+}
+
 // 📊 利用状況の集計条件。期間・キーワード・実行者種別・成否・
 // モード・レシピ・並び順・ページングを指定でき、未知パラメータは拒否する。
 export const usageQuerySchema = z
@@ -14116,6 +14302,18 @@ export const usageQuerySchema = z
     excludeFirstRunMinute: z.coerce.number().int().min(0).max(59).optional(),
     minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    // 📊 集計後の全区分・最終／最初の実行秒（UTC）・
+    // 中央値項目の文字数・名前の単語数の範囲。
+    fullCategory: z.enum(["member-clean-llm-multiple-spaced-detail-recorded", "member-clean-llm-multiple-spaced-detail-missing", "member-clean-llm-multiple-compact-detail-recorded", "member-clean-llm-multiple-compact-detail-missing", "member-clean-llm-single-spaced-detail-recorded", "member-clean-llm-single-spaced-detail-missing", "member-clean-llm-single-compact-detail-recorded", "member-clean-llm-single-compact-detail-missing", "member-clean-demo-multiple-spaced-detail-recorded", "member-clean-demo-multiple-spaced-detail-missing", "member-clean-demo-multiple-compact-detail-recorded", "member-clean-demo-multiple-compact-detail-missing", "member-clean-demo-single-spaced-detail-recorded", "member-clean-demo-single-spaced-detail-missing", "member-clean-demo-single-compact-detail-recorded", "member-clean-demo-single-compact-detail-missing", "member-failed-llm-multiple-spaced-detail-recorded", "member-failed-llm-multiple-spaced-detail-missing", "member-failed-llm-multiple-compact-detail-recorded", "member-failed-llm-multiple-compact-detail-missing", "member-failed-llm-single-spaced-detail-recorded", "member-failed-llm-single-spaced-detail-missing", "member-failed-llm-single-compact-detail-recorded", "member-failed-llm-single-compact-detail-missing", "member-failed-demo-multiple-spaced-detail-recorded", "member-failed-demo-multiple-spaced-detail-missing", "member-failed-demo-multiple-compact-detail-recorded", "member-failed-demo-multiple-compact-detail-missing", "member-failed-demo-single-spaced-detail-recorded", "member-failed-demo-single-spaced-detail-missing", "member-failed-demo-single-compact-detail-recorded", "member-failed-demo-single-compact-detail-missing", "api-key-clean-llm-multiple-spaced-detail-recorded", "api-key-clean-llm-multiple-spaced-detail-missing", "api-key-clean-llm-multiple-compact-detail-recorded", "api-key-clean-llm-multiple-compact-detail-missing", "api-key-clean-llm-single-spaced-detail-recorded", "api-key-clean-llm-single-spaced-detail-missing", "api-key-clean-llm-single-compact-detail-recorded", "api-key-clean-llm-single-compact-detail-missing", "api-key-clean-demo-multiple-spaced-detail-recorded", "api-key-clean-demo-multiple-spaced-detail-missing", "api-key-clean-demo-multiple-compact-detail-recorded", "api-key-clean-demo-multiple-compact-detail-missing", "api-key-clean-demo-single-spaced-detail-recorded", "api-key-clean-demo-single-spaced-detail-missing", "api-key-clean-demo-single-compact-detail-recorded", "api-key-clean-demo-single-compact-detail-missing", "api-key-failed-llm-multiple-spaced-detail-recorded", "api-key-failed-llm-multiple-spaced-detail-missing", "api-key-failed-llm-multiple-compact-detail-recorded", "api-key-failed-llm-multiple-compact-detail-missing", "api-key-failed-llm-single-spaced-detail-recorded", "api-key-failed-llm-single-spaced-detail-missing", "api-key-failed-llm-single-compact-detail-recorded", "api-key-failed-llm-single-compact-detail-missing", "api-key-failed-demo-multiple-spaced-detail-recorded", "api-key-failed-demo-multiple-spaced-detail-missing", "api-key-failed-demo-multiple-compact-detail-recorded", "api-key-failed-demo-multiple-compact-detail-missing", "api-key-failed-demo-single-spaced-detail-recorded", "api-key-failed-demo-single-spaced-detail-missing", "api-key-failed-demo-single-compact-detail-recorded", "api-key-failed-demo-single-compact-detail-missing"]).optional(),
+    excludeFullCategory: z.enum(["member-clean-llm-multiple-spaced-detail-recorded", "member-clean-llm-multiple-spaced-detail-missing", "member-clean-llm-multiple-compact-detail-recorded", "member-clean-llm-multiple-compact-detail-missing", "member-clean-llm-single-spaced-detail-recorded", "member-clean-llm-single-spaced-detail-missing", "member-clean-llm-single-compact-detail-recorded", "member-clean-llm-single-compact-detail-missing", "member-clean-demo-multiple-spaced-detail-recorded", "member-clean-demo-multiple-spaced-detail-missing", "member-clean-demo-multiple-compact-detail-recorded", "member-clean-demo-multiple-compact-detail-missing", "member-clean-demo-single-spaced-detail-recorded", "member-clean-demo-single-spaced-detail-missing", "member-clean-demo-single-compact-detail-recorded", "member-clean-demo-single-compact-detail-missing", "member-failed-llm-multiple-spaced-detail-recorded", "member-failed-llm-multiple-spaced-detail-missing", "member-failed-llm-multiple-compact-detail-recorded", "member-failed-llm-multiple-compact-detail-missing", "member-failed-llm-single-spaced-detail-recorded", "member-failed-llm-single-spaced-detail-missing", "member-failed-llm-single-compact-detail-recorded", "member-failed-llm-single-compact-detail-missing", "member-failed-demo-multiple-spaced-detail-recorded", "member-failed-demo-multiple-spaced-detail-missing", "member-failed-demo-multiple-compact-detail-recorded", "member-failed-demo-multiple-compact-detail-missing", "member-failed-demo-single-spaced-detail-recorded", "member-failed-demo-single-spaced-detail-missing", "member-failed-demo-single-compact-detail-recorded", "member-failed-demo-single-compact-detail-missing", "api-key-clean-llm-multiple-spaced-detail-recorded", "api-key-clean-llm-multiple-spaced-detail-missing", "api-key-clean-llm-multiple-compact-detail-recorded", "api-key-clean-llm-multiple-compact-detail-missing", "api-key-clean-llm-single-spaced-detail-recorded", "api-key-clean-llm-single-spaced-detail-missing", "api-key-clean-llm-single-compact-detail-recorded", "api-key-clean-llm-single-compact-detail-missing", "api-key-clean-demo-multiple-spaced-detail-recorded", "api-key-clean-demo-multiple-spaced-detail-missing", "api-key-clean-demo-multiple-compact-detail-recorded", "api-key-clean-demo-multiple-compact-detail-missing", "api-key-clean-demo-single-spaced-detail-recorded", "api-key-clean-demo-single-spaced-detail-missing", "api-key-clean-demo-single-compact-detail-recorded", "api-key-clean-demo-single-compact-detail-missing", "api-key-failed-llm-multiple-spaced-detail-recorded", "api-key-failed-llm-multiple-spaced-detail-missing", "api-key-failed-llm-multiple-compact-detail-recorded", "api-key-failed-llm-multiple-compact-detail-missing", "api-key-failed-llm-single-spaced-detail-recorded", "api-key-failed-llm-single-spaced-detail-missing", "api-key-failed-llm-single-compact-detail-recorded", "api-key-failed-llm-single-compact-detail-missing", "api-key-failed-demo-multiple-spaced-detail-recorded", "api-key-failed-demo-multiple-spaced-detail-missing", "api-key-failed-demo-multiple-compact-detail-recorded", "api-key-failed-demo-multiple-compact-detail-missing", "api-key-failed-demo-single-spaced-detail-recorded", "api-key-failed-demo-single-spaced-detail-missing", "api-key-failed-demo-single-compact-detail-recorded", "api-key-failed-demo-single-compact-detail-missing"]).optional(),
+    lastRunSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeLastRunSecond: z.coerce.number().int().min(0).max(59).optional(),
+    firstRunSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeFirstRunSecond: z.coerce.number().int().min(0).max(59).optional(),
+    minMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "relevance",
@@ -14175,6 +14373,16 @@ export const usageQuerySchema = z
         "first-run-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "full-category",
+        "full-category-desc",
+        "last-run-second-asc",
+        "last-run-second-desc",
+        "first-run-second-asc",
+        "first-run-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
       ])
       .optional(),
     from: isoDateTime.optional(),
@@ -14288,7 +14496,23 @@ export const usageQuerySchema = z
         query.firstRunMinute !== query.excludeFirstRunMinute) &&
       usageExtendedAgrees(query.extendedCategory, query) &&
       usageExtendedExclusionAgrees(query.excludeExtendedCategory, query) &&
-      usageLengthSpreadAgrees(query),
+      usageLengthSpreadAgrees(query) &&
+      // 📊 全区分・最終／最初の実行秒とその除外の重なり、
+      // 全区分と拡張区分・詳細区分・実行者種別・詳細状態区分・
+      // 集計値範囲・名前の空白・単語数・ロール条件、
+      // 除外全区分が他の条件で固定される場合、
+      // 中央値項目と個別・合計・最長・最短・文字数差の文字数範囲、
+      // 名前の単語数と名前文字数・名前の空白の矛盾。
+      (!query.fullCategory ||
+        query.fullCategory !== query.excludeFullCategory) &&
+      (query.lastRunSecond === undefined ||
+        query.lastRunSecond !== query.excludeLastRunSecond) &&
+      (query.firstRunSecond === undefined ||
+        query.firstRunSecond !== query.excludeFirstRunSecond) &&
+      usageFullAgrees(query.fullCategory, query) &&
+      usageFullExclusionAgrees(query.excludeFullCategory, query) &&
+      usageMedianLengthAgrees(query) &&
+      usageNameWordsAgrees(query),
     { message: "conflicting usage filters" },
   )
   .refine(
