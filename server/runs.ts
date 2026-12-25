@@ -166,6 +166,14 @@ export type RunFilter = {
   excludeCreatedHour?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  // 📊 拡張区分×実行者名の空白の有無の全区分・実行分（UTC）と、
+  // ID／レシピID／実行者名の最長と最短の文字数差の範囲。
+  fullCategory?: RunFullCategory;
+  excludeFullCategory?: RunFullCategory;
+  createdMinute?: number;
+  excludeCreatedMinute?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError?: boolean;
   hasRecipeVersion?: boolean;
@@ -230,7 +238,13 @@ export type RunFilter = {
     | "created-hour-asc"
     | "created-hour-desc"
     | "shortest-length-asc"
-    | "shortest-length-desc";
+    | "shortest-length-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "created-minute-asc"
+    | "created-minute-desc"
+    | "length-spread-asc"
+    | "length-spread-desc";
   from?: string;
   to?: string;
   limit?: number;
@@ -301,6 +315,16 @@ const runExtendedCategories: RunExtendedCategory[] =
     `${detailCategory}-versioned` as RunExtendedCategory,
     `${detailCategory}-unversioned` as RunExtendedCategory,
   ]);
+// 📊 拡張区分×実行者名の空白の有無の全区分。拡張区分の順に、
+// 空白あり（spaced）を空白なし（compact）より先に並べる。
+export type RunFullCategory =
+  `${RunExtendedCategory}-${"spaced" | "compact"}`;
+const runFullCategories: RunFullCategory[] = runExtendedCategories.flatMap(
+  (extendedCategory) => [
+    `${extendedCategory}-spaced` as RunFullCategory,
+    `${extendedCategory}-compact` as RunFullCategory,
+  ],
+);
 
 export type RecipeRunStats = {
   recipeId: string;
@@ -848,6 +872,24 @@ function shortestLengthOf(record: RunRecord) {
     actorNameLengthOf(record),
   );
 }
+// 📊 全区分は拡張区分に実行者名の空白の有無を重ねる。
+// 実行者名の記録が無い実行は空白なしとして数える。
+function fullCategoryOf(record: RunRecord): RunFullCategory {
+  return `${extendedCategoryOf(record)}-${
+    /\s/.test(actorOf(record).name || "") ? "spaced" : "compact"
+  }` as RunFullCategory;
+}
+const fullCategoryRank = (record: RunRecord) =>
+  runFullCategories.indexOf(fullCategoryOf(record));
+// 🗓️ 実行分は UTC の分。日時として読めない旧レコードは対象外。
+function createdMinuteOf(record: RunRecord) {
+  const created = Date.parse(record.createdAt);
+  return Number.isNaN(created) ? null : new Date(created).getUTCMinutes();
+}
+// 🔤 文字数差は ID・レシピID・実行者名の最長と最短の差。
+function lengthSpreadOf(record: RunRecord) {
+  return longestLengthOf(record) - shortestLengthOf(record);
+}
 // 🔎 キーワードは複数語・引用句・除外語として解釈し、match で
 // 対象を絞れる。すべて検索では成否・モード・起動経路・エラー種別・
 // 各種 ID も拾う（従来の対象を落とさない）。
@@ -1182,6 +1224,35 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
     )
     .filter(
       (record) =>
+        !filter.fullCategory || fullCategoryOf(record) === filter.fullCategory,
+    )
+    .filter(
+      (record) =>
+        !filter.excludeFullCategory ||
+        fullCategoryOf(record) !== filter.excludeFullCategory,
+    )
+    .filter(
+      (record) =>
+        filter.createdMinute === undefined ||
+        createdMinuteOf(record) === filter.createdMinute,
+    )
+    .filter(
+      (record) =>
+        filter.excludeCreatedMinute === undefined ||
+        createdMinuteOf(record) !== filter.excludeCreatedMinute,
+    )
+    .filter(
+      (record) =>
+        filter.minLengthSpread === undefined ||
+        lengthSpreadOf(record) >= filter.minLengthSpread,
+    )
+    .filter(
+      (record) =>
+        filter.maxLengthSpread === undefined ||
+        lengthSpreadOf(record) <= filter.maxLengthSpread,
+    )
+    .filter(
+      (record) =>
         filter.hasError === undefined ||
         Boolean(record.error) === filter.hasError,
     )
@@ -1368,6 +1439,23 @@ function applyFilter(records: RunRecord[], filter: RunFilter) {
           return shortestLengthOf(a) - shortestLengthOf(b) || newest;
         case "shortest-length-desc":
           return shortestLengthOf(b) - shortestLengthOf(a) || newest;
+        case "full-category":
+          return fullCategoryRank(a) - fullCategoryRank(b) || newest;
+        case "full-category-desc":
+          return fullCategoryRank(b) - fullCategoryRank(a) || newest;
+        // 🗓️ 分の記録が無い実行は、どちらの向きでも後ろ。
+        case "created-minute-asc":
+          return (
+            (createdMinuteOf(a) ?? 60) - (createdMinuteOf(b) ?? 60) || newest
+          );
+        case "created-minute-desc":
+          return (
+            (createdMinuteOf(b) ?? -1) - (createdMinuteOf(a) ?? -1) || newest
+          );
+        case "length-spread-asc":
+          return lengthSpreadOf(a) - lengthSpreadOf(b) || newest;
+        case "length-spread-desc":
+          return lengthSpreadOf(b) - lengthSpreadOf(a) || newest;
         default:
           return (
             direction *
@@ -1591,6 +1679,19 @@ function runHistoryCounts(records: RunRecord[]) {
     })
       .map(({ key, count }) => ({ hour: Number(key), count }))
       .sort((a, b) => a.hour - b.hour),
+    // 📊 全区分・実行分の集計。分は記録がある実行だけ数える。
+    fullCategories: runFullCategories.map((fullCategory) => ({
+      fullCategory,
+      count: countWhere(
+        (record) => fullCategoryOf(record) === fullCategory,
+      ),
+    })),
+    minutes: tally((record) => {
+      const minute = createdMinuteOf(record);
+      return minute === null ? [] : [String(minute)];
+    })
+      .map(({ key, count }) => ({ minute: Number(key), count }))
+      .sort((a, b) => a.minute - b.minute),
   };
 }
 

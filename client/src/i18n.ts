@@ -321,6 +321,24 @@ const english: Record<string, string> = {
   "実行履歴の最大最短項目文字数":
     "Maximum run history shortest-field length",
   "最短 ≤ 文字": "Shortest ≤ chars",
+  "実行履歴の全区分で絞り込み": "Filter run history by full state",
+  "実行履歴の除外全区分で絞り込み":
+    "Filter run history by excluded full state",
+  "実行者名の空白あり": "actor name has whitespace",
+  "実行者名の空白なし": "actor name has no whitespace",
+  "実行履歴の実行分で絞り込み": "Filter run history by run minute",
+  "実行分すべて": "All run minutes",
+  "実行履歴の除外実行分で絞り込み":
+    "Filter run history by excluded run minute",
+  "除外実行分なし": "No excluded run minute",
+  "実行履歴の最小文字数差": "Minimum run history length spread",
+  "文字数差 ≥ 文字": "Spread ≥ chars",
+  "実行履歴の最大文字数差": "Maximum run history length spread",
+  "文字数差 ≤ 文字": "Spread ≤ chars",
+  "実行分の早い順": "Earliest run minute first",
+  "実行分の遅い順": "Latest run minute first",
+  "文字数差の下限は上限以下にしてください。":
+    "Minimum length spread must not exceed the maximum.",
   "実行時の早い順": "Earliest run hour first",
   "実行時の遅い順": "Latest run hour first",
   "最短項目の文字数下限は上限以下にしてください。":

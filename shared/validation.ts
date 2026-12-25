@@ -302,6 +302,116 @@ const runFilterShape = {
   excludeCreatedHour: z.coerce.number().int().min(0).max(23).optional(),
   minShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
   maxShortestLength: z.coerce.number().int().min(0).max(1000).optional(),
+  // 📊 拡張区分×実行者名の空白の有無の全区分・実行分（UTC）と、
+  // ID／レシピID／実行者名の最長と最短の文字数差の範囲。
+  fullCategory: z
+      .enum([
+        "direct-success-demo-versioned-spaced",
+        "direct-success-demo-versioned-compact",
+        "direct-success-demo-unversioned-spaced",
+        "direct-success-demo-unversioned-compact",
+        "direct-success-llm-versioned-spaced",
+        "direct-success-llm-versioned-compact",
+        "direct-success-llm-unversioned-spaced",
+        "direct-success-llm-unversioned-compact",
+        "direct-failed-demo-versioned-spaced",
+        "direct-failed-demo-versioned-compact",
+        "direct-failed-demo-unversioned-spaced",
+        "direct-failed-demo-unversioned-compact",
+        "direct-failed-llm-versioned-spaced",
+        "direct-failed-llm-versioned-compact",
+        "direct-failed-llm-unversioned-spaced",
+        "direct-failed-llm-unversioned-compact",
+        "webhook-success-demo-versioned-spaced",
+        "webhook-success-demo-versioned-compact",
+        "webhook-success-demo-unversioned-spaced",
+        "webhook-success-demo-unversioned-compact",
+        "webhook-success-llm-versioned-spaced",
+        "webhook-success-llm-versioned-compact",
+        "webhook-success-llm-unversioned-spaced",
+        "webhook-success-llm-unversioned-compact",
+        "webhook-failed-demo-versioned-spaced",
+        "webhook-failed-demo-versioned-compact",
+        "webhook-failed-demo-unversioned-spaced",
+        "webhook-failed-demo-unversioned-compact",
+        "webhook-failed-llm-versioned-spaced",
+        "webhook-failed-llm-versioned-compact",
+        "webhook-failed-llm-unversioned-spaced",
+        "webhook-failed-llm-unversioned-compact",
+        "schedule-success-demo-versioned-spaced",
+        "schedule-success-demo-versioned-compact",
+        "schedule-success-demo-unversioned-spaced",
+        "schedule-success-demo-unversioned-compact",
+        "schedule-success-llm-versioned-spaced",
+        "schedule-success-llm-versioned-compact",
+        "schedule-success-llm-unversioned-spaced",
+        "schedule-success-llm-unversioned-compact",
+        "schedule-failed-demo-versioned-spaced",
+        "schedule-failed-demo-versioned-compact",
+        "schedule-failed-demo-unversioned-spaced",
+        "schedule-failed-demo-unversioned-compact",
+        "schedule-failed-llm-versioned-spaced",
+        "schedule-failed-llm-versioned-compact",
+        "schedule-failed-llm-unversioned-spaced",
+        "schedule-failed-llm-unversioned-compact",
+      ])
+      .optional(),
+  excludeFullCategory: z
+      .enum([
+        "direct-success-demo-versioned-spaced",
+        "direct-success-demo-versioned-compact",
+        "direct-success-demo-unversioned-spaced",
+        "direct-success-demo-unversioned-compact",
+        "direct-success-llm-versioned-spaced",
+        "direct-success-llm-versioned-compact",
+        "direct-success-llm-unversioned-spaced",
+        "direct-success-llm-unversioned-compact",
+        "direct-failed-demo-versioned-spaced",
+        "direct-failed-demo-versioned-compact",
+        "direct-failed-demo-unversioned-spaced",
+        "direct-failed-demo-unversioned-compact",
+        "direct-failed-llm-versioned-spaced",
+        "direct-failed-llm-versioned-compact",
+        "direct-failed-llm-unversioned-spaced",
+        "direct-failed-llm-unversioned-compact",
+        "webhook-success-demo-versioned-spaced",
+        "webhook-success-demo-versioned-compact",
+        "webhook-success-demo-unversioned-spaced",
+        "webhook-success-demo-unversioned-compact",
+        "webhook-success-llm-versioned-spaced",
+        "webhook-success-llm-versioned-compact",
+        "webhook-success-llm-unversioned-spaced",
+        "webhook-success-llm-unversioned-compact",
+        "webhook-failed-demo-versioned-spaced",
+        "webhook-failed-demo-versioned-compact",
+        "webhook-failed-demo-unversioned-spaced",
+        "webhook-failed-demo-unversioned-compact",
+        "webhook-failed-llm-versioned-spaced",
+        "webhook-failed-llm-versioned-compact",
+        "webhook-failed-llm-unversioned-spaced",
+        "webhook-failed-llm-unversioned-compact",
+        "schedule-success-demo-versioned-spaced",
+        "schedule-success-demo-versioned-compact",
+        "schedule-success-demo-unversioned-spaced",
+        "schedule-success-demo-unversioned-compact",
+        "schedule-success-llm-versioned-spaced",
+        "schedule-success-llm-versioned-compact",
+        "schedule-success-llm-unversioned-spaced",
+        "schedule-success-llm-unversioned-compact",
+        "schedule-failed-demo-versioned-spaced",
+        "schedule-failed-demo-versioned-compact",
+        "schedule-failed-demo-unversioned-spaced",
+        "schedule-failed-demo-unversioned-compact",
+        "schedule-failed-llm-versioned-spaced",
+        "schedule-failed-llm-versioned-compact",
+        "schedule-failed-llm-unversioned-spaced",
+        "schedule-failed-llm-unversioned-compact",
+      ])
+      .optional(),
+  createdMinute: z.coerce.number().int().min(0).max(59).optional(),
+  excludeCreatedMinute: z.coerce.number().int().min(0).max(59).optional(),
+  minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+  maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
   // ⚠️ エラー文・レシピ版の記録の有無。
   hasError: booleanQuery.optional(),
   hasRecipeVersion: booleanQuery.optional(),
@@ -368,6 +478,12 @@ const runFilterShape = {
       "created-hour-desc",
       "shortest-length-asc",
       "shortest-length-desc",
+      "full-category",
+      "full-category-desc",
+      "created-minute-asc",
+      "created-minute-desc",
+      "length-spread-asc",
+      "length-spread-desc",
     ])
     .optional(),
   from: isoDateTime.optional(),
@@ -446,6 +562,8 @@ const totalLongestLengthRange = (query: {
   maxLongestLength?: number;
   minShortestLength?: number;
   maxShortestLength?: number;
+  minLengthSpread?: number;
+  maxLengthSpread?: number;
 }) => {
   const mins = [
     query.minIdLength,
@@ -500,7 +618,61 @@ const totalLongestLengthRange = (query: {
       query.minShortestLength * 3 <= query.maxTotalLength) &&
     (query.minShortestLength === undefined ||
       query.maxLongestLength === undefined ||
-      query.minShortestLength <= query.maxLongestLength)
+      query.minShortestLength <= query.maxLongestLength) &&
+    // 🔤 文字数差（最長−最短）と個別・合計・最長・最短の矛盾。
+    (query.minLengthSpread === undefined ||
+      query.maxLengthSpread === undefined ||
+      query.minLengthSpread <= query.maxLengthSpread) &&
+    (query.minLengthSpread === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minLengthSpread <= query.maxLongestLength) &&
+    (query.minLengthSpread === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minLengthSpread <= query.maxTotalLength) &&
+    (query.minLengthSpread === undefined ||
+      !maxes.every((value) => value !== undefined) ||
+      query.minLengthSpread <= Math.max(...maxes.map((v) => v ?? 0))) &&
+    (query.minLengthSpread === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minShortestLength === undefined ||
+      query.minLengthSpread <=
+        query.maxLongestLength - query.minShortestLength) &&
+    (query.minLengthSpread === undefined ||
+      query.maxTotalLength === undefined ||
+      query.minShortestLength === undefined ||
+      query.minLengthSpread + query.minShortestLength * 3 <=
+        query.maxTotalLength) &&
+    (query.minLengthSpread === undefined ||
+      query.maxLongestLength === undefined ||
+      query.minTotalLength === undefined ||
+      query.minLengthSpread + query.minTotalLength <=
+        query.maxLongestLength * 3) &&
+    (query.maxLengthSpread === undefined ||
+      query.minLongestLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.maxLengthSpread >=
+        query.minLongestLength - query.maxShortestLength) &&
+    (query.maxLengthSpread === undefined ||
+      mins.every(
+        (min, index) =>
+          min === undefined ||
+          maxes.every(
+            (max, other) =>
+              index === other ||
+              max === undefined ||
+              min - max <= query.maxLengthSpread!,
+          ),
+      )) &&
+    (query.maxLengthSpread === undefined ||
+      query.minTotalLength === undefined ||
+      query.maxShortestLength === undefined ||
+      query.maxLengthSpread * 2 + query.maxShortestLength * 3 >=
+        query.minTotalLength) &&
+    (query.maxLengthSpread === undefined ||
+      query.minLongestLength === undefined ||
+      query.maxTotalLength === undefined ||
+      query.maxLengthSpread * 2 + query.maxTotalLength >=
+        query.minLongestLength * 3)
   );
 };
 // 🚫 条件と除外条件の重なりなど、一致し得ない組み合わせは 400。
@@ -541,6 +713,11 @@ const runFilterConsistent = (query: {
   excludeExtendedCategory?: string;
   createdHour?: number;
   excludeCreatedHour?: number;
+  fullCategory?: string;
+  excludeFullCategory?: string;
+  createdMinute?: number;
+  excludeCreatedMinute?: number;
+  maxActorNameLength?: number;
   minShortestLength?: number;
   minActorNameLength?: number;
   minErrorLength?: number;
@@ -677,6 +854,83 @@ const runFilterConsistent = (query: {
             query.excludeExtendedCategory
         );
       })() &&
+      (!query.fullCategory ||
+        query.fullCategory !== query.excludeFullCategory) &&
+      (query.createdMinute === undefined ||
+        query.createdMinute !== query.excludeCreatedMinute) &&
+      // 📊 全区分は拡張区分・詳細区分・起動経路・成否・モード・
+      // 実行区分・複合区分・レシピ版記録の有無・レシピ版・
+      // 実行者名の空白の有無と矛盾しないこと。
+      (!query.fullCategory ||
+        (() => {
+          const spaced = query.fullCategory.endsWith("-spaced");
+          const extended = query.fullCategory.replace(
+            /-(?:spaced|compact)$/,
+            "",
+          );
+          const versioned = extended.endsWith("-versioned");
+          const detail = extended.replace(/-(?:un)?versioned$/, "");
+          const [source, status, mode] = detail.split("-");
+          return (
+            (!query.extendedCategory ||
+              query.extendedCategory === extended) &&
+            query.excludeExtendedCategory !== extended &&
+            (!query.detailCategory || query.detailCategory === detail) &&
+            query.excludeDetailCategory !== detail &&
+            (!query.source || query.source === source) &&
+            (!query.status || query.status === status) &&
+            (!query.mode || query.mode === mode) &&
+            query.excludeSource !== source &&
+            query.excludeStatus !== status &&
+            query.excludeMode !== mode &&
+            (!query.originKind ||
+              query.originKind === `${source}-${status}`) &&
+            (!query.resultKind ||
+              query.resultKind === `${status}-${mode}`) &&
+            query.excludeOriginKind !== `${source}-${status}` &&
+            query.excludeResultKind !== `${status}-${mode}` &&
+            (query.hasRecipeVersion === undefined ||
+              query.hasRecipeVersion === versioned) &&
+            (versioned || query.recipeVersion === undefined) &&
+            !(
+              spaced &&
+              (query.actorKind === "anonymous" ||
+                query.actorKind === "unknown" ||
+                query.maxActorNameLength === 0)
+            )
+          );
+        })()) &&
+      // 📊 他の条件で全区分が固定され、除外と一致する場合は拒否する。
+      (() => {
+        if (!query.excludeFullCategory) return true;
+        const spaced =
+          query.actorKind === "anonymous" ||
+          query.actorKind === "unknown" ||
+          query.maxActorNameLength === 0
+            ? false
+            : undefined;
+        const versioned =
+          query.hasRecipeVersion ??
+          (query.recipeVersion !== undefined ? true : undefined);
+        const extended =
+          query.extendedCategory ??
+          (() => {
+            const detail =
+              query.detailCategory ??
+              (query.source && query.status && query.mode
+                ? `${query.source}-${query.status}-${query.mode}`
+                : undefined);
+            return detail && versioned !== undefined
+              ? `${detail}-${versioned ? "versioned" : "unversioned"}`
+              : undefined;
+          })();
+        return (
+          extended === undefined ||
+          spaced === undefined ||
+          `${extended}-${spaced ? "spaced" : "compact"}` !==
+            query.excludeFullCategory
+        );
+      })() &&
       // 🗓️ 指定月に存在しない実行日は拒否する
       // （年が不明な 2 月はうるう年を許容）。
       (() => {
@@ -748,7 +1002,7 @@ export const runQuerySchema = z
     message: "minActorNameLength must not exceed maxActorNameLength",
   })
   .refine(totalLongestLengthRange, {
-    message: "total/longest/shortest length filters must not contradict",
+    message: "total/longest/shortest/spread length filters must not contradict",
   })
   .refine(runFilterConsistent, {
     message: "filter and exclusion must not overlap",
