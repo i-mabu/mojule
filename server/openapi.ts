@@ -708,7 +708,7 @@ export const openapiDocument = {
   openapi: "3.1.0",
   info: {
     title: "mojuleagent API",
-    version: "2.40.0",
+    version: "2.41.0",
     description:
       "Recipe runs have an overall timeout: a per-recipe timeoutMs (0 disables, 100-3600000 ms) overrides the server default MOJULE_RUN_TIMEOUT_MS (health runTimeoutMs, 0 = unlimited by default). Timeouts are recorded as failed runs with errorCode TIMEOUT, notified like other failures, fail jobs with error code TIMEOUT, and return 504 RUN_TIMEOUT on synchronous runs; manual job cancellation stays cancelled and is not recorded in run history. Runs across all entry points (synchronous, jobs, webhooks, schedules) share a concurrency limit: MOJULE_RUN_CONCURRENCY (default 4, 0 = unlimited) run at once, up to MOJULE_RUN_QUEUE_MAX (default 20, 0 = no waiting) wait in FIFO order, and further runs are rejected with 429 RUN_CONCURRENCY_LIMITED (limit and queueMax included), recorded as failed runs with errorCode CONCURRENCY_LIMIT and failing jobs with error code CONCURRENCY_LIMIT. Waiting time does not count toward the run timeout, and cancelling a waiting job stays cancelled and unrecorded. Health reports runConcurrency {limit, queueMax, active, queued}. Composable module-agent runtime API. Authentication is optional unless AUTH_REQUIRED=true. Bearer API keys carry scopes (read, run, write, admin); keys issued without scopes keep full access for compatibility, and out-of-scope requests return 403 API_KEY_SCOPE_FORBIDDEN. Keys may also carry a per-key rate limit (rateLimitPerMinute, fixed one-minute window); keys without one are unlimited, and exceeding the limit returns 429 API_KEY_RATE_LIMITED with retryAfterSeconds and a Retry-After header, in addition to the existing per-IP limits.",
   },
@@ -3095,6 +3095,62 @@ export const openapiDocument = {
             schema: { type: "integer", minimum: 0, maximum: 1000 },
           },
           {
+            name: "fullCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["editor-active-recorded-multi-spaced-dotted","editor-active-recorded-multi-spaced-plain","editor-active-recorded-multi-compact-dotted","editor-active-recorded-multi-compact-plain","editor-active-recorded-single-spaced-dotted","editor-active-recorded-single-spaced-plain","editor-active-recorded-single-compact-dotted","editor-active-recorded-single-compact-plain","viewer-active-recorded-multi-spaced-dotted","viewer-active-recorded-multi-spaced-plain","viewer-active-recorded-multi-compact-dotted","viewer-active-recorded-multi-compact-plain","viewer-active-recorded-single-spaced-dotted","viewer-active-recorded-single-spaced-plain","viewer-active-recorded-single-compact-dotted","viewer-active-recorded-single-compact-plain","editor-active-missing-multi-spaced-dotted","editor-active-missing-multi-spaced-plain","editor-active-missing-multi-compact-dotted","editor-active-missing-multi-compact-plain","editor-active-missing-single-spaced-dotted","editor-active-missing-single-spaced-plain","editor-active-missing-single-compact-dotted","editor-active-missing-single-compact-plain","viewer-active-missing-multi-spaced-dotted","viewer-active-missing-multi-spaced-plain","viewer-active-missing-multi-compact-dotted","viewer-active-missing-multi-compact-plain","viewer-active-missing-single-spaced-dotted","viewer-active-missing-single-spaced-plain","viewer-active-missing-single-compact-dotted","viewer-active-missing-single-compact-plain","editor-expired-recorded-multi-spaced-dotted","editor-expired-recorded-multi-spaced-plain","editor-expired-recorded-multi-compact-dotted","editor-expired-recorded-multi-compact-plain","editor-expired-recorded-single-spaced-dotted","editor-expired-recorded-single-spaced-plain","editor-expired-recorded-single-compact-dotted","editor-expired-recorded-single-compact-plain","viewer-expired-recorded-multi-spaced-dotted","viewer-expired-recorded-multi-spaced-plain","viewer-expired-recorded-multi-compact-dotted","viewer-expired-recorded-multi-compact-plain","viewer-expired-recorded-single-spaced-dotted","viewer-expired-recorded-single-spaced-plain","viewer-expired-recorded-single-compact-dotted","viewer-expired-recorded-single-compact-plain","editor-expired-missing-multi-spaced-dotted","editor-expired-missing-multi-spaced-plain","editor-expired-missing-multi-compact-dotted","editor-expired-missing-multi-compact-plain","editor-expired-missing-single-spaced-dotted","editor-expired-missing-single-spaced-plain","editor-expired-missing-single-compact-dotted","editor-expired-missing-single-compact-plain","viewer-expired-missing-multi-spaced-dotted","viewer-expired-missing-multi-spaced-plain","viewer-expired-missing-multi-compact-dotted","viewer-expired-missing-multi-compact-plain","viewer-expired-missing-single-spaced-dotted","viewer-expired-missing-single-spaced-plain","viewer-expired-missing-single-compact-dotted","viewer-expired-missing-single-compact-plain"],
+            },
+          },
+          {
+            name: "excludeFullCategory",
+            in: "query",
+            schema: {
+              type: "string",
+              enum: ["editor-active-recorded-multi-spaced-dotted","editor-active-recorded-multi-spaced-plain","editor-active-recorded-multi-compact-dotted","editor-active-recorded-multi-compact-plain","editor-active-recorded-single-spaced-dotted","editor-active-recorded-single-spaced-plain","editor-active-recorded-single-compact-dotted","editor-active-recorded-single-compact-plain","viewer-active-recorded-multi-spaced-dotted","viewer-active-recorded-multi-spaced-plain","viewer-active-recorded-multi-compact-dotted","viewer-active-recorded-multi-compact-plain","viewer-active-recorded-single-spaced-dotted","viewer-active-recorded-single-spaced-plain","viewer-active-recorded-single-compact-dotted","viewer-active-recorded-single-compact-plain","editor-active-missing-multi-spaced-dotted","editor-active-missing-multi-spaced-plain","editor-active-missing-multi-compact-dotted","editor-active-missing-multi-compact-plain","editor-active-missing-single-spaced-dotted","editor-active-missing-single-spaced-plain","editor-active-missing-single-compact-dotted","editor-active-missing-single-compact-plain","viewer-active-missing-multi-spaced-dotted","viewer-active-missing-multi-spaced-plain","viewer-active-missing-multi-compact-dotted","viewer-active-missing-multi-compact-plain","viewer-active-missing-single-spaced-dotted","viewer-active-missing-single-spaced-plain","viewer-active-missing-single-compact-dotted","viewer-active-missing-single-compact-plain","editor-expired-recorded-multi-spaced-dotted","editor-expired-recorded-multi-spaced-plain","editor-expired-recorded-multi-compact-dotted","editor-expired-recorded-multi-compact-plain","editor-expired-recorded-single-spaced-dotted","editor-expired-recorded-single-spaced-plain","editor-expired-recorded-single-compact-dotted","editor-expired-recorded-single-compact-plain","viewer-expired-recorded-multi-spaced-dotted","viewer-expired-recorded-multi-spaced-plain","viewer-expired-recorded-multi-compact-dotted","viewer-expired-recorded-multi-compact-plain","viewer-expired-recorded-single-spaced-dotted","viewer-expired-recorded-single-spaced-plain","viewer-expired-recorded-single-compact-dotted","viewer-expired-recorded-single-compact-plain","editor-expired-missing-multi-spaced-dotted","editor-expired-missing-multi-spaced-plain","editor-expired-missing-multi-compact-dotted","editor-expired-missing-multi-compact-plain","editor-expired-missing-single-spaced-dotted","editor-expired-missing-single-spaced-plain","editor-expired-missing-single-compact-dotted","editor-expired-missing-single-compact-plain","viewer-expired-missing-multi-spaced-dotted","viewer-expired-missing-multi-spaced-plain","viewer-expired-missing-multi-compact-dotted","viewer-expired-missing-multi-compact-plain","viewer-expired-missing-single-spaced-dotted","viewer-expired-missing-single-spaced-plain","viewer-expired-missing-single-compact-dotted","viewer-expired-missing-single-compact-plain"],
+            },
+          },
+          {
+            name: "createdSecond",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 59 },
+          },
+          {
+            name: "excludeCreatedSecond",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 59 },
+          },
+          {
+            name: "expiresSecond",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 59 },
+          },
+          {
+            name: "excludeExpiresSecond",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 59 },
+          },
+          {
+            name: "minMedianLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxMedianLength",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "minNameWords",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
+            name: "maxNameWords",
+            in: "query",
+            schema: { type: "integer", minimum: 0, maximum: 1000 },
+          },
+          {
             name: "sort",
             in: "query",
             schema: {
@@ -3167,6 +3223,16 @@ export const openapiDocument = {
                 "expires-minute-desc",
                 "length-spread-asc",
                 "length-spread-desc",
+                "full-category",
+                "full-category-desc",
+                "created-second-asc",
+                "created-second-desc",
+                "expires-second-asc",
+                "expires-second-desc",
+                "median-length-asc",
+                "median-length-desc",
+                "name-words-asc",
+                "name-words-desc",
               ],
             },
           },
@@ -3204,7 +3270,7 @@ export const openapiDocument = {
         responses: {
           "200": {
             description:
-              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, combined role/status state, excluded combined state, expiry year (UTC), excluded expiry year, email length range, validity period in days, creation-time record, record category (status combined with creation-time record) and excluded record category, created month and excluded created month, expiry month and excluded expiry month (UTC, YYYY-MM), local-part and domain length ranges, state category (role combined with status and creation-time record) and excluded state category, created weekday and excluded created weekday, expiry weekday and excluded expiry weekday, created day and excluded created day, expiry day and excluded expiry day (UTC), combined name-and-email length, longest-field (name, local part, or domain) length, and domain label count ranges, detail category (role combined with status, creation-time record, and domain shape) and excluded detail category, created hour and excluded created hour, expiry hour and excluded expiry hour (UTC), combined name, local-part, and domain length and shortest-field length ranges, extended category (detail category combined with name spacing) and excluded extended category, created minute and excluded created minute, expiry minute and excluded expiry minute (UTC), and longest-to-shortest field length spread range, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last, including in validity, created-month, created-weekday, created-day, created-hour, and created-minute orders), with total, totalAll, and per-role, per-status, per-domain, creation-record, per-created-year, per-combined-state, per-record-category, per-created-month, per-expiry-month, per-expiry-year, per-state-category, per-created-weekday, per-expiry-weekday, per-created-day, per-expiry-day, per-detail-category, per-created-hour, per-expiry-hour, per-extended-category, per-created-minute, and per-expiry-minute counts computed before filtering. Invitation tokens and their digests are never included.",
+              "Pending and expired invitations (owner only; a Bearer API key needs the admin scope), optionally filtered by keyword terms with quoted phrases and -term exclusions, search target, role, excluded role, status, excluded status, email domain, excluded domain, created year (UTC), excluded created year, name length range, combined role/status state, excluded combined state, expiry year (UTC), excluded expiry year, email length range, validity period in days, creation-time record, record category (status combined with creation-time record) and excluded record category, created month and excluded created month, expiry month and excluded expiry month (UTC, YYYY-MM), local-part and domain length ranges, state category (role combined with status and creation-time record) and excluded state category, created weekday and excluded created weekday, expiry weekday and excluded expiry weekday, created day and excluded created day, expiry day and excluded expiry day (UTC), combined name-and-email length, longest-field (name, local part, or domain) length, and domain label count ranges, detail category (role combined with status, creation-time record, and domain shape) and excluded detail category, created hour and excluded created hour, expiry hour and excluded expiry hour (UTC), combined name, local-part, and domain length and shortest-field length ranges, extended category (detail category combined with name spacing) and excluded extended category, created minute and excluded created minute, expiry minute and excluded expiry minute (UTC), longest-to-shortest field length spread range, full category (extended category combined with local-part dot) and excluded full category, created second and excluded created second, expiry second and excluded expiry second (UTC), median-field (name, local part, or domain) length range, and name word count range, created period, and expiry period and sorted (default is created ascending, invitations without a recorded creation time last, including in validity, created-month, created-weekday, created-day, created-hour, created-minute, and created-second orders), with total, totalAll, and per-role, per-status, per-domain, creation-record, per-created-year, per-combined-state, per-record-category, per-created-month, per-expiry-month, per-expiry-year, per-state-category, per-created-weekday, per-expiry-weekday, per-created-day, per-expiry-day, per-detail-category, per-created-hour, per-expiry-hour, per-extended-category, per-created-minute, per-expiry-minute, per-full-category, per-created-second, and per-expiry-second counts computed before filtering. Invitation tokens and their digests are never included.",
             content: {
               "application/json": {
                 schema: {
@@ -3234,6 +3300,9 @@ export const openapiDocument = {
                     "extendedCategories",
                     "createdMinutes",
                     "expiresMinutes",
+                    "fullCategories",
+                    "createdSeconds",
+                    "expiresSeconds",
                   ],
                   properties: {
                     invitations: {
@@ -3514,6 +3583,150 @@ export const openapiDocument = {
                         required: ["minute", "count"],
                         properties: {
                           minute: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                          fullCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["editor-active-recorded-multi-spaced-dotted","editor-active-recorded-multi-spaced-plain","editor-active-recorded-multi-compact-dotted","editor-active-recorded-multi-compact-plain","editor-active-recorded-single-spaced-dotted","editor-active-recorded-single-spaced-plain","editor-active-recorded-single-compact-dotted","editor-active-recorded-single-compact-plain","viewer-active-recorded-multi-spaced-dotted","viewer-active-recorded-multi-spaced-plain","viewer-active-recorded-multi-compact-dotted","viewer-active-recorded-multi-compact-plain","viewer-active-recorded-single-spaced-dotted","viewer-active-recorded-single-spaced-plain","viewer-active-recorded-single-compact-dotted","viewer-active-recorded-single-compact-plain","editor-active-missing-multi-spaced-dotted","editor-active-missing-multi-spaced-plain","editor-active-missing-multi-compact-dotted","editor-active-missing-multi-compact-plain","editor-active-missing-single-spaced-dotted","editor-active-missing-single-spaced-plain","editor-active-missing-single-compact-dotted","editor-active-missing-single-compact-plain","viewer-active-missing-multi-spaced-dotted","viewer-active-missing-multi-spaced-plain","viewer-active-missing-multi-compact-dotted","viewer-active-missing-multi-compact-plain","viewer-active-missing-single-spaced-dotted","viewer-active-missing-single-spaced-plain","viewer-active-missing-single-compact-dotted","viewer-active-missing-single-compact-plain","editor-expired-recorded-multi-spaced-dotted","editor-expired-recorded-multi-spaced-plain","editor-expired-recorded-multi-compact-dotted","editor-expired-recorded-multi-compact-plain","editor-expired-recorded-single-spaced-dotted","editor-expired-recorded-single-spaced-plain","editor-expired-recorded-single-compact-dotted","editor-expired-recorded-single-compact-plain","viewer-expired-recorded-multi-spaced-dotted","viewer-expired-recorded-multi-spaced-plain","viewer-expired-recorded-multi-compact-dotted","viewer-expired-recorded-multi-compact-plain","viewer-expired-recorded-single-spaced-dotted","viewer-expired-recorded-single-spaced-plain","viewer-expired-recorded-single-compact-dotted","viewer-expired-recorded-single-compact-plain","editor-expired-missing-multi-spaced-dotted","editor-expired-missing-multi-spaced-plain","editor-expired-missing-multi-compact-dotted","editor-expired-missing-multi-compact-plain","editor-expired-missing-single-spaced-dotted","editor-expired-missing-single-spaced-plain","editor-expired-missing-single-compact-dotted","editor-expired-missing-single-compact-plain","viewer-expired-missing-multi-spaced-dotted","viewer-expired-missing-multi-spaced-plain","viewer-expired-missing-multi-compact-dotted","viewer-expired-missing-multi-compact-plain","viewer-expired-missing-single-spaced-dotted","viewer-expired-missing-single-spaced-plain","viewer-expired-missing-single-compact-dotted","viewer-expired-missing-single-compact-plain"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    expiresSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                  },
+                        fullCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["editor-active-recorded-multi-spaced-dotted","editor-active-recorded-multi-spaced-plain","editor-active-recorded-multi-compact-dotted","editor-active-recorded-multi-compact-plain","editor-active-recorded-single-spaced-dotted","editor-active-recorded-single-spaced-plain","editor-active-recorded-single-compact-dotted","editor-active-recorded-single-compact-plain","viewer-active-recorded-multi-spaced-dotted","viewer-active-recorded-multi-spaced-plain","viewer-active-recorded-multi-compact-dotted","viewer-active-recorded-multi-compact-plain","viewer-active-recorded-single-spaced-dotted","viewer-active-recorded-single-spaced-plain","viewer-active-recorded-single-compact-dotted","viewer-active-recorded-single-compact-plain","editor-active-missing-multi-spaced-dotted","editor-active-missing-multi-spaced-plain","editor-active-missing-multi-compact-dotted","editor-active-missing-multi-compact-plain","editor-active-missing-single-spaced-dotted","editor-active-missing-single-spaced-plain","editor-active-missing-single-compact-dotted","editor-active-missing-single-compact-plain","viewer-active-missing-multi-spaced-dotted","viewer-active-missing-multi-spaced-plain","viewer-active-missing-multi-compact-dotted","viewer-active-missing-multi-compact-plain","viewer-active-missing-single-spaced-dotted","viewer-active-missing-single-spaced-plain","viewer-active-missing-single-compact-dotted","viewer-active-missing-single-compact-plain","editor-expired-recorded-multi-spaced-dotted","editor-expired-recorded-multi-spaced-plain","editor-expired-recorded-multi-compact-dotted","editor-expired-recorded-multi-compact-plain","editor-expired-recorded-single-spaced-dotted","editor-expired-recorded-single-spaced-plain","editor-expired-recorded-single-compact-dotted","editor-expired-recorded-single-compact-plain","viewer-expired-recorded-multi-spaced-dotted","viewer-expired-recorded-multi-spaced-plain","viewer-expired-recorded-multi-compact-dotted","viewer-expired-recorded-multi-compact-plain","viewer-expired-recorded-single-spaced-dotted","viewer-expired-recorded-single-spaced-plain","viewer-expired-recorded-single-compact-dotted","viewer-expired-recorded-single-compact-plain","editor-expired-missing-multi-spaced-dotted","editor-expired-missing-multi-spaced-plain","editor-expired-missing-multi-compact-dotted","editor-expired-missing-multi-compact-plain","editor-expired-missing-single-spaced-dotted","editor-expired-missing-single-spaced-plain","editor-expired-missing-single-compact-dotted","editor-expired-missing-single-compact-plain","viewer-expired-missing-multi-spaced-dotted","viewer-expired-missing-multi-spaced-plain","viewer-expired-missing-multi-compact-dotted","viewer-expired-missing-multi-compact-plain","viewer-expired-missing-single-spaced-dotted","viewer-expired-missing-single-spaced-plain","viewer-expired-missing-single-compact-dotted","viewer-expired-missing-single-compact-plain"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    expiresSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                  },
+                      fullCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["editor-active-recorded-multi-spaced-dotted","editor-active-recorded-multi-spaced-plain","editor-active-recorded-multi-compact-dotted","editor-active-recorded-multi-compact-plain","editor-active-recorded-single-spaced-dotted","editor-active-recorded-single-spaced-plain","editor-active-recorded-single-compact-dotted","editor-active-recorded-single-compact-plain","viewer-active-recorded-multi-spaced-dotted","viewer-active-recorded-multi-spaced-plain","viewer-active-recorded-multi-compact-dotted","viewer-active-recorded-multi-compact-plain","viewer-active-recorded-single-spaced-dotted","viewer-active-recorded-single-spaced-plain","viewer-active-recorded-single-compact-dotted","viewer-active-recorded-single-compact-plain","editor-active-missing-multi-spaced-dotted","editor-active-missing-multi-spaced-plain","editor-active-missing-multi-compact-dotted","editor-active-missing-multi-compact-plain","editor-active-missing-single-spaced-dotted","editor-active-missing-single-spaced-plain","editor-active-missing-single-compact-dotted","editor-active-missing-single-compact-plain","viewer-active-missing-multi-spaced-dotted","viewer-active-missing-multi-spaced-plain","viewer-active-missing-multi-compact-dotted","viewer-active-missing-multi-compact-plain","viewer-active-missing-single-spaced-dotted","viewer-active-missing-single-spaced-plain","viewer-active-missing-single-compact-dotted","viewer-active-missing-single-compact-plain","editor-expired-recorded-multi-spaced-dotted","editor-expired-recorded-multi-spaced-plain","editor-expired-recorded-multi-compact-dotted","editor-expired-recorded-multi-compact-plain","editor-expired-recorded-single-spaced-dotted","editor-expired-recorded-single-spaced-plain","editor-expired-recorded-single-compact-dotted","editor-expired-recorded-single-compact-plain","viewer-expired-recorded-multi-spaced-dotted","viewer-expired-recorded-multi-spaced-plain","viewer-expired-recorded-multi-compact-dotted","viewer-expired-recorded-multi-compact-plain","viewer-expired-recorded-single-spaced-dotted","viewer-expired-recorded-single-spaced-plain","viewer-expired-recorded-single-compact-dotted","viewer-expired-recorded-single-compact-plain","editor-expired-missing-multi-spaced-dotted","editor-expired-missing-multi-spaced-plain","editor-expired-missing-multi-compact-dotted","editor-expired-missing-multi-compact-plain","editor-expired-missing-single-spaced-dotted","editor-expired-missing-single-spaced-plain","editor-expired-missing-single-compact-dotted","editor-expired-missing-single-compact-plain","viewer-expired-missing-multi-spaced-dotted","viewer-expired-missing-multi-spaced-plain","viewer-expired-missing-multi-compact-dotted","viewer-expired-missing-multi-compact-plain","viewer-expired-missing-single-spaced-dotted","viewer-expired-missing-single-spaced-plain","viewer-expired-missing-single-compact-dotted","viewer-expired-missing-single-compact-plain"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    expiresSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                  },
+                    fullCategories: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["category", "count"],
+                        properties: {
+                          category: {
+                            type: "string",
+                            enum: ["editor-active-recorded-multi-spaced-dotted","editor-active-recorded-multi-spaced-plain","editor-active-recorded-multi-compact-dotted","editor-active-recorded-multi-compact-plain","editor-active-recorded-single-spaced-dotted","editor-active-recorded-single-spaced-plain","editor-active-recorded-single-compact-dotted","editor-active-recorded-single-compact-plain","viewer-active-recorded-multi-spaced-dotted","viewer-active-recorded-multi-spaced-plain","viewer-active-recorded-multi-compact-dotted","viewer-active-recorded-multi-compact-plain","viewer-active-recorded-single-spaced-dotted","viewer-active-recorded-single-spaced-plain","viewer-active-recorded-single-compact-dotted","viewer-active-recorded-single-compact-plain","editor-active-missing-multi-spaced-dotted","editor-active-missing-multi-spaced-plain","editor-active-missing-multi-compact-dotted","editor-active-missing-multi-compact-plain","editor-active-missing-single-spaced-dotted","editor-active-missing-single-spaced-plain","editor-active-missing-single-compact-dotted","editor-active-missing-single-compact-plain","viewer-active-missing-multi-spaced-dotted","viewer-active-missing-multi-spaced-plain","viewer-active-missing-multi-compact-dotted","viewer-active-missing-multi-compact-plain","viewer-active-missing-single-spaced-dotted","viewer-active-missing-single-spaced-plain","viewer-active-missing-single-compact-dotted","viewer-active-missing-single-compact-plain","editor-expired-recorded-multi-spaced-dotted","editor-expired-recorded-multi-spaced-plain","editor-expired-recorded-multi-compact-dotted","editor-expired-recorded-multi-compact-plain","editor-expired-recorded-single-spaced-dotted","editor-expired-recorded-single-spaced-plain","editor-expired-recorded-single-compact-dotted","editor-expired-recorded-single-compact-plain","viewer-expired-recorded-multi-spaced-dotted","viewer-expired-recorded-multi-spaced-plain","viewer-expired-recorded-multi-compact-dotted","viewer-expired-recorded-multi-compact-plain","viewer-expired-recorded-single-spaced-dotted","viewer-expired-recorded-single-spaced-plain","viewer-expired-recorded-single-compact-dotted","viewer-expired-recorded-single-compact-plain","editor-expired-missing-multi-spaced-dotted","editor-expired-missing-multi-spaced-plain","editor-expired-missing-multi-compact-dotted","editor-expired-missing-multi-compact-plain","editor-expired-missing-single-spaced-dotted","editor-expired-missing-single-spaced-plain","editor-expired-missing-single-compact-dotted","editor-expired-missing-single-compact-plain","viewer-expired-missing-multi-spaced-dotted","viewer-expired-missing-multi-spaced-plain","viewer-expired-missing-multi-compact-dotted","viewer-expired-missing-multi-compact-plain","viewer-expired-missing-single-spaced-dotted","viewer-expired-missing-single-spaced-plain","viewer-expired-missing-single-compact-dotted","viewer-expired-missing-single-compact-plain"],
+                          },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    createdSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
+                          count: { type: "integer", minimum: 0 },
+                        },
+                      },
+                    },
+                    expiresSeconds: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        required: ["second", "count"],
+                        properties: {
+                          second: { type: "integer", minimum: 0, maximum: 59 },
                           count: { type: "integer", minimum: 0 },
                         },
                       },

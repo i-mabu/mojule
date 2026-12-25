@@ -2084,6 +2084,32 @@ const english: Record<string, string> = {
   "発行秒と除外発行秒を確認してください。": "Check the created second and excluded created second.",
   "中央値項目の文字数の範囲を確認してください。": "Check the median field length range.",
   "名前の単語数の範囲を確認してください。": "Check the name word count range.",
+  "招待の全区分で絞り込み": "Filter invitations by full category",
+  "招待の除外全区分で絞り込み": "Filter invitations by excluded full category",
+  "招待の発行秒で絞り込み": "Filter invitations by created second",
+  "招待の除外発行秒で絞り込み":
+    "Filter invitations by excluded created second",
+  "招待の期限秒で絞り込み": "Filter invitations by expiry second",
+  "期限秒すべて": "All expiry seconds",
+  "招待の除外期限秒で絞り込み":
+    "Filter invitations by excluded expiry second",
+  "除外期限秒なし": "No excluded expiry second",
+  "招待の中央値項目の最小文字数": "Minimum invitation median field length",
+  "招待の中央値項目の最大文字数": "Maximum invitation median field length",
+  "招待の名前の単語数の最小値": "Minimum invitation name word count",
+  "招待の名前の単語数の最大値": "Maximum invitation name word count",
+  "期限秒の早い順": "Earliest expiry second first",
+  "期限秒の遅い順": "Latest expiry second first",
+  "全区分と拡張区分・詳細区分・ロール・状態・発行日時の記録・ドメイン形状・名前の空白・@より前のドットの条件が矛盾しています。":
+    "The full category conflicts with the extended category, detail category, role, status, creation-time record, domain shape, name spacing, or local-part dot conditions.",
+  "発行秒と除外発行秒・発行日時の記録の条件を確認してください。":
+    "Check the created second, excluded created second, and creation-time record conditions.",
+  "期限秒と除外期限秒は違うものにしてください。":
+    "Expiry second and excluded expiry second must differ.",
+  "中央値項目の文字数の範囲と個別の文字数範囲を確認してください。":
+    "Check the median field length range and the individual field length ranges.",
+  "名前の単語数の範囲と名前文字数・名前の空白の条件を確認してください。":
+    "Check the name word count range, name length, and name spacing conditions.",
   "ドメインの最小ラベル数": "Min domain labels",
   "ドメインの最大ラベル数": "Max domain labels",
   "参加曜日の早い順": "Earliest joined weekday first",
@@ -2209,8 +2235,8 @@ const english: Record<string, string> = {
   "条件に合うメンバーはいません。": "No members match the filters.",
   "メンバーはまだいません。": "No members yet.",
   "参加: {date}": "Joined: {date}",
-  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・発行時・除外発行時・期限時・除外期限時・名前と@より前とドメインの合計・最短項目・拡張区分・除外拡張区分・発行分・除外発行分・期限分・除外期限分・文字数差・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
-    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, excluded status, email domain, excluded domain, issued year, excluded issued year, name length, combined role/status state, excluded combined state, expiry year, excluded expiry year, email length, validity period, issued-time record, record category, excluded record category, issued month, excluded issued month, expiry month, excluded expiry month, local-part and domain lengths, state category, excluded state category, issued weekday, excluded issued weekday, expiry weekday, excluded expiry weekday, issued day, excluded issued day, expiry day, excluded expiry day, name and email total length, longest item length, domain label count, detail category, excluded detail category, issued hour, excluded issued hour, expiry hour, excluded expiry hour, name, local-part and domain combined length, shortest item length, extended category, excluded extended category, issued minute, excluded issued minute, expiry minute, excluded expiry minute, length spread, and issued period (owner only). Invitation tokens are never shown.",
+  "未受諾と期限切れの招待をキーワード（空白で複数語、-語で除外）・検索対象・ロール・除外ロール・状態・除外状態・メールドメイン・除外ドメイン・発行年・除外発行年・名前の文字数・複合区分・除外複合区分・期限年・除外期限年・メールの文字数・有効期間・発行日時の記録・記録区分・除外記録区分・発行年月・除外発行年月・期限年月・除外期限年月・@より前とドメインの文字数・状態区分・除外状態区分・発行曜日・除外発行曜日・期限曜日・除外期限曜日・発行日・除外発行日・期限日・除外期限日・名前とメールの合計・最長項目・ドメインのラベル数・詳細区分・除外詳細区分・発行時・除外発行時・期限時・除外期限時・名前と@より前とドメインの合計・最短項目・拡張区分・除外拡張区分・発行分・除外発行分・期限分・除外期限分・文字数差・全区分・除外全区分・発行秒・除外発行秒・期限秒・除外期限秒・中央値項目・名前の単語数・発行期間で絞り込めます（owner のみ）。招待トークンは表示されません。":
+    "Filter pending and expired invitations by keyword (space-separated terms, -term to exclude), search target, role, excluded role, status, excluded status, email domain, excluded domain, issued year, excluded issued year, name length, combined role/status state, excluded combined state, expiry year, excluded expiry year, email length, validity period, issued-time record, record category, excluded record category, issued month, excluded issued month, expiry month, excluded expiry month, local-part and domain lengths, state category, excluded state category, issued weekday, excluded issued weekday, expiry weekday, excluded expiry weekday, issued day, excluded issued day, expiry day, excluded expiry day, name and email total length, longest item length, domain label count, detail category, excluded detail category, issued hour, excluded issued hour, expiry hour, excluded expiry hour, name, local-part and domain combined length, shortest item length, extended category, excluded extended category, issued minute, excluded issued minute, expiry minute, excluded expiry minute, length spread, full category, excluded full category, issued second, excluded issued second, expiry second, excluded expiry second, median item length, name word count, and issued period (owner only). Invitation tokens are never shown.",
   "editor・有効・記録あり": "editor · active · recorded",
   "editor・有効・記録なし": "editor · active · not recorded",
   "editor・期限切れ・記録あり": "editor · expired · recorded",
