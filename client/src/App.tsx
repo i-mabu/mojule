@@ -1567,6 +1567,11 @@ export default function App() {
   const [apiKeyCreatedMinuteCounts, setApiKeyCreatedMinuteCounts] = useState<
     Array<{ minute: number; count: number }>
   >([]);
+  const [apiKeyFullCategoryCounts, setApiKeyFullCategoryCounts] =
+    useState<Array<{ category: string; count: number }>>([]);
+  const [apiKeyCreatedSecondCounts, setApiKeyCreatedSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
   const [apiKeyVisible, setApiKeyVisible] = useState(apiKeyListPageSize);
   const [apiKeyLoadingMore, setApiKeyLoadingMore] = useState(false);
   const apiKeyRequestRef = useRef(0);
@@ -3299,6 +3304,8 @@ export default function App() {
       setApiKeyCreatedHourCounts(data.createdHours || []);
       setApiKeyExtendedCategoryCounts(data.extendedCategories || []);
       setApiKeyCreatedMinuteCounts(data.createdMinutes || []);
+      setApiKeyFullCategoryCounts(data.fullCategories || []);
+      setApiKeyCreatedSecondCounts(data.createdSeconds || []);
       setApiKeyVisible(apiKeyListPageSize);
       if (!apiKeysLoaded) apiKeySkipNextAutoRef.current = true;
       setApiKeysLoaded(true);
@@ -3386,6 +3393,12 @@ export default function App() {
       );
       setApiKeyCreatedMinuteCounts(
         data.createdMinutes || apiKeyCreatedMinuteCounts,
+      );
+      setApiKeyFullCategoryCounts(
+        data.fullCategories || apiKeyFullCategoryCounts,
+      );
+      setApiKeyCreatedSecondCounts(
+        data.createdSeconds || apiKeyCreatedSecondCounts,
       );
       setApiKeyVisible(nextVisible);
       setApiKeyStatus(
@@ -17274,6 +17287,14 @@ export default function App() {
             <option value="created-minute-desc">{t("発行分の遅い順")}</option>
             <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
             <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
+            <option value="full-category">{t("全区分順")}</option>
+            <option value="full-category-desc">{t("全区分逆順")}</option>
+            <option value="created-second-asc">{t("発行秒の早い順")}</option>
+            <option value="created-second-desc">{t("発行秒の遅い順")}</option>
+            <option value="median-length-asc">{t("中央値項目の短い順")}</option>
+            <option value="median-length-desc">{t("中央値項目の長い順")}</option>
+            <option value="name-words-asc">{t("名前の単語数の少ない順")}</option>
+            <option value="name-words-desc">{t("名前の単語数の多い順")}</option>
           </select>
           <select
             aria-label={t("APIキーの発行期間プリセット")}
@@ -18261,6 +18282,106 @@ export default function App() {
               updateApiKeyFilters({ maxLengthSpread: event.target.value })
             }
           />
+          <select
+            aria-label={t("APIキーの全区分で絞り込み")}
+            value={apiKeyFilters.fullCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ fullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("全区分すべて")}</option>
+            {apiKeyFullCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの除外全区分で絞り込み")}
+            value={apiKeyFilters.excludeFullCategory}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeFullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("除外全区分なし")}</option>
+            {apiKeyFullCategoryCounts.map((entry) => (
+              <option key={entry.category} value={entry.category}>
+                {entry.category}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("APIキーの発行秒で絞り込み")}
+            value={apiKeyFilters.createdSecond}
+            onChange={(event) =>
+              updateApiKeyFilters({ createdSecond: event.target.value })
+            }
+          >
+            <option value="">{t("発行秒すべて")}</option>
+            {apiKeyCreatedSecondCounts.map(({ second, count }) => (
+              <option key={second} value={String(second)}>
+                {`${second} (${count})`}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外発行秒で絞り込み")}
+            value={apiKeyFilters.excludeCreatedSecond}
+            onChange={(event) =>
+              updateApiKeyFilters({ excludeCreatedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外発行秒なし")}</option>
+            {apiKeyCreatedSecondCounts.map(({ second, count }) => (
+              <option key={second} value={String(second)}>
+                {`${second} (${count})`}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("APIキーの中央値項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("中央値項目の最小文字数")}
+            value={apiKeyFilters.minMedianLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの中央値項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("中央値項目の最大文字数")}
+            value={apiKeyFilters.maxMedianLength}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前の単語数の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の単語数の最小値")}
+            value={apiKeyFilters.minNameWords}
+            onChange={(event) =>
+              updateApiKeyFilters({ minNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("APIキーの名前の単語数の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の単語数の最大値")}
+            value={apiKeyFilters.maxNameWords}
+            onChange={(event) =>
+              updateApiKeyFilters({ maxNameWords: event.target.value })
+            }
+          />
           <button
             type="button"
             className="secondary"
@@ -18358,7 +18479,15 @@ export default function App() {
                                                                 ? t("発行分と除外発行分を確認してください。")
                                                                 : apiKeyListFilterError(apiKeyFilters) === "lengthSpread"
                                                                   ? t("文字数差の範囲を確認してください。")
-                                                                  : apiKeyListFilterError(apiKeyFilters) === "scopeLength"
+                                                                  : apiKeyListFilterError(apiKeyFilters) === "fullCategory"
+? t("全区分と拡張区分・名前の空白・除外全区分を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "createdSecond"
+? t("発行秒と除外発行秒を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "medianLength"
+? t("中央値項目の文字数の範囲を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "nameWords"
+? t("名前の単語数の範囲を確認してください。")
+: apiKeyListFilterError(apiKeyFilters) === "scopeLength"
                                                       ? t("スコープ名合計の文字数の範囲を確認してください。")
                                                       : t("開始日は終了日以前にしてください。")}
           </p>

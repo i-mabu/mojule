@@ -10182,6 +10182,152 @@ export const apiKeyListQuerySchema = z
     // 🔤 最長項目と最短項目の文字数差の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 全区分（拡張区分×名前の空白の有無）と除外全区分。
+    fullCategory: z
+      .enum([
+        "active-admin-limited-used-spaced",
+        "active-admin-limited-used-compact",
+        "active-admin-limited-unused-spaced",
+        "active-admin-limited-unused-compact",
+        "active-admin-unlimited-used-spaced",
+        "active-admin-unlimited-used-compact",
+        "active-admin-unlimited-unused-spaced",
+        "active-admin-unlimited-unused-compact",
+        "active-write-limited-used-spaced",
+        "active-write-limited-used-compact",
+        "active-write-limited-unused-spaced",
+        "active-write-limited-unused-compact",
+        "active-write-unlimited-used-spaced",
+        "active-write-unlimited-used-compact",
+        "active-write-unlimited-unused-spaced",
+        "active-write-unlimited-unused-compact",
+        "active-run-limited-used-spaced",
+        "active-run-limited-used-compact",
+        "active-run-limited-unused-spaced",
+        "active-run-limited-unused-compact",
+        "active-run-unlimited-used-spaced",
+        "active-run-unlimited-used-compact",
+        "active-run-unlimited-unused-spaced",
+        "active-run-unlimited-unused-compact",
+        "active-read-limited-used-spaced",
+        "active-read-limited-used-compact",
+        "active-read-limited-unused-spaced",
+        "active-read-limited-unused-compact",
+        "active-read-unlimited-used-spaced",
+        "active-read-unlimited-used-compact",
+        "active-read-unlimited-unused-spaced",
+        "active-read-unlimited-unused-compact",
+        "revoked-admin-limited-used-spaced",
+        "revoked-admin-limited-used-compact",
+        "revoked-admin-limited-unused-spaced",
+        "revoked-admin-limited-unused-compact",
+        "revoked-admin-unlimited-used-spaced",
+        "revoked-admin-unlimited-used-compact",
+        "revoked-admin-unlimited-unused-spaced",
+        "revoked-admin-unlimited-unused-compact",
+        "revoked-write-limited-used-spaced",
+        "revoked-write-limited-used-compact",
+        "revoked-write-limited-unused-spaced",
+        "revoked-write-limited-unused-compact",
+        "revoked-write-unlimited-used-spaced",
+        "revoked-write-unlimited-used-compact",
+        "revoked-write-unlimited-unused-spaced",
+        "revoked-write-unlimited-unused-compact",
+        "revoked-run-limited-used-spaced",
+        "revoked-run-limited-used-compact",
+        "revoked-run-limited-unused-spaced",
+        "revoked-run-limited-unused-compact",
+        "revoked-run-unlimited-used-spaced",
+        "revoked-run-unlimited-used-compact",
+        "revoked-run-unlimited-unused-spaced",
+        "revoked-run-unlimited-unused-compact",
+        "revoked-read-limited-used-spaced",
+        "revoked-read-limited-used-compact",
+        "revoked-read-limited-unused-spaced",
+        "revoked-read-limited-unused-compact",
+        "revoked-read-unlimited-used-spaced",
+        "revoked-read-unlimited-used-compact",
+        "revoked-read-unlimited-unused-spaced",
+        "revoked-read-unlimited-unused-compact",
+      ])
+      .optional(),
+    excludeFullCategory: z
+      .enum([
+        "active-admin-limited-used-spaced",
+        "active-admin-limited-used-compact",
+        "active-admin-limited-unused-spaced",
+        "active-admin-limited-unused-compact",
+        "active-admin-unlimited-used-spaced",
+        "active-admin-unlimited-used-compact",
+        "active-admin-unlimited-unused-spaced",
+        "active-admin-unlimited-unused-compact",
+        "active-write-limited-used-spaced",
+        "active-write-limited-used-compact",
+        "active-write-limited-unused-spaced",
+        "active-write-limited-unused-compact",
+        "active-write-unlimited-used-spaced",
+        "active-write-unlimited-used-compact",
+        "active-write-unlimited-unused-spaced",
+        "active-write-unlimited-unused-compact",
+        "active-run-limited-used-spaced",
+        "active-run-limited-used-compact",
+        "active-run-limited-unused-spaced",
+        "active-run-limited-unused-compact",
+        "active-run-unlimited-used-spaced",
+        "active-run-unlimited-used-compact",
+        "active-run-unlimited-unused-spaced",
+        "active-run-unlimited-unused-compact",
+        "active-read-limited-used-spaced",
+        "active-read-limited-used-compact",
+        "active-read-limited-unused-spaced",
+        "active-read-limited-unused-compact",
+        "active-read-unlimited-used-spaced",
+        "active-read-unlimited-used-compact",
+        "active-read-unlimited-unused-spaced",
+        "active-read-unlimited-unused-compact",
+        "revoked-admin-limited-used-spaced",
+        "revoked-admin-limited-used-compact",
+        "revoked-admin-limited-unused-spaced",
+        "revoked-admin-limited-unused-compact",
+        "revoked-admin-unlimited-used-spaced",
+        "revoked-admin-unlimited-used-compact",
+        "revoked-admin-unlimited-unused-spaced",
+        "revoked-admin-unlimited-unused-compact",
+        "revoked-write-limited-used-spaced",
+        "revoked-write-limited-used-compact",
+        "revoked-write-limited-unused-spaced",
+        "revoked-write-limited-unused-compact",
+        "revoked-write-unlimited-used-spaced",
+        "revoked-write-unlimited-used-compact",
+        "revoked-write-unlimited-unused-spaced",
+        "revoked-write-unlimited-unused-compact",
+        "revoked-run-limited-used-spaced",
+        "revoked-run-limited-used-compact",
+        "revoked-run-limited-unused-spaced",
+        "revoked-run-limited-unused-compact",
+        "revoked-run-unlimited-used-spaced",
+        "revoked-run-unlimited-used-compact",
+        "revoked-run-unlimited-unused-spaced",
+        "revoked-run-unlimited-unused-compact",
+        "revoked-read-limited-used-spaced",
+        "revoked-read-limited-used-compact",
+        "revoked-read-limited-unused-spaced",
+        "revoked-read-limited-unused-compact",
+        "revoked-read-unlimited-used-spaced",
+        "revoked-read-unlimited-used-compact",
+        "revoked-read-unlimited-unused-spaced",
+        "revoked-read-unlimited-unused-compact",
+      ])
+      .optional(),
+    // 🗓️ 発行秒（UTC、0〜59）とその除外。
+    createdSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeCreatedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 名前・接頭辞・IDの中央値項目の文字数の範囲。
+    minMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🔤 名前の単語数（空白区切り）の範囲。
+    minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "created-asc",
@@ -10243,6 +10389,14 @@ export const apiKeyListQuerySchema = z
         "created-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "full-category",
+        "full-category-desc",
+        "created-second-asc",
+        "created-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
       ])
       .optional(),
     createdFrom: isoDateTime.optional(),
@@ -10792,6 +10946,149 @@ export const apiKeyListQuerySchema = z
       );
     },
     { message: "length spread conflicts with field lengths" },
+  )
+  // 🧩 全区分と拡張区分・詳細区分・状態・権限区分・レート制限・
+  // 複合区分・制限区分・状態区分・利用有無・名前の空白の矛盾。
+  .refine(
+    (query) => {
+      if (!query.fullCategory) return true;
+      const spaced = query.fullCategory.endsWith("-spaced");
+      const extended = query.fullCategory.replace(/-(spaced|compact)$/, "");
+      const [status, access, limit, usage] = extended.split("-");
+      const detail = extended.split("-").slice(0, 3).join("-");
+      return (
+        query.fullCategory !== query.excludeFullCategory &&
+        (!query.extendedCategory || query.extendedCategory === extended) &&
+        query.excludeExtendedCategory !== extended &&
+        (!query.detailCategory || query.detailCategory === detail) &&
+        query.excludeDetailCategory !== detail &&
+        (!query.status || query.status === status) &&
+        (!query.access || query.access === access) &&
+        query.excludeAccess !== access &&
+        (!query.rateLimit || query.rateLimit === limit) &&
+        (!query.lifecycle || query.lifecycle === `${status}-${usage}`) &&
+        query.excludeLifecycle !== `${status}-${usage}` &&
+        (!query.category || query.category === `${status}-${limit}`) &&
+        query.excludeCategory !== `${status}-${limit}` &&
+        (!query.stateCategory ||
+          query.stateCategory === `${access}-${usage}`) &&
+        query.excludeStateCategory !== `${access}-${usage}` &&
+        (query.hasLastUsed === undefined ||
+          usage === (query.hasLastUsed ? "used" : "unused")) &&
+        (limit !== "unlimited" ||
+          (query.minRateLimit === undefined &&
+            query.maxRateLimit === undefined)) &&
+        // 🔤 空白ありは単語数2以上・名前2文字以上、空白なしは
+        // 単語数1以下（空名は0）になる。
+        !(spaced && query.maxNameWords !== undefined && query.maxNameWords < 2) &&
+        !(!spaced && query.minNameWords !== undefined && query.minNameWords >= 2) &&
+        !(spaced && query.maxNameLength !== undefined && query.maxNameLength < 2)
+      );
+    },
+    { message: "fullCategory conflicts with extended category or name filters" },
+  )
+  // 🧩 他の条件で除外全区分に固定される場合も矛盾とする。
+  .refine(
+    (query) => {
+      if (!query.excludeFullCategory) return true;
+      const spaced = query.excludeFullCategory.endsWith("-spaced");
+      const extended = query.excludeFullCategory.replace(
+        /-(spaced|compact)$/,
+        "",
+      );
+      const usage =
+        query.hasLastUsed === undefined
+          ? query.lifecycle?.split("-")[1] || query.stateCategory?.split("-")[1]
+          : query.hasLastUsed
+            ? "used"
+            : "unused";
+      const status =
+        query.status || query.lifecycle?.split("-")[0] || query.category?.split("-")[0];
+      const access = query.access || query.stateCategory?.split("-")[0];
+      const limit = query.rateLimit || query.category?.split("-")[1];
+      const determinedExtended =
+        query.extendedCategory ||
+        (query.detailCategory && usage
+          ? `${query.detailCategory}-${usage}`
+          : status && access && limit && usage
+            ? `${status}-${access}-${limit}-${usage}`
+            : "");
+      const determinedSpaced =
+        query.minNameWords !== undefined && query.minNameWords >= 2
+          ? true
+          : query.maxNameWords !== undefined && query.maxNameWords <= 1
+            ? false
+            : undefined;
+      return !(
+        determinedExtended === extended && determinedSpaced === spaced
+      );
+    },
+    { message: "excludeFullCategory conflicts with other filters" },
+  )
+  .refine(
+    (query) =>
+      query.createdSecond === undefined ||
+      query.createdSecond !== query.excludeCreatedSecond,
+    { message: "createdSecond and excludeCreatedSecond must differ" },
+  )
+  .refine(
+    (query) =>
+      (query.minMedianLength === undefined ||
+        query.maxMedianLength === undefined ||
+        query.minMedianLength <= query.maxMedianLength) &&
+      (query.minNameWords === undefined ||
+        query.maxNameWords === undefined ||
+        query.minNameWords <= query.maxNameWords),
+    { message: "median length / name words range must not be reversed" },
+  )
+  // 🔤 中央値項目と個別・合計・最長・最短・文字数差の矛盾。
+  .refine(
+    (query) => {
+      const mins = [query.minNameLength, query.minPrefixLength, query.minIdLength];
+      const maxes = [query.maxNameLength, query.maxPrefixLength, query.maxIdLength];
+      const sortedMins = mins.filter((v) => v !== undefined).sort((a, b) => a! - b!);
+      const sortedMaxes = maxes.filter((v) => v !== undefined).sort((a, b) => a! - b!);
+      return (
+        (query.minMedianLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minMedianLength <= query.maxLongestLength) &&
+        (query.maxMedianLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.maxMedianLength >= query.minShortestLength) &&
+        // 🔤 中央値は少なくとも2項目がその値以上／以下になる。
+        (query.minMedianLength === undefined ||
+          sortedMaxes.length < 2 ||
+          query.minMedianLength <= sortedMaxes[sortedMaxes.length - 2]) &&
+        (query.maxMedianLength === undefined ||
+          sortedMins.length < 2 ||
+          query.maxMedianLength >= sortedMins[1]) &&
+        (query.minMedianLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minMedianLength * 2 <= query.maxCombinedLength) &&
+        (query.minMedianLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minMedianLength - query.maxShortestLength <=
+            query.maxLengthSpread)
+      );
+    },
+    { message: "median length conflicts with field lengths" },
+  )
+  // 🔤 名前の単語数と名前文字数の矛盾（単語数 n には最低 2n-1 文字）。
+  .refine(
+    (query) =>
+      !(
+        query.minNameWords !== undefined &&
+        query.minNameWords >= 1 &&
+        query.maxNameLength !== undefined &&
+        query.maxNameLength < query.minNameWords * 2 - 1
+      ) &&
+      !(
+        query.maxNameWords === 0 &&
+        query.minNameLength !== undefined &&
+        query.minNameLength >= 1
+      ),
+    { message: "name words conflicts with name length" },
   );
 
 // 🪝 Webhook トリガーの発行。名前は一覧での識別用で、

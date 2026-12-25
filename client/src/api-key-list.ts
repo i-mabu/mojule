@@ -97,6 +97,17 @@ export interface ApiKeyListFilters {
   // 🔤 最長項目と最短項目の文字数差の範囲。
   minLengthSpread: string;
   maxLengthSpread: string;
+  // 🧩 全区分（拡張区分×名前の空白の有無）と除外全区分。
+  fullCategory: string;
+  excludeFullCategory: string;
+  // 🗓️ 発行秒（UTC）とその除外（空欄は指定なし）。
+  createdSecond: string;
+  excludeCreatedSecond: string;
+  // 🔤 中央値項目の文字数と名前の単語数の範囲。
+  minMedianLength: string;
+  maxMedianLength: string;
+  minNameWords: string;
+  maxNameWords: string;
 }
 
 export type ApiKeyListPeriod = "all" | "today" | "last7" | "last30";
@@ -171,6 +182,14 @@ export const emptyApiKeyListFilters: ApiKeyListFilters = {
   excludeCreatedMinute: "",
   minLengthSpread: "",
   maxLengthSpread: "",
+  fullCategory: "",
+  excludeFullCategory: "",
+  createdSecond: "",
+  excludeCreatedSecond: "",
+  minMedianLength: "",
+  maxMedianLength: "",
+  minNameWords: "",
+  maxNameWords: "",
 };
 
 // 📄 画面で一度に広げる件数。取得済みが足りなければ次ページも読む。
@@ -251,6 +270,12 @@ export function activeApiKeyListFilterCount(
     filters.createdMinute,
     filters.excludeCreatedMinute,
     filters.minLengthSpread || filters.maxLengthSpread,
+    filters.fullCategory,
+    filters.excludeFullCategory,
+    filters.createdSecond,
+    filters.excludeCreatedSecond,
+    filters.minMedianLength || filters.maxMedianLength,
+    filters.minNameWords || filters.maxNameWords,
   ].filter(Boolean).length;
 }
 
@@ -289,6 +314,10 @@ export function apiKeyListFilterError(
   | "extendedCategory"
   | "createdMinute"
   | "lengthSpread"
+  | "fullCategory"
+  | "createdSecond"
+  | "medianLength"
+  | "nameWords"
   | null {
   if (filters.from && filters.to && filters.from > filters.to)
     return "period";
@@ -755,6 +784,134 @@ export function apiKeyListFilterError(
       ))
   )
     return "lengthSpread";
+  // 🧩 全区分と拡張区分・詳細区分・状態・権限区分・レート制限・
+  // 複合区分・制限区分・状態区分・利用有無・名前の空白の矛盾。
+  if (filters.fullCategory) {
+    const spaced = filters.fullCategory.endsWith("-spaced");
+    const extended = filters.fullCategory.replace(/-(spaced|compact)$/, "");
+    const [status, access, limit, usage] = extended.split("-");
+    const detail = extended.split("-").slice(0, 3).join("-");
+    if (
+      filters.fullCategory === filters.excludeFullCategory ||
+      (filters.extendedCategory && filters.extendedCategory !== extended) ||
+      filters.excludeExtendedCategory === extended ||
+      (filters.detailCategory && filters.detailCategory !== detail) ||
+      filters.excludeDetailCategory === detail ||
+      (filters.status && filters.status !== status) ||
+      (filters.access && filters.access !== access) ||
+      filters.excludeAccess === access ||
+      (filters.rateLimit && filters.rateLimit !== limit) ||
+      (filters.lifecycle && filters.lifecycle !== `${status}-${usage}`) ||
+      filters.excludeLifecycle === `${status}-${usage}` ||
+      (filters.category && filters.category !== `${status}-${limit}`) ||
+      filters.excludeCategory === `${status}-${limit}` ||
+      (filters.stateCategory &&
+        filters.stateCategory !== `${access}-${usage}`) ||
+      filters.excludeStateCategory === `${access}-${usage}` ||
+      (filters.usage && filters.usage !== usage) ||
+      (limit === "unlimited" &&
+        (filters.minRateLimit || filters.maxRateLimit)) ||
+      (spaced && filters.maxNameWords && Number(filters.maxNameWords) < 2) ||
+      (!spaced &&
+        filters.minNameWords &&
+        Number(filters.minNameWords) >= 2) ||
+      (spaced && filters.maxNameLength && Number(filters.maxNameLength) < 2)
+    )
+      return "fullCategory";
+  }
+  // 🧩 他の条件で除外全区分に固定される場合も矛盾とする。
+  if (filters.excludeFullCategory) {
+    const spaced = filters.excludeFullCategory.endsWith("-spaced");
+    const extended = filters.excludeFullCategory.replace(
+      /-(spaced|compact)$/,
+      "",
+    );
+    const usage =
+      filters.usage ||
+      filters.lifecycle.split("-")[1] ||
+      filters.stateCategory.split("-")[1] ||
+      "";
+    const status =
+      filters.status ||
+      filters.lifecycle.split("-")[0] ||
+      filters.category.split("-")[0] ||
+      "";
+    const access = filters.access || filters.stateCategory.split("-")[0] || "";
+    const limit = filters.rateLimit || filters.category.split("-")[1] || "";
+    const determinedExtended =
+      filters.extendedCategory ||
+      (filters.detailCategory && usage
+        ? `${filters.detailCategory}-${usage}`
+        : status && access && limit && usage
+          ? `${status}-${access}-${limit}-${usage}`
+          : "");
+    const determinedSpaced =
+      filters.minNameWords && Number(filters.minNameWords) >= 2
+        ? true
+        : filters.maxNameWords && Number(filters.maxNameWords) <= 1
+          ? false
+          : undefined;
+    if (determinedExtended === extended && determinedSpaced === spaced)
+      return "fullCategory";
+  }
+  if (
+    filters.createdSecond &&
+    filters.createdSecond === filters.excludeCreatedSecond
+  )
+    return "createdSecond";
+  // 🔤 中央値項目と個別・合計・最長・最短・文字数差の矛盾。
+  const medianMins = [
+    filters.minNameLength,
+    filters.minPrefixLength,
+    filters.minIdLength,
+  ]
+    .filter(Boolean)
+    .map(Number)
+    .sort((a, b) => a - b);
+  const medianMaxes = [
+    filters.maxNameLength,
+    filters.maxPrefixLength,
+    filters.maxIdLength,
+  ]
+    .filter(Boolean)
+    .map(Number)
+    .sort((a, b) => a - b);
+  if (
+    rangeError(filters.minMedianLength, filters.maxMedianLength) ||
+    (filters.minMedianLength &&
+      filters.maxLongestLength &&
+      Number(filters.minMedianLength) > Number(filters.maxLongestLength)) ||
+    (filters.maxMedianLength &&
+      filters.minShortestLength &&
+      Number(filters.maxMedianLength) < Number(filters.minShortestLength)) ||
+    (filters.minMedianLength &&
+      medianMaxes.length >= 2 &&
+      Number(filters.minMedianLength) > medianMaxes[medianMaxes.length - 2]) ||
+    (filters.maxMedianLength &&
+      medianMins.length >= 2 &&
+      Number(filters.maxMedianLength) < medianMins[1]) ||
+    (filters.minMedianLength &&
+      filters.maxCombinedLength &&
+      Number(filters.minMedianLength) * 2 > Number(filters.maxCombinedLength)) ||
+    (filters.minMedianLength &&
+      filters.maxShortestLength &&
+      filters.maxLengthSpread &&
+      Number(filters.minMedianLength) - Number(filters.maxShortestLength) >
+        Number(filters.maxLengthSpread))
+  )
+    return "medianLength";
+  // 🔤 名前の単語数と名前文字数の矛盾。
+  if (
+    rangeError(filters.minNameWords, filters.maxNameWords) ||
+    (filters.minNameWords &&
+      Number(filters.minNameWords) >= 1 &&
+      filters.maxNameLength &&
+      Number(filters.maxNameLength) < Number(filters.minNameWords) * 2 - 1) ||
+    (filters.maxNameWords === "0" &&
+      filters.minNameLength &&
+      Number(filters.minNameLength) >= 1)
+  )
+    return "nameWords";
   if (
     scopeRangeError(filters.minScopeLength, filters.maxScopeLength) ||
     (filters.maxScopes &&
@@ -902,6 +1059,19 @@ export function apiKeyListParams(
     params.set("minLengthSpread", filters.minLengthSpread);
   if (filters.maxLengthSpread)
     params.set("maxLengthSpread", filters.maxLengthSpread);
+  if (filters.fullCategory) params.set("fullCategory", filters.fullCategory);
+  if (filters.excludeFullCategory)
+    params.set("excludeFullCategory", filters.excludeFullCategory);
+  if (filters.createdSecond)
+    params.set("createdSecond", filters.createdSecond);
+  if (filters.excludeCreatedSecond)
+    params.set("excludeCreatedSecond", filters.excludeCreatedSecond);
+  if (filters.minMedianLength)
+    params.set("minMedianLength", filters.minMedianLength);
+  if (filters.maxMedianLength)
+    params.set("maxMedianLength", filters.maxMedianLength);
+  if (filters.minNameWords) params.set("minNameWords", filters.minNameWords);
+  if (filters.maxNameWords) params.set("maxNameWords", filters.maxNameWords);
   if (page) {
     params.set("limit", String(page.limit));
     if (page.offset > 0) params.set("offset", String(page.offset));

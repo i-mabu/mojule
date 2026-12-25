@@ -117,6 +117,15 @@ export const API_KEY_EXTENDED_CATEGORIES: ApiKeyExtendedCategory[] =
     `${detail}-unused` as ApiKeyExtendedCategory,
   ]);
 
+// 🧩 全区分。拡張区分と名前の空白の有無の組み合わせ（64区分）。
+export type ApiKeyFullCategory = `${ApiKeyExtendedCategory}-${"spaced" | "compact"}`;
+
+export const API_KEY_FULL_CATEGORIES: ApiKeyFullCategory[] =
+  API_KEY_EXTENDED_CATEGORIES.flatMap((extended) => [
+    `${extended}-spaced` as ApiKeyFullCategory,
+    `${extended}-compact` as ApiKeyFullCategory,
+  ]);
+
 export const API_KEY_STATE_CATEGORIES: ApiKeyStateCategory[] = [
   "admin-used",
   "admin-unused",
@@ -219,6 +228,18 @@ export interface ApiKeyListQuery {
   // 🔤 最長項目と最短項目の文字数差の範囲。
   minLengthSpread?: number;
   maxLengthSpread?: number;
+  // 🧩 全区分（拡張区分×名前の空白の有無）と除外全区分。
+  fullCategory?: ApiKeyFullCategory;
+  excludeFullCategory?: ApiKeyFullCategory;
+  // 🗓️ 発行秒（UTC、0〜59）とその除外。読めない日時は対象外。
+  createdSecond?: number;
+  excludeCreatedSecond?: number;
+  // 🔤 名前・接頭辞・IDの中央値項目の文字数の範囲。
+  minMedianLength?: number;
+  maxMedianLength?: number;
+  // 🔤 名前の単語数（空白区切り）の範囲。
+  minNameWords?: number;
+  maxNameWords?: number;
   sort?:
     | "created-asc"
     | "created-desc"
@@ -278,7 +299,15 @@ export interface ApiKeyListQuery {
     | "created-minute-asc"
     | "created-minute-desc"
     | "length-spread-asc"
-    | "length-spread-desc";
+    | "length-spread-desc"
+    | "full-category"
+    | "full-category-desc"
+    | "created-second-asc"
+    | "created-second-desc"
+    | "median-length-asc"
+    | "median-length-desc"
+    | "name-words-asc"
+    | "name-words-desc";
   createdFrom?: string;
   createdTo?: string;
   limit?: number;
@@ -396,6 +425,31 @@ function createdMinute(key: ApiKeyListItem): number | undefined {
 // 🔤 最長項目と最短項目の文字数差（コードポイント数）。
 function lengthSpread(key: ApiKeyListItem): number {
   return longestLength(key) - shortestLength(key);
+}
+
+// 🧩 全区分。拡張区分の順に名前の空白ありを先に置く。
+function fullCategoryOf(key: ApiKeyListItem): ApiKeyFullCategory {
+  return `${extendedCategoryOf(key)}-${/\s/.test(key.name) ? "spaced" : "compact"}` as ApiKeyFullCategory;
+}
+
+// 🗓️ 発行秒（UTC、0〜59）。読めない日時は undefined にする。
+function createdSecond(key: ApiKeyListItem): number | undefined {
+  const date = new Date(key.createdAt);
+  return Number.isNaN(date.getTime()) ? undefined : date.getUTCSeconds();
+}
+
+// 🔤 名前・接頭辞・ID の真ん中の文字数。
+function medianLength(key: ApiKeyListItem): number {
+  const lengths = [nameLength(key), [...key.prefix].length, [...key.id].length].sort(
+    (left, right) => left - right,
+  );
+  return lengths[1];
+}
+
+// 🔤 名前の単語数。空白区切りで数え、空の名前は 0 とする。
+function nameWords(key: ApiKeyListItem): number {
+  const trimmed = key.name.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
 // 🔤 スコープ名の合計文字数。スコープなしは 0 文字。
@@ -703,6 +757,37 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       lengthSpread(key) > query.maxLengthSpread
     )
       return false;
+    if (query.fullCategory && fullCategoryOf(key) !== query.fullCategory)
+      return false;
+    if (
+      query.excludeFullCategory &&
+      fullCategoryOf(key) === query.excludeFullCategory
+    )
+      return false;
+    if (
+      query.createdSecond !== undefined &&
+      createdSecond(key) !== query.createdSecond
+    )
+      return false;
+    if (
+      query.excludeCreatedSecond !== undefined &&
+      createdSecond(key) === query.excludeCreatedSecond
+    )
+      return false;
+    if (
+      query.minMedianLength !== undefined &&
+      medianLength(key) < query.minMedianLength
+    )
+      return false;
+    if (
+      query.maxMedianLength !== undefined &&
+      medianLength(key) > query.maxMedianLength
+    )
+      return false;
+    if (query.minNameWords !== undefined && nameWords(key) < query.minNameWords)
+      return false;
+    if (query.maxNameWords !== undefined && nameWords(key) > query.maxNameWords)
+      return false;
     if (query.createdFrom && key.createdAt < query.createdFrom) return false;
     if (query.createdTo && key.createdAt > query.createdTo) return false;
     if (terms.length === 0) return true;
@@ -1009,6 +1094,42 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
         return lengthSpread(left) - lengthSpread(right) || byCreated(left, right);
       case "length-spread-desc":
         return lengthSpread(right) - lengthSpread(left) || byCreated(left, right);
+      case "full-category":
+        // 🧩 拡張区分の順に名前の空白ありを先に置く。
+        return (
+          API_KEY_FULL_CATEGORIES.indexOf(fullCategoryOf(left)) -
+            API_KEY_FULL_CATEGORIES.indexOf(fullCategoryOf(right)) ||
+          byCreated(left, right)
+        );
+      case "full-category-desc":
+        return (
+          API_KEY_FULL_CATEGORIES.indexOf(fullCategoryOf(right)) -
+            API_KEY_FULL_CATEGORIES.indexOf(fullCategoryOf(left)) ||
+          byCreated(left, right)
+        );
+      case "created-second-asc":
+      case "created-second-desc": {
+        // 🗓️ 日時が読めないキーは向きによらず後ろへ置く。
+        const leftSecond = createdSecond(left);
+        const rightSecond = createdSecond(right);
+        if (leftSecond === undefined && rightSecond === undefined)
+          return byCreated(left, right);
+        if (leftSecond === undefined) return 1;
+        if (rightSecond === undefined) return -1;
+        return (
+          (query.sort === "created-second-asc"
+            ? leftSecond - rightSecond
+            : rightSecond - leftSecond) || byCreated(left, right)
+        );
+      }
+      case "median-length-asc":
+        return medianLength(left) - medianLength(right) || byCreated(left, right);
+      case "median-length-desc":
+        return medianLength(right) - medianLength(left) || byCreated(left, right);
+      case "name-words-asc":
+        return nameWords(left) - nameWords(right) || byCreated(left, right);
+      case "name-words-desc":
+        return nameWords(right) - nameWords(left) || byCreated(left, right);
       default:
         return byCreated(left, right);
     }
@@ -1146,6 +1267,18 @@ export function searchApiKeys(keys: ApiKeyListItem[], query: ApiKeyListQuery) {
       .map((minute) => ({
         minute,
         count: keys.filter((key) => createdMinute(key) === minute).length,
+      })),
+    fullCategories: API_KEY_FULL_CATEGORIES.map((category) => ({
+      category,
+      count: keys.filter((key) => fullCategoryOf(key) === category).length,
+    })),
+    createdSeconds: [
+      ...new Set(keys.map(createdSecond).filter((second) => second !== undefined)),
+    ]
+      .sort((left, right) => left - right)
+      .map((second) => ({
+        second,
+        count: keys.filter((key) => createdSecond(key) === second).length,
       })),
   };
 }
