@@ -1659,6 +1659,11 @@ export default function App() {
   const [memberMinuteCounts, setMemberMinuteCounts] = useState<
     Array<{ minute: number; count: number }>
   >([]);
+  const [memberFullCategoryCounts, setMemberFullCategoryCounts] =
+    useState<Array<{ fullCategory: string; count: number }>>([]);
+  const [memberSecondCounts, setMemberSecondCounts] = useState<
+    Array<{ second: number; count: number }>
+  >([]);
   const [memberVisible, setMemberVisible] = useState(memberListPageSize);
   const [memberLoadingMore, setMemberLoadingMore] = useState(false);
   const [memberStatus, setMemberStatus] = useState("");
@@ -3773,6 +3778,8 @@ export default function App() {
       setMemberHourCounts(data.hours || []);
       setMemberExtendedCategoryCounts(data.extendedCategories || []);
       setMemberMinuteCounts(data.minutes || []);
+      setMemberFullCategoryCounts(data.fullCategories || []);
+      setMemberSecondCounts(data.seconds || []);
       setMemberVisible(memberListPageSize);
       if (!membersLoaded) memberSkipNextAutoRef.current = true;
       setMembersLoaded(true);
@@ -3839,6 +3846,10 @@ export default function App() {
         data.extendedCategories || memberExtendedCategoryCounts,
       );
       setMemberMinuteCounts(data.minutes || memberMinuteCounts);
+      setMemberFullCategoryCounts(
+        data.fullCategories || memberFullCategoryCounts,
+      );
+      setMemberSecondCounts(data.seconds || memberSecondCounts);
       setMemberVisible(nextVisible);
       setMemberStatus(
         t("{shown} 件を表示（条件一致 {total} 件 / 全 {totalAll} 件）", {
@@ -19312,6 +19323,110 @@ export default function App() {
             }
           />
           <select
+            aria-label={t("メンバーの全区分で絞り込み")}
+            value={memberFilters.fullCategory}
+            onChange={(event) =>
+              updateMemberFilters({ fullCategory: event.target.value })
+            }
+          >
+            <option value="">{t("全区分すべて")}</option>
+            {memberFullCategoryCounts.map((entry) => (
+              <option key={entry.fullCategory} value={entry.fullCategory}>
+                {entry.fullCategory}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("メンバーの除外全区分で絞り込み")}
+            value={memberFilters.excludeFullCategory}
+            onChange={(event) =>
+              updateMemberFilters({
+                excludeFullCategory: event.target.value,
+              })
+            }
+          >
+            <option value="">{t("除外全区分なし")}</option>
+            {memberFullCategoryCounts.map((entry) => (
+              <option key={entry.fullCategory} value={entry.fullCategory}>
+                {entry.fullCategory}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("参加秒で絞り込み")}
+            value={memberFilters.joinedSecond}
+            onChange={(event) =>
+              updateMemberFilters({ joinedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("参加秒すべて")}</option>
+            {memberSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {entry.second}
+                {t("秒")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={t("除外参加秒で絞り込み")}
+            value={memberFilters.excludeJoinedSecond}
+            onChange={(event) =>
+              updateMemberFilters({ excludeJoinedSecond: event.target.value })
+            }
+          >
+            <option value="">{t("除外参加秒なし")}</option>
+            {memberSecondCounts.map((entry) => (
+              <option key={entry.second} value={String(entry.second)}>
+                {entry.second}
+                {t("秒")}（{entry.count}）
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t("メンバーの中央値項目の最小文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("中央値項目の最小文字数")}
+            value={memberFilters.minMedianLength}
+            onChange={(event) =>
+              updateMemberFilters({ minMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの中央値項目の最大文字数")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("中央値項目の最大文字数")}
+            value={memberFilters.maxMedianLength}
+            onChange={(event) =>
+              updateMemberFilters({ maxMedianLength: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの名前の単語数の最小値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の単語数の最小値")}
+            value={memberFilters.minNameWords}
+            onChange={(event) =>
+              updateMemberFilters({ minNameWords: event.target.value })
+            }
+          />
+          <input
+            aria-label={t("メンバーの名前の単語数の最大値")}
+            type="number"
+            min="0"
+            max="1000"
+            placeholder={t("名前の単語数の最大値")}
+            value={memberFilters.maxNameWords}
+            onChange={(event) =>
+              updateMemberFilters({ maxNameWords: event.target.value })
+            }
+          />
+          <select
             aria-label={t("メンバーの並び順")}
             value={memberFilters.sort}
             onChange={(event) =>
@@ -19373,6 +19488,20 @@ export default function App() {
             <option value="combined-length-desc">{t("合計（ID含む）の長い順")}</option>
             <option value="shortest-length-asc">{t("最短項目の短い順")}</option>
             <option value="shortest-length-desc">{t("最短項目の長い順")}</option>
+            <option value="extended-category">{t("拡張区分順")}</option>
+            <option value="extended-category-desc">{t("拡張区分逆順")}</option>
+            <option value="joined-minute-asc">{t("参加分の早い順")}</option>
+            <option value="joined-minute-desc">{t("参加分の遅い順")}</option>
+            <option value="length-spread-asc">{t("文字数差の小さい順")}</option>
+            <option value="length-spread-desc">{t("文字数差の大きい順")}</option>
+            <option value="full-category">{t("全区分順")}</option>
+            <option value="full-category-desc">{t("全区分逆順")}</option>
+            <option value="joined-second-asc">{t("参加秒の早い順")}</option>
+            <option value="joined-second-desc">{t("参加秒の遅い順")}</option>
+            <option value="median-length-asc">{t("中央値項目の短い順")}</option>
+            <option value="median-length-desc">{t("中央値項目の長い順")}</option>
+            <option value="name-words-asc">{t("名前の単語数の少ない順")}</option>
+            <option value="name-words-desc">{t("名前の単語数の多い順")}</option>
           </select>
           <select
             aria-label={t("メンバーの参加期間プリセット")}
@@ -19509,7 +19638,27 @@ export default function App() {
                                                                 ) ===
                                                                 "lengthSpread"
                                                               ? t("文字数差の範囲は矛盾しない組み合わせにしてください。")
-                                                              : t("開始日は終了日以前にしてください。")}
+                                                              : memberListFilterError(
+                                                                    memberFilters,
+                                                                  ) ===
+                                                                  "fullCategory"
+                                                                ? t("全区分・除外全区分・拡張区分・@より前のドットは矛盾しない組み合わせにしてください。")
+                                                                : memberListFilterError(
+                                                                      memberFilters,
+                                                                    ) ===
+                                                                    "second"
+                                                                  ? t("参加秒と除外参加秒は違うものにしてください。")
+                                                                  : memberListFilterError(
+                                                                        memberFilters,
+                                                                      ) ===
+                                                                      "medianLength"
+                                                                    ? t("中央値項目の文字数の範囲は矛盾しない組み合わせにしてください。")
+                                                                    : memberListFilterError(
+                                                                          memberFilters,
+                                                                        ) ===
+                                                                        "nameWords"
+                                                                      ? t("名前の単語数の範囲は矛盾しない組み合わせにしてください。")
+                                                                      : t("開始日は終了日以前にしてください。")}
           </p>
         )}
         {memberStatus && (

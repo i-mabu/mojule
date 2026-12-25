@@ -7922,6 +7922,120 @@ export const memberListQuerySchema = z
     // 🔤 最長項目と最短項目の文字数差の範囲。
     minLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
     maxLengthSpread: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🧩 全区分（拡張区分×@より前のドットの有無）と除外。
+    fullCategory: z
+      .enum([
+        "owner-shared-multi-spaced-dotted",
+        "owner-shared-multi-spaced-plain",
+        "owner-shared-multi-compact-dotted",
+        "owner-shared-multi-compact-plain",
+        "owner-shared-single-spaced-dotted",
+        "owner-shared-single-spaced-plain",
+        "owner-shared-single-compact-dotted",
+        "owner-shared-single-compact-plain",
+        "owner-unique-multi-spaced-dotted",
+        "owner-unique-multi-spaced-plain",
+        "owner-unique-multi-compact-dotted",
+        "owner-unique-multi-compact-plain",
+        "owner-unique-single-spaced-dotted",
+        "owner-unique-single-spaced-plain",
+        "owner-unique-single-compact-dotted",
+        "owner-unique-single-compact-plain",
+        "editor-shared-multi-spaced-dotted",
+        "editor-shared-multi-spaced-plain",
+        "editor-shared-multi-compact-dotted",
+        "editor-shared-multi-compact-plain",
+        "editor-shared-single-spaced-dotted",
+        "editor-shared-single-spaced-plain",
+        "editor-shared-single-compact-dotted",
+        "editor-shared-single-compact-plain",
+        "editor-unique-multi-spaced-dotted",
+        "editor-unique-multi-spaced-plain",
+        "editor-unique-multi-compact-dotted",
+        "editor-unique-multi-compact-plain",
+        "editor-unique-single-spaced-dotted",
+        "editor-unique-single-spaced-plain",
+        "editor-unique-single-compact-dotted",
+        "editor-unique-single-compact-plain",
+        "viewer-shared-multi-spaced-dotted",
+        "viewer-shared-multi-spaced-plain",
+        "viewer-shared-multi-compact-dotted",
+        "viewer-shared-multi-compact-plain",
+        "viewer-shared-single-spaced-dotted",
+        "viewer-shared-single-spaced-plain",
+        "viewer-shared-single-compact-dotted",
+        "viewer-shared-single-compact-plain",
+        "viewer-unique-multi-spaced-dotted",
+        "viewer-unique-multi-spaced-plain",
+        "viewer-unique-multi-compact-dotted",
+        "viewer-unique-multi-compact-plain",
+        "viewer-unique-single-spaced-dotted",
+        "viewer-unique-single-spaced-plain",
+        "viewer-unique-single-compact-dotted",
+        "viewer-unique-single-compact-plain",
+      ])
+      .optional(),
+    excludeFullCategory: z
+      .enum([
+        "owner-shared-multi-spaced-dotted",
+        "owner-shared-multi-spaced-plain",
+        "owner-shared-multi-compact-dotted",
+        "owner-shared-multi-compact-plain",
+        "owner-shared-single-spaced-dotted",
+        "owner-shared-single-spaced-plain",
+        "owner-shared-single-compact-dotted",
+        "owner-shared-single-compact-plain",
+        "owner-unique-multi-spaced-dotted",
+        "owner-unique-multi-spaced-plain",
+        "owner-unique-multi-compact-dotted",
+        "owner-unique-multi-compact-plain",
+        "owner-unique-single-spaced-dotted",
+        "owner-unique-single-spaced-plain",
+        "owner-unique-single-compact-dotted",
+        "owner-unique-single-compact-plain",
+        "editor-shared-multi-spaced-dotted",
+        "editor-shared-multi-spaced-plain",
+        "editor-shared-multi-compact-dotted",
+        "editor-shared-multi-compact-plain",
+        "editor-shared-single-spaced-dotted",
+        "editor-shared-single-spaced-plain",
+        "editor-shared-single-compact-dotted",
+        "editor-shared-single-compact-plain",
+        "editor-unique-multi-spaced-dotted",
+        "editor-unique-multi-spaced-plain",
+        "editor-unique-multi-compact-dotted",
+        "editor-unique-multi-compact-plain",
+        "editor-unique-single-spaced-dotted",
+        "editor-unique-single-spaced-plain",
+        "editor-unique-single-compact-dotted",
+        "editor-unique-single-compact-plain",
+        "viewer-shared-multi-spaced-dotted",
+        "viewer-shared-multi-spaced-plain",
+        "viewer-shared-multi-compact-dotted",
+        "viewer-shared-multi-compact-plain",
+        "viewer-shared-single-spaced-dotted",
+        "viewer-shared-single-spaced-plain",
+        "viewer-shared-single-compact-dotted",
+        "viewer-shared-single-compact-plain",
+        "viewer-unique-multi-spaced-dotted",
+        "viewer-unique-multi-spaced-plain",
+        "viewer-unique-multi-compact-dotted",
+        "viewer-unique-multi-compact-plain",
+        "viewer-unique-single-spaced-dotted",
+        "viewer-unique-single-spaced-plain",
+        "viewer-unique-single-compact-dotted",
+        "viewer-unique-single-compact-plain",
+      ])
+      .optional(),
+    // 🗓️ 参加秒（UTC、0〜59）と除外。
+    joinedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    excludeJoinedSecond: z.coerce.number().int().min(0).max(59).optional(),
+    // 🔤 名前・メール・IDの中央値項目の文字数範囲。
+    minMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    maxMedianLength: z.coerce.number().int().min(0).max(1000).optional(),
+    // 🔤 名前の単語数（空白区切り）の範囲。
+    minNameWords: z.coerce.number().int().min(0).max(1000).optional(),
+    maxNameWords: z.coerce.number().int().min(0).max(1000).optional(),
     sort: z
       .enum([
         "joined-asc",
@@ -7981,6 +8095,14 @@ export const memberListQuerySchema = z
         "joined-minute-desc",
         "length-spread-asc",
         "length-spread-desc",
+        "full-category",
+        "full-category-desc",
+        "joined-second-asc",
+        "joined-second-desc",
+        "median-length-asc",
+        "median-length-desc",
+        "name-words-asc",
+        "name-words-desc",
       ])
       .optional(),
     joinedFrom: isoDateTime.optional(),
@@ -8496,6 +8618,162 @@ export const memberListQuerySchema = z
       );
     },
     { message: "length spread conflicts with field lengths" },
+  )
+  // 🧩 全区分と拡張区分・詳細区分・ロール・状態区分・ドメイン形状・名前形状・@より前の形状の矛盾。
+  .refine(
+    (query) => {
+      const determinedShape = query.domain
+        ? query.domain.split(".").length >= 3
+          ? "multi"
+          : "single"
+        : query.minDomainLabels !== undefined && query.minDomainLabels >= 3
+          ? "multi"
+          : query.maxDomainLabels !== undefined && query.maxDomainLabels <= 2
+            ? "single"
+            : "";
+      if (query.fullCategory) {
+        const dotted = query.fullCategory.endsWith("-dotted");
+        const extended = query.fullCategory.replace(/-(dotted|plain)$/, "");
+        const parts = extended.split("-");
+        const nameShape = parts[3];
+        const detail = parts.slice(0, 3).join("-");
+        const [role, shared, shape] = parts;
+        const privilege = role === "viewer" ? "viewer" : "manager";
+        if (
+          query.fullCategory === query.excludeFullCategory ||
+          (query.extendedCategory && query.extendedCategory !== extended) ||
+          query.excludeExtendedCategory === extended ||
+          (query.detailCategory && query.detailCategory !== detail) ||
+          query.excludeDetailCategory === detail ||
+          (query.role && query.role !== role) ||
+          query.excludeRole === role ||
+          (query.privilege && query.privilege !== privilege) ||
+          query.excludePrivilege === privilege ||
+          (query.lifecycle && query.lifecycle !== `${privilege}-${shared}`) ||
+          query.excludeLifecycle === `${privilege}-${shared}` ||
+          (query.category && query.category !== `${role}-${shared}`) ||
+          query.excludeCategory === `${role}-${shared}` ||
+          (determinedShape && determinedShape !== shape) ||
+          (shape === "multi" &&
+            query.maxDomainLength !== undefined &&
+            query.maxDomainLength < 5) ||
+          (shared === "shared" && query.maxDomainLength === 0) ||
+          (nameShape === "spaced" &&
+            query.maxNameLength !== undefined &&
+            query.maxNameLength < 2) ||
+          (nameShape === "spaced" && query.maxNameWords === 0) ||
+          (nameShape === "compact" &&
+            query.minNameWords !== undefined &&
+            query.minNameWords >= 2) ||
+          (dotted &&
+            query.maxLocalLength !== undefined &&
+            query.maxLocalLength < 3)
+        )
+          return false;
+      }
+      // 🧩 拡張区分と@より前の形状で除外全区分に固定される場合も矛盾とする。
+      if (query.excludeFullCategory) {
+        const excludedExtended = query.excludeFullCategory.replace(
+          /-(dotted|plain)$/,
+          "",
+        );
+        const determinedDetail =
+          query.detailCategory ||
+          (determinedShape &&
+          (query.category ||
+            (query.role && query.lifecycle
+              ? `${query.role}-${query.lifecycle.split("-")[1]}`
+              : ""))
+            ? `${query.category || `${query.role}-${query.lifecycle!.split("-")[1]}`}-${determinedShape}`
+            : "");
+        const determinedExtended =
+          query.extendedCategory ||
+          (determinedDetail &&
+          query.maxNameLength !== undefined &&
+          query.maxNameLength <= 1
+            ? `${determinedDetail}-compact`
+            : "");
+        if (
+          determinedExtended === excludedExtended &&
+          query.excludeFullCategory.endsWith("-plain") &&
+          query.maxLocalLength !== undefined &&
+          query.maxLocalLength <= 2
+        )
+          return false;
+      }
+      return true;
+    },
+    { message: "fullCategory conflicts with extended category or local shape" },
+  )
+  .refine(
+    (query) =>
+      query.joinedSecond === undefined ||
+      query.joinedSecond !== query.excludeJoinedSecond,
+    { message: "joinedSecond and excludeJoinedSecond must differ" },
+  )
+  .refine(
+    (query) =>
+      query.minMedianLength === undefined ||
+      query.maxMedianLength === undefined ||
+      query.minMedianLength <= query.maxMedianLength,
+    { message: "minMedianLength must not exceed maxMedianLength" },
+  )
+  // 🔤 中央値項目と個別・合計・最長・最短・文字数差の範囲の矛盾。
+  .refine(
+    (query) => {
+      const mins = [query.minNameLength, query.minEmailLength, query.minIdLength];
+      const maxes = [query.maxNameLength, query.maxEmailLength, query.maxIdLength];
+      const sortedMins = mins.filter((v) => v !== undefined) as number[];
+      const sortedMaxes = maxes.filter((v) => v !== undefined) as number[];
+      return (
+        (query.minMedianLength === undefined ||
+          query.maxLongestLength === undefined ||
+          query.minMedianLength <= query.maxLongestLength) &&
+        (query.maxMedianLength === undefined ||
+          query.minShortestLength === undefined ||
+          query.maxMedianLength >= query.minShortestLength) &&
+        (query.minMedianLength === undefined ||
+          sortedMaxes.length < 3 ||
+          query.minMedianLength <=
+            [...sortedMaxes].sort((a, b) => a - b)[1]) &&
+        (query.maxMedianLength === undefined ||
+          sortedMins.length < 3 ||
+          query.maxMedianLength >=
+            [...sortedMins].sort((a, b) => a - b)[1]) &&
+        (query.minMedianLength === undefined ||
+          query.maxCombinedLength === undefined ||
+          query.minMedianLength <= query.maxCombinedLength) &&
+        (query.minMedianLength === undefined ||
+          query.maxShortestLength === undefined ||
+          query.maxLengthSpread === undefined ||
+          query.minMedianLength - query.maxShortestLength <=
+            query.maxLengthSpread)
+      );
+    },
+    { message: "median length conflicts with field lengths" },
+  )
+  .refine(
+    (query) =>
+      query.minNameWords === undefined ||
+      query.maxNameWords === undefined ||
+      query.minNameWords <= query.maxNameWords,
+    { message: "minNameWords must not exceed maxNameWords" },
+  )
+  // 🔤 名前の単語数と名前文字数・拡張区分の矛盾。
+  .refine(
+    (query) =>
+      !(
+        query.minNameWords !== undefined &&
+        query.minNameWords >= 1 &&
+        query.maxNameLength !== undefined &&
+        query.maxNameLength < 2 * query.minNameWords - 1
+      ) &&
+      !(
+        query.minNameWords !== undefined &&
+        query.minNameWords >= 2 &&
+        query.extendedCategory?.endsWith("-compact")
+      ),
+    { message: "name words conflict with name length or extended category" },
   );
 
 // 📌 お気に入りの付け外し。明示指定で冪等にする（トグルにしない）。

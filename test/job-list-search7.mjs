@@ -261,8 +261,8 @@ describe("job list search 7", () => {
       assert.ok(app.includes(label), label);
       assert.ok(i18n.includes(`"${label}"`), label);
     }
-    // 🧹 使えない並び順の選択肢（参加分）は残っていない。
-    assert.ok(!app.includes('value="joined-minute-asc"'));
+    // 🧹 参加分の並び順はメンバー一覧の選択肢だけに残っている。
+    assert.equal(app.split('value="joined-minute-asc"').length - 1, 1);
   });
 
   it("拡張区分と除外拡張区分で絞り込む", async () => {
