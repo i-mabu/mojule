@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- DependabotにDocker（`Dockerfile` のベースイメージ）を追加し、`.gitignore` にOS生成物を補完した
+
 - CHANGELOGに `[Unreleased]` 節を追加し、Issueテンプレートへタスク用と `config.yml`（空Issue無効）を追加した（全リポジトリCI・設定再確認、2026-12-28）
 
 ## v2.53.0（2026-12-25）
