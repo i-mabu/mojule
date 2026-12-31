@@ -11,11 +11,12 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
+import { readAppSource, readI18nSource } from "./read-source.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFileSync(path.join(root, file), "utf8");
-const app = read("client/src/App.tsx");
-const i18n = read("client/src/i18n.ts");
+const app = readAppSource(root);
+const i18n = readI18nSource(root);
 const source = read("client/src/run-history.ts");
 const compiled = transformSync(source, { loader: "ts", format: "esm" }).code;
 const {

@@ -7,10 +7,11 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readAppSource, readI18nSource } from "./read-source.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const app = readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
-const i18n = readFileSync(path.join(root, "client/src/i18n.ts"), "utf8");
+const app = readAppSource(root);
+const i18n = readI18nSource(root);
 const japanese = /[\u3040-\u30ff\u4e00-\u9fff]/;
 
 // 📖 辞書のキーと英語文を取り出す。

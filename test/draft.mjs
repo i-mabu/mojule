@@ -8,9 +8,10 @@ import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { transformSync } from "esbuild";
+import { readAppSource } from "./read-source.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const app = readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
+const app = readAppSource(root);
 const source = readFileSync(path.join(root, "client/src/draft.ts"), "utf8");
 const compiled = transformSync(source, {
   loader: "ts",

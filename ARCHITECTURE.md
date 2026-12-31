@@ -5,7 +5,7 @@
 mojuleagent は単一の Node.js プロセスで API と画面の両方を配信する。
 
 ```
-client/            React 画面（レシピビルダー）
+client/            React 画面（レシピビルダー。骨組みは src/App.tsx、状態は src/app-view.ts、表示は src/app-sections/、英語辞書は src/i18n/）
 server/
   index.ts         Express アプリ、全ルート、認証・RBAC・レート制限
   modules.ts       モジュールレジストリとレシピ実行エンジン
@@ -26,11 +26,11 @@ server/
   auth.ts          ユーザー・セッション・招待・API キー・二要素認証
   totp.ts          TOTP（RFC 6238）の生成・検証
   store.ts         JSON ファイル保存の共通処理（原子書き込み+直列化）
-  openapi.ts       OpenAPI 3.1 契約ドキュメント
+  openapi.ts       OpenAPI 3.1 契約ドキュメント（実体は openapi/ 配下へ分割）
 shared/
   module.ts        モジュールの型（マニフェスト/入出力）
   marketplace.ts   マーケットプレイス項目の型
-  validation.ts    zod による入力検証スキーマ
+  validation.ts    zod による入力検証スキーマ（実体は validation/ 配下へ分割）
 data/              実行時データ（Git / Docker イメージには含めない）
 ```
 

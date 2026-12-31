@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readAppSource, readI18nSource } from "./read-source.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFileSync(path.join(root, file), "utf8");
@@ -15,10 +16,10 @@ const indexHtml = read("client/index.html");
 const sw = read("client/public/sw.js");
 const vite = read("vite.config.ts");
 const server = read("server/index.ts");
-const app = read("client/src/App.tsx");
+const app = readAppSource(root);
 const main = read("client/src/main.tsx");
 const pwa = read("client/src/pwa.ts");
-const i18n = read("client/src/i18n.ts");
+const i18n = readI18nSource(root);
 
 // 🖼️ PNG の IHDR から幅・高さを読む。
 function pngSize(file) {

@@ -29,7 +29,7 @@ pnpm dev               # http://localhost:3000
 ## 開発時の注意
 
 - テストは必ず一時ディレクトリのデータファイルを使う。開発用の `data/` をテストで汚さないこと。
-- API を変更したら `server/openapi.ts` と `test/contract.mjs` のプローブを同じ変更で更新する。契約テストが双方向の一致を要求する。
+- API を変更したら `server/openapi.ts`（実体は `server/openapi/` 配下へ分割）と `test/contract.mjs` のプローブを同じ変更で更新する。契約テストが双方向の一致を要求する。
 - 認証まわりの挙動（AUTH_REQUIRED のゲート、RBAC、レート制限）を変える場合は、contract.mjs の AUTH_REQUIRED スイートで固定されている期待値と突き合わせること。
 - コメントは日本語で、ファイル先頭のバナーと絵文字マーカーの慣例に合わせる。コミットメッセージは英語の Conventional Commits。
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 巨大ファイルを分割した（動作・API 契約・保存データは不変）。画面は `client/src/App.tsx`（約 1.44MB）を骨組みだけにし、状態と操作を `client/src/app-view.ts`、型と初期値を `client/src/app-model.ts`、表示を `client/src/app-sections/` 配下のパネル別コンポーネントへ分けた。英語辞書は `client/src/i18n/`、OpenAPI 仕様書は `server/openapi/`、入力検証スキーマは `shared/validation/` へそれぞれ分割し、従来の入口ファイル（`i18n.ts` / `openapi.ts` / `validation.ts`）から同じ名前で再公開する。静的テストは `test/read-source.mjs` で分割先を元の並び順に連結して検証する形へ追随した。
+
 - CONTRIBUTING・SECURITYを日本語正本化し（日本語 `*.md`／英語 `*.en.md`）、言語切替リンク・参照・文書言語規約の記述を更新した。Issue・Pull Requestテンプレートも日英併記にした。
 
 - 文書: 日本語READMEを正本の `README.md` とし、英語READMEを `README.en.md` へ移して、言語切替リンクと参照を更新した。最小構成の `.editorconfig` も追加した。

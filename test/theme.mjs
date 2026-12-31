@@ -7,9 +7,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readAppSource } from "./read-source.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const app = readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
+const app = readAppSource(root);
 const main = readFileSync(path.join(root, "client/src/main.tsx"), "utf8");
 const theme = readFileSync(path.join(root, "client/src/theme.ts"), "utf8");
 const style = readFileSync(path.join(root, "client/src/style.css"), "utf8");

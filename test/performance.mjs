@@ -7,12 +7,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readAppSource } from "./read-source.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file) => readFileSync(path.join(root, file), "utf8");
 const vite = read("vite.config.ts");
 const server = read("server/index.ts");
-const app = read("client/src/App.tsx");
+const app = readAppSource(root);
 
 describe("performance", () => {
   it("静的アセットをビルド時に gzip / Brotli へ事前圧縮する", () => {
