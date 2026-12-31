@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- CONTRIBUTING・SECURITYを日本語正本化し（日本語 `*.md`／英語 `*.en.md`）、言語切替リンク・参照・文書言語規約の記述を更新した。Issue・Pull Requestテンプレートも日英併記にした。
+
 - 文書: 日本語READMEを正本の `README.md` とし、英語READMEを `README.en.md` へ移して、言語切替リンクと参照を更新した。最小構成の `.editorconfig` も追加した。
 
 - CHANGELOGに `[Unreleased]` 節を追加し、Issueテンプレートへタスク用と `config.yml`（空Issue無効）を追加した（全リポジトリCI・設定再確認、2026-12-28）

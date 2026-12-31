@@ -40,7 +40,7 @@ reference for exact API shapes.
   and never include secret or description values.
 - **External data fetching**: off by default; only domains explicitly
   allowed in `MOJULE_FETCH_ALLOWED_HOSTS` can be fetched, with SSRF
-  protections (see [SECURITY.md](SECURITY.md)).
+  protections (see [SECURITY.en.md](SECURITY.en.md)).
 - **Recipes**: a recipe builder with conditional branching, pinning
   (favorites), single-recipe export/import, duplication, version
   history with restore, undo/redo and draft autosave.
@@ -211,11 +211,11 @@ Most project documents are currently written in Japanese.
 
 - [DESIGN.md](DESIGN.md) — design decisions and rebuild mapping
 - [ARCHITECTURE.md](ARCHITECTURE.md) — structure and data flow
-- [SECURITY.md](SECURITY.md) ([日本語](SECURITY.ja.md)) —
+- [SECURITY.en.md](SECURITY.en.md) ([日本語](SECURITY.md)) —
   authentication model and data handling
 - [ROADMAP.md](ROADMAP.md) — future plans
 - [CHANGELOG.md](CHANGELOG.md) — changelog
-- [CONTRIBUTING.md](CONTRIBUTING.md) ([日本語](CONTRIBUTING.ja.md)) —
+- [CONTRIBUTING.en.md](CONTRIBUTING.en.md) ([日本語](CONTRIBUTING.md)) —
   development workflow
 
 ## License

@@ -171,10 +171,10 @@ pnpm verify   # 型チェック + テスト + ビルド + E2E（CI と同じ。C
 
 - [DESIGN.md](DESIGN.md) — 設計判断と再構築時の対応表
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 構成とデータの流れ
-- [SECURITY.ja.md](SECURITY.ja.md) — 認証モデルとデータの扱い
+- [SECURITY.md](SECURITY.md) — 認証モデルとデータの扱い
 - [ROADMAP.md](ROADMAP.md) — 今後の計画
 - [CHANGELOG.md](CHANGELOG.md) — 変更履歴
-- [CONTRIBUTING.ja.md](CONTRIBUTING.ja.md) — 開発ワークフロー
+- [CONTRIBUTING.md](CONTRIBUTING.md) — 開発ワークフロー
 
 ## ライセンス
 

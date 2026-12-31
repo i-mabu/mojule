@@ -1,86 +1,87 @@
-# Contributing
+# コントリビューション
 
-[English](CONTRIBUTING.md) | [日本語](CONTRIBUTING.ja.md)
+[日本語](CONTRIBUTING.md) | [English](CONTRIBUTING.en.md)
 
-This repository follows a unified development workflow. Work moves in one
-direction: **Issue → branch → Pull Request → CI green → Rebase and merge**.
-Direct pushes to `main` are not part of the workflow.
+このリポジトリは統一開発ワークフローに従います。作業は一方向に進みます:
+**Issue → ブランチ → プルリクエスト → CI グリーン → Rebase and merge**。
+`main` への直接 push はワークフローに含まれません。
 
-## Workflow
+## ワークフロー
 
-1. **Open an Issue first.** Every change starts as an Issue that states the
-   problem or goal. Do not start implementation work without one.
-2. **Branch from `main`** using `<type>/<issue-number>-<slug>`,
-   for example `feat/12-add-glossary-module` or `fix/9-job-retry-409`.
-3. **Commit in English Conventional Commits**:
-   `feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`, `refactor:`.
-   Keep each commit to one logical change.
-4. **Open a Pull Request** against `main` and link the Issue with
-   `Closes #<number>` so it closes automatically on merge.
-5. **Wait for CI to go green.** A red CI is never merged around; fix the
-   cause, do not weaken the check.
-6. **Merge with "Rebase and merge"** to keep `main` history linear.
+1. **まず Issue を立てる。** すべての変更は、問題や目的を書いた Issue
+   から始まります。Issue なしに実装を始めません。
+2. **`main` からブランチを切る。** 名前は
+   `<type>/<issue-number>-<slug>` 形式
+   （例: `feat/12-add-glossary-module`、`fix/9-job-retry-409`）。
+3. **英語の Conventional Commits でコミットする:**
+   `feat:`、`fix:`、`docs:`、`test:`、`ci:`、`chore:`、`refactor:`。
+   1コミット1つの論理変更に保ちます。
+4. **`main` 向けにプルリクエストを開き**、`Closes #<number>` で Issue と
+   紐付けて、マージ時に自動で閉じるようにします。
+5. **CI がグリーンになるまで待つ。** 赤い CI を回避してマージしません。
+   原因を直し、チェックを弱めません。
+6. **「Rebase and merge」でマージ**して `main` の履歴を直線に保ちます。
 
-## Local development
+## ローカル開発
 
 ```bash
 pnpm install
-pnpm dev        # development server with the Vite middleware
-pnpm verify     # type check + tests + build + e2e (the CI gate)
+pnpm dev        # Vite ミドルウェア付き開発サーバー
+pnpm verify     # 型チェック + テスト + ビルド + E2E（CI ゲート）
 ```
 
-- Node.js 20+ and pnpm 10 are required (`packageManager` is pinned in
-  `package.json`). npm is not a supported path for this repository.
-- Run `pnpm verify` before opening a Pull Request. It runs the same steps
-  as CI, including the browser E2E suite when a Chromium binary is
-  available (it skips cleanly when none is).
+- Node.js 20+ と pnpm 10 が必要です（`packageManager` は
+  `package.json` に固定）。npm はこのリポジトリのサポート対象外です。
+- プルリクエストを開く前に `pnpm verify` を実行してください。CI と
+  同じ手順で、Chromium バイナリがあればブラウザ E2E も含みます
+  （無ければきれいにスキップします）。
 
-## Project-specific rules
+## プロジェクト固有のルール
 
-- **API changes update the contract.** Any endpoint, request/response
-  shape, or error-code change must update `server/openapi.ts` and the
-  probes in `test/contract.mjs` in the same PR. The contract test fails if
-  a documented operation has no probe, or a probe has no operation.
-- **Authentication is a server-side guarantee.** Never rely on the UI to
-  hide an operation the API would accept. When `AUTH_REQUIRED=true`,
-  every execution path — including `POST /api/run` and `POST /api/ask` —
-  must reject unauthenticated calls, and that behaviour stays pinned by
-  the AUTH_REQUIRED suite in `test/contract.mjs`.
-- **Runtime data never enters git or the Docker image.** Files under
-  `data/` (recipes, run history, `auth.json` with password hashes and
-  session digests) are local state. `.gitignore` and `.dockerignore` must
-  keep covering `data/` and `.env`; `test/security.mjs` pins this.
-- **Secrets stay out of the repository.** API keys and tokens belong in
-  `.env` (see `.env.example`) or the deployment environment — never in
-  source, tests, fixtures, or documentation examples with real values.
-- **Storage formats are a compatibility surface.** The JSON shapes under
-  `data/` are read by existing deployments; change them only with a
-  migration note in `CHANGELOG.md`.
+- **API 変更は契約も更新する。** エンドポイント、リクエスト／
+  レスポンスの形、エラーコードの変更は、同じ PR で
+  `server/openapi.ts` と `test/contract.mjs` のプローブを更新します。
+  文書化された操作にプローブが無い、またはプローブに対応する操作が
+  無いと契約テストが失敗します。
+- **認証はサーバー側の保証。** UI で隠すことに頼らず、API が受け付ける
+  操作はサーバー側で判定します。`AUTH_REQUIRED=true` のときは
+  `POST /api/run` と `POST /api/ask` を含むすべての実行経路が未認証を
+  拒否し、その挙動は `test/contract.mjs` の AUTH_REQUIRED スイートで
+  固定します。
+- **実行時データを git や Docker イメージに入れない。** `data/` 配下の
+  ファイル（レシピ、実行履歴、パスワードハッシュとセッション
+  ダイジェストを含む `auth.json`）はローカル状態です。`.gitignore` と
+  `.dockerignore` が `data/` と `.env` を除外し続けなければならず、
+  `test/security.mjs` がそれを固定します。
+- **秘密情報をリポジトリに入れない。** API キーとトークンは `.env`
+  （`.env.example` 参照）かデプロイ環境に置き、ソース、テスト、
+  フィクスチャ、実値入りの文書例には書きません。
+- **保存形式は互換性の表面。** `data/` 配下の JSON の形は既存
+  デプロイが読みます。変更する場合は `CHANGELOG.md` に移行メモを
+  添えます。
 
-## Dependencies
+## 依存関係
 
-- `pnpm-lock.yaml` is the lockfile of record. CI installs with
-  `pnpm install --frozen-lockfile` and audits the locked tree with
-  `pnpm audit --audit-level high`.
-- Dependabot proposes weekly updates: minor/patch updates are grouped
-  into one PR per ecosystem, major updates arrive as separate PRs and
-  are reviewed one by one.
-- To update manually, run `pnpm update` (or `pnpm add <pkg>@<version>`
-  for a major bump), commit `package.json` and `pnpm-lock.yaml`
-  together, and run `pnpm verify`.
-- To roll back a dependency update, revert the update commit (both
-  `package.json` and `pnpm-lock.yaml`) and reinstall with
-  `pnpm install --frozen-lockfile`.
+- ロックの正本は `pnpm-lock.yaml`。CI は
+  `pnpm install --frozen-lockfile` でロックどおりに入れ、
+  `pnpm audit --audit-level high` でロック済み依存を監査します。
+- Dependabot は週次で更新を提案します。minor/patch は生態系ごとに
+  1 PR へまとめ、major は個別 PR で1件ずつ確認します。
+- 手動更新は `pnpm update`（major は `pnpm add <pkg>@<version>`）で
+  行い、`package.json` と `pnpm-lock.yaml` を同じコミットに入れて
+  `pnpm verify` を通します。
+- 戻す場合は更新コミット（`package.json` と `pnpm-lock.yaml` の
+  両方）を revert し、`pnpm install --frozen-lockfile` で入れ直します。
 
-## Comments and documentation
+## コメントと文書
 
-- Source comments are written in Japanese, with a banner header per file
-  and emoji markers matched to each comment's subject (for example 🔐 for
-  authentication, ⚠️ for pitfalls). Commit subjects stay in English.
-- The README, CONTRIBUTING and SECURITY are bilingual: Japanese in
-  `README.md` / `CONTRIBUTING.ja.md` / `SECURITY.ja.md`, English in
-  `README.en.md` / `CONTRIBUTING.md` / `SECURITY.md`, with a language
-  switcher at the top of
-  each. Keep both sides in step when you change one. Other project
-  documents are written in Japanese. Design decisions are recorded in
-  `DESIGN.md` as they are made, not reconstructed later.
+- ソースコメントは日本語で書き、ファイルごとにバナー見出しと、
+  内容に合わせた絵文字マーカーを付けます（例: 認証は 🔐、落とし穴は
+  ⚠️）。コミット件名は英語のままです。
+- README、CONTRIBUTING、SECURITY は日英二本立てです。日本語は
+  `README.md` / `CONTRIBUTING.md` / `SECURITY.md`（正本）、英語は
+  `README.en.md` / `CONTRIBUTING.en.md` / `SECURITY.en.md` で、各冒頭に
+  言語切替リンクを置きます。片方を変えたら
+  もう片方も追随させてください。その他のプロジェクト文書は日本語で
+  書きます。設計判断は後から再構成せず、その場で `DESIGN.md` に
+  記録します。

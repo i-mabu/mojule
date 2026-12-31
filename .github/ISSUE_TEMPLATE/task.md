@@ -1,14 +1,14 @@
 ---
-name: Task
-about: Track a small unit of work
+name: Task / タスク
+about: Track a small unit of work / 小さい作業単位を追跡する
 title: "[Task] "
 labels: task
 ---
 
-## Purpose
+## Purpose / 目的
 
-## Work
+## Work / 作業
 
 - [ ]
 
-## Completion criteria
+## Completion criteria / 完了条件
