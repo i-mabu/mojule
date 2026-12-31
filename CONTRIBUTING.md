@@ -77,9 +77,10 @@ pnpm verify     # type check + tests + build + e2e (the CI gate)
 - Source comments are written in Japanese, with a banner header per file
   and emoji markers matched to each comment's subject (for example 🔐 for
   authentication, ⚠️ for pitfalls). Commit subjects stay in English.
-- The README, CONTRIBUTING and SECURITY are bilingual: English in
-  `README.md` / `CONTRIBUTING.md` / `SECURITY.md`, Japanese in the
-  matching `*.ja.md` files, with a language switcher at the top of
+- The README, CONTRIBUTING and SECURITY are bilingual: Japanese in
+  `README.md` / `CONTRIBUTING.ja.md` / `SECURITY.ja.md`, English in
+  `README.en.md` / `CONTRIBUTING.md` / `SECURITY.md`, with a language
+  switcher at the top of
   each. Keep both sides in step when you change one. Other project
   documents are written in Japanese. Design decisions are recorded in
   `DESIGN.md` as they are made, not reconstructed later.

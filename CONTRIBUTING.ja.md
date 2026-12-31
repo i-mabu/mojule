@@ -78,9 +78,10 @@ pnpm verify     # 型チェック + テスト + ビルド + E2E（CI ゲート�
 - ソースコメントは日本語で書き、ファイルごとにバナー見出しと、
   内容に合わせた絵文字マーカーを付けます（例: 認証は 🔐、落とし穴は
   ⚠️）。コミット件名は英語のままです。
-- README、CONTRIBUTING、SECURITY は英日二本立てです。英語は
-  `README.md` / `CONTRIBUTING.md` / `SECURITY.md`、日本語は対応する
-  `*.ja.md` で、各冒頭に言語切替リンクを置きます。片方を変えたら
+- README、CONTRIBUTING、SECURITY は日英二本立てです。日本語は
+  `README.md` / `CONTRIBUTING.ja.md` / `SECURITY.ja.md`、英語は
+  `README.en.md` / `CONTRIBUTING.md` / `SECURITY.md` で、各冒頭に
+  言語切替リンクを置きます。片方を変えたら
   もう片方も追随させてください。その他のプロジェクト文書は日本語で
   書きます。設計判断は後から再構成せず、その場で `DESIGN.md` に
   記録します。

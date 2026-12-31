@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 文書: 日本語READMEを正本の `README.md` とし、英語READMEを `README.en.md` へ移して、言語切替リンクと参照を更新した。最小構成の `.editorconfig` も追加した。
+
 - CHANGELOGに `[Unreleased]` 節を追加し、Issueテンプレートへタスク用と `config.yml`（空Issue無効）を追加した（全リポジトリCI・設定再確認、2026-12-28）
 
 ## v2.53.0（2026-12-25）
